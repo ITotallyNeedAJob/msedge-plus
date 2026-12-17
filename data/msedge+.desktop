@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=MSEdge+
+GenericName=Edge Legacy Shell Reconstruction
+Comment=Native C++17 reconstruction of Microsoft Edge legacy shell subsystems
+Exec=msedge+
+Icon=msedge+
+Terminal=true
+Categories=Development;Utility;
+Keywords=edge;edgehtml;browser;recon;
+StartupNotify=false
