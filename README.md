@@ -1,9 +1,10 @@
-# edgehtml-shell-recon
+# MSEdge+ (edgehtml-shell-recon)
 
 Open-source, buildable C++17 reconstruction of recovered native subsystems of the
 Microsoft Edge legacy ("Spartan"/EdgeHTML) shell, reconstructed function-by-function
 from Hex-Rays pseudocode of `MicrosoftEdge.exe` **44.18362.387.0** (Windows 10 1909,
-AppX package `Microsoft.MicrosoftEdge_8wekyb3d8bbwe`).
+AppX package `Microsoft.MicrosoftEdge_8wekyb3d8bbwe`), with the open-source
+**ChakraCore** JavaScript engine embedded as the JS runtime.
 
 This is **not** a mock, a wrapper, or a JavaScript reimplementation. Every behaviour in
 the library is derived from a decompiled native function in the shipped binary; the
@@ -19,11 +20,13 @@ mapping from original address to reconstructed code is in
 | URL classification & service-tab endpoints | `shellcommon\inetcore\spartan\lib\urlutils\urlutils.cpp` | `UrlUtils::GetUrlKind` `0x1408eea64`, all `IsAbout*`/`IsStartFresh` helpers `0x1408ef0a0..0x1408ef480`, `ValidateUrlAsServiceTabEndpoint` `0x1408ef554`, `GetIsInAllowedDomainList` `0x1408ee8bc`, `InitializeNewTabPageServiceTabSettingsHelper` `0x1408eecc4` |
 | Kiosk / InPrivate / HVSI policy | `shellcommon\inetcore\spartan\lib\spartanutil\kioskmodeutil.cpp`, `spartanutil.cpp` | `Kiosk::GetKioskMode` `0x1400104a4`, `InitializeKioskModePolicy` `0x1400e28e0`, `RunningInPrivateKiosk` `0x1400dea18`, `RunningKioskAboveLockscreen` `0x1408ee0cc`, `InPrivateBrowsingAllowed` `0x1408ee350`, `FamilySafetyAllowsInPrivate` `0x1408ee28c`, `BuildActivityReportKeyPath` `0x1408ee0e4`, `TrimString` `0x1408eddac`, `IsQueryEmpty` `0x1408ee3cc`, HVSI checks `0x1408ee04c`/`0x1408ee074` |
 | Reader theme resources | `shellcommon\inetcore\spartan\sharedcontrols\readerthemeutils.cpp` | `ReaderThemeUtils::ThemeToResourceString` `0x1402bfa54` (all 22 themes) |
+| JavaScript runtime | ChakraCore 1.11.24 (open-source `chakra-core/ChakraCore`) | `lib/js_runtime.cpp` wraps the JsRT C API (`JsCreateRuntime`, `JsCreateContext`, `JsRun`, exception metadata) and exposes `print()` / `console.log()` to scripts |
 
 ## What is intentionally out of scope
 
-* The EdgeHTML layout/JS engine itself (`edgehtml.dll`, Chakra) is a Windows system
-  component and is not in the AppX package.
+* The EdgeHTML HTML/CSS/DOM layout and rendering engine (`edgehtml.dll`) is a Windows
+  system component that is not open source and is not in the AppX package. ChakraCore
+  supplies JavaScript execution only; it does not render web pages.
 * XAML/WinRT UI orchestration (`ActivationHelper::HandleOnProtocolActivatedInternal`
   `0x14000afdc`, `ActivationManager`, view switching) depends on the XAML view manager
   and is documented in `docs/EVIDENCE.md` but not reconstructed as executable code.
@@ -32,44 +35,57 @@ mapping from original address to reconstructed code is in
 
 ## Build
 
-Requirements: CMake ≥ 3.16 and a C++17 compiler (GCC, Clang or MSVC).
+Requirements: CMake ≥ 3.16, a C++17 compiler (GCC, Clang or MSVC), and a ChakraCore
+distribution containing `include/ChakraCore.h` and `lib/libChakraCore.so` (1.11.24).
+Point CMake at it with `-DEDGEHTML_CHAKRA_ROOT=/path/to/ChakraCoreFiles` (the AUR
+`chakracore-bin` layout). Pass `-DEDGEHTML_WITH_CHAKRA=OFF` to build the stub runtime.
 
 ```sh
-cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+  -DEDGEHTML_CHAKRA_ROOT=/path/to/ChakraCoreFiles
 cmake --build build
 ctest --test-dir build --output-on-failure
 ```
 
-Artifacts: `build/libedgehtml_recon.a`, `build/edgehtml-recon`, `build/edgehtml_recon_tests`.
+Artifacts: `build/libedgehtml_recon.a`, `build/msedge+`, `build/edgehtml_recon_tests`.
+The Arch package (`PKGBUILD`) fetches the ChakraCore 1.11.24 Linux x64 release
+(checksummed), builds MSEdge+, and installs `libChakraCore.so` under
+`/usr/lib/msedge+/` with the binary's `$ORIGIN` rpath.
 
 ## CLI
 
 ```sh
 # Activation argument parsing (mode 0)
-./build/edgehtml-recon parse-args activation "-WebNotification -thID:17 -tabID:42 -source:https://example.com/n"
+./build/msedge+ parse-args activation "-WebNotification -thID:17 -tabID:42 -source:https://example.com/n"
 
 # Command-line parsing (mode 1)
-./build/edgehtml-recon parse-args cmdline "--private --url https://example.com --load-extension C:\\ext"
+./build/msedge+ parse-args cmdline "--private --url https://example.com --load-extension C:\\ext"
 
 # Protocol activation parsing
-./build/edgehtml-recon parse-protocol "microsoft-edge:?url=https%3A%2F%2Fexample.com&launchContext1=ctx"
-./build/edgehtml-recon parse-protocol "https://share.microsoft.com/book/12345"
-./build/edgehtml-recon parse-protocol "ms-xbl-3d8b930f://restricted-https/example.com" --device-family 6
+./build/msedge+ parse-protocol "microsoft-edge:?url=https%3A%2F%2Fexample.com&launchContext1=ctx"
+./build/msedge+ parse-protocol "https://share.microsoft.com/book/12345"
+./build/msedge+ parse-protocol "ms-xbl-3d8b930f://restricted-https/example.com" --device-family 6
 
 # URL kind bitmask and reader-theme resource keys
-./build/edgehtml-recon url-kind "about:flags"
-./build/edgehtml-recon theme 13
-./build/edgehtml-recon service-tab-settings --zh
+./build/msedge+ url-kind "about:flags"
+./build/msedge+ theme 13
+./build/msedge+ service-tab-settings --zh
+
+# ChakraCore JavaScript evaluation
+./build/msedge+ js -e 'print("hello from ChakraCore", 1 + 2); 6 * 7'
+./build/msedge+ js --file script.js
 ```
 
 ## Repository layout
 
 ```
-include/edgehtml/   public headers
-src/                reconstruction sources
-tests/              309 assertions derived from the decompiled behaviour
+include/edgehtml/   public headers (including js_runtime.h)
+lib/                reconstruction sources (including ChakraCore JsRT wrapper)
+tests/              319 assertions derived from the decompiled behaviour + ChakraCore
 tools/              CLI front-end
+data/               desktop entry and icon for MSEdge+
 docs/EVIDENCE.md    function/address -> source mapping, confidence and unknowns
+PKGBUILD            Arch Linux package recipe for msedge+
 re-analysis/        preserved IDA/Hex-Rays pseudocode exports used as evidence
 Microsoft.MicrosoftEdge_8wekyb3d8bbwe/   original package (read-only input)
 ```
@@ -89,7 +105,11 @@ Microsoft.MicrosoftEdge_8wekyb3d8bbwe/   original package (read-only input)
 * Where the pseudocode lost an argument (for example string literals inlined into
   comparison calls), the literals were recovered from the binary's `.rdata`/`.data`
   at the referenced addresses; see `docs/EVIDENCE.md`.
+* ChakraCore runs with background work disabled to avoid a shutdown race in the
+  1.11.24 prebuilt library on modern glibc; scripts run in one context with host
+  `print`/`console.log`/`console.error`/`console.warn` functions.
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+MIT — see [LICENSE](LICENSE). ChakraCore is MIT-licensed; its license is installed as
+`ChakraCore-LICENSE` by the package.

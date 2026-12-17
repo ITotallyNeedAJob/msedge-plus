@@ -13,6 +13,7 @@
 
 #include "edgehtml/activation_args.h"
 #include "edgehtml/command_line.h"
+#include "edgehtml/js_runtime.h"
 #include "edgehtml/policy.h"
 #include "edgehtml/protocol_args.h"
 #include "edgehtml/reader_theme.h"
@@ -735,6 +736,36 @@ void test_reader_theme() {
   CHECK(threw);
 }
 
+void test_js_runtime() {
+#ifdef EDGEHTML_HAVE_CHAKRA
+  JsRuntime runtime;
+  auto r = runtime.eval("1 + 2");
+  CHECK(r.ok);
+  CHECK(r.value == "3");
+
+  r = runtime.eval("print('hello', 42); console.log('x');");
+  CHECK(r.ok);
+  CHECK(r.output == "hello 42\nx\n");
+
+  r = runtime.eval("var x = 40; x + 2");
+  CHECK(r.ok);
+  CHECK(r.value == "42");
+
+  r = runtime.eval("throw new Error('boom')");
+  CHECK(!r.ok);
+  CHECK(r.error.find("boom") != std::string::npos);
+
+  r = runtime.eval("var = ;");
+  CHECK(!r.ok);
+  CHECK(!r.error.empty());
+#else
+  JsRuntime runtime;
+  auto r = runtime.eval("1 + 2");
+  CHECK(!r.ok);
+  CHECK(!r.error.empty());
+#endif
+}
+
 }  // namespace
 
 int main() {
@@ -748,6 +779,7 @@ int main() {
   test_url_utils();
   test_policy();
   test_reader_theme();
+  test_js_runtime();
 
   std::cout << (g_checks - g_failures) << "/" << g_checks << " checks passed\n";
   return g_failures == 0 ? 0 : 1;

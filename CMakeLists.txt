@@ -5,17 +5,43 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
+option(EDGEHTML_WITH_CHAKRA "Embed the ChakraCore JavaScript engine" ON)
+set(EDGEHTML_CHAKRA_ROOT "" CACHE PATH
+  "ChakraCore distribution root containing include/ and lib/")
+
+if(EDGEHTML_WITH_CHAKRA)
+  find_path(EDGEHTML_CHAKRA_INCLUDE_DIR ChakraCore.h
+    HINTS "${EDGEHTML_CHAKRA_ROOT}" ENV CHAKRACORE_ROOT
+    PATH_SUFFIXES include)
+  find_library(EDGEHTML_CHAKRA_LIBRARY NAMES ChakraCore
+    HINTS "${EDGEHTML_CHAKRA_ROOT}" ENV CHAKRACORE_ROOT
+    PATH_SUFFIXES lib)
+  if(NOT EDGEHTML_CHAKRA_INCLUDE_DIR OR NOT EDGEHTML_CHAKRA_LIBRARY)
+    message(FATAL_ERROR
+      "ChakraCore not found. Pass -DEDGEHTML_CHAKRA_ROOT=/path/to/ChakraCoreFiles "
+      "(containing include/ChakraCore.h and lib/libChakraCore.so), or configure with "
+      "-DEDGEHTML_WITH_CHAKRA=OFF.")
+  endif()
+endif()
+
 add_library(edgehtml_recon STATIC
-  src/types.cpp
-  src/uri.cpp
-  src/command_line.cpp
-  src/activation_args.cpp
-  src/protocol_args.cpp
-  src/url_utils.cpp
-  src/policy.cpp
-  src/reader_theme.cpp
+  lib/types.cpp
+  lib/uri.cpp
+  lib/command_line.cpp
+  lib/activation_args.cpp
+  lib/protocol_args.cpp
+  lib/url_utils.cpp
+  lib/policy.cpp
+  lib/reader_theme.cpp
+  lib/js_runtime.cpp
 )
 target_include_directories(edgehtml_recon PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
+
+if(EDGEHTML_WITH_CHAKRA)
+  target_compile_definitions(edgehtml_recon PUBLIC EDGEHTML_HAVE_CHAKRA=1)
+  target_include_directories(edgehtml_recon SYSTEM PRIVATE ${EDGEHTML_CHAKRA_INCLUDE_DIR})
+  target_link_libraries(edgehtml_recon PUBLIC ${EDGEHTML_CHAKRA_LIBRARY})
+endif()
 
 if(MSVC)
   target_compile_options(edgehtml_recon PRIVATE /W4 /utf-8)
@@ -25,8 +51,18 @@ endif()
 
 add_executable(edgehtml-recon tools/edgehtml_recon.cpp)
 target_link_libraries(edgehtml-recon PRIVATE edgehtml_recon)
+set_target_properties(edgehtml-recon PROPERTIES OUTPUT_NAME "msedge+")
+install(TARGETS edgehtml-recon RUNTIME DESTINATION bin)
 
 enable_testing()
 add_executable(edgehtml_recon_tests tests/test_main.cpp)
 target_link_libraries(edgehtml_recon_tests PRIVATE edgehtml_recon)
 add_test(NAME edgehtml_recon_tests COMMAND edgehtml_recon_tests)
+
+if(EDGEHTML_WITH_CHAKRA)
+  get_filename_component(_chakra_lib_dir "${EDGEHTML_CHAKRA_LIBRARY}" DIRECTORY)
+  set_target_properties(edgehtml-recon edgehtml_recon_tests PROPERTIES
+    BUILD_RPATH "$ORIGIN/../lib/msedge+;${_chakra_lib_dir}")
+  set_target_properties(edgehtml-recon PROPERTIES
+    INSTALL_RPATH "$ORIGIN/../lib/msedge+")
+endif()

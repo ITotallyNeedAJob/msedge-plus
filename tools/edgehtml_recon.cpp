@@ -2,11 +2,14 @@
 //
 // Small CLI front-end for the reconstructed Edge shell subsystems.
 #include <cstdlib>
+#include <fstream>
 #include <iostream>
+#include <sstream>
 #include <string>
 #include <vector>
 
 #include "edgehtml/activation_args.h"
+#include "edgehtml/js_runtime.h"
 #include "edgehtml/policy.h"
 #include "edgehtml/protocol_args.h"
 #include "edgehtml/reader_theme.h"
@@ -148,12 +151,54 @@ int cmd_service_tab_settings(int argc, char** argv) {
   return 0;
 }
 
+int cmd_js(int argc, char** argv) {
+  if (argc < 3) {
+    std::cerr << "usage: msedge+ js <script> | -e <script> | --file <path>\n";
+    return 2;
+  }
+  std::string script;
+  std::string source_name = "<eval>";
+  std::string mode = argv[2];
+  if (mode == "--file" || mode == "-f") {
+    if (argc < 4) {
+      std::cerr << "usage: msedge+ js --file <path>\n";
+      return 2;
+    }
+    source_name = argv[3];
+    std::ifstream in(argv[3], std::ios::binary);
+    if (!in) {
+      std::cerr << "error: cannot open " << argv[3] << "\n";
+      return 1;
+    }
+    std::ostringstream buffer;
+    buffer << in.rdbuf();
+    script = buffer.str();
+  } else if (mode == "-e" || mode == "--eval") {
+    if (argc < 4) {
+      std::cerr << "usage: msedge+ js -e <script>\n";
+      return 2;
+    }
+    script = argv[3];
+  } else {
+    script = argv[2];
+  }
+  JsRuntime runtime;
+  JsEvalResult r = runtime.eval(script, source_name);
+  if (!r.output.empty()) std::cout << r.output;
+  if (!r.ok) {
+    std::cerr << "error: " << r.error << "\n";
+    return 1;
+  }
+  if (!r.value.empty() && r.value != "undefined") std::cout << r.value << "\n";
+  return 0;
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
   if (argc < 2) {
-    std::cerr << "usage: edgehtml-recon <parse-args|parse-protocol|url-kind|theme|"
-                 "service-tab-settings> ...\n";
+    std::cerr << "usage: msedge+ <parse-args|parse-protocol|url-kind|theme|"
+                 "service-tab-settings|js> ...\n";
     return 2;
   }
   std::string cmd = argv[1];
@@ -162,6 +207,7 @@ int main(int argc, char** argv) {
   if (cmd == "url-kind") return cmd_url_kind(argc, argv);
   if (cmd == "theme") return cmd_theme(argc, argv);
   if (cmd == "service-tab-settings") return cmd_service_tab_settings(argc, argv);
+  if (cmd == "js") return cmd_js(argc, argv);
   std::cerr << "unknown command: " << cmd << "\n";
   return 2;
 }

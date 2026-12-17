@@ -1,19 +1,24 @@
 # Maintainer: skid <skid@localhost>
 pkgname=msedge+
 pkgver=1.0.0
-pkgrel=2
-pkgdesc="MSEdge+ - native C++17 reconstruction of recovered Microsoft Edge legacy shell subsystems"
+pkgrel=3
+pkgdesc="MSEdge+ - native C++17 reconstruction of recovered Microsoft Edge legacy shell subsystems with ChakraCore"
 arch=('x86_64')
 license=('MIT')
 depends=('glibc' 'gcc-libs')
 makedepends=('cmake' 'ninja' 'gcc')
-source=()
-sha256sums=()
+_chakraver=1.11.24
+source=(
+  "chakracore-$_chakraver-linux-x64.tar.gz::https://chakra-core.shortdev.de/releases/v${_chakraver}/cc_linux_x64_1_11_24.tar.gz"
+)
+sha256sums=('939283618139D6C4223842D79C176C3691296BCE5368D54CB9805616A94EB605')
 
 build() {
+  rm -rf "$startdir/build-pkg"
   cmake -S "$startdir" -B "$startdir/build-pkg" -G Ninja \
     -DCMAKE_BUILD_TYPE=Release \
-    -DCMAKE_INSTALL_PREFIX=/usr
+    -DCMAKE_INSTALL_PREFIX=/usr \
+    -DEDGEHTML_CHAKRA_ROOT="$srcdir/ChakraCoreFiles"
   cmake --build "$startdir/build-pkg"
 }
 
@@ -22,7 +27,9 @@ check() {
 }
 
 package() {
-  install -Dm755 "$startdir/build-pkg/edgehtml-recon" "$pkgdir/usr/bin/msedge+"
+  cmake --install "$startdir/build-pkg" --prefix "$pkgdir/usr"
+  install -Dm644 "$srcdir/ChakraCoreFiles/lib/libChakraCore.so" "$pkgdir/usr/lib/msedge+/libChakraCore.so"
+  install -Dm644 "$srcdir/ChakraCoreFiles/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/ChakraCore-LICENSE"
   install -Dm644 "$startdir/data/msedge+.desktop" "$pkgdir/usr/share/applications/msedge+.desktop"
   install -Dm644 "$startdir/data/msedge+.svg" "$pkgdir/usr/share/icons/hicolor/scalable/apps/msedge+.svg"
   install -Dm644 "$startdir/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"

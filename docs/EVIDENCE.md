@@ -22,12 +22,12 @@ Original source: `d:\os\src\shellcommon\inetcore\spartan\sharedcontrols\activati
 
 | Function | Address | Evidence file | Reconstruction | Confidence |
 |---|---|---|---|---|
-| `ActivationArgsParser::ParseArguments` | `0x14002d3c0` | `parseargs/functions/0x14002d3c0.c` | `src/activation_args.cpp:parse_arguments` | A (registry lookup hook: B) |
-| `ActivationArgsParser::StartsWithCaseInsensitive` | `0x14000adb0` | `activation/functions/0x14000adb0.c` | `src/types.cpp:starts_with_case_insensitive` | A |
-| `ActivationArgsParser::EqualsCaseInsensitive` | `0x14000ac24` | `activation/functions/0x14000ac24.c` | `src/types.cpp:equals_case_insensitive` | A |
-| `ActivationArgs::GetActivationArguments` | `0x14002d0b4` | `activation_args/functions/0x14002d0b4.c` | `src/activation_args.cpp:get_activation_arguments` | A/B (HVSI + policy injected) |
-| `ActivationArgs::GetCommandLineArguments` | `0x14030df4c` | `activation_args_cli/functions/0x14030df4c.c` | `src/activation_args.cpp:get_command_line_arguments` | A |
-| `ActivationArgs::ValidateInPrivate` | `0x14030dffc` | `activation_args_cli/functions/0x14030dffc.c` | `src/activation_args.cpp:get_command_line_arguments` | A |
+| `ActivationArgsParser::ParseArguments` | `0x14002d3c0` | `parseargs/functions/0x14002d3c0.c` | `lib/activation_args.cpp:parse_arguments` | A (registry lookup hook: B) |
+| `ActivationArgsParser::StartsWithCaseInsensitive` | `0x14000adb0` | `activation/functions/0x14000adb0.c` | `lib/types.cpp:starts_with_case_insensitive` | A |
+| `ActivationArgsParser::EqualsCaseInsensitive` | `0x14000ac24` | `activation/functions/0x14000ac24.c` | `lib/types.cpp:equals_case_insensitive` | A |
+| `ActivationArgs::GetActivationArguments` | `0x14002d0b4` | `activation_args/functions/0x14002d0b4.c` | `lib/activation_args.cpp:get_activation_arguments` | A/B (HVSI + policy injected) |
+| `ActivationArgs::GetCommandLineArguments` | `0x14030df4c` | `activation_args_cli/functions/0x14030df4c.c` | `lib/activation_args.cpp:get_command_line_arguments` | A |
+| `ActivationArgs::ValidateInPrivate` | `0x14030dffc` | `activation_args_cli/functions/0x14030dffc.c` | `lib/activation_args.cpp:get_command_line_arguments` | A |
 | `HandleUrl` | `0x14030ea00` | `parser_handlers/functions/0x14030ea00.c` | `handle_url` | A |
 | `HandlePreLaunch` | `0x14030e9c0` | `parser_handlers/functions/0x14030e9c0.c` | `handle_prelaunch` | A |
 | `HandleSavedToSavedPicturesNotification` | `0x14030e9e0` | `parser_handlers/functions/0x14030e9e0.c` | `handle_saved_to_saved_pictures` | A |
@@ -114,7 +114,7 @@ Command-line table at `0x140e6da70`, 4 entries:
 
 | Function | Address | Evidence file | Reconstruction | Confidence |
 |---|---|---|---|---|
-| `ActivationArgsParser::ParseProtocolArgs` | `0x14000a258` (cold blocks `0x1401dc090..0x1401dc33b`) | `activation/functions/0x14000a258.c` | `src/protocol_args.cpp:parse_protocol_args` | A |
+| `ActivationArgsParser::ParseProtocolArgs` | `0x14000a258` (cold blocks `0x1401dc090..0x1401dc33b`) | `activation/functions/0x14000a258.c` | `lib/protocol_args.cpp:parse_protocol_args` | A |
 | `ActivationArgsParser::ParseLaunchFlags` | `0x14000a778` | `activation/functions/0x14000a778.c` | `parse_launch_flags` | A |
 | `ActivationArgsParser::IsLibraryRedirectionUrl` | `0x14000ab78` | `activation/functions/0x14000ab78.c` | `is_library_redirection_url` | A |
 | `ActivationArgsParser::GetValidNavigationTarget` | `0x14000acd8` | `activation/functions/0x14000acd8.c` | `get_valid_navigation_target` | A |
@@ -122,7 +122,7 @@ Command-line table at `0x140e6da70`, 4 entries:
 | `ActivationArgsParser::ParseBookRelatedProtocolArgs` | `0x14030ec64` | `protocolargs/functions/0x14030ec64.c` | `parse_book_related_protocol_args` | A |
 | `ActivationArgsParser::ParseOtherPathProtocolArgs` | `0x14030f5c4` | `protocolargs/functions/0x14030f5c4.c` | `parse_other_path_protocol_args` | A |
 | `ProtocolActivationArgs::ProtocolActivationArgs` | `0x14000b43c` | `activation/functions/0x14000b43c.c` | default `ProtocolActivationArgs` | A |
-| `IsDeviceFamily` | `0x1408ee6bc` | `urlkiosk/functions/0x1408ee6bc.c` | `src/policy.cpp:is_device_family` | A |
+| `IsDeviceFamily` | `0x1408ee6bc` | `urlkiosk/functions/0x1408ee6bc.c` | `lib/policy.cpp:is_device_family` | A |
 
 Recovered `ProtocolActivationArgs` layout (0x98 bytes): `+0x20` kind (0 none,
 1 URL, 2 library, 3 frame recovery), `+0x24` taskbarPin bool, `+0x25`
@@ -156,7 +156,7 @@ Original source: `d:\os\src\shellcommon\inetcore\spartan\lib\urlutils\urlutils.c
 
 | Function | Address | Evidence file | Reconstruction | Confidence |
 |---|---|---|---|---|
-| `UrlUtils::GetUrlKind` | `0x1408eea64` | `urlkiosk/functions/0x1408eea64.c` | `src/url_utils.cpp:get_url_kind` | A |
+| `UrlUtils::GetUrlKind` | `0x1408eea64` | `urlkiosk/functions/0x1408eea64.c` | `lib/url_utils.cpp:get_url_kind` | A |
 | `IsAboutApplicationGuard` | `0x1408ef0a0` | `urlutils/functions/0x1408ef0a0.c` | `urlutils::is_about_application_guard` | A |
 | `IsAboutCompass` | `0x1408ef0fc` | `urlutils/functions/0x1408ef0fc.c` | `urlutils::is_about_compass` | A |
 | `IsAboutCompat` | `0x1408ef180` | `urlutils/functions/0x1408ef180.c` | `urlutils::is_about_compat` | A |
@@ -257,7 +257,7 @@ Result cached as `2 - allowed` (`1` = allowed).
 
 | Function | Address | Evidence file | Reconstruction | Confidence |
 |---|---|---|---|---|
-| `ReaderThemeUtils::ThemeToResourceString` | `0x1402bfa54` | `theme/functions/0x1402bfa54.c` | `src/reader_theme.cpp:theme_to_resource_keys` / `theme_to_resource_string` | A |
+| `ReaderThemeUtils::ThemeToResourceString` | `0x1402bfa54` | `theme/functions/0x1402bfa54.c` | `lib/reader_theme.cpp:theme_to_resource_keys` / `theme_to_resource_string` | A |
 | `ThemeDataTemplateSelector::SelectTemplateCore` dtors | `0x1402bf907..` | `theme/functions/0x1402bf907.c` … | not reconstructed (XAML template selection glue) | C |
 
 Theme values 1..4 use `LayoutCustomizationPanel_*Theme` (Light, Sepia, Gray,
