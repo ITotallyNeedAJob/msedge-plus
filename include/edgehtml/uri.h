@@ -1,0 +1,80 @@
+// SPDX-License-Identifier: MIT
+#pragma once
+
+#include <cstdint>
+#include <optional>
+#include <stdexcept>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+#include "edgehtml/types.h"
+
+namespace edgehtml {
+
+// Portable stand-in for Windows.Foundation.Uri / IUriRuntimeClass.
+//
+// Reconstructed property semantics are the ones consumed by the shell:
+//   SchemeName  (IUriRuntimeClass vtable+0x88 helper "SchemeName::get")
+//   Path        (vtable+0x68 helper reused as "FamilyName::get" on Uri)
+//   Host        (authority host for hierarchical URIs)
+//   Query       (including leading '?')
+//   QueryParsed (Windows.Foundation.WwwFormUrlDecoder)
+//   AbsoluteUri / AbsoluteCanonicalUri
+//   ToString    (IUriStringable, used for ms-xbl-3d8b930f fallback)
+//
+// Unknown/opaque schemes (microsoft-edge:, about:, read:, ms-xbl-3d8b930f:)
+// keep everything after the colon as the path, splitting a query only when the
+// remainder itself starts with '?' or contains a '?' after the path portion,
+// mirroring how the shell inspects Uri.Path vs Uri.Query.
+class Uri {
+ public:
+  // Throws UriFormatError for inputs that WinRT's Uri constructor rejects.
+  explicit Uri(u16string_view text);
+
+  const u16string& scheme() const { return scheme_; }
+  const u16string& host() const { return host_; }
+  // urlmon IUri::GetDomain equivalent (used by GetIsInAllowedDomainList,
+  // 0x1408ee8bc, which calls IUri vtable slot 10 = GetDomain).
+  u16string domain() const;
+  const u16string& path() const { return path_; }
+  const u16string& query() const { return query_; }
+  const u16string& fragment() const { return fragment_; }
+  const u16string& absolute_uri() const { return absolute_uri_; }
+  // IUriRuntimeClassWithAbsoluteCanonicalUri::AbsoluteCanonicalUri
+  const u16string& absolute_canonical_uri() const { return absolute_uri_; }
+  // IUriStringable::ToString
+  const u16string& to_string() const { return absolute_uri_; }
+
+  // WwwFormUrlDecoder entries (decoded name/value pairs, in order).
+  const std::vector<std::pair<u16string, u16string>>& query_parsed() const {
+    return query_entries_;
+  }
+  // IWwwFormUrlDecoderRuntimeClass::GetFirstValueByName: throws
+  // QueryParameterNotFound when no entry has the exact (case-sensitive) name.
+  const u16string& first_value_by_name(u16string_view name) const;
+
+  struct UriFormatError : std::runtime_error {
+    using std::runtime_error::runtime_error;
+  };
+  struct QueryParameterNotFound : std::runtime_error {
+    using std::runtime_error::runtime_error;
+  };
+
+ private:
+  void parse(u16string_view text);
+
+  u16string scheme_;
+  u16string host_;
+  u16string path_;
+  u16string query_;
+  u16string fragment_;
+  u16string absolute_uri_;
+  std::vector<std::pair<u16string, u16string>> query_entries_;
+};
+
+// Percent-decoding used by WwwFormUrlDecoder ('+' decodes to space).
+u16string www_form_decode(u16string_view input);
+
+}  // namespace edgehtml

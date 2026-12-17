@@ -1,0 +1,95 @@
+# edgehtml-shell-recon
+
+Open-source, buildable C++17 reconstruction of recovered native subsystems of the
+Microsoft Edge legacy ("Spartan"/EdgeHTML) shell, reconstructed function-by-function
+from Hex-Rays pseudocode of `MicrosoftEdge.exe` **44.18362.387.0** (Windows 10 1909,
+AppX package `Microsoft.MicrosoftEdge_8wekyb3d8bbwe`).
+
+This is **not** a mock, a wrapper, or a JavaScript reimplementation. Every behaviour in
+the library is derived from a decompiled native function in the shipped binary; the
+mapping from original address to reconstructed code is in
+[docs/EVIDENCE.md](docs/EVIDENCE.md).
+
+## What is reconstructed
+
+| Subsystem | Original source path (from PDB strings) | Main functions (addresses in `MicrosoftEdge.exe`) |
+|---|---|---|
+| Activation / command-line argument parser | `shellcommon\inetcore\spartan\sharedcontrols\activationargsparser.cpp` | `ActivationArgsParser::ParseArguments` `0x14002d3c0`, `GetActivationArguments` `0x14002d0b4`, `GetCommandLineArguments` `0x14030df4c`, `ValidateInPrivate` `0x14030dffc`, all 16 header handlers and both parser tables (`0x140e3a1d0`, `0x140e6da70`) |
+| Protocol activation parser | same file | `ParseProtocolArgs` `0x14000a258`, `ParseLaunchFlags` `0x14000a778`, `IsLibraryRedirectionUrl` `0x14000ab78`, `GetValidNavigationTarget` `0x14000acd8`, `ParsePartnerCampaignInfoFromUriIfAny` `0x14030fa80`, `ParseBookRelatedProtocolArgs` `0x14030ec64`, `ParseOtherPathProtocolArgs` `0x14030f5c4` |
+| URL classification & service-tab endpoints | `shellcommon\inetcore\spartan\lib\urlutils\urlutils.cpp` | `UrlUtils::GetUrlKind` `0x1408eea64`, all `IsAbout*`/`IsStartFresh` helpers `0x1408ef0a0..0x1408ef480`, `ValidateUrlAsServiceTabEndpoint` `0x1408ef554`, `GetIsInAllowedDomainList` `0x1408ee8bc`, `InitializeNewTabPageServiceTabSettingsHelper` `0x1408eecc4` |
+| Kiosk / InPrivate / HVSI policy | `shellcommon\inetcore\spartan\lib\spartanutil\kioskmodeutil.cpp`, `spartanutil.cpp` | `Kiosk::GetKioskMode` `0x1400104a4`, `InitializeKioskModePolicy` `0x1400e28e0`, `RunningInPrivateKiosk` `0x1400dea18`, `RunningKioskAboveLockscreen` `0x1408ee0cc`, `InPrivateBrowsingAllowed` `0x1408ee350`, `FamilySafetyAllowsInPrivate` `0x1408ee28c`, `BuildActivityReportKeyPath` `0x1408ee0e4`, `TrimString` `0x1408eddac`, `IsQueryEmpty` `0x1408ee3cc`, HVSI checks `0x1408ee04c`/`0x1408ee074` |
+| Reader theme resources | `shellcommon\inetcore\spartan\sharedcontrols\readerthemeutils.cpp` | `ReaderThemeUtils::ThemeToResourceString` `0x1402bfa54` (all 22 themes) |
+
+## What is intentionally out of scope
+
+* The EdgeHTML layout/JS engine itself (`edgehtml.dll`, Chakra) is a Windows system
+  component and is not in the AppX package.
+* XAML/WinRT UI orchestration (`ActivationHelper::HandleOnProtocolActivatedInternal`
+  `0x14000afdc`, `ActivationManager`, view switching) depends on the XAML view manager
+  and is documented in `docs/EVIDENCE.md` but not reconstructed as executable code.
+* WinRT ABI thunks (`__abi_winrt_*`, C++/CX ref-counting) are replaced by portable
+  C++ equivalents (`std::u16string`, `std::vector`, `Uri`, abstract policy sources).
+
+## Build
+
+Requirements: CMake ≥ 3.16 and a C++17 compiler (GCC, Clang or MSVC).
+
+```sh
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build
+ctest --test-dir build --output-on-failure
+```
+
+Artifacts: `build/libedgehtml_recon.a`, `build/edgehtml-recon`, `build/edgehtml_recon_tests`.
+
+## CLI
+
+```sh
+# Activation argument parsing (mode 0)
+./build/edgehtml-recon parse-args activation "-WebNotification -thID:17 -tabID:42 -source:https://example.com/n"
+
+# Command-line parsing (mode 1)
+./build/edgehtml-recon parse-args cmdline "--private --url https://example.com --load-extension C:\\ext"
+
+# Protocol activation parsing
+./build/edgehtml-recon parse-protocol "microsoft-edge:?url=https%3A%2F%2Fexample.com&launchContext1=ctx"
+./build/edgehtml-recon parse-protocol "https://share.microsoft.com/book/12345"
+./build/edgehtml-recon parse-protocol "ms-xbl-3d8b930f://restricted-https/example.com" --device-family 6
+
+# URL kind bitmask and reader-theme resource keys
+./build/edgehtml-recon url-kind "about:flags"
+./build/edgehtml-recon theme 13
+./build/edgehtml-recon service-tab-settings --zh
+```
+
+## Repository layout
+
+```
+include/edgehtml/   public headers
+src/                reconstruction sources
+tests/              309 assertions derived from the decompiled behaviour
+tools/              CLI front-end
+docs/EVIDENCE.md    function/address -> source mapping, confidence and unknowns
+re-analysis/        preserved IDA/Hex-Rays pseudocode exports used as evidence
+Microsoft.MicrosoftEdge_8wekyb3d8bbwe/   original package (read-only input)
+```
+
+## Fidelity notes
+
+* String handling uses UTF-16 (`std::u16string`) to match `HSTRING`/`wchar_t` semantics;
+  `_wcsicmp`/`_wcsnicmp` comparisons are reproduced by `wcsicmp`/`wcsnicmp`.
+* `CommandLineToArgvW` is reproduced with the documented backslash/quote rules.
+* `Windows.Foundation.Uri` is replaced by a portable `Uri` implementing the properties
+  the shell reads (`SchemeName`, `Path`, `Host`, `Domain`, `Query`, `QueryParsed`,
+  `AbsoluteUri`/`AbsoluteCanonicalUri`, `ToString`). `Domain` approximates urlmon
+  `IUri::GetDomain`, which is what `GetIsInAllowedDomainList` compares.
+* Policy and registry inputs are injected through small interfaces
+  (`NotificationActivationRegistry`, `ServiceTabSettingsSource`, `RegistryReader`,
+  `ResourceLoader`) so the reconstructed logic can be exercised without Windows.
+* Where the pseudocode lost an argument (for example string literals inlined into
+  comparison calls), the literals were recovered from the binary's `.rdata`/`.data`
+  at the referenced addresses; see `docs/EVIDENCE.md`.
+
+## License
+
+MIT — see [LICENSE](LICENSE).

@@ -1,0 +1,251 @@
+// SPDX-License-Identifier: MIT
+#include "edgehtml/uri.h"
+
+#include <algorithm>
+#include <cctype>
+
+namespace edgehtml {
+namespace {
+
+bool is_scheme_first(char16_t c) {
+  return (c >= u'A' && c <= u'Z') || (c >= u'a' && c <= u'z');
+}
+bool is_scheme_char(char16_t c) {
+  return is_scheme_first(c) || (c >= u'0' && c <= u'9') || c == u'+' ||
+         c == u'-' || c == u'.';
+}
+
+char16_t lower_ascii(char16_t c) {
+  if (c >= u'A' && c <= u'Z') return static_cast<char16_t>(c - u'A' + u'a');
+  return c;
+}
+
+bool is_hierarchical_scheme(const u16string& scheme) {
+  return scheme == u"http" || scheme == u"https" || scheme == u"ftp" ||
+         scheme == u"file" || scheme == u"ms-appx-web" ||
+         scheme == u"ms-browser-extension" || scheme == u"res" ||
+         scheme == u"ms-appdata" || scheme == u"ms-local-stream" ||
+         scheme == u"shell" || scheme == u"ws" || scheme == u"wss";
+}
+
+int hex_digit(char16_t c) {
+  if (c >= u'0' && c <= u'9') return c - u'0';
+  if (c >= u'a' && c <= u'f') return c - u'a' + 10;
+  if (c >= u'A' && c <= u'F') return c - u'A' + 10;
+  return -1;
+}
+
+}  // namespace
+
+u16string www_form_decode(u16string_view input) {
+  // WwwFormUrlDecoder decodes %XX byte sequences as UTF-8 and '+' as space.
+  std::string bytes;
+  bytes.reserve(input.size());
+  auto append_utf8 = [&](std::uint32_t cp) {
+    if (cp < 0x80) {
+      bytes.push_back(static_cast<char>(cp));
+    } else if (cp < 0x800) {
+      bytes.push_back(static_cast<char>(0xC0 | (cp >> 6)));
+      bytes.push_back(static_cast<char>(0x80 | (cp & 0x3F)));
+    } else {
+      bytes.push_back(static_cast<char>(0xE0 | (cp >> 12)));
+      bytes.push_back(static_cast<char>(0x80 | ((cp >> 6) & 0x3F)));
+      bytes.push_back(static_cast<char>(0x80 | (cp & 0x3F)));
+    }
+  };
+  for (std::size_t i = 0; i < input.size(); ++i) {
+    char16_t c = input[i];
+    if (c == u'+') {
+      bytes.push_back(' ');
+    } else if (c == u'%' && i + 2 < input.size()) {
+      int hi = hex_digit(input[i + 1]);
+      int lo = hex_digit(input[i + 2]);
+      if (hi >= 0 && lo >= 0) {
+        bytes.push_back(static_cast<char>((hi << 4) | lo));
+        i += 2;
+      } else {
+        append_utf8(c);
+      }
+    } else {
+      append_utf8(c);
+    }
+  }
+  return utf8_to_utf16(bytes);
+}
+
+Uri::Uri(u16string_view text) { parse(text); }
+
+void Uri::parse(u16string_view text) {
+  if (text.empty()) throw UriFormatError("empty URI");
+  std::size_t colon = u16string_view::npos;
+  for (std::size_t i = 0; i < text.size(); ++i) {
+    char16_t c = text[i];
+    if (c == u':') {
+      colon = i;
+      break;
+    }
+    if (i == 0 ? !is_scheme_first(c) : !is_scheme_char(c)) break;
+  }
+  if (colon == u16string_view::npos || colon == 0)
+    throw UriFormatError("URI has no scheme");
+  scheme_.assign(text.substr(0, colon));
+  for (char16_t& c : scheme_) c = lower_ascii(c);
+
+  u16string_view rest = text.substr(colon + 1);
+  query_entries_.clear();
+  host_.clear();
+  path_.clear();
+  query_.clear();
+  fragment_.clear();
+
+  auto split_fragment = [&](u16string_view& body) {
+    std::size_t hash = body.find(u'#');
+    if (hash != u16string_view::npos) {
+      fragment_.assign(body.substr(hash + 1));
+      body = body.substr(0, hash);
+    }
+  };
+
+  u16string_view body = rest;
+  split_fragment(body);
+
+  if (is_hierarchical_scheme(scheme_)) {
+    u16string_view authority;
+    if (body.size() >= 2 && body[0] == u'/' && body[1] == u'/') {
+      u16string_view after = body.substr(2);
+      std::size_t slash = after.find(u'/');
+      std::size_t qmark = after.find(u'?');
+      std::size_t cut = std::min(slash == u16string_view::npos ? after.size() : slash,
+                                 qmark == u16string_view::npos ? after.size() : qmark);
+      authority = after.substr(0, cut);
+      body = after.substr(cut);
+    }
+    // userinfo@host:port -> host
+    std::size_t at = authority.rfind(u'@');
+    if (at != u16string_view::npos) authority = authority.substr(at + 1);
+    std::size_t port = authority.rfind(u':');
+    if (port != u16string_view::npos && authority.find(u']') == u16string_view::npos)
+      authority = authority.substr(0, port);
+    host_.assign(authority);
+    for (char16_t& c : host_) c = lower_ascii(c);
+  } else {
+    // Opaque scheme: everything after ':' is path, unless the remainder starts
+    // with '?' (query-only activation like microsoft-edge:?url=...).
+    if (!body.empty() && body[0] == u'?') {
+      path_.clear();
+    } else {
+      std::size_t qmark = body.find(u'?');
+      if (qmark != u16string_view::npos) {
+        path_.assign(body.substr(0, qmark));
+        query_.assign(u"?" + u16string(body.substr(qmark + 1)));
+        body = u16string_view();
+      } else {
+        path_.assign(body);
+        body = u16string_view();
+      }
+    }
+  }
+
+  if (is_hierarchical_scheme(scheme_)) {
+    std::size_t qmark = body.find(u'?');
+    if (qmark != u16string_view::npos) {
+      query_.assign(body.substr(qmark));
+      path_.assign(body.substr(0, qmark));
+    } else {
+      path_.assign(body);
+    }
+  } else if (body.size() > 0 && body[0] == u'?') {
+    query_.assign(body);
+  }
+
+  // Rebuild canonical absolute URI (scheme and host lower-cased).
+  absolute_uri_ = scheme_ + u":";
+  if (is_hierarchical_scheme(scheme_) && !host_.empty()) {
+    absolute_uri_ += u"//" + host_;
+  }
+  absolute_uri_ += path_ + query_;
+  if (!fragment_.empty() || text.find(u'#') != u16string_view::npos)
+    absolute_uri_ += u"#" + fragment_;
+
+  // WwwFormUrlDecoder entries.
+  if (!query_.empty() && query_[0] == u'?') {
+    u16string_view q = u16string_view(query_).substr(1);
+    std::size_t start = 0;
+    while (start <= q.size()) {
+      std::size_t amp = q.find(u'&', start);
+      u16string_view entry = amp == u16string_view::npos
+                                 ? q.substr(start)
+                                 : q.substr(start, amp - start);
+      if (!entry.empty()) {
+        std::size_t eq = entry.find(u'=');
+        if (eq == u16string_view::npos) {
+          query_entries_.emplace_back(www_form_decode(entry), u16string());
+        } else {
+          query_entries_.emplace_back(www_form_decode(entry.substr(0, eq)),
+                                      www_form_decode(entry.substr(eq + 1)));
+        }
+      }
+      if (amp == u16string_view::npos) break;
+      start = amp + 1;
+    }
+  }
+}
+
+const u16string& Uri::first_value_by_name(u16string_view name) const {
+  for (const auto& entry : query_entries_) {
+    if (entry.first == name) return entry.second;
+  }
+  throw QueryParameterNotFound("query parameter not found");
+}
+
+u16string Uri::domain() const {
+  // Approximation of urlmon IUri::GetDomain: the registrable domain (public
+  // suffix + 1 label). Handles IPv4 literals and common two-label ccTLD
+  // suffixes; otherwise the last two labels are used.
+  if (host_.empty()) return u16string();
+  bool all_digits_and_dots = true;
+  for (char16_t c : host_) {
+    if (!((c >= u'0' && c <= u'9') || c == u'.')) {
+      all_digits_and_dots = false;
+      break;
+    }
+  }
+  if (all_digits_and_dots) return host_;
+
+  std::vector<u16string_view> labels;
+  std::size_t start = 0;
+  while (start <= host_.size()) {
+    std::size_t dot = host_.find(u'.', start);
+    u16string_view label = dot == u16string::npos
+                               ? u16string_view(host_).substr(start)
+                               : u16string_view(host_).substr(start, dot - start);
+    if (!label.empty()) labels.push_back(label);
+    if (dot == u16string::npos) break;
+    start = dot + 1;
+  }
+  if (labels.size() <= 2) return host_;
+
+  static const char16_t* const kTwoLabelSuffixes[] = {
+      u"com.cn", u"net.cn", u"org.cn", u"gov.cn", u"com.hk", u"com.tw",
+      u"co.uk",  u"org.uk", u"co.jp",  u"ne.jp",  u"or.jp",  u"co.kr",
+      u"com.au", u"net.au", u"com.br", u"co.in",  u"com.sg", u"com.mx",
+      u"com.ru", u"co.za",  u"com.tr", u"com.ar", u"com.my", u"com.vn",
+      u"co.id",  u"co.th",  u"com.ph", u"com.pk", u"com.eg", u"com.sa",
+      u"com.ua", u"com.pl", u"com.es", u"com.pt", u"com.gr", u"com.co",
+  };
+  u16string last_two =
+      u16string(labels[labels.size() - 2]) + u"." + u16string(labels.back());
+  bool two_label_suffix = false;
+  for (const char16_t* suffix : kTwoLabelSuffixes) {
+    if (equals_case_insensitive(last_two, suffix)) {
+      two_label_suffix = true;
+      break;
+    }
+  }
+  if (two_label_suffix && labels.size() >= 3) {
+    return u16string(labels[labels.size() - 3]) + u"." + last_two;
+  }
+  return last_two;
+}
+
+}  // namespace edgehtml
