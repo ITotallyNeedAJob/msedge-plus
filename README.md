@@ -21,6 +21,8 @@ mapping from original address to reconstructed code is in
 | Kiosk / InPrivate / HVSI policy | `shellcommon\inetcore\spartan\lib\spartanutil\kioskmodeutil.cpp`, `spartanutil.cpp` | `Kiosk::GetKioskMode` `0x1400104a4`, `InitializeKioskModePolicy` `0x1400e28e0`, `RunningInPrivateKiosk` `0x1400dea18`, `RunningKioskAboveLockscreen` `0x1408ee0cc`, `InPrivateBrowsingAllowed` `0x1408ee350`, `FamilySafetyAllowsInPrivate` `0x1408ee28c`, `BuildActivityReportKeyPath` `0x1408ee0e4`, `TrimString` `0x1408eddac`, `IsQueryEmpty` `0x1408ee3cc`, HVSI checks `0x1408ee04c`/`0x1408ee074` |
 | Reader theme resources | `shellcommon\inetcore\spartan\sharedcontrols\readerthemeutils.cpp` | `ReaderThemeUtils::ThemeToResourceString` `0x1402bfa54` (all 22 themes) |
 | JavaScript runtime | ChakraCore 1.11.24 (open-source `chakra-core/ChakraCore`) | `lib/js_runtime.cpp` wraps the JsRT C API (`JsCreateRuntime`, `JsCreateContext`, `JsRun`, exception metadata) and exposes `print()` / `console.log()` to scripts |
+| Colour value parser / formatter (`CColorValue`) | `colorval.obj` in `edgehtml.dll` | `FromHtmlString` `0x18043d9a0`, `HexColor` `0x18043dae0`, `NameColor` `0x180440548`, `FormatBuffer` `0x1801cac00`, `GetHSLFromRGB` `0x1801cc260`, `CompositeSourceOver` `0x1802f7aa4`, `GetColorValueFromString` `0x1807f51a0`; 148 CSS + 29 system colour entries |
+| HTML5 tokenizer (`CHtml5Tokenizer`) | `html5tokenizer.obj` in `edgehtml.dll` | `ParseBuffer` `0x1804f9fb0`, 69-entry state table `0x1816eaf70`, 2,125 named character references `0x18131cc70`, 32-entry Latin-1 replacement table `0x18154c5b0`, all state/EOF handlers |
 
 ## What is intentionally out of scope
 
@@ -77,6 +79,15 @@ The Arch package (`PKGBUILD`) fetches the ChakraCore 1.11.24 Linux x64 release
 ./build/msedge+ theme 13
 ./build/msedge+ service-tab-settings --zh
 
+# EdgeHTML colour parsing/formatting (CColorValue)
+./build/msedge+ color rebeccapurple
+./build/msedge+ color '#0f0' --lenient
+
+# EdgeHTML HTML5 tokenizer (CHtml5Tokenizer)
+./build/msedge+ tokenize '<div id="a" class=x>Hi &amp; bye</div>'
+./build/msedge+ tokenize --file page.html
+./build/msedge+ tokenize '</style>x' --state 4
+
 # ChakraCore JavaScript evaluation
 ./build/msedge+ js -e 'print("hello from ChakraCore", 1 + 2); 6 * 7'
 ./build/msedge+ js --file script.js
@@ -89,7 +100,7 @@ decompilation exports are kept separately in the sibling `../source-material/`
 directory (not part of this repository and not required to build MSEdge+).
 
 ```
-include/edgehtml/   public headers (including js_runtime.h and color_value.h)
+include/edgehtml/   public headers (including js_runtime.h, color_value.h and html_tokenizer.h)
 lib/                reconstruction sources (including ChakraCore JsRT wrapper)
 tests/              assertions derived from decompiled behaviour + ChakraCore
 tools/              CLI front-end

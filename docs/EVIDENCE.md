@@ -323,3 +323,168 @@ Values outside 1..22 hit `wil::details::in1diag3::_FailFast_Unexpected`
 | `decompile_all` `activation_args_cli` | `ev_2e6bbe3336727e3c794e6b9663175be53af80d67c5957778bb617b7de966f334` |
 | `procedure_pseudo_code` `0x140051390` (`-pinnedSite`) | `ev_62b7cb338cf8cba003ff002d0031fa0cce72f17cdf80dc9fecc86371fe8c3750` |
 | `xrefs` `0x140a73168` (`restricted-`) | `ev_8cbbbec57e2f91fe626d29a15e45af8a49a3695e529c9214b2950e73726b7869` |
+
+## 9. EdgeHTML engine (`edgehtml.dll` 11.00.17763.9623)
+
+Target: `../source-material/edgehtml/edgehtml.dll`, PE32+ x86-64, image base
+`0x180000000`, 26,809,856 bytes, SHA-256
+`47ffe4f7c275012fac148b1d83ba41c0a6a9861a54cc0631df0ac71fe5617a98`, file version
+`11.00.17763.9623` (Windows 10 1809). Source module names recovered from the PDB
+stream include `colorval.obj`, `html5tokenizer.obj`, `html5parser.obj`,
+`html5treeconstructor.obj`, `cssparser.obj` and `css3calc.obj`. Addresses below are
+virtual addresses in `edgehtml.dll`.
+
+### 9.1 Colour value subsystem (`CColorValue`)
+
+| Function | Address | Reconstruction |
+|---|---|---|
+| `CColorValue::FromHtmlString` | `0x18043d9a0` | `CColorValue::from_html_string` |
+| `CColorValue::HexColor` | `0x18043dae0` | `CColorValue::hex_color` |
+| `CColorValue::NameColor` | `0x180440548` | `CColorValue::name_color` |
+| `CompareColorValuePairsByName` | `0x180515e40` | `compare_color_name` (binary search) |
+| `CColorValue::FindByIndex` | `0x1801cc244` | `css_color_entry_by_index` / `system_color_entry_by_index` |
+| `CColorValue::IsValid` | `0x1802e57b8` | `CColorValue::is_valid` |
+| `CColorValue::IsDefined` | `0x18035db50` | `CColorValue::is_defined` |
+| `CColorValue::IsUnsetColor` | `0x1807a8588` | `CColorValue::is_unset_color` |
+| `CColorValue::HasDirectColorRef` | `0x180429b88` | `CColorValue::has_direct_color_ref` |
+| `CColorValue::GetPureColorRef` | `0x180428f20` | `CColorValue::get_pure_color_ref` |
+| `CColorValue::GetColorRef` | `0x1804289a4` | `CColorValue::get_color_ref` |
+| `CColorValue::GetAlpha` | `0x18042a4a0` | `CColorValue::get_alpha` |
+| `CColorValue::GetColorChannels` | `0x180428e30` | `CColorValue::get_color_channels` |
+| `CColorValue::GetHexColorLength` | `0x1801caee4` | `CColorValue::get_hex_color_length` |
+| `CColorValue::GetStringFormat` | `0x1801cae60` | `CColorValue::get_string_format` |
+| `CColorValue::FormatBuffer` | `0x1801cac00` | `CColorValue::format_buffer` / `format` |
+| `CColorValue::GetHSLFromRGB` | `0x1801cc260` | `CColorValue::get_hsl_from_rgb` |
+| `CColorValue::CompositeSourceOver` | `0x1802f7aa4` | `CColorValue::composite_source_over` |
+| `GetColorValueFromString` | `0x1807f51a0` | `get_color_value_from_string` |
+
+Tables extracted verbatim from the image:
+
+* `g_CssColorTable`: 148 entries (name, length, `0x00BBGGRR` colour, table index),
+  including `rebeccapurple` (index 119, `0x993366`) and `-ms-hotlight`
+  (index 0, `0x00001A`).
+* `g_SystemColorTable`: 29 entries (name, length, `GetSysColor` index, table index).
+
+Value layout (`8` bytes): DWORD BGR colour at `+0`, type byte at `+3`, float alpha
+at `+4`. Types 0..20 and 255 match the original enum (`Direct`, `Rgba`, `Hex1..6`,
+`Transparent`, `Invert`, `CurrentColor`, `CssNamed`, `SystemNamed`, `SystemIndex`,
+`Unset`, `Reserved15`, `Rgb`, `RgbaExplicit`, `Hsl`, `Hsla`,
+`TransparentExplicit`, `Invalid`). `ParsingFlags` bits: `AllowInvert=1`,
+`Lenient=2`, `HexFallback=4`, `NoTrim=8`. `GetSysColor` is injected through
+`set_system_color_provider`; the default palette approximates Windows 10 1809.
+`FormatBuffer` capacity handling mirrors `StringCchCopyNW`/`StringCchPrintfW`
+(`STRSAFE_E_INSUFFICIENT_BUFFER` and the `hex_length + 2` capacity cap); unsupported
+types hit `Abandonment::Fail` (`std::logic_error` in the reconstruction).
+
+### 9.2 HTML5 tokenizer (`CHtml5Tokenizer`)
+
+| Function | Address | Reconstruction |
+|---|---|---|
+| `CHtml5Tokenizer::CHtml5Tokenizer` | `0x1804c3368` | `CHtml5Tokenizer::CHtml5Tokenizer` |
+| `CHtml5Tokenizer::~CHtml5Tokenizer` | `0x1804bc54c` | implicit |
+| `ParseBuffer` | `0x1804f9fb0` | `run_parse_loop` |
+| `Data_StateHandler` (also RCDATA) | `0x1804f98d0` | `data_state` |
+| `RAWTEXT_StateHandler` (RAWTEXT/ScriptData/PLAINTEXT) | `0x1804fa3b0` | `rawtext_state` |
+| `TagOpen_StateHandler` | `0x1804303a0` | `tag_open_state` |
+| `TagName_StateHandler` | `0x18034aa80` | `tag_name_state` |
+| `EndTagOpen_StateHandler` | `0x180430100` | `end_tag_open_state` |
+| `RCDATALessThanSign_StateHandler` (RCDATA/RAWTEXT/Script `<`) | `0x180511d60` | `less_than_sign_state` |
+| `RCDATAEndTagOpen_StateHandler` | `0x180430bb0` | `end_tag_open_state` |
+| `RCDATAEndTagName_StateHandler` | `0x180430e10` | `end_tag_name_state` |
+| `ScriptDataEscapeStart_StateHandler` | `0x180511c90` | `script_escape_start_state` |
+| `ScriptDataEscaped_StateHandler` | `0x1802c6cc0` | `script_escaped_state` |
+| `ScriptDataEscapedDashDash_StateHandler` | `0x1802e7d50` | `script_escaped_dash_dash_state` |
+| `ScriptDataEscapedLessThanSign_StateHandler` | `0x180c406c0` | `script_escaped_less_than_sign_state` |
+| `ScriptDataDoubleEscapeStart_StateHandler` | `0x180c404c0` | `script_double_escape_state` |
+| `ScriptDataDoubleEscapedLessThanSign_StateHandler` | `0x180c40630` | `script_double_escaped_less_than_sign_state` |
+| `BeforeAttributeName_StateHandler` | `0x18038b990` | `before_attribute_name_state` |
+| `AttributeName_StateHandler` | `0x180503640` | `attribute_name_state` |
+| `AfterAttributeName_StateHandler` | `0x1802f4c10` | `after_attribute_name_state` |
+| `BeforeAttributeValue_StateHandler` | `0x180430cb0` | `before_attribute_value_state` |
+| `AttributeValue_StateHandler` | `0x18038bb80` | `attribute_value_quoted_state` |
+| `AttributeValueUnquoted_StateHandler` | `0x1801de300` | `attribute_value_unquoted_state` |
+| `AfterAttributeValueQuoted_StateHandler` | `0x18034a880` | `after_attribute_value_quoted_state` |
+| `SelfClosingStartTag_StateHandler` | `0x18054a400` | `self_closing_start_tag_state` |
+| `BogusComment_StateHandler` | `0x180c3fbc0` | `bogus_comment_state` |
+| `MarkupDeclarationOpen_StateHandler` | `0x180430720` | `markup_declaration_open_state` |
+| `CommentStart_StateHandler` | `0x18055c1f0` | `comment_start_state` |
+| `CommentStartDash_StateHandler` | `0x18031eae0` | `comment_start_dash_state` |
+| `Comment_StateHandler` | `0x18050b390` | `comment_state` |
+| `CommentEndDash_StateHandler` | `0x180430b30` | `comment_end_dash_state` |
+| `CommentEnd_StateHandler` | `0x1804f7d00` | `comment_end_state` |
+| `CommentEndBang_StateHandler` | `0x180c3fe20` | `comment_end_bang_state` |
+| `DOCTYPE_StateHandler` | `0x18056a490` | `doctype_state` |
+| `BeforeDOCTYPEName_StateHandler` | `0x180559430` | `before_doctype_name_state` |
+| `DOCTYPEName_StateHandler` | `0x18054f060` | `doctype_name_state` |
+| `AfterDOCTYPEName_StateHandler` | `0x18030cfa0` | `after_doctype_name_state` |
+| `DOCTYPEBetweenKeywordAndIdentifier_StateHandler` | `0x1802d11a0` | `doctype_keyword_or_identifier_state` |
+| `DOCTYPEQuotedIdentifier_StateHandler` | `0x180289080` | `doctype_quoted_identifier_state` |
+| `AfterDOCTYPESystemIdentifier_StateHandler` | `0x180309a20` | `after_doctype_system_identifier_state` |
+| `BogusDOCTYPE_StateHandler` | `0x180c3fc10` | `bogus_doctype_state` |
+| `CDataSection_StateHandler` | `0x180c3fc70` | `cdata_section_state` |
+| `MSDetectPublicOrSystemKeyword_StateHandler` | `0x1802b6f90` | `ms_detect_public_or_system_keyword_state` |
+| `CharacterReferenceInData_StateHandler` | `0x180431040` | `character_reference_state` |
+| `ConsumeACharacterReference` | `0x180431080` | `consume_character_reference` |
+| `ValidateNumericCharacterReference` | `0x180252360` | `validate_numeric_character_reference` |
+| `AccumulateChar` | `0x1804308a8` | `accumulate_char` |
+| `HandleWhitespace` | `0x180c4010c` | `handle_whitespace` |
+| `PushRawTextAsToken` | `0x18043185c` | `push_raw_text` |
+| `EmitCharacterToken` | `0x1804fa610` | `emit_character_token` |
+| `EmitElementToken` | `0x18034cd70` | `emit_element_token` |
+| `CreateElementToken` | `0x1804318e4` | `start_element_token` |
+| `SetTagName` | `0x18034b0b0` | `set_tag_name` |
+| `FlushAttrName()` | `0x1802e463c` | `flush_attribute_name` |
+| `FlushAttrName(str,len)` | `0x1805594e4` | `set_attribute_name_literal` |
+| `StartAttribute` | `0x180559528` | `create_attribute` |
+| `StartAttrValue` | `0x1802515f8` | `start_attribute_value` |
+| `FlushAttrValue` | `0x180432cd0` | `flush_attribute_value` |
+| `EmitCommentToken` | `0x1804f7dc8` | `emit_comment_token` |
+| `EmitDOCTYPEToken` | `0x18054f0f8` | `emit_doctype_token` |
+| `EmitEmptyDOCTYPEToken` | `0x180c3ff1c` | `emit_empty_doctype_token` |
+| `CleanupCurrentHtmTag` | `0x18054f14c` | `cleanup_current_tag` |
+| `ReplayToken` | `0x180c40418` | pause/replay state |
+| `EmitEOF` | `0x1804fa7ac` | `push_eof_token` |
+| `Data_EOFHandler` | `0x1804f9850` | `data_eof_handler` |
+| `CharacterReferenceInData_EOFHandler` | `0x1802a6a10` | `character_reference_eof_handler` |
+| `BogusCommentEOFHandler` | `0x180c3fb70` | `bogus_comment_eof_handler` |
+| `CDataSectionEOFHandler` | `0x180c3fc40` | `cdata_section_eof_handler` |
+| `EmitTokenDOCTYPEEOFHandler` | `0x180c3ff60` | `emit_token_doctype_eof_handler` |
+| `EmptyDOCTYPEEOFHandler` | `0x180c3ffd0` | `empty_doctype_eof_handler` |
+| `EndTagOpen_EOFHandler` | `0x180c40030` | `end_tag_open_eof_handler` |
+| `FlushAttrValueDOCTYPEEOFHandler` | `0x180c400b0` | `flush_attr_value_doctype_eof_handler` |
+| `ParseErrorEmitReconsumeEOFHandler` | `0x180c401a0` | `parse_error_emit_reconsume_eof_handler` |
+| `ParseErrorReconsumeEOFHandler` | `0x180c401e0` | `parse_error_reconsume_eof_handler` |
+| `RCDATAEndTagName_EOFHandler` | `0x180c40230` | `end_tag_name_eof_handler` |
+| `RCDATAEndTagOpen_EOFHandler` | `0x180c40300` | `end_tag_open_eof_handler` |
+| `RCDATALessThanSign_EOFHandler` | `0x180c40390` | `less_than_sign_eof_handler` |
+| `TagOpen_EOFHandler` | `0x180c40800` | `tag_open_eof_handler` |
+| `ReconsumeInScriptDataEOFHandler` | `0x18057cf30` | `reconsume_in_script_data_eof_handler` |
+
+Extracted tables:
+
+* `s_aryTokenizerStates` at `0x1816eaf70` (69 entries, stride 32 bytes: state name
+  pointer, state handler, EOF handler, flags bit 0 = emit pending character token
+  at end of `ParseBuffer`). Names, handler addresses, EOF addresses and flags are
+  embedded verbatim in `lib/html_tokenizer_tables.inc` and exposed via
+  `state_table_size`, `state_name`, `state_flags`, `state_handler_address`,
+  `state_eof_handler_address`.
+* `s_aryNamedReferences` at `0x18131cc70` (2,125 entries, stride 24: name, flag
+  `requires_semicolon`, codepoint1, codepoint2) embedded in
+  `lib/html_tokenizer_tables.inc`.
+* `s_aryNumericReferenceReplacements` at `0x18154c5b0` (32 entries, Windows-1252
+  C1 replacements `0x80..0x9F`, e.g. `0x80 -> U+20AC`, `0x9F -> U+0178`).
+
+`ParseBuffer` behaviour: tracks pending CR so CRLF normalizes to one LF; maps
+`U+FDEF` to `U+FFFD`; clears the reconsume flag before dispatch; calls the state
+handler through the table; increments the input index unless the handler requested
+reconsume; at exit emits the pending character token when the state's flag bit 0 is
+set, then runs the EOF handler chain. `Data_StateHandler` coalesces ASCII runs and
+handles whitespace, `&` (state 1/3), `<` (state 7/10) and NUL (parse error 1405).
+`ParseErrorReconsumeEOFHandler` clears the 1,024-character buffer before switching to
+Data and reconsuming, so an unfinished start tag at EOF emits only the EOF token
+(plus parse error 1411).
+
+Limitations: the tokenizer is standalone; the tree constructor is responsible for
+switching to RCDATA/RAWTEXT/ScriptData and for providing the "appropriate end tag"
+name (available through the `last_start_tag_name` overload). The full HTML5 parser,
+tree constructor, DOM and CSS layout are not yet reconstructed.

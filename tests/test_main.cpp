@@ -14,6 +14,7 @@
 #include "edgehtml/activation_args.h"
 #include "edgehtml/color_value.h"
 #include "edgehtml/command_line.h"
+#include "edgehtml/html_tokenizer.h"
 #include "edgehtml/js_runtime.h"
 #include "edgehtml/policy.h"
 #include "edgehtml/protocol_args.h"
@@ -953,6 +954,174 @@ void test_js_runtime() {
 #endif
 }
 
+
+void test_html_tokenizer() {
+  // Extracted state table / reference tables.
+  CHECK(CHtml5Tokenizer::state_table_size() == 69);
+  CHECK(std::string(CHtml5Tokenizer::state_name(0)) == "Data");
+  CHECK(std::string(CHtml5Tokenizer::state_name(67)) == "CDataSectionState");
+  CHECK(CHtml5Tokenizer::state_flags(0) == 1u);
+  CHECK(CHtml5Tokenizer::state_flags(4) == 1u);
+  CHECK(CHtml5Tokenizer::state_flags(7) == 0u);
+  CHECK(CHtml5Tokenizer::state_handler_address(0) == 0x1804f98d0ull);
+  CHECK(CHtml5Tokenizer::state_eof_handler_address(0) == 0x1804f9850ull);
+  CHECK(CHtml5Tokenizer::named_reference_count() == 2125);
+  CHECK(CHtml5Tokenizer::latin1_control_mapping_count() == 32);
+  CHECK(CHtml5Tokenizer::latin1_control_mapping(0) == 0x20ACu);
+  CHECK(CHtml5Tokenizer::latin1_control_mapping(31) == 0x0178u);
+
+  CHtml5Tokenizer tok;
+  // Start tag with attributes, end tag, self-closing and qualified attribute.
+  auto toks = tok.tokenize(u"<div id=\"a\" class=x>Hi</div>");
+  CHECK(toks.size() == 4);
+  CHECK(toks[0].type == HtmlTokenType::StartTag);
+  CHECK_EQ_U16(toks[0].data, u"div");
+  CHECK(toks[0].attributes.size() == 2);
+  CHECK_EQ_U16(toks[0].attributes[0].name, u"id");
+  CHECK_EQ_U16(toks[0].attributes[0].value, u"a");
+  CHECK_EQ_U16(toks[0].attributes[1].name, u"class");
+  CHECK_EQ_U16(toks[0].attributes[1].value, u"x");
+  CHECK(toks[1].type == HtmlTokenType::Character);
+  CHECK_EQ_U16(toks[1].data, u"Hi");
+  CHECK(toks[2].type == HtmlTokenType::EndTag);
+  CHECK_EQ_U16(toks[2].data, u"div");
+  CHECK(toks[3].type == HtmlTokenType::EndOfFile);
+
+  toks = tok.tokenize(u"a<br/>b");
+  CHECK(toks.size() == 4);
+  CHECK(toks[1].type == HtmlTokenType::StartTag);
+  CHECK_EQ_U16(toks[1].data, u"br");
+  CHECK(toks[1].self_closing);
+  CHECK(toks[0].type == HtmlTokenType::Character && toks[0].data == u"a");
+  CHECK(toks[2].type == HtmlTokenType::Character && toks[2].data == u"b");
+
+  toks = tok.tokenize(u"<a x:y=\"1\">");
+  CHECK(toks.size() == 2);
+  CHECK(toks[0].has_qualified_attribute);
+  CHECK(toks[0].attributes.size() == 1);
+  CHECK(toks[0].attributes[0].qualified_name);
+  CHECK_EQ_U16(toks[0].attributes[0].name, u"x:y");
+
+  // Attribute syntax variants.
+  toks = tok.tokenize(u"<p a=1 b=\"2\" c='d'>");
+  CHECK(toks.size() == 2);
+  CHECK(toks[0].attributes.size() == 3);
+  CHECK_EQ_U16(toks[0].attributes[0].value, u"1");
+  CHECK_EQ_U16(toks[0].attributes[1].value, u"2");
+  CHECK_EQ_U16(toks[0].attributes[2].value, u"d");
+
+  // Character references: named, numeric decimal/hex, legacy no-semicolon,
+  // two-codepoint entity, invalid numeric reference -> U+FFFD + parse error.
+  toks = tok.tokenize(u"&amp;&#65;&#x42;&notin;&notit;");
+  u16string all;
+  for (const auto& t : toks)
+    if (t.type == HtmlTokenType::Character) all += t.data;
+  CHECK_EQ_U16(all, u"&AB\u2209\u00ACit;");
+
+  toks = tok.tokenize(u"&#x110000;");
+  CHECK(!toks.empty() && toks[0].type == HtmlTokenType::Character);
+  CHECK_EQ_U16(toks[0].data, u"\uFFFD");
+  bool saw_invalid_ref = false;
+  for (const auto& e : tok.parse_errors())
+    if (e.code == 1403) saw_invalid_ref = true;
+  CHECK(saw_invalid_ref);
+
+  // Attribute values decode character references too, and ambiguous ampersand
+  // before '=' is kept literal.
+  toks = tok.tokenize(u"<a href=\"?a=1&amp;b=2&copy=3\">");
+  CHECK(toks.size() == 2);
+  CHECK(toks[0].attributes.size() == 1);
+  CHECK_EQ_U16(toks[0].attributes[0].value, u"?a=1&b=2&copy=3");
+
+  // Comments: normal, end-bang, bogus comment from '<?'.
+  toks = tok.tokenize(u"<!-- c -->");
+  CHECK(toks.size() == 2);
+  CHECK(toks[0].type == HtmlTokenType::Comment);
+  CHECK_EQ_U16(toks[0].data, u"<!-- c -->");
+
+  toks = tok.tokenize(u"<!--a--!>");
+  CHECK(toks.size() == 2);
+  CHECK_EQ_U16(toks[0].data, u"<!--a-->");
+
+  toks = tok.tokenize(u"<?xml foo>");
+  CHECK(toks.size() == 2);
+  CHECK(toks[0].type == HtmlTokenType::Comment);
+  CHECK_EQ_U16(toks[0].data, u"<!--?xml foo-->");
+  CHECK(!tok.parse_errors().empty());
+
+  // DOCTYPE with public/system identifiers, and malformed DOCTYPE quirks.
+  toks = tok.tokenize(u"<!DOCTYPE html PUBLIC \"pub\" \"sys\">");
+  CHECK(toks.size() == 2);
+  CHECK(toks[0].type == HtmlTokenType::DOCTYPE);
+  CHECK_EQ_U16(toks[0].data, u"html");
+  CHECK(!toks[0].force_quirks);
+  CHECK(toks[0].has_public_id && toks[0].has_system_id);
+  CHECK_EQ_U16(toks[0].public_id, u"pub");
+  CHECK_EQ_U16(toks[0].system_id, u"sys");
+
+  toks = tok.tokenize(u"<!doctype>");
+  CHECK(toks.size() == 2);
+  CHECK(toks[0].type == HtmlTokenType::DOCTYPE);
+  CHECK(toks[0].force_quirks);
+  CHECK(toks[0].data.empty());
+
+  // RCDATA / RAWTEXT appropriate end tag matching via last_start_tag_name.
+  toks = tok.tokenize(u"&amp;<b></textarea>x", TokenizerState::RCDATAState,
+                      u"textarea");
+  bool saw_end = false;
+  for (const auto& t : toks)
+    if (t.type == HtmlTokenType::EndTag && t.data == u"textarea") saw_end = true;
+  CHECK(saw_end);
+
+  toks = tok.tokenize(u"a</style>x", TokenizerState::RAWTEXTState, u"style");
+  CHECK(toks.size() == 4);
+  CHECK(toks[0].type == HtmlTokenType::Character && toks[0].data == u"a");
+  CHECK(toks[1].type == HtmlTokenType::EndTag && toks[1].data == u"style");
+  CHECK(toks[2].type == HtmlTokenType::Character && toks[2].data == u"x");
+
+  // CDATA section state consumes the closing "]]>" and resumes Data.
+  toks = tok.tokenize(u"x]]>y", TokenizerState::CDataSectionState);
+  CHECK(toks.size() == 3);
+  CHECK(toks[0].type == HtmlTokenType::Character && toks[0].data == u"x");
+  CHECK(toks[1].type == HtmlTokenType::Character && toks[1].data == u"y");
+
+  // CR / CRLF normalization and NUL handling in data state.
+  toks = tok.tokenize(u"a\r\nb\rc");
+  CHECK(toks.size() == 2);
+  CHECK_EQ_U16(toks[0].data, u"a\nb\nc");
+
+  u16string nul_input;
+  nul_input.push_back(u'a');
+  nul_input.push_back(0);
+  nul_input.push_back(u'b');
+  toks = tok.tokenize(nul_input);
+  u16string nul_out;
+  for (const auto& t : toks)
+    if (t.type == HtmlTokenType::Character) nul_out += t.data;
+  CHECK(nul_out.size() == 3);
+  CHECK(nul_out[0] == u'a' && nul_out[1] == 0 && nul_out[2] == u'b');
+
+  // EOF handlers: unclosed comment / tag still emit tokens and parse errors.
+  toks = tok.tokenize(u"<!--abc");
+  CHECK(toks.size() == 2);
+  CHECK(toks[0].type == HtmlTokenType::Comment);
+  CHECK_EQ_U16(toks[0].data, u"<!--abc-->");
+
+  // ParseErrorReconsumeEOFHandler clears the buffer and reconsumes in Data,
+  // so an unfinished start tag emits only the EOF token (plus error 1411).
+  toks = tok.tokenize(u"<div");
+  CHECK(toks.size() == 1);
+  CHECK(toks[0].type == HtmlTokenType::EndOfFile);
+  CHECK(!tok.parse_errors().empty() && tok.parse_errors()[0].code == 1411);
+
+  // Callback sink observes the same token sequence.
+  std::vector<HtmlToken> seen;
+  CHtml5Tokenizer cb_tok([&](const HtmlToken& t) { seen.push_back(t); });
+  auto result = cb_tok.tokenize(u"<b>x</b>");
+  CHECK(seen.size() == result.size());
+  CHECK(seen.size() == 4);
+}
+
 }  // namespace
 
 int main() {
@@ -967,6 +1136,7 @@ int main() {
   test_policy();
   test_reader_theme();
   test_color_value();
+  test_html_tokenizer();
   test_js_runtime();
 
   std::cout << (g_checks - g_failures) << "/" << g_checks << " checks passed\n";

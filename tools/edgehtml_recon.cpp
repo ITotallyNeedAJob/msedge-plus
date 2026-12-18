@@ -9,6 +9,8 @@
 #include <vector>
 
 #include "edgehtml/activation_args.h"
+#include "edgehtml/color_value.h"
+#include "edgehtml/html_tokenizer.h"
 #include "edgehtml/js_runtime.h"
 #include "edgehtml/policy.h"
 #include "edgehtml/protocol_args.h"
@@ -193,12 +195,98 @@ int cmd_js(int argc, char** argv) {
   return 0;
 }
 
+int cmd_color(int argc, char** argv) {
+  if (argc < 3) {
+    std::cerr << "usage: msedge+ color <css-color> [--lenient]\n";
+    return 2;
+  }
+  ParsingFlags flags = ParsingFlags::None;
+  for (int i = 3; i < argc; ++i) {
+    if (std::string(argv[i]) == "--lenient") flags = flags | ParsingFlags::Lenient;
+  }
+  CColorValue c;
+  u16string text = to16(argv[2]);
+  std::int32_t hr = c.from_html_string(text.data(),
+                                       static_cast<int>(text.size()), flags);
+  std::cout << "hr: 0x" << std::hex << static_cast<std::uint32_t>(hr) << std::dec
+            << "\n";
+  if (hr != kColorOk) return 1;
+  std::cout << "type: " << static_cast<unsigned>(c.type()) << "\n";
+  std::cout << "valid: " << (c.is_valid() ? "true" : "false") << "\n";
+  std::cout << "defined: " << (c.is_defined() ? "true" : "false") << "\n";
+  std::cout << "pureColorRef: 0x" << std::hex << c.get_pure_color_ref()
+            << std::dec << "\n";
+  std::cout << "colorRef: 0x" << std::hex << c.get_color_ref() << std::dec
+            << "\n";
+  float r = 0, g = 0, b = 0, a = 0;
+  c.get_color_channels(r, g, b, a);
+  std::cout << "rgba: " << r << " " << g << " " << b << " " << a << "\n";
+  std::cout << "formatted: \"" << to8(c.format()) << "\"\n";
+  return 0;
+}
+
+int cmd_tokenize(int argc, char** argv) {
+  if (argc < 3) {
+    std::cerr << "usage: msedge+ tokenize <html> | --file <path> [--state N]\n";
+    return 2;
+  }
+  std::string input;
+  int initial_state = 0;
+  if (std::string(argv[2]) == "--file" || std::string(argv[2]) == "-f") {
+    if (argc < 4) {
+      std::cerr << "usage: msedge+ tokenize --file <path>\n";
+      return 2;
+    }
+    std::ifstream in(argv[3], std::ios::binary);
+    if (!in) {
+      std::cerr << "error: cannot open " << argv[3] << "\n";
+      return 1;
+    }
+    std::ostringstream buffer;
+    buffer << in.rdbuf();
+    input = buffer.str();
+    for (int i = 4; i < argc; ++i) {
+      if (std::string(argv[i]) == "--state" && i + 1 < argc) {
+        initial_state = std::atoi(argv[++i]);
+      }
+    }
+  } else {
+    input = argv[2];
+    for (int i = 3; i < argc; ++i) {
+      if (std::string(argv[i]) == "--state" && i + 1 < argc) {
+        initial_state = std::atoi(argv[++i]);
+      }
+    }
+  }
+  CHtml5Tokenizer tokenizer;
+  std::vector<HtmlToken> tokens = tokenizer.tokenize(to16(input), initial_state);
+  for (const HtmlToken& t : tokens) {
+    std::cout << html_token_type_name(t.type) << " \"" << to8(t.data) << "\"";
+    if (t.type == HtmlTokenType::StartTag || t.type == HtmlTokenType::EndTag) {
+      if (t.self_closing) std::cout << " self-closing";
+      if (t.has_qualified_attribute) std::cout << " qualified-attr";
+      for (const HtmlAttribute& a : t.attributes) {
+        std::cout << " " << to8(a.name) << "=\"" << to8(a.value) << "\"";
+      }
+    } else if (t.type == HtmlTokenType::DOCTYPE) {
+      if (t.force_quirks) std::cout << " force-quirks";
+      if (t.has_public_id) std::cout << " public=\"" << to8(t.public_id) << "\"";
+      if (t.has_system_id) std::cout << " system=\"" << to8(t.system_id) << "\"";
+    }
+    std::cout << "\n";
+  }
+  for (const TokenizerParseError& e : tokenizer.parse_errors()) {
+    std::cout << "parse-error " << e.code << " @" << e.offset << "\n";
+  }
+  return 0;
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
   if (argc < 2) {
     std::cerr << "usage: msedge+ <parse-args|parse-protocol|url-kind|theme|"
-                 "service-tab-settings|js> ...\n";
+                 "service-tab-settings|color|tokenize|js> ...\n";
     return 2;
   }
   std::string cmd = argv[1];
@@ -207,6 +295,8 @@ int main(int argc, char** argv) {
   if (cmd == "url-kind") return cmd_url_kind(argc, argv);
   if (cmd == "theme") return cmd_theme(argc, argv);
   if (cmd == "service-tab-settings") return cmd_service_tab_settings(argc, argv);
+  if (cmd == "color") return cmd_color(argc, argv);
+  if (cmd == "tokenize") return cmd_tokenize(argc, argv);
   if (cmd == "js") return cmd_js(argc, argv);
   std::cerr << "unknown command: " << cmd << "\n";
   return 2;
