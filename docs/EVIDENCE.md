@@ -2,12 +2,12 @@
 
 Target: `MicrosoftEdge.exe` 44.18362.387.0 (PE32+ x64, SHA-256
 `3333ef1e496f95e1d158c33ad062598540b72282abef98b494f330cfe0ea082b`), from
-`Microsoft.MicrosoftEdge_8wekyb3d8bbwe/`.
+`../source-material/Microsoft.MicrosoftEdge_8wekyb3d8bbwe/`.
 
 All pseudocode was produced by IDA/Hex-Rays through the REA MCP server (provider
 `ida`, analysis profile digest
 `de0c28d0483e1afbcee7100489957f3bbc383dd2db938442c6b8739f26bcb74c`). The exported
-pseudocode is preserved under `re-analysis/decompiled/`. String literals that the
+pseudocode is preserved under `../source-material/decompiled/`. String literals that the
 pseudocode dropped were read directly from the PE image at the addresses referenced
 by the disassembly (`objdump -d`), and the parser tables were dumped from
 `0x140e3a1d0` / `0x140e6da70`.

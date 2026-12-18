@@ -24,9 +24,12 @@ mapping from original address to reconstructed code is in
 
 ## What is intentionally out of scope
 
-* The EdgeHTML HTML/CSS/DOM layout and rendering engine (`edgehtml.dll`) is a Windows
-  system component that is not open source and is not in the AppX package. ChakraCore
-  supplies JavaScript execution only; it does not render web pages.
+* Full EdgeHTML HTML/CSS/DOM layout and rendering is incomplete. The supplied
+  `edgehtml.dll` is a Windows system component that is not open source and not in
+  the AppX package; it is kept in `../source-material/edgehtml/` and portable
+  subsystems (such as `CColorValue` in `lib/color_value.cpp`) are reconstructed
+  incrementally. ChakraCore supplies JavaScript execution only; it does not render
+  web pages.
 * XAML/WinRT UI orchestration (`ActivationHelper::HandleOnProtocolActivatedInternal`
   `0x14000afdc`, `ActivationManager`, view switching) depends on the XAML view manager
   and is documented in `docs/EVIDENCE.md` but not reconstructed as executable code.
@@ -41,8 +44,11 @@ Point CMake at it with `-DEDGEHTML_CHAKRA_ROOT=/path/to/ChakraCoreFiles` (the AU
 `chakracore-bin` layout). Pass `-DEDGEHTML_WITH_CHAKRA=OFF` to build the stub runtime.
 
 ```sh
+# The ChakraCore tarball is kept outside this repository in ../source-material/
+tar -xzf ../source-material/chakracore/chakracore-1.11.24-linux-x64.tar.gz \
+  -C /tmp
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
-  -DEDGEHTML_CHAKRA_ROOT=/path/to/ChakraCoreFiles
+  -DEDGEHTML_CHAKRA_ROOT=/tmp/ChakraCoreFiles
 cmake --build build
 ctest --test-dir build --output-on-failure
 ```
@@ -78,16 +84,27 @@ The Arch package (`PKGBUILD`) fetches the ChakraCore 1.11.24 Linux x64 release
 
 ## Repository layout
 
+This git repository is the **MSEdge+** application only. Reference inputs and
+decompilation exports are kept separately in the sibling `../source-material/`
+directory (not part of this repository and not required to build MSEdge+).
+
 ```
-include/edgehtml/   public headers (including js_runtime.h)
+include/edgehtml/   public headers (including js_runtime.h and color_value.h)
 lib/                reconstruction sources (including ChakraCore JsRT wrapper)
-tests/              319 assertions derived from the decompiled behaviour + ChakraCore
+tests/              assertions derived from decompiled behaviour + ChakraCore
 tools/              CLI front-end
 data/               desktop entry and icon for MSEdge+
 docs/EVIDENCE.md    function/address -> source mapping, confidence and unknowns
 PKGBUILD            Arch Linux package recipe for msedge+
-re-analysis/        preserved IDA/Hex-Rays pseudocode exports used as evidence
-Microsoft.MicrosoftEdge_8wekyb3d8bbwe/   original package (read-only input)
+```
+
+Reference material (outside the repository):
+
+```
+../source-material/Microsoft.MicrosoftEdge_8wekyb3d8bbwe/  original Edge wrapper/AppX package (read-only)
+../source-material/edgehtml/edgehtml.dll                   supplied EdgeHTML engine target
+../source-material/decompiled/                             preserved IDA/Hex-Rays pseudocode exports
+../source-material/chakracore/                             ChakraCore 1.11.24 Linux x64 tarball
 ```
 
 ## Fidelity notes

@@ -1,12 +1,9 @@
 build/
 build-pkg/
 pkg/
-/src/
+src/
+dist/
 *.o
 *.a
 *.pkg.tar.*
 /chakracore-*.tar.gz
-
-# Original Microsoft package and raw decompilation evidence stay local.
-Microsoft.MicrosoftEdge_8wekyb3d8bbwe/
-re-analysis/
