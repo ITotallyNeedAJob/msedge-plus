@@ -38,6 +38,14 @@ add_library(edgehtml_recon STATIC
   lib/color_value.cpp
   lib/html_tokenizer.cpp
   lib/css_tokenizer.cpp
+  lib/css_parser.cpp
+  lib/dom.cpp
+  lib/html_parser.cpp
+  lib/style.cpp
+  lib/font.cpp
+  lib/layout.cpp
+  lib/render.cpp
+  lib/page.cpp
 )
 target_include_directories(edgehtml_recon PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 

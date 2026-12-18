@@ -1,0 +1,115 @@
+// SPDX-License-Identifier: MIT
+//
+// Box tree construction and layout engine for the reconstructed EdgeHTML
+// rendering pipeline: block formatting, inline formatting with line breaking,
+// inline-block/replaced elements, tables, flex containers, floats and
+// absolute/fixed positioning.
+#pragma once
+
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "edgehtml/dom.h"
+#include "edgehtml/style.h"
+#include "edgehtml/types.h"
+
+namespace edgehtml {
+
+struct Rect {
+  float x = 0.0f, y = 0.0f, w = 0.0f, h = 0.0f;
+  float right() const { return x + w; }
+  float bottom() const { return y + h; }
+};
+
+enum class BoxType {
+  Block,
+  Inline,
+  InlineBlock,
+  Text,
+  Table,
+  TableRowGroup,
+  TableRow,
+  TableCell,
+  Flex,
+  ListItem,
+  Replaced,
+};
+
+const char* box_type_name(BoxType type);
+
+struct LayoutBox;
+
+struct LineFragment {
+  enum class Kind { Text, Box } kind = Kind::Text;
+  float x = 0.0f;
+  float y = 0.0f;
+  float width = 0.0f;
+  float height = 0.0f;
+  float baseline = 0.0f;
+  u16string text;
+  const ComputedStyle* style = nullptr;
+  LayoutBox* box = nullptr;
+};
+
+struct LineBox {
+  float x = 0.0f, y = 0.0f, width = 0.0f, height = 0.0f, baseline = 0.0f;
+  std::vector<LineFragment> fragments;
+};
+
+struct LayoutBox {
+  const Node* node = nullptr;
+  BoxType type = BoxType::Block;
+  ComputedStyle style;
+
+  // Border box and content box in absolute page coordinates.
+  Rect border_box;
+  Rect content_box;
+
+  float margin[4] = {0.0f, 0.0f, 0.0f, 0.0f};  // top right bottom left (px)
+  float border[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+  float padding[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+
+  std::vector<std::unique_ptr<LayoutBox>> children;
+
+  u16string text;            // Text boxes
+  std::vector<LineBox> lines;  // inline formatting context lines
+  u16string replaced_label;  // Replaced boxes (img/input/button/select/textarea)
+  u16string marker_text;     // list marker text (bullet or "1.")
+  bool has_marker = false;
+
+  bool out_of_flow = false;
+  bool is_absolute = false;
+  bool painted_in_line = false;
+};
+
+struct Viewport {
+  float width = 1024.0f;
+  float height = 768.0f;
+};
+
+struct LayoutResult {
+  std::unique_ptr<LayoutBox> root;
+  float content_width = 0.0f;
+  float content_height = 0.0f;
+};
+
+class LayoutEngine {
+ public:
+  LayoutEngine();
+  ~LayoutEngine();
+  LayoutEngine(LayoutEngine&&) noexcept;
+  LayoutEngine& operator=(LayoutEngine&&) noexcept;
+
+  LayoutResult layout(Node* document, const StyleEngine& styles,
+                      const Viewport& viewport);
+
+ private:
+  struct Impl;
+  std::unique_ptr<Impl> impl_;
+};
+
+// Human-readable layout dump for CLI diagnostics.
+u16string dump_layout(const LayoutBox& box, int depth = 0);
+
+}  // namespace edgehtml

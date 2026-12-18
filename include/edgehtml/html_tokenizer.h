@@ -168,6 +168,23 @@ class CHtml5Tokenizer {
       u16string_view last_start_tag_name);
   std::vector<HtmlToken> tokenize(u16string_view input, int initial_state);
 
+  // Incremental tokenization used by the tree constructor, which has to
+  // change tokenizer state between tokens (RCDATA/RAWTEXT/ScriptData/
+  // PLAINTEXT). begin() resets the run; next_token() advances until one token
+  // is available and returns false once the stream is exhausted. set_state()
+  // and set_last_start_tag_name() are meant to be called between tokens.
+  void begin(u16string_view input,
+             TokenizerState initial_state = TokenizerState::Data,
+             u16string_view last_start_tag_name = {});
+  bool next_token(HtmlToken* token);
+  void set_state(TokenizerState state) {
+    state_ = static_cast<int>(state);
+  }
+  TokenizerState current_state() const {
+    return static_cast<TokenizerState>(state_);
+  }
+  void set_last_start_tag_name(u16string_view name);
+
   const std::vector<TokenizerParseError>& parse_errors() const {
     return errors_;
   }
@@ -202,6 +219,7 @@ class CHtml5Tokenizer {
   };
 
   void reset_run();
+  void process_char();
   void emit_token(const HtmlToken& token);
   void parse_error(std::uint32_t code);
   void clear_buffer();
@@ -311,6 +329,10 @@ class CHtml5Tokenizer {
   std::size_t error_offset_ = 0;
   bool stopped_ = false;
   bool pending_cr_ = false;
+  bool incremental_ = false;
+  bool eof_handlers_run_ = false;
+  bool stream_done_ = false;
+  std::size_t token_cursor_ = 0;
 
   int state_ = static_cast<int>(TokenizerState::Data);
   int return_state_ = static_cast<int>(TokenizerState::Data);

@@ -1,0 +1,129 @@
+// SPDX-License-Identifier: MIT
+//
+// DOM node tree used by the reconstructed HTML tree constructor, selector
+// matcher and layout engine. Node kinds, attributes and tree helpers follow
+// the HTML DOM shape used by EdgeHTML's tree constructor (Document,
+// DocumentType, Element, Text, Comment).
+#pragma once
+
+#include <cstddef>
+#include <cstdint>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "edgehtml/types.h"
+
+namespace edgehtml {
+
+enum class NodeType { Document, DocumentType, Element, Text, Comment };
+enum class Namespace { HTML, SVG, MathML };
+
+const char* node_type_name(NodeType type);
+
+struct DomAttribute {
+  u16string name;   // lowercased for HTML elements
+  u16string value;
+  bool has_prefix = false;  // attribute name contained ':'
+};
+
+class Node {
+ public:
+  explicit Node(NodeType type);
+  ~Node();
+
+  Node(const Node&) = delete;
+  Node& operator=(const Node&) = delete;
+
+  NodeType type() const { return type_; }
+
+  Node* parent() const { return parent_; }
+  const std::vector<std::unique_ptr<Node>>& children() const { return children_; }
+  std::vector<std::unique_ptr<Node>>& children() { return children_; }
+
+  Node* append_child(std::unique_ptr<Node> child);
+  Node* insert_before(std::unique_ptr<Node> child, Node* reference);
+  std::unique_ptr<Node> remove_child(Node* child);
+  void remove_all_children();
+
+  // ---- Document ----
+  Node* document_element() const;
+  Node* head_element() const;
+  Node* body_element() const;
+  bool quirks_mode = false;
+
+  // ---- DocumentType ----
+  u16string doctype_name;
+  u16string public_id;
+  u16string system_id;
+  bool force_quirks = false;
+
+  // ---- Element ----
+  u16string tag_name;  // local name, lowercased for HTML elements
+  Namespace ns = Namespace::HTML;
+  std::vector<DomAttribute> attributes;
+
+  // ---- Text / Comment ----
+  u16string data;
+
+  // ---- Kind helpers ----
+  bool is_element() const { return type_ == NodeType::Element; }
+  bool is_text() const { return type_ == NodeType::Text; }
+  bool is_comment() const { return type_ == NodeType::Comment; }
+  bool is_document() const { return type_ == NodeType::Document; }
+  bool is_doctype() const { return type_ == NodeType::DocumentType; }
+
+  // ---- Element helpers ----
+  const u16string* get_attribute(u16string_view name) const;
+  bool has_attribute(u16string_view name) const;
+  void set_attribute(const u16string& name, const u16string& value);
+  bool remove_attribute(u16string_view name);
+  u16string id() const;
+  std::vector<u16string> class_list() const;
+  bool has_class(u16string_view cls) const;
+
+  // ---- Tree helpers ----
+  std::vector<Node*> element_children() const;
+  Node* previous_element_sibling() const;
+  Node* next_element_sibling() const;
+  // 1-based index among element siblings; 0 when the node is not an element.
+  std::size_t index_in_parent() const;
+  // 1-based index among element siblings with the same tag name.
+  std::size_t index_in_parent_of_type() const;
+  Node* first_element_child() const;
+  Node* last_element_child() const;
+  // CSS :empty - no element children and no text children with data.
+  bool is_empty_element() const;
+
+  u16string text_content() const;
+  // Appends text to the last child when it is a text node, otherwise creates
+  // a new text child (used by the tree constructor's insert-a-character path).
+  Node* append_text(u16string_view text);
+
+  u16string serialize_html() const;
+
+  // ---- Queries ----
+  std::vector<Node*> get_elements_by_tag_name(u16string_view tag) const;
+  Node* get_element_by_id(u16string_view id) const;
+  std::vector<Node*> query_selector_all(u16string_view selector_list) const;
+  Node* query_selector(u16string_view selector_list) const;
+
+  // ---- Factories ----
+  static std::unique_ptr<Node> make_document();
+  static std::unique_ptr<Node> make_element(const u16string& tag,
+                                            Namespace ns = Namespace::HTML);
+  static std::unique_ptr<Node> make_text(u16string_view text);
+  static std::unique_ptr<Node> make_comment(u16string_view text);
+  static std::unique_ptr<Node> make_doctype(const u16string& name,
+                                            const u16string& pub,
+                                            const u16string& sys);
+
+ private:
+  void serialize_into(u16string& out) const;
+
+  NodeType type_;
+  Node* parent_ = nullptr;
+  std::vector<std::unique_ptr<Node>> children_;
+};
+
+}  // namespace edgehtml

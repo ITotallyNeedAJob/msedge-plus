@@ -6,9 +6,6 @@ from Hex-Rays pseudocode of `MicrosoftEdge.exe` **44.18362.387.0** (Windows 10 1
 AppX package `Microsoft.MicrosoftEdge_8wekyb3d8bbwe`), with the open-source
 **ChakraCore** JavaScript engine embedded as the JS runtime.
 
-This is **not** a mock, a wrapper, or a JavaScript reimplementation. Every behaviour in
-the library is derived from a decompiled native function in the shipped binary; the
-mapping from original address to reconstructed code is in
 [docs/EVIDENCE.md](docs/EVIDENCE.md).
 
 ## What is reconstructed
@@ -24,15 +21,24 @@ mapping from original address to reconstructed code is in
 | Colour value parser / formatter (`CColorValue`) | `colorval.obj` in `edgehtml.dll` | `FromHtmlString` `0x18043d9a0`, `HexColor` `0x18043dae0`, `NameColor` `0x180440548`, `FormatBuffer` `0x1801cac00`, `GetHSLFromRGB` `0x1801cc260`, `CompositeSourceOver` `0x1802f7aa4`, `GetColorValueFromString` `0x1807f51a0`; 148 CSS + 29 system colour entries |
 | HTML5 tokenizer (`CHtml5Tokenizer`) | `html5tokenizer.obj` in `edgehtml.dll` | `ParseBuffer` `0x1804f9fb0`, 69-entry state table `0x1816eaf70`, 2,125 named character references `0x18131cc70`, 32-entry Latin-1 replacement table `0x18154c5b0`, all state/EOF handlers |
 | CSS tokenizer (`CssTokenizer` / `CssToken`) | `cssparser.obj` in `edgehtml.dll` | `NextToken` `0x18036f550`, `HandleIdent` `0x18036f490`, `HandleDigit` `0x18036f200`, `HandleString` `0x18050db60`, `HandleURI` `0x18036ff10`, `HandleAt` `0x18043ffa0`, `HandleEscape` `0x180275a08`, `PushTokenStack`/`VerifyPopTokenStack`, token type values and helpers |
+| CSS selector / declaration / stylesheet parser | `cssparser.obj` in `edgehtml.dll` (portable reconstruction) | `css_parser.h`/`css_parser.cpp`: selector lists, combinators, attribute selectors, pseudo-classes (`:not`, `:is`, `:where`, `:has`, `:nth-*`, structural, link/form), pseudo-elements, specificity, `!important`, declaration blocks, `@media`/`@supports`, selector matching on the DOM |
+| HTML5 tree constructor + DOM | `html5treeconstructor.obj` in `edgehtml.dll` (portable reconstruction) | `html_parser.h`/`dom.h`: insertion modes, stack of open elements, active formatting elements + adoption agency, foster parenting, implicit html/head/body, parser-driven tokenizer state switching (RCDATA/RAWTEXT/ScriptData/PLAINTEXT), DOM tree/query/serialization |
+| Style cascade (`StyleEngine`) | EdgeHTML CSS cascade (portable reconstruction) | `style.h`/`style.cpp`: UA stylesheet, author stylesheets, inline styles, specificity, `!important`, inheritance, shorthand expansion (margin/padding/border/background/font/flex/list-style), computed lengths/colors, media/supports filtering |
+| Layout engine | EdgeHTML layout pipeline (portable reconstruction) | `layout.h`/`layout.cpp`: box tree, block formatting, inline formatting with line breaking, inline-block/replaced elements, tables, flex containers, floats, relative/absolute/fixed positioning |
+| Software rasterizer + PNG | portable framebuffer replacing XAML/Direct2D presentation | `render.h`/`render.cpp`: ARGB framebuffer, backgrounds, borders (solid/dashed/dotted/double), built-in 5x7 bitmap font (`font.h`), list markers, replaced-element placeholders, clipping, PNG/PPM writers |
+| Static page pipeline | document loader / parser integration (portable reconstruction) | `page.h`/`page.cpp`: HTML parse -> collect `<style>` and local `<link rel=stylesheet>` -> cascade -> layout -> rasterize to PNG |
 
 ## What is intentionally out of scope
 
-* Full EdgeHTML HTML/CSS/DOM layout and rendering is incomplete. The supplied
-  `edgehtml.dll` is a Windows system component that is not open source and not in
-  the AppX package; it is kept in `../source-material/edgehtml/` and portable
-  subsystems (such as `CColorValue` in `lib/color_value.cpp`) are reconstructed
-  incrementally. ChakraCore supplies JavaScript execution only; it does not render
-  web pages.
+* The supplied `edgehtml.dll` is a Windows system component that is not open source
+  and not in the AppX package; it is kept in `../source-material/edgehtml/`. The
+  engine code in this repository is a portable C++17 reconstruction: function-level
+  for `CColorValue` and the HTML5/CSS tokenizers, and spec-aligned portable
+  implementations for the CSS parser, tree constructor/DOM, style cascade, layout
+  and software rasterizer. Not yet implemented: networking (HTTP/TLS/cookies),
+  image decoding, scripting/DOM bindings and event loop, CSS grid/animations/
+  transforms, real font shaping/rendering, and XAML/WinRT view hosting. ChakraCore
+  supplies JavaScript execution only; it is not yet wired to the DOM.
 * XAML/WinRT UI orchestration (`ActivationHelper::HandleOnProtocolActivatedInternal`
   `0x14000afdc`, `ActivationManager`, view switching) depends on the XAML view manager
   and is documented in `docs/EVIDENCE.md` but not reconstructed as executable code.
@@ -93,6 +99,19 @@ The Arch package (`PKGBUILD`) fetches the ChakraCore 1.11.24 Linux x64 release
 ./build/msedge+ tokenize --file page.html
 ./build/msedge+ tokenize '</style>x' --state 4
 
+# EdgeHTML CSS selector / declaration / stylesheet parser
+./build/msedge+ css-parse 'div > p.note:not(.hidden)::before { color: #f00; margin: 0 auto !important; }'
+./build/msedge+ css-parse --file style.css
+
+# HTML5 tree constructor + DOM (tree dump or serialized HTML)
+./build/msedge+ parse-html --file page.html
+./build/msedge+ parse-html '<ul><li>a<li>b</ul>' --html
+
+# Static page renderer: HTML + CSS -> layout -> software rasterizer -> PNG
+./build/msedge+ render page.html --out page.png --width 1024 --height 768
+./build/msedge+ render page.html --out page.png --full-page --dump-layout
+./build/msedge+ render - --out out.png < page.html
+
 # ChakraCore JavaScript evaluation
 ./build/msedge+ js -e 'print("hello from ChakraCore", 1 + 2); 6 * 7'
 ./build/msedge+ js --file script.js
@@ -105,8 +124,11 @@ decompilation exports are kept separately in the sibling `../source-material/`
 directory (not part of this repository and not required to build MSEdge+).
 
 ```
-include/edgehtml/   public headers (including js_runtime.h, color_value.h, html_tokenizer.h and css_tokenizer.h)
-lib/                reconstruction sources (including ChakraCore JsRT wrapper)
+include/edgehtml/   public headers (shell types, js_runtime.h, color_value.h,
+                    html_tokenizer.h, css_tokenizer.h, css_parser.h, dom.h,
+                    html_parser.h, style.h, layout.h, font.h, render.h, page.h)
+lib/                reconstruction sources (shell parsers, ChakraCore JsRT wrapper,
+                    tokenizers, CSS/DOM/HTML parsers, cascade, layout, renderer)
 tests/              assertions derived from decompiled behaviour + ChakraCore
 tools/              CLI front-end
 data/               desktop entry and icon for MSEdge+
@@ -141,6 +163,13 @@ Reference material (outside the repository):
 * ChakraCore runs with background work disabled to avoid a shutdown race in the
   1.11.24 prebuilt library on modern glibc; scripts run in one context with host
   `print`/`console.log`/`console.error`/`console.warn` functions.
+* The engine layers above the tokenizers (`css_parser`, `dom`/`html_parser`,
+  `style`, `layout`, `render`, `page`) are portable spec-aligned C++17
+  implementations of the corresponding EdgeHTML subsystems; they reuse the
+  function-level reconstructed colour tables/parser and tokenizers rather than
+  calling into the Windows PE binary. The renderer uses a built-in 5x7 bitmap
+  font (no external font or graphics dependencies) and writes PNG with stored
+  deflate blocks.
 
 ## License
 

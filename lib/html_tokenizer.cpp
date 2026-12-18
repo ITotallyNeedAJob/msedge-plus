@@ -191,6 +191,10 @@ void CHtml5Tokenizer::reset_run() {
   current_attribute_ = 0;
   last_start_tag_name_.clear();
   have_last_start_tag_ = false;
+  incremental_ = false;
+  eof_handlers_run_ = false;
+  stream_done_ = false;
+  token_cursor_ = 0;
 }
 
 void CHtml5Tokenizer::emit_token(const HtmlToken& token) {
@@ -236,23 +240,27 @@ std::vector<HtmlToken> CHtml5Tokenizer::tokenize(u16string_view input,
   return tokenize(input, static_cast<TokenizerState>(initial_state));
 }
 
+void CHtml5Tokenizer::process_char() {
+  char16_t ch = input_[position_];
+  if (!reconsume_) {
+    if (ch == u'\n' && pending_cr_) {
+      pending_cr_ = false;
+      ++position_;
+      return;
+    }
+    pending_cr_ = (ch == u'\r');
+  }
+  if (ch == 0xFDEFu) ch = kReplacement;
+  if (ch == u'\r') ch = u'\n';
+  reconsume_ = false;
+  error_offset_ = position_;
+  dispatch_char(ch);
+  if (!reconsume_) ++position_;
+}
+
 void CHtml5Tokenizer::run_parse_loop() {
   while (position_ < input_.size() && !stopped_) {
-    char16_t ch = input_[position_];
-    if (!reconsume_) {
-      if (ch == u'\n' && pending_cr_) {
-        pending_cr_ = false;
-        ++position_;
-        continue;
-      }
-      pending_cr_ = (ch == u'\r');
-    }
-    if (ch == 0xFDEFu) ch = kReplacement;
-    if (ch == u'\r') ch = u'\n';
-    reconsume_ = false;
-    error_offset_ = position_;
-    dispatch_char(ch);
-    if (!reconsume_) ++position_;
+    process_char();
   }
   if (stopped_) {
     stopped_ = false;
@@ -260,6 +268,51 @@ void CHtml5Tokenizer::run_parse_loop() {
   }
   if ((state_flags(state_) & 1u) != 0) emit_character_token();
   run_eof_handlers();
+}
+
+void CHtml5Tokenizer::begin(u16string_view input,
+                            TokenizerState initial_state,
+                            u16string_view last_start_tag_name) {
+  reset_run();
+  incremental_ = true;
+  state_ = static_cast<int>(initial_state);
+  if (!last_start_tag_name.empty()) {
+    last_start_tag_name_.assign(last_start_tag_name.begin(),
+                                last_start_tag_name.end());
+    have_last_start_tag_ = true;
+    last_element_token_ = true;
+  }
+  input_.assign(input.begin(), input.end());
+}
+
+void CHtml5Tokenizer::set_last_start_tag_name(u16string_view name) {
+  last_start_tag_name_.assign(name.begin(), name.end());
+  have_last_start_tag_ = true;
+  last_element_token_ = true;
+}
+
+bool CHtml5Tokenizer::next_token(HtmlToken* token) {
+  if (!incremental_ || token == nullptr) return false;
+  while (token_cursor_ >= tokens_.size()) {
+    if (stream_done_) return false;
+    if (position_ < input_.size() && !stopped_) {
+      process_char();
+      continue;
+    }
+    if (!eof_handlers_run_) {
+      stopped_ = false;
+      if ((state_flags(state_) & 1u) != 0) emit_character_token();
+      run_eof_handlers();
+      eof_handlers_run_ = true;
+    }
+    stream_done_ = true;
+    break;
+  }
+  if (token_cursor_ < tokens_.size()) {
+    *token = tokens_[token_cursor_++];
+    return true;
+  }
+  return false;
 }
 
 void CHtml5Tokenizer::dispatch_char(char16_t ch) {

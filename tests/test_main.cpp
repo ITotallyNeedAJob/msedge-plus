@@ -2,19 +2,29 @@
 //
 // Unit tests for the reconstructed Edge shell subsystems. Every expectation is
 // derived from the decompiled functions cited in docs/EVIDENCE.md.
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <functional>
 #include <iostream>
 #include <optional>
 #include <stdexcept>
+#include <fstream>
 #include <string>
 #include <vector>
 
 #include "edgehtml/activation_args.h"
 #include "edgehtml/color_value.h"
+#include "edgehtml/css_parser.h"
+#include "edgehtml/font.h"
+#include "edgehtml/layout.h"
+#include "edgehtml/page.h"
+#include "edgehtml/render.h"
+#include "edgehtml/style.h"
 #include "edgehtml/css_tokenizer.h"
+#include "edgehtml/dom.h"
 #include "edgehtml/command_line.h"
+#include "edgehtml/html_parser.h"
 #include "edgehtml/html_tokenizer.h"
 #include "edgehtml/js_runtime.h"
 #include "edgehtml/policy.h"
@@ -1405,6 +1415,936 @@ void test_css_tokenizer() {
   CHECK(tok.is_end_media_list_token());
 }
 
+
+void test_css_parser() {
+  // ---- Selector parsing ----
+  SelectorList list;
+  CHECK(parse_selector_list(
+      u"div > p.note#intro[data-x^=\"foo\" i]:not(.hidden)::before, a:hover",
+      &list));
+  CHECK(list.selectors.size() == 2);
+  const ComplexSelector& first = list.selectors[0];
+  CHECK(first.parts.size() == 2);
+  CHECK(first.parts[0].combinator == SelectorCombinator::None);
+  CHECK(first.parts[0].compound.has_type);
+  CHECK_EQ_U16(first.parts[0].compound.type_name, u"div");
+  CHECK(first.parts[1].combinator == SelectorCombinator::Child);
+  const CompoundSelector& comp = first.parts[1].compound;
+  CHECK(comp.has_type && comp.type_name == u"p");
+  CHECK_EQ_U16(comp.id, u"intro");
+  CHECK(comp.classes.size() == 1 && comp.classes[0] == u"note");
+  CHECK(comp.attributes.size() == 1);
+  CHECK_EQ_U16(comp.attributes[0].name, u"data-x");
+  CHECK(comp.attributes[0].op == AttributeOperator::Prefix);
+  CHECK_EQ_U16(comp.attributes[0].value, u"foo");
+  CHECK(comp.attributes[0].case_insensitive);
+  CHECK(comp.pseudo_classes.size() == 1);
+  CHECK(comp.pseudo_classes[0].kind == PseudoClassKind::Not);
+  CHECK(comp.pseudo_classes[0].selectors &&
+        comp.pseudo_classes[0].selectors->selectors.size() == 1);
+  CHECK_EQ_U16(comp.pseudo_element, u"before");
+  CHECK(first.has_pseudo_element());
+  CHECK(first.specificity() == (Specificity{1, 3, 3}));
+  CHECK_EQ_U16(first.to_string(),
+               u"div > p#intro.note[data-x^=\"foo\" i]:not(.hidden)::before");
+  CHECK(list.selectors[1].specificity() == (Specificity{0, 1, 1}));
+  CHECK(list.selectors[1].parts[0].compound.pseudo_classes[0].kind ==
+        PseudoClassKind::Hover);
+
+  // Combinators: descendant, child, adjacent and general sibling.
+  ComplexSelector sel;
+  CHECK(parse_complex_selector(u"ul li + li ~ span", &sel));
+  CHECK(sel.parts.size() == 4);
+  CHECK(sel.parts[1].combinator == SelectorCombinator::Descendant);
+  CHECK(sel.parts[2].combinator == SelectorCombinator::AdjacentSibling);
+  CHECK(sel.parts[3].combinator == SelectorCombinator::GeneralSibling);
+
+  // Attribute operators and namespace prefixes.
+  CHECK(parse_selector_list(u"[a][b=c][d~=e][f|=g][h^=i][j$=k][l*=m]", &list));
+  CHECK(list.selectors.size() == 1);
+  const auto& attrs = list.selectors[0].parts[0].compound.attributes;
+  CHECK(attrs.size() == 7);
+  CHECK(attrs[0].op == AttributeOperator::Exists);
+  CHECK(attrs[1].op == AttributeOperator::Equals);
+  CHECK(attrs[2].op == AttributeOperator::Includes);
+  CHECK(attrs[3].op == AttributeOperator::DashMatch);
+  CHECK(attrs[4].op == AttributeOperator::Prefix);
+  CHECK(attrs[5].op == AttributeOperator::Suffix);
+  CHECK(attrs[6].op == AttributeOperator::Substring);
+
+  CHECK(parse_complex_selector(u"svg|rect", &sel));
+  CHECK(sel.parts[0].compound.has_type &&
+        sel.parts[0].compound.type_name == u"rect");
+  CHECK(parse_complex_selector(u"*|*", &sel));
+  CHECK(!sel.parts[0].compound.has_type);
+  CHECK(parse_complex_selector(u"*", &sel));
+
+  // Pseudo-classes and pseudo-elements.
+  CHECK(parse_selector_list(
+      u"p:first-child:last-of-type:nth-child(2n+1):is(.a, #b):where(.c)",
+      &list));
+  const auto& pcs = list.selectors[0].parts[0].compound.pseudo_classes;
+  CHECK(pcs.size() == 5);
+  CHECK(pcs[0].kind == PseudoClassKind::FirstChild);
+  CHECK(pcs[1].kind == PseudoClassKind::LastOfType);
+  CHECK(pcs[2].kind == PseudoClassKind::NthChild && pcs[2].nth_a == 2 &&
+        pcs[2].nth_b == 1);
+  CHECK(pcs[3].kind == PseudoClassKind::Is && pcs[3].selectors &&
+        pcs[3].selectors->selectors.size() == 2);
+  CHECK(pcs[4].kind == PseudoClassKind::Where);
+  // :where() contributes zero specificity.
+  CHECK(list.selectors[0].specificity() == (Specificity{1, 3, 1}));
+
+  CHECK(parse_selector_list(u"p:before, q::after", &list));
+  CHECK_EQ_U16(list.selectors[0].parts[0].compound.pseudo_element, u"before");
+  CHECK_EQ_U16(list.selectors[1].parts[0].compound.pseudo_element, u"after");
+
+  // Invalid selectors are rejected.
+  CHECK(!parse_selector_list(u"", &list));
+  CHECK(!parse_selector_list(u"div >", &list));
+  CHECK(!parse_selector_list(u"div,", &list));
+  CHECK(!parse_selector_list(u".", &list));
+  CHECK(!parse_selector_list(u"div::", &list));
+  CHECK(!parse_selector_list(u"a:nth-child(foo)", &list));
+
+  // nth expressions.
+  int a = 0, b = 0;
+  CHECK(parse_nth_expression(u"odd", &a, &b) && a == 2 && b == 1);
+  CHECK(parse_nth_expression(u"EVEN", &a, &b) && a == 2 && b == 0);
+  CHECK(parse_nth_expression(u"2n+1", &a, &b) && a == 2 && b == 1);
+  CHECK(parse_nth_expression(u"3", &a, &b) && a == 0 && b == 3);
+  CHECK(parse_nth_expression(u"-n+3", &a, &b) && a == -1 && b == 3);
+  CHECK(parse_nth_expression(u"n", &a, &b) && a == 1 && b == 0);
+  CHECK(parse_nth_expression(u"2n - 1", &a, &b) && a == 2 && b == -1);
+  CHECK(parse_nth_expression(u"+3n+2", &a, &b) && a == 3 && b == 2);
+  CHECK(!parse_nth_expression(u"abc", &a, &b));
+  CHECK(!parse_nth_expression(u"2n+", &a, &b));
+  CHECK(!parse_nth_expression(u"", &a, &b));
+
+  CHECK(is_nth_match(2, 1, 1));
+  CHECK(!is_nth_match(2, 1, 2));
+  CHECK(is_nth_match(2, 1, 3));
+  CHECK(is_nth_match(-1, 3, 1));
+  CHECK(is_nth_match(-1, 3, 3));
+  CHECK(!is_nth_match(-1, 3, 4));
+  CHECK(is_nth_match(0, 2, 2));
+  CHECK(!is_nth_match(0, 2, 1));
+
+  // ---- Declaration parsing ----
+  auto decls = parse_declarations(
+      u"COLOR: red; margin: 0 auto !important; --x: 1; bad; "
+      u"width: calc(100% - 10px); background: url(a.png) no-repeat;");
+  CHECK(decls.size() == 5);
+  CHECK_EQ_U16(decls[0].property, u"color");
+  CHECK_EQ_U16(css_tokens_text(decls[0].value, 0, decls[0].value.size()),
+               u"red");
+  CHECK(!decls[0].important);
+  CHECK_EQ_U16(decls[1].property, u"margin");
+  CHECK_EQ_U16(css_tokens_text(decls[1].value, 0, decls[1].value.size()),
+               u"0 auto");
+  CHECK(decls[1].important);
+  CHECK_EQ_U16(decls[2].property, u"--x");
+  CHECK_EQ_U16(decls[3].property, u"width");
+  CHECK_EQ_U16(css_tokens_text(decls[3].value, 0, decls[3].value.size()),
+               u"calc(100% - 10px)");
+  CHECK_EQ_U16(decls[4].property, u"background");
+  CHECK_EQ_U16(css_tokens_text(decls[4].value, 0, decls[4].value.size()),
+               u"url(a.png) no-repeat");
+
+  // ---- Stylesheet / at-rules ----
+  CssStylesheet sheet = parse_stylesheet(
+      u"body { color: red; } .bad > { color: blue; } "
+      u"@media screen and (min-width: 600px) { body { font-size: 16px; } } "
+      u"@import url(foo.css); "
+      u"@font-face { font-family: X; src: url(x.woff); } "
+      u"@supports (display: flex) { .a { display: flex; } }");
+  CHECK(sheet.rules.size() == 1);
+  CHECK(sheet.rules[0].selectors.selectors.size() == 1);
+  CHECK(sheet.rules[0].declarations.size() == 1);
+  CHECK(sheet.at_rules.size() == 4);
+  CHECK_EQ_U16(sheet.at_rules[0].name, u"media");
+  CHECK_EQ_U16(css_tokens_text(sheet.at_rules[0].prelude, 0,
+                               sheet.at_rules[0].prelude.size()),
+               u"screen and (min-width: 600px)");
+  CHECK(sheet.at_rules[0].rules.size() == 1);
+  CHECK_EQ_U16(sheet.at_rules[0].rules[0].declarations[0].property,
+               u"font-size");
+  CHECK_EQ_U16(sheet.at_rules[1].name, u"import");
+  CHECK(!sheet.at_rules[1].has_block);
+  CHECK_EQ_U16(sheet.at_rules[2].name, u"font-face");
+  CHECK(sheet.at_rules[2].declarations.size() == 2);
+  CHECK_EQ_U16(sheet.at_rules[3].name, u"supports");
+  CHECK(sheet.at_rules[3].rules.size() == 1);
+
+  // ---- Media / supports queries ----
+  auto prelude_of = [](const CssAtRule& at) { return at.prelude; };
+  MediaContext ctx;
+  ctx.width = 1024;
+  ctx.height = 768;
+  CHECK(media_query_matches(prelude_of(sheet.at_rules[0]), ctx));
+  MediaContext small;
+  small.width = 500;
+  small.height = 800;
+  CHECK(!media_query_matches(prelude_of(sheet.at_rules[0]), small));
+  CssTokenizer mt;
+  auto mq = [&](u16string_view text, const MediaContext& c) {
+    return media_query_matches(mt.tokenize(text), c);
+  };
+  CHECK(mq(u"screen", ctx));
+  CHECK(!mq(u"print", ctx));
+  CHECK(mq(u"print", MediaContext{1024, 768, true}));
+  CHECK(mq(u"not print", ctx));
+  CHECK(mq(u"print, screen", ctx));
+  CHECK(mq(u"(max-width: 500px)", small));
+  CHECK(!mq(u"(max-width: 500px)", ctx));
+  CHECK(mq(u"(min-height: 700px) and (max-height: 800px)", ctx));
+  CHECK(mq(u"(orientation: portrait)", small));
+  CHECK(!mq(u"(orientation: portrait)", ctx));
+  CHECK(mq(u"only screen and (min-width: 600px)", ctx));
+  CHECK(!mq(u"tv", ctx));
+
+  CHECK(supports_query_matches(mt.tokenize(u"(display: flex)")));
+  CHECK(!supports_query_matches(
+      mt.tokenize(u"(display: flex) and (not-a-prop: 1)")));
+  CHECK(supports_query_matches(
+      mt.tokenize(u"(display: grid) or (not-a-prop: 1)")));
+  CHECK(supports_query_matches(mt.tokenize(u"not (not-a-prop: 1)")));
+  CHECK(!supports_query_matches(mt.tokenize(u"(not-a-prop: 1)")));
+
+  // ---- Selector matching on a DOM tree ----
+  auto doc = Node::make_document();
+  auto html = Node::make_element(u"html");
+  auto body = Node::make_element(u"body");
+  auto div = Node::make_element(u"div");
+  div->set_attribute(u"id", u"main");
+  div->set_attribute(u"class", u"container wide");
+  auto p1 = Node::make_element(u"p");
+  p1->set_attribute(u"class", u"first");
+  p1->append_child(Node::make_text(u"a"));
+  auto p2 = Node::make_element(u"p");
+  p2->append_child(Node::make_text(u"b"));
+  auto span = Node::make_element(u"span");
+  auto link = Node::make_element(u"a");
+  link->set_attribute(u"href", u"https://example.com/x.png");
+  link->set_attribute(u"lang", u"en-US");
+  link->set_attribute(u"data", u"foo bar");
+  Node* html_p = doc->append_child(std::move(html));
+  Node* body_p = html_p->append_child(std::move(body));
+  Node* div_p = body_p->append_child(std::move(div));
+  Node* p1_p = div_p->append_child(std::move(p1));
+  Node* p2_p = div_p->append_child(std::move(p2));
+  Node* span_p = div_p->append_child(std::move(span));
+  Node* link_p = div_p->append_child(std::move(link));
+
+  auto matches = [&](u16string_view text, Node* el) {
+    SelectorList sl;
+    if (!parse_selector_list(text, &sl)) return false;
+    return matches_selector_list(sl, *el);
+  };
+  CHECK(matches(u"html", html_p));
+  CHECK(matches(u":root", html_p));
+  CHECK(!matches(u":root", body_p));
+  CHECK(matches(u"html:root > body", body_p));
+  CHECK(matches(u"div > p", p1_p));
+  CHECK(matches(u"div p", p2_p));
+  CHECK(!matches(u"div > span + p", p1_p));
+  CHECK(matches(u"p:first-child", p1_p));
+  CHECK(!matches(u"p:first-child", p2_p));
+  CHECK(matches(u"p:nth-child(2)", p2_p));
+  CHECK(matches(u"p:nth-child(odd)", p1_p));
+  CHECK(!matches(u"p:nth-child(odd)", p2_p));
+  CHECK(matches(u"span:nth-last-child(2)", span_p));
+  CHECK(matches(u"p + p", p2_p));
+  CHECK(matches(u"p ~ span", span_p));
+  CHECK(matches(u"p ~ a", link_p));
+  CHECK(!matches(u"span + p", p2_p));
+  CHECK(matches(u"#main", div_p));
+  CHECK(matches(u".container.wide", div_p));
+  CHECK(matches(u"body :not(.first)", p2_p));
+  CHECK(!matches(u"body :not(.first)", p1_p));
+  CHECK(matches(u":is(span, a)", link_p));
+  CHECK(matches(u"div:where(#main)", div_p));
+  CHECK(matches(u"p:first-of-type", p1_p));
+  CHECK(matches(u"p:last-of-type", p2_p));
+  CHECK(!matches(u"p:only-of-type", p1_p));
+  CHECK(matches(u"span:empty", span_p));
+  CHECK(!matches(u"p:empty", p2_p));
+  CHECK(matches(u"a:link", link_p));
+  CHECK(!matches(u"a:visited", link_p));
+  CHECK(matches(u"a[href^=\"https\"]", link_p));
+  CHECK(matches(u"a[href$=\".png\"]", link_p));
+  CHECK(matches(u"a[href*=\"example\"]", link_p));
+  CHECK(matches(u"a[lang|=en]", link_p));
+  CHECK(matches(u"a[data~=bar]", link_p));
+  CHECK(matches(u"a[data=\"foo bar\"]", link_p));
+  CHECK(matches(u"a[data=\"FOO BAR\" i]", link_p));
+  CHECK(!matches(u"a[data=\"FOO BAR\"]", link_p));
+  CHECK(matches(u"a[DATA]", link_p));
+  CHECK(matches(u"a:lang(en)", link_p));
+  CHECK(!matches(u"a:lang(fr)", link_p));
+  CHECK(matches(u"div:has(span)", div_p));
+  CHECK(!matches(u"p:has(span)", p2_p));
+
+  SelectorList pe_list;
+  CHECK(parse_selector_list(u"p::before", &pe_list));
+  CHECK(!matches_selector(pe_list.selectors[0], *p1_p));
+  CHECK(matches_pseudo_element(pe_list.selectors[0], *p1_p, u"before"));
+  CHECK(!matches_pseudo_element(pe_list.selectors[0], *p1_p, u"after"));
+
+  CHECK(div_p->query_selector_all(u"p").size() == 2);
+  CHECK(body_p->query_selector(u"div > span") == span_p);
+  CHECK(body_p->query_selector(u".missing") == nullptr);
+  CHECK(doc->get_element_by_id(u"main") == div_p);
+  CHECK(doc->get_elements_by_tag_name(u"p").size() == 2);
+  CHECK(doc->get_elements_by_tag_name(u"*").size() == 7);
+  CHECK_EQ_U16(div_p->serialize_html(),
+               u"<div id=\"main\" class=\"container wide\"><p class=\"first\">a</p>"
+               u"<p>b</p><span></span><a href=\"https://example.com/x.png\" "
+               u"lang=\"en-US\" data=\"foo bar\"></a></div>");
+}
+
+void test_html_parser() {
+  auto doc = parse_html(
+      u"<!DOCTYPE html><html><head><title>Hi &amp; bye</title></head>"
+      u"<body><p class=x>Hello <b>world</b><p>Second</p>"
+      u"<table><tr><td>1<td>2</table></body></html>");
+  CHECK(doc->is_document());
+  CHECK(!doc->quirks_mode);
+  Node* html = doc->document_element();
+  CHECK(html != nullptr && html->tag_name == u"html");
+  CHECK(doc->head_element() != nullptr);
+  CHECK(doc->body_element() != nullptr);
+  Node* title = doc->query_selector(u"title");
+  CHECK(title != nullptr && title->text_content() == u"Hi & bye");
+  auto ps = doc->query_selector_all(u"p");
+  CHECK(ps.size() == 2);
+  CHECK(ps[0]->get_attribute(u"class") != nullptr &&
+        *ps[0]->get_attribute(u"class") == u"x");
+  CHECK(ps[0]->text_content() == u"Hello world");
+  CHECK(ps[1]->text_content() == u"Second");
+  auto cells = doc->query_selector_all(u"table td");
+  CHECK(cells.size() == 2);
+  CHECK(cells[0]->text_content() == u"1");
+  CHECK(cells[1]->text_content() == u"2");
+  CHECK(doc->query_selector(u"table > tbody > tr > td") != nullptr);
+  CHECK_EQ_U16(
+      doc->serialize_html(),
+      u"<!DOCTYPE html><html><head><title>Hi &amp; bye</title></head><body>"
+      u"<p class=\"x\">Hello <b>world</b></p><p>Second</p><table><tbody><tr>"
+      u"<td>1</td><td>2</td></tr></tbody></table></body></html>");
+
+  // Implicit document structure and quirks mode without doctype.
+  auto empty = parse_html(u"");
+  CHECK(empty->document_element() != nullptr);
+  CHECK(empty->head_element() != nullptr);
+  CHECK(empty->body_element() != nullptr);
+  CHECK(empty->quirks_mode);
+  CHECK_EQ_U16(empty->serialize_html(),
+               u"<html><head></head><body></body></html>");
+
+  // DOCTYPE quirks handling.
+  auto standards = parse_html(u"<!doctype html><p>x");
+  CHECK(!standards->quirks_mode);
+  auto quirky = parse_html(u"<!doctype foo><p>x");
+  CHECK(quirky->quirks_mode);
+  CHECK_EQ_U16(quirky->serialize_html(),
+               u"<!DOCTYPE foo><html><head></head><body><p>x</p></body></html>");
+  auto legacy = parse_html(
+      u"<!DOCTYPE HTML PUBLIC \"-//W3C//DTD HTML 4.01 Transitional//EN\">");
+  CHECK(!legacy->quirks_mode);
+  auto legacy_quirks = parse_html(
+      u"<!DOCTYPE HTML PUBLIC \"-//W3O//DTD W3 HTML Strict 3.0//EN//\">");
+  CHECK(legacy_quirks->quirks_mode);
+
+  // Optional end tags and implied elements.
+  auto list = parse_html(u"<ul><li>a<li>b</ul>");
+  CHECK_EQ_U16(list->serialize_html(),
+               u"<html><head></head><body><ul><li>a</li><li>b</li></ul></body></html>");
+  auto para = parse_html(u"<p>a<div>b</div>c");
+  CHECK_EQ_U16(para->serialize_html(),
+               u"<html><head></head><body><p>a</p><div>b</div>c</body></html>");
+  auto dl = parse_html(u"<dl><dt>a<dd>b<dt>c</dl>");
+  CHECK_EQ_U16(dl->serialize_html(),
+               u"<html><head></head><body><dl><dt>a</dt><dd>b</dd><dt>c</dt></dl></body></html>");
+
+  // Adoption agency and formatting element reconstruction.
+  auto fmt = parse_html(u"<div><b>bold<i>it</b>tail</i></div>");
+  CHECK_EQ_U16(fmt->serialize_html(),
+               u"<html><head></head><body><div><b>bold<i>it</i></b><i>tail</i></div></body></html>");
+  auto recon = parse_html(u"<p><b>a</p><p>b</p>");
+  CHECK_EQ_U16(recon->serialize_html(),
+               u"<html><head></head><body><p><b>a</b></p><p><b>b</b></p></body></html>");
+  auto nested = parse_html(u"<b>a<p>b</p>c");
+  CHECK_EQ_U16(nested->serialize_html(),
+               u"<html><head></head><body><b>a<p>b</p>c</b></body></html>");
+  auto nobr = parse_html(u"<nobr>a<nobr>b");
+  CHECK(nobr->query_selector(u"nobr nobr") == nullptr);
+  CHECK(nobr->query_selector_all(u"nobr").size() == 2);
+
+  // Rawtext, RCDATA and script data state switching.
+  auto raw = parse_html(
+      u"<style>a > b { color: red; }</style>"
+      u"<script>if (a < b) x = \"</scr\" + \"ipt>\";</script>");
+  Node* style = raw->query_selector(u"style");
+  CHECK(style != nullptr && style->text_content() == u"a > b { color: red; }");
+  Node* script = raw->query_selector(u"script");
+  CHECK(script != nullptr &&
+        script->text_content() == u"if (a < b) x = \"</scr\" + \"ipt>\";");
+  auto ta = parse_html(u"<textarea>&amp;<b></textarea>");
+  Node* textarea = ta->query_selector(u"textarea");
+  CHECK(textarea != nullptr && textarea->text_content() == u"&<b>");
+  CHECK_EQ_U16(ta->serialize_html(),
+               u"<html><head></head><body><textarea>&amp;&lt;b&gt;</textarea></body></html>");
+  auto ta2 = parse_html(u"<textarea>\nline</textarea>");
+  CHECK(ta2->query_selector(u"textarea")->text_content() == u"line");
+  auto pre = parse_html(u"<pre>\nfoo</pre>");
+  Node* pre_el = pre->query_selector(u"pre");
+  CHECK(pre_el != nullptr && pre_el->text_content() == u"foo");
+  auto listing = parse_html(u"<listing>\nfoo</listing>");
+  CHECK(listing->query_selector(u"listing")->text_content() == u"foo");
+  auto plain = parse_html(u"<plaintext><b>not a tag</b>");
+  Node* plain_el = plain->query_selector(u"plaintext");
+  CHECK(plain_el != nullptr && plain_el->text_content() == u"<b>not a tag</b>");
+  CHECK(plain->query_selector(u"b") == nullptr);
+
+  // Comments (normal and bogus).
+  auto comments = parse_html(u"<!-- c --><?xml?>");
+  CHECK(comments->children().size() >= 3);
+  CHECK(comments->children()[0]->is_comment() &&
+        comments->children()[0]->data == u" c ");
+  CHECK(comments->children()[1]->is_comment() &&
+        comments->children()[1]->data == u"?xml?");
+  CHECK(comments->children()[2]->is_element() &&
+        comments->children()[2]->tag_name == u"html");
+
+  // Table foster parenting and implicit tbody/tr.
+  auto table = parse_html(u"<table>foo<tr><td>x</td></tr></table>");
+  Node* table_el = table->query_selector(u"table");
+  Node* tbody = table->body_element();
+  CHECK(table_el != nullptr && table_el->parent() == tbody);
+  CHECK(tbody->children().size() == 2);
+  CHECK(tbody->children()[0]->is_text() && tbody->children()[0]->data == u"foo");
+  CHECK(tbody->children()[1].get() == table_el);
+  CHECK(table->query_selector(u"table > tbody > tr > td") != nullptr);
+
+  // <select> option handling.
+  auto select = parse_html(u"<select><option>a<option>b</select>");
+  CHECK_EQ_U16(select->serialize_html(),
+               u"<html><head></head><body><select><option>a</option><option>b</option></select></body></html>");
+
+  // Scripting flag affects <noscript>.
+  auto nos_on = parse_html(u"<head><noscript><b>x</b></noscript></head>");
+  Node* nos = nos_on->query_selector(u"noscript");
+  CHECK(nos != nullptr && nos->children().size() == 1 &&
+        nos->children()[0]->is_text());
+  HtmlParseOptions no_script;
+  no_script.scripting_enabled = false;
+  auto nos_off =
+      parse_html(u"<body><noscript><b>x</b></noscript></body>", no_script);
+  Node* nos_el = nos_off->query_selector(u"noscript");
+  CHECK(nos_el != nullptr && nos_el->children().size() == 1 &&
+        nos_el->children()[0]->is_element());
+  CHECK(nos_off->query_selector(u"noscript b") != nullptr);
+  auto head_nos = parse_html(
+      u"<head><noscript><meta charset=utf-8></noscript></head><body>x</body>",
+      no_script);
+  CHECK(head_nos->query_selector(u"noscript meta") != nullptr);
+
+  // Duplicate <html>/<body> attributes merge onto the existing elements.
+  auto merged = parse_html(u"<html lang=en><body class=a><body id=b>");
+  Node* mhtml = merged->document_element();
+  CHECK(mhtml->get_attribute(u"lang") != nullptr &&
+        *mhtml->get_attribute(u"lang") == u"en");
+  Node* mbody = merged->body_element();
+  CHECK(mbody->get_attribute(u"class") != nullptr &&
+        *mbody->get_attribute(u"class") == u"a");
+  CHECK(mbody->get_attribute(u"id") != nullptr &&
+        *mbody->get_attribute(u"id") == u"b");
+
+  // <template> contents are kept in the tree.
+  auto tpl = parse_html(u"<body><template><p>x</p></template></body>");
+  Node* tmpl = tpl->query_selector(u"template");
+  CHECK(tmpl != nullptr && tmpl->query_selector(u"p") != nullptr);
+
+  // SVG foreign namespace inheritance.
+  auto svg = parse_html(u"<svg><circle r=1/><rect/></svg>");
+  Node* circle = svg->query_selector(u"circle");
+  CHECK(circle != nullptr && circle->ns == Namespace::SVG);
+  CHECK(svg->query_selector(u"rect") != nullptr);
+  CHECK(svg->query_selector(u"rect")->ns == Namespace::SVG);
+  CHECK(svg->query_selector(u"svg") != nullptr &&
+        svg->query_selector(u"svg")->ns == Namespace::SVG);
+
+  // ---- Incremental tokenizer API used by the tree constructor ----
+  CHtml5Tokenizer inc;
+  inc.begin(u"<title>&amp;<b></title><p>x");
+  std::vector<HtmlToken> toks;
+  HtmlToken tok;
+  while (inc.next_token(&tok)) {
+    toks.push_back(tok);
+    if (tok.type == HtmlTokenType::StartTag && tok.data == u"title") {
+      inc.set_state(TokenizerState::RCDATAState);
+    }
+  }
+  CHECK(!toks.empty() && toks[0].type == HtmlTokenType::StartTag &&
+        toks[0].data == u"title");
+  u16string title_text;
+  bool saw_title_end = false;
+  bool saw_p = false;
+  for (const HtmlToken& t : toks) {
+    if (t.type == HtmlTokenType::Character && !saw_title_end)
+      title_text += t.data;
+    if (t.type == HtmlTokenType::EndTag && t.data == u"title")
+      saw_title_end = true;
+    if (t.type == HtmlTokenType::StartTag && t.data == u"p") saw_p = true;
+  }
+  CHECK_EQ_U16(title_text, u"&<b>");
+  CHECK(saw_title_end);
+  CHECK(saw_p);
+  CHECK(toks.back().type == HtmlTokenType::EndOfFile);
+
+  CHtml5Tokenizer inc2;
+  inc2.begin(u"<p>hello</p>");
+  std::vector<HtmlToken> t2;
+  while (inc2.next_token(&tok)) t2.push_back(tok);
+  CHtml5Tokenizer batch;
+  auto bt = batch.tokenize(u"<p>hello</p>");
+  CHECK(t2.size() == bt.size());
+  for (std::size_t i = 0; i < t2.size() && i < bt.size(); ++i) {
+    CHECK(t2[i].type == bt[i].type);
+    CHECK_EQ_U16(t2[i].data, bt[i].data);
+  }
+}
+
+
+bool near(float a, float b) { return std::fabs(a - b) < 0.02f; }
+
+void test_style_cascade() {
+  auto doc = parse_html(
+      u"<!doctype html><html><head><style>"
+      u"body { color: #112233; font-size: 20px; }"
+      u"p { color: red; margin: 4px 8px; }"
+      u".x { color: blue !important; }"
+      u"#p1 { color: green; }"
+      u"</style></head><body><p id=p1 class=x>hi</p><p>two</p></body></html>");
+  StyleContext ctx;
+  ctx.viewport_width = 800;
+  ctx.viewport_height = 600;
+  StyleEngine engine(ctx);
+  Node* style_el = doc->query_selector(u"style");
+  CHECK(style_el != nullptr);
+  engine.add_stylesheet_text(style_el->text_content());
+  engine.compute(doc.get());
+
+  Node* p1 = doc->get_element_by_id(u"p1");
+  Node* p2 = doc->query_selector_all(u"p")[1];
+  const ComputedStyle* s1 = engine.style_for(p1);
+  const ComputedStyle* s2 = engine.style_for(p2);
+  CHECK(s1 != nullptr && s2 != nullptr);
+  // .x { color: blue !important } beats #p1 { color: green }.
+  CHECK(near(s1->color.r, 0.0f) && near(s1->color.g, 0.0f) &&
+        near(s1->color.b, 1.0f));
+  // p { color: red }.
+  CHECK(near(s2->color.r, 1.0f) && near(s2->color.g, 0.0f) &&
+        near(s2->color.b, 0.0f));
+  // Inherited font-size 20px from body.
+  CHECK(near(s1->font_size, 20.0f));
+  CHECK(s1->margin[0].unit == Length::Unit::Px &&
+        near(s1->margin[0].value, 4.0f));
+  CHECK(s1->margin[1].unit == Length::Unit::Px &&
+        near(s1->margin[1].value, 8.0f));
+  CHECK(s1->margin[2].unit == Length::Unit::Px &&
+        near(s1->margin[2].value, 4.0f));
+  CHECK(s1->margin[3].unit == Length::Unit::Px &&
+        near(s1->margin[3].value, 8.0f));
+  const ComputedStyle* body = engine.style_for(doc->body_element());
+  CHECK(body != nullptr && near(body->margin[0].value, 8.0f));
+  CHECK(near(body->color.r, 0x11 / 255.0f) &&
+        near(body->color.g, 0x22 / 255.0f) &&
+        near(body->color.b, 0x33 / 255.0f));
+
+  // Inline style vs !important vs specificity.
+  auto doc2 = parse_html(
+      u"<html><head><style>"
+      u"div { color: red; width: 100px !important; }"
+      u".c { width: 200px; }"
+      u"</style></head><body>"
+      u"<div id=d class=c style=\"color: purple; width: 50%\">x</div>"
+      u"</body></html>");
+  StyleEngine engine2(ctx);
+  engine2.add_stylesheet_text(doc2->query_selector(u"style")->text_content());
+  engine2.compute(doc2.get());
+  Node* d = doc2->get_element_by_id(u"d");
+  const ComputedStyle* ds = engine2.style_for(d);
+  CHECK(ds != nullptr);
+  CHECK(near(ds->color.r, 0.50196f) && near(ds->color.b, 0.50196f));  // purple
+  // Author !important beats inline normal width.
+  CHECK(ds->width.unit == Length::Unit::Px && near(ds->width.value, 100.0f));
+
+  // Shorthands, units, colors and font shorthand.
+  auto doc3 = parse_html(
+      u"<html><head><style>"
+      u".a { font: italic bold 20px/1.5 Arial, sans-serif; margin: 1em 2em; "
+      u"padding: 10px 5%; border: 2px solid #ff0000; }"
+      u".b { color: rgb(255, 128, 0); background-color: rgba(0, 0, 255, 0.5); }"
+      u".c { color: hsl(120, 100%, 50%); width: 50vw; height: 25vh; }"
+      u".d { color: rebeccapurple; flex: 1 0 auto; }"
+      u"</style></head><body>"
+      u"<div class=a></div><div class=b></div><div class=c></div>"
+      u"<div class=d></div></body></html>");
+  StyleEngine engine3(ctx);
+  engine3.add_stylesheet_text(doc3->query_selector(u"style")->text_content());
+  engine3.compute(doc3.get());
+  Node* a = doc3->query_selector(u".a");
+  const ComputedStyle* as = engine3.style_for(a);
+  CHECK(as != nullptr);
+  CHECK(near(as->font_size, 20.0f));
+  CHECK(as->font_weight == 700);
+  CHECK(as->font_style == FontStyle::Italic);
+  CHECK(near(as->line_height, 30.0f));
+  CHECK(as->font_family == u"Arial, sans-serif");
+  CHECK(near(as->margin[0].value, 20.0f) && near(as->margin[1].value, 40.0f));
+  CHECK(near(as->padding[0].value, 10.0f));
+  CHECK(as->padding[1].unit == Length::Unit::Percent &&
+        near(as->padding[1].value, 5.0f));
+  CHECK(as->border_style[0] == BorderStyle::Solid);
+  CHECK(near(as->border_width[0].value, 2.0f));
+  CHECK(near(as->border_color[0].r, 1.0f) &&
+        near(as->border_color[0].g, 0.0f));
+  const ComputedStyle* bs = engine3.style_for(doc3->query_selector(u".b"));
+  CHECK(bs != nullptr && near(bs->color.r, 1.0f) &&
+        near(bs->color.g, 128.0f / 255.0f) && near(bs->color.b, 0.0f));
+  CHECK(near(bs->background_color.b, 1.0f) &&
+        near(bs->background_color.a, 0.5f));
+  const ComputedStyle* cs = engine3.style_for(doc3->query_selector(u".c"));
+  CHECK(cs != nullptr && near(cs->color.g, 1.0f) && near(cs->color.r, 0.0f));
+  // 50vw / 25vh resolve against the 800x600 viewport context.
+  CHECK(cs->width.unit == Length::Unit::Px && near(cs->width.value, 400.0f));
+  CHECK(cs->height.unit == Length::Unit::Px && near(cs->height.value, 150.0f));
+  const ComputedStyle* dss = engine3.style_for(doc3->query_selector(u".d"));
+  CHECK(dss != nullptr);
+  CHECK(near(dss->color.r, 102.0f / 255.0f) &&
+        near(dss->color.g, 51.0f / 255.0f) &&
+        near(dss->color.b, 153.0f / 255.0f));
+  CHECK(near(dss->flex_grow, 1.0f) && near(dss->flex_shrink, 0.0f) &&
+        dss->flex_basis.is_auto());
+
+  // Media query filtering and inheritance.
+  auto doc4 = parse_html(
+      u"<html><head><style>"
+      u"body { color: red; font-size: 10px; }"
+      u"@media (min-width: 600px) { body { color: blue; } }"
+      u"</style></head><body><p>x</p></body></html>");
+  StyleEngine wide(ctx);
+  wide.add_stylesheet_text(doc4->query_selector(u"style")->text_content());
+  wide.compute(doc4.get());
+  const ComputedStyle* wb = wide.style_for(doc4->body_element());
+  CHECK(wb != nullptr && near(wb->color.b, 1.0f));
+  CHECK(near(wb->font_size, 10.0f));
+  const ComputedStyle* wp = wide.style_for(doc4->query_selector(u"p"));
+  CHECK(wp != nullptr && near(wp->font_size, 10.0f) &&
+        near(wp->color.b, 1.0f));
+  StyleContext narrow_ctx;
+  narrow_ctx.viewport_width = 400;
+  StyleEngine narrow(narrow_ctx);
+  narrow.add_stylesheet_text(doc4->query_selector(u"style")->text_content());
+  narrow.compute(doc4.get());
+  const ComputedStyle* nb = narrow.style_for(doc4->body_element());
+  CHECK(nb != nullptr && near(nb->color.r, 1.0f) && near(nb->color.b, 0.0f));
+
+  // Font metrics sanity.
+  CHECK(near(font_char_advance(u'A', 16.0f), 9.6f));
+  CHECK(near(font_text_width(u"abcd", 16.0f), 38.4f));
+  CHECK(near(font_ascent(16.0f), 12.8f));
+  CHECK(font5x7_glyph(u'A')[1] != 0);
+}
+
+void test_layout_engine() {
+  auto doc = parse_html(
+      u"<!doctype html><html><head><style>"
+      u"body { margin: 0; }"
+      u".a { width: 100px; height: 50px; padding: 5px; border: 2px solid #000; "
+      u"margin: 10px; box-sizing: content-box; background: #ff0000; }"
+      u".b { width: 50%; height: 20px; background: #00ff00; }"
+      u".ib { display: inline-block; width: 40px; height: 20px; background: #0000ff; }"
+      u"</style></head><body>"
+      u"<div class=a></div><div class=b></div>"
+      u"<div><span class=ib></span><span class=ib></span></div>"
+      u"</body></html>");
+  StyleContext sctx;
+  sctx.viewport_width = 800;
+  sctx.viewport_height = 600;
+  StyleEngine engine(sctx);
+  engine.add_stylesheet_text(doc->query_selector(u"style")->text_content());
+  engine.compute(doc.get());
+  LayoutEngine le;
+  Viewport vp{800, 600};
+  LayoutResult lr = le.layout(doc.get(), engine, vp);
+  CHECK(lr.root != nullptr);
+  CHECK(lr.root->border_box.w == 800.0f);
+  std::function<const LayoutBox*(const LayoutBox*, const Node*)> find_box =
+      [&](const LayoutBox* box, const Node* node) -> const LayoutBox* {
+    if (box == nullptr) return nullptr;
+    if (box->node == node) return box;
+    for (const auto& c : box->children) {
+      if (const LayoutBox* f = find_box(c.get(), node)) return f;
+    }
+    return nullptr;
+  };
+  Node* a = doc->query_selector(u".a");
+  const LayoutBox* ab = find_box(lr.root.get(), a);
+  CHECK(ab != nullptr);
+  CHECK(near(ab->border_box.x, 10.0f) && near(ab->border_box.y, 10.0f));
+  CHECK(near(ab->border_box.w, 114.0f) && near(ab->border_box.h, 64.0f));
+  CHECK(near(ab->content_box.x, 17.0f) && near(ab->content_box.y, 17.0f));
+  CHECK(near(ab->content_box.w, 100.0f) && near(ab->content_box.h, 50.0f));
+  CHECK(near(ab->border[0], 2.0f) && near(ab->padding[0], 5.0f) &&
+        near(ab->margin[0], 10.0f));
+  Node* b = doc->query_selector(u".b");
+  const LayoutBox* bb = find_box(lr.root.get(), b);
+  CHECK(bb != nullptr);
+  CHECK(near(bb->border_box.x, 0.0f) && near(bb->border_box.y, 84.0f));
+  CHECK(near(bb->border_box.w, 400.0f) && near(bb->border_box.h, 20.0f));
+  auto ibs = doc->query_selector_all(u".ib");
+  CHECK(ibs.size() == 2);
+  const LayoutBox* ib0 = find_box(lr.root.get(), ibs[0]);
+  const LayoutBox* ib1 = find_box(lr.root.get(), ibs[1]);
+  CHECK(ib0 != nullptr && ib1 != nullptr);
+  CHECK(near(ib0->border_box.x, 0.0f) && near(ib0->border_box.y, 104.0f));
+  CHECK(near(ib0->border_box.w, 40.0f) && near(ib0->border_box.h, 20.0f));
+  CHECK(near(ib1->border_box.x, 40.0f) && near(ib1->border_box.y, 104.0f));
+  CHECK(!dump_layout(*lr.root).empty());
+
+  // Text line wrapping and inline formatting.
+  auto tdoc = parse_html(
+      u"<html><head><style>body{margin:0;font-size:16px}"
+      u".wrap{width:100px}</style></head><body>"
+      u"<div class=wrap>hello world foo bar</div>"
+      u"<p>plain <b>bold</b> <i>ital</i></p></body></html>");
+  StyleEngine tengine(sctx);
+  tengine.add_stylesheet_text(tdoc->query_selector(u"style")->text_content());
+  tengine.compute(tdoc.get());
+  LayoutResult tlr = le.layout(tdoc.get(), tengine, vp);
+  const LayoutBox* wrap_box =
+      find_box(tlr.root.get(), tdoc->query_selector(u".wrap"));
+  CHECK(wrap_box != nullptr);
+  CHECK(wrap_box->lines.size() >= 2);
+  CHECK(!wrap_box->lines.empty() &&
+        !wrap_box->lines[0].fragments.empty());
+  if (!wrap_box->lines.empty() && !wrap_box->lines[0].fragments.empty()) {
+    const LineFragment& f = wrap_box->lines[0].fragments[0];
+    CHECK(f.kind == LineFragment::Kind::Text && f.text == u"hello");
+    CHECK(f.width > 0.0f && f.baseline > f.y);
+  }
+  const LayoutBox* pbox =
+      find_box(tlr.root.get(), tdoc->query_selector(u"p"));
+  CHECK(pbox != nullptr && !pbox->lines.empty());
+  bool saw_bold = false, saw_italic = false;
+  for (const LineBox& line : pbox->lines) {
+    for (const LineFragment& f : line.fragments) {
+      if (f.kind != LineFragment::Kind::Text || f.style == nullptr) continue;
+      if (f.text == u"bold" && f.style->is_bold()) saw_bold = true;
+      if (f.text == u"ital" && f.style->is_italic()) saw_italic = true;
+    }
+  }
+  CHECK(saw_bold && saw_italic);
+
+  // Table layout.
+  auto tabledoc = parse_html(
+      u"<html><head><style>body{margin:0}"
+      u"table{width:300px} td{padding:4px;border:1px solid #000}</style>"
+      u"</head><body><table><tr><td>Alpha</td><td>Beta</td></tr>"
+      u"<tr><td>Gamma</td><td>Delta</td></tr></table></body></html>");
+  StyleEngine te2(sctx);
+  te2.add_stylesheet_text(tabledoc->query_selector(u"style")->text_content());
+  te2.compute(tabledoc.get());
+  LayoutResult tlr2 = le.layout(tabledoc.get(), te2, vp);
+  const LayoutBox* tbl =
+      find_box(tlr2.root.get(), tabledoc->query_selector(u"table"));
+  CHECK(tbl != nullptr && tbl->type == BoxType::Table);
+  CHECK(near(tbl->border_box.w, 300.0f));
+  auto cells = tabledoc->query_selector_all(u"td");
+  CHECK(cells.size() == 4);
+  const LayoutBox* c0 = find_box(tlr2.root.get(), cells[0]);
+  const LayoutBox* c1 = find_box(tlr2.root.get(), cells[1]);
+  const LayoutBox* c2 = find_box(tlr2.root.get(), cells[2]);
+  CHECK(c0 != nullptr && c1 != nullptr && c2 != nullptr);
+  CHECK(c0->border_box.w > 0.0f && c0->border_box.h > 0.0f);
+  CHECK(c1->border_box.x >= c0->border_box.right() - 0.01f);
+  CHECK(c2->border_box.y >= c0->border_box.bottom() - 0.01f);
+  CHECK(near(c0->border_box.h, c1->border_box.h));
+
+  // Flex row with gap and growth.
+  auto flexdoc = parse_html(
+      u"<html><head><style>body{margin:0}"
+      u".f{display:flex;gap:10px;width:300px}"
+      u".f .x{width:50px;height:20px}"
+      u".f .g{flex:1;height:20px}</style></head><body>"
+      u"<div class=f><div class=x></div><div class=g></div></div>"
+      u"</body></html>");
+  StyleEngine fe(sctx);
+  fe.add_stylesheet_text(flexdoc->query_selector(u"style")->text_content());
+  fe.compute(flexdoc.get());
+  LayoutResult flr = le.layout(flexdoc.get(), fe, vp);
+  const LayoutBox* fx = find_box(flr.root.get(), flexdoc->query_selector(u".x"));
+  const LayoutBox* fg = find_box(flr.root.get(), flexdoc->query_selector(u".g"));
+  CHECK(fx != nullptr && fg != nullptr);
+  CHECK(near(fx->border_box.x, 0.0f) && near(fx->border_box.w, 50.0f));
+  CHECK(near(fg->border_box.x, 60.0f) && near(fg->border_box.w, 240.0f));
+  CHECK(near(fx->border_box.h, 20.0f) && near(fg->border_box.h, 20.0f));
+
+  // Absolute positioning and relative offset.
+  auto absdoc = parse_html(
+      u"<html><head><style>body{margin:0}"
+      u".rel{position:relative;width:200px;height:100px;left:5px;top:7px}"
+      u".abs{position:absolute;right:0;bottom:0;width:20px;height:10px}"
+      u"</style></head><body><div class=rel><div class=abs></div></div>"
+      u"</body></html>");
+  StyleEngine ae(sctx);
+  ae.add_stylesheet_text(absdoc->query_selector(u"style")->text_content());
+  ae.compute(absdoc.get());
+  LayoutResult alr = le.layout(absdoc.get(), ae, vp);
+  const LayoutBox* relb =
+      find_box(alr.root.get(), absdoc->query_selector(u".rel"));
+  const LayoutBox* absb =
+      find_box(alr.root.get(), absdoc->query_selector(u".abs"));
+  CHECK(relb != nullptr && absb != nullptr);
+  CHECK(near(relb->border_box.x, 5.0f) && near(relb->border_box.y, 7.0f));
+  // Containing block is the relative box's padding box (5,7 200x100).
+  CHECK(near(absb->border_box.x, 5.0f + 200.0f - 20.0f));
+  CHECK(near(absb->border_box.y, 7.0f + 100.0f - 10.0f));
+
+  // Floats: left float occupies space before following block content.
+  auto floatdoc = parse_html(
+      u"<html><head><style>body{margin:0}"
+      u".fl{float:left;width:120px;height:60px}"
+      u".after{height:20px}</style></head><body>"
+      u"<div class=fl></div><div class=after></div></body></html>");
+  StyleEngine fle(sctx);
+  fle.add_stylesheet_text(floatdoc->query_selector(u"style")->text_content());
+  fle.compute(floatdoc.get());
+  LayoutResult fllr = le.layout(floatdoc.get(), fle, vp);
+  const LayoutBox* flb =
+      find_box(fllr.root.get(), floatdoc->query_selector(u".fl"));
+  const LayoutBox* afb =
+      find_box(fllr.root.get(), floatdoc->query_selector(u".after"));
+  CHECK(flb != nullptr && afb != nullptr);
+  CHECK(near(flb->border_box.x, 0.0f) && near(flb->border_box.y, 0.0f));
+  CHECK(near(afb->border_box.y, 60.0f));
+}
+
+void test_renderer_and_page() {
+  PageOptions options;
+  options.viewport_width = 100;
+  options.viewport_height = 50;
+  options.load_local_stylesheets = false;
+  auto result = render_html_to_page(
+      u"<html><head><style>body{margin:0;background:#ffffff}"
+      u".box{width:50px;height:20px;background:#ff0000}"
+      u".bd{width:20px;height:10px;border:2px solid #0000ff}</style></head>"
+      u"<body><div class=box></div><div class=bd></div></body></html>",
+      options);
+  CHECK(result.width == 100 && result.height == 50);
+  CHECK(result.pixels.size() == 5000);
+  CHECK(result.pixels[10 * 100 + 10] == 0xFFFF0000u);
+  CHECK(result.pixels[40 * 100 + 80] == 0xFFFFFFFFu);
+  // Border box: red background not set; blue border at top-left of .bd.
+  // .bd starts at y=20, x=0: border pixels at (0,20) and interior at (5,25).
+  CHECK(result.pixels[20 * 100 + 0] == 0xFF0000FFu);
+  CHECK(result.pixels[25 * 100 + 5] == 0xFFFFFFFFu);
+  CHECK(result.pixels[32 * 100 + 0] == 0xFF0000FFu);
+
+  // Canvas background propagation from body.
+  auto bg = render_html_to_page(
+      u"<html><head><style>body{margin:8px;background:#00ff00}"
+      u"</style></head><body><p style=\"margin:0\">x</p></body></html>",
+      options);
+  CHECK(bg.pixels[0] == 0xFF00FF00u);
+  CHECK(bg.pixels[49 * 100 + 99] == 0xFF00FF00u);
+
+  // Text rasterization produces dark pixels on white.
+  auto txt = render_html_to_page(
+      u"<html><head><style>body{margin:4px;background:#ffffff;color:#000000}"
+      u"</style></head><body>HELLO</body></html>",
+      options);
+  int dark = 0;
+  for (std::uint32_t px : txt.pixels) {
+    int r = static_cast<int>((px >> 16) & 0xFF);
+    if (r < 128) ++dark;
+  }
+  CHECK(dark > 20);
+
+  // Full-page height grows with content.
+  PageOptions tall = options;
+  tall.viewport_height = 40;
+  tall.full_page = true;
+  auto tall_result = render_html_to_page(
+      u"<html><head><style>body{margin:0}"
+      u"div{height:30px}</style></head><body>"
+      u"<div></div><div></div><div></div></body></html>",
+      tall);
+  CHECK(tall_result.content_height >= 90.0f);
+  CHECK(tall_result.height >= 90);
+  CHECK(tall_result.pixels.size() ==
+        static_cast<std::size_t>(tall_result.width) *
+            static_cast<std::size_t>(tall_result.height));
+
+  // PNG and PPM writers.
+  std::vector<std::uint32_t> pixels = {0xFFFF0000u, 0xFF00FF00u,
+                                       0xFF0000FFu, 0xFFFFFFFFu};
+  CHECK(write_png("/tmp/edgehtml_test.png", 2, 2, pixels));
+  {
+    std::ifstream in("/tmp/edgehtml_test.png", std::ios::binary);
+    CHECK(static_cast<bool>(in));
+    std::string bytes((std::istreambuf_iterator<char>(in)),
+                      std::istreambuf_iterator<char>());
+    CHECK(bytes.size() > 40);
+    const unsigned char sig[8] = {0x89, 0x50, 0x4E, 0x47,
+                                  0x0D, 0x0A, 0x1A, 0x0A};
+    bool sig_ok = bytes.size() >= 8;
+    for (int i = 0; i < 8 && sig_ok; ++i)
+      sig_ok = static_cast<unsigned char>(bytes[i]) == sig[i];
+    CHECK(sig_ok);
+    CHECK(bytes[12] == 'I' && bytes[13] == 'H' && bytes[14] == 'D' &&
+          bytes[15] == 'R');
+    // IHDR width/height big-endian at offsets 16..23.
+    auto be32 = [&](std::size_t off) {
+      return (static_cast<std::uint32_t>(static_cast<unsigned char>(bytes[off])) << 24) |
+             (static_cast<std::uint32_t>(static_cast<unsigned char>(bytes[off + 1])) << 16) |
+             (static_cast<std::uint32_t>(static_cast<unsigned char>(bytes[off + 2])) << 8) |
+             static_cast<std::uint32_t>(static_cast<unsigned char>(bytes[off + 3]));
+    };
+    CHECK(be32(16) == 2 && be32(20) == 2);
+    CHECK(bytes.find("IEND") != std::string::npos);
+  }
+  std::remove("/tmp/edgehtml_test.png");
+  CHECK(write_ppm("/tmp/edgehtml_test.ppm", 2, 2, pixels));
+  {
+    std::ifstream in("/tmp/edgehtml_test.ppm", std::ios::binary);
+    CHECK(static_cast<bool>(in));
+    std::string header;
+    std::getline(in, header);
+    CHECK(header == "P6");
+  }
+  std::remove("/tmp/edgehtml_test.ppm");
+
+  // Local stylesheet loading through <link rel=stylesheet>.
+  {
+    std::ofstream css("/tmp/edgehtml_link_test.css", std::ios::binary);
+    css << "body { background: #0000ff; margin: 0; }\n";
+    css.close();
+    PageOptions linked = options;
+    linked.load_local_stylesheets = true;
+    linked.base_directory = "/tmp";
+    auto link_result = render_html_to_page(
+        u"<html><head><link rel=\"stylesheet\" href=\"edgehtml_link_test.css\">"
+        u"</head><body>hi</body></html>",
+        linked);
+    CHECK(link_result.pixels[0] == 0xFF0000FFu);
+    std::remove("/tmp/edgehtml_link_test.css");
+  }
+}
+
 }  // namespace
 
 int main() {
@@ -1421,6 +2361,11 @@ int main() {
   test_color_value();
   test_html_tokenizer();
   test_css_tokenizer();
+  test_css_parser();
+  test_html_parser();
+  test_style_cascade();
+  test_layout_engine();
+  test_renderer_and_page();
   test_js_runtime();
 
   std::cout << (g_checks - g_failures) << "/" << g_checks << " checks passed\n";

@@ -576,3 +576,154 @@ Behaviour notes recovered from the handlers:
 * Token stack pop at EOF sets `raw_length = 0`; unmatched `)`/`}`/`]` yield
   `Delim` when the stack top mismatches, or the closing token type when the
   stack is empty.
+
+### 9.4 CSS selector / declaration / stylesheet parser (`css_parser.h`, `css_parser.cpp`)
+
+Portable reconstruction layered directly on the extracted `CssTokenizer` token
+stream (it consumes `CssToken` type values, string/number fields and the token
+stack's closing delimiters):
+
+* **Selectors** — selector lists, complex selectors and all four combinators
+  (descendant, `>`, `+`, `~`), type/universal selectors with namespace prefixes
+  (`ns|E`, `*|E`, `|E`), `#id`, `.class`, attribute selectors
+  (`[a]`, `=`, `~=`, `|=`, `^=`, `$=`, `*=`, case flags `i`/`s`), pseudo-classes
+  (`:root`, `:first-child`, `:last-child`, `:only-child`, `:empty`, `:nth-child`,
+  `:nth-last-child`, `:nth-of-type`, `:nth-last-of-type`, `:first-of-type`,
+  `:last-of-type`, `:only-of-type`, `:not`, `:is`/`:matches`/`-webkit-any`,
+  `:where`, `:has`, `:link`/`:any-link`, `:visited`, dynamic pseudo-classes,
+  `:checked`, `:disabled`, `:enabled`, `:lang`), pseudo-elements (`::before`,
+  `::after`, `::first-line`, `::first-letter`, legacy single-colon forms, other
+  `::name`), `an+b` / `odd` / `even` parsing, specificity computation.
+* **Matching** — right-to-left complex-selector matching against `dom.h` nodes
+  (`matches_selector`, `matches_selector_list`, `matches_compound`,
+  `matches_pseudo_element`), including `:nth-*` sibling/type indexing and
+  `:has()` descendant search.
+* **Declarations** — property/value split, lowercased property names, custom
+  properties (`--*`) preserved, trailing `!important` detection, balanced
+  nesting tracking, recovery from malformed declarations.
+* **Stylesheets** — qualified rules, at-rules (`@media`, `@supports`, `@import`,
+  `@font-face`, `@page`, `@viewport`, `@keyframes`, unknown at-rules), nested
+  rule parsing for conditional groups, declaration parsing for `@font-face` /
+  `@page`, media-query evaluation (all/screen/print, `not`/`only`, `and`,
+  min/max width/height, orientation, comma lists) and `@supports` property
+  checks.
+
+### 9.5 HTML5 tree constructor + DOM (`dom.h`, `dom.cpp`, `html_parser.h`, `html_parser.cpp`)
+
+`CHtml5Tokenizer` was extended with an incremental interface
+(`begin`/`next_token`/`set_state`/`set_last_start_tag_name`, with `process_char`
+factored out of `run_parse_loop`) so the tree constructor can switch tokenizer
+states between tokens, matching the original parser-driven state machine.
+
+`HtmlParser` reconstructs the HTML5 tree construction algorithm:
+
+* **DOM** — `Node` kinds Document / DocumentType / Element / Text / Comment,
+  HTML/SVG/MathML namespaces, attribute helpers, tree mutation, element
+  sibling/index helpers, `text_content`, HTML serialization with entity
+  escaping and rawtext handling, `get_element_by_id`,
+  `get_elements_by_tag_name`, `query_selector`/`query_selector_all` using the
+  reconstructed selector matcher.
+* **Insertion modes** — Initial, BeforeHtml, BeforeHead, InHead,
+  InHeadNoscript, AfterHead, InBody, Text, InTable, InTableText, InCaption,
+  InColumnGroup, InTableBody, InRow, InCell, InSelect, InSelectInTable,
+  InTemplate, AfterBody, InFrameset, AfterFrameset, AfterAfterBody,
+  AfterAfterFrameset.
+* **Algorithms** — stack of open elements, scope checks (default, list item,
+  button, table, select), active formatting elements with markers, formatting
+  element reconstruction, adoption agency algorithm (outer/inner loops, furthest
+  block, bookmark handling), foster parenting for table content, implied
+  html/head/body/head-body creation, duplicate `html`/`body` attribute merging,
+  optional end tag generation (`p`, `li`, `dd`/`dt`, headings, `option`,
+  `optgroup`, `rb`/`rt`/`rp`/`rtc`), DOCTYPE quirks detection, scripting flag
+  affecting `<noscript>`, template insertion-mode stack, SVG/MathML namespace
+  inheritance, leading-LF skipping for `<pre>`/`<listing>`/`<textarea>`.
+* **Tokenizer state switching** — `title`/`textarea` -> RCDATA; `style`,
+  `xmp`, `iframe`, `noembed`, `noframes`, scripting `noscript` -> RAWTEXT;
+  `script` -> ScriptData; `plaintext` -> PLAINTEXT.
+
+### 9.6 Style cascade (`style.h`, `style.cpp`)
+
+`StyleEngine` computes `ComputedStyle` for every DOM element:
+
+* UA stylesheet (block/inline/table/list defaults, body margin, heading sizes,
+  margins, lists, links, bold/italic/underline, form controls, `[hidden]`).
+* Cascade origins: UA (0) -> author (1) -> inline style attribute (2), sorted by
+  `!important`, origin, selector specificity and source order.
+* Inheritance for color/font/text properties/white-space/visibility/list-style,
+  initial values for non-inherited properties, `inherit` keyword handling.
+* Shorthand expansion: `margin`, `padding`, `border`, `border-{top,right,bottom,
+  left}`, `border-width/style/color`, `border-radius`, `background`,
+  `font` (style/variant/weight/size/line-height/family), `flex` (none/auto/
+  grow/shrink/basis), `flex-direction/wrap/grow/shrink/basis`, `gap`,
+  `justify-content`, `align-items`, `list-style`, `text-decoration`.
+* Value resolution: px/em/rem/%/pt/pc/in/cm/mm/q/ex/ch/vw/vh/vmin/vmax,
+  font-size keywords and relative sizes, line-height normal/number/length,
+  colors through the reconstructed `CColorValue` (named/hex) plus CSS
+  `rgb()`/`rgba()`/`hsl()`/`hsla()` parsing, `currentColor`/`transparent`.
+* `@media` and `@supports` filtering via `StyleEngine::flatten_rules`.
+
+### 9.7 Layout engine (`layout.h`, `layout.cpp`)
+
+`LayoutEngine` builds a box tree from the DOM + computed styles and lays it out
+in absolute page coordinates:
+
+* Box types: Block, Inline, InlineBlock, Text, Table, TableRowGroup, TableRow,
+  TableCell, Flex, ListItem, Replaced. Anonymous block boxes wrap mixed
+  block/inline children; flex containers group inline runs into anonymous flex
+  items.
+* Block formatting: margin resolution and sibling margin collapsing
+  (`max(prev_bottom, next_top)`), border/padding edges, content-box/border-box
+  sizing, min/max width/height, auto horizontal margin centering, relative
+  offsets, floats (left/right placement and flow clearance).
+* Inline formatting: whitespace collapsing per `white-space` mode
+  (normal/nowrap/pre/pre-wrap/pre-line), word wrapping with greedy line
+  breaking, line box ascent/descent/baseline calculation, inline text fragments
+  with per-run styles (bold/italic/color/underline/line-through), inline-block
+  and replaced boxes placed on the baseline, text-align left/center/right,
+  text-indent, `<br>` handling and blank lines.
+* Replaced elements: `img` (width/height attributes, alt label, placeholder
+  icon), `input` (text/checkbox/radio/submit/reset/button/hidden, value/size),
+  `button`, `select` (option width), `textarea` (cols/rows).
+* Tables: row group/row/cell collection, implicit row/column handling,
+  intrinsic column widths, proportional shrinking to fit and expansion for
+  fixed-width tables, row height equalization and cell stretching, caption
+  layout.
+* Flex: row direction with gap, flex-basis/intrinsic base sizes, grow/shrink
+  distribution, justify-content (start/center/end/space-between/space-around),
+  align-items (stretch/start/center/end); column direction stacking with gap
+  and grow distribution.
+* Positioning: absolute/fixed boxes deferred until after normal flow, containing
+  block resolution (nearest positioned ancestor or viewport), left/right and
+  top/bottom constraint solving, shrink-to-fit when width is auto, static
+  position fallback.
+* `dump_layout` renders the box tree for CLI diagnostics.
+
+### 9.8 Software rasterizer and static page pipeline (`font.h`, `render.h`,
+`render.cpp`, `page.h`, `page.cpp`)
+
+* Built-in 5x7 ASCII bitmap font (`lib/font5x7.inc`, generated by
+  `tools/gen_font.py` design; 10 units per em, 6-unit advance, baseline at 8
+  units) with metrics shared by layout and rendering.
+* `Framebuffer`: ARGB pixels, nested clip rectangles, alpha-blended pixel/rect
+  fills, bitmap text with scaling/bold/italic shear, circles and lines.
+* `Renderer`: canvas background propagation (html -> body -> white), box
+  backgrounds, solid/dashed/dotted/double borders, inline text runs with
+  underline/line-through, list markers (bullet/square/decimal), replaced
+  element placeholders (image icon, checkbox/radio/buttons/inputs), inline-block
+  fragment painting, absolute descendants inside inline content, overflow
+  clipping, opacity scaling, debug box outlines.
+* `write_png` emits PNG RGB8 with zlib stored deflate blocks, CRC32 and Adler32
+  (no external dependencies); `write_ppm` emits binary PPM.
+* `render_html_to_page`: parse HTML -> collect `<style>` text and local
+  `<link rel=stylesheet href>` files in document order -> cascade -> layout ->
+  rasterize, with `full_page` height expansion.
+
+### 9.9 Verification
+
+`tests/test_main.cpp` covers the new layers: CSS selector/declaration/stylesheet
+parsing, specificity, selector matching on DOM nodes, HTML tree construction
+(implied tags, adoption agency, foster parenting, rawtext/rcdata/script,
+templates, SVG namespaces, incremental tokenizer state switching), cascade and
+shorthand/color/unit resolution, layout geometry (block boxes, wrapping,
+tables, flex, absolute/relative, floats) and framebuffer/PNG/PPM output. The
+suite reports **1066/1066 checks passed**.

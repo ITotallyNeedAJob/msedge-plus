@@ -10,10 +10,16 @@
 
 #include "edgehtml/activation_args.h"
 #include "edgehtml/color_value.h"
+#include "edgehtml/css_parser.h"
 #include "edgehtml/css_tokenizer.h"
+#include "edgehtml/dom.h"
+#include "edgehtml/html_parser.h"
 #include "edgehtml/html_tokenizer.h"
 #include "edgehtml/js_runtime.h"
+#include "edgehtml/layout.h"
+#include "edgehtml/page.h"
 #include "edgehtml/policy.h"
+#include "edgehtml/render.h"
 #include "edgehtml/protocol_args.h"
 #include "edgehtml/reader_theme.h"
 #include "edgehtml/types.h"
@@ -324,12 +330,233 @@ int cmd_css_tokenize(int argc, char** argv) {
   return 0;
 }
 
+void print_stylesheet(const CssStylesheet& sheet, const std::string& indent) {
+  for (std::size_t i = 0; i < sheet.rules.size(); ++i) {
+    const CssStyleRule& rule = sheet.rules[i];
+    std::cout << indent << "rule " << i << ": \""
+              << to8(rule.selectors.to_string()) << "\"\n";
+    for (const ComplexSelector& sel : rule.selectors.selectors) {
+      std::cout << indent << "  selector \"" << to8(sel.to_string())
+                << "\" specificity=" << to8(sel.specificity().to_string())
+                << (sel.has_pseudo_element() ? " pseudo-element" : "") << "\n";
+    }
+    for (const CssDeclaration& decl : rule.declarations) {
+      std::cout << indent << "  " << to8(decl.property) << ": \""
+                << to8(css_tokens_text(decl.value, 0, decl.value.size()))
+                << "\"" << (decl.important ? " !important" : "") << "\n";
+    }
+  }
+  for (std::size_t i = 0; i < sheet.at_rules.size(); ++i) {
+    const CssAtRule& at = sheet.at_rules[i];
+    std::cout << indent << "@" << to8(at.name) << " \""
+              << to8(css_tokens_text(at.prelude, 0, at.prelude.size()))
+              << "\"" << (at.has_block ? " { ... }" : ";") << "\n";
+    for (const CssDeclaration& decl : at.declarations) {
+      std::cout << indent << "  " << to8(decl.property) << ": \""
+                << to8(css_tokens_text(decl.value, 0, decl.value.size()))
+                << "\"" << (decl.important ? " !important" : "") << "\n";
+    }
+    if (!at.rules.empty() || !at.at_rules.empty()) {
+      CssStylesheet nested;
+      nested.rules = at.rules;
+      nested.at_rules = at.at_rules;
+      print_stylesheet(nested, indent + "  ");
+    }
+  }
+}
+
+int cmd_css_parse(int argc, char** argv) {
+  if (argc < 3) {
+    std::cerr << "usage: msedge+ css-parse <css> | --file <path>\n";
+    return 2;
+  }
+  std::string input;
+  if (std::string(argv[2]) == "--file" || std::string(argv[2]) == "-f") {
+    if (argc < 4) {
+      std::cerr << "usage: msedge+ css-parse --file <path>\n";
+      return 2;
+    }
+    std::ifstream in(argv[3], std::ios::binary);
+    if (!in) {
+      std::cerr << "error: cannot open " << argv[3] << "\n";
+      return 1;
+    }
+    std::ostringstream buffer;
+    buffer << in.rdbuf();
+    input = buffer.str();
+  } else {
+    input = argv[2];
+  }
+  CssStylesheet sheet = parse_stylesheet(to16(input));
+  print_stylesheet(sheet, "");
+  return 0;
+}
+
+void print_dom_tree(const Node& node, int depth) {
+  std::string indent(static_cast<std::size_t>(depth) * 2, ' ');
+  switch (node.type()) {
+    case NodeType::Document:
+      std::cout << indent << "Document quirks="
+                << (node.quirks_mode ? "true" : "false") << "\n";
+      break;
+    case NodeType::DocumentType:
+      std::cout << indent << "<!DOCTYPE " << to8(node.doctype_name) << ">";
+      if (!node.public_id.empty())
+        std::cout << " public=\"" << to8(node.public_id) << "\"";
+      if (!node.system_id.empty())
+        std::cout << " system=\"" << to8(node.system_id) << "\"";
+      std::cout << "\n";
+      break;
+    case NodeType::Element:
+      std::cout << indent << "<" << to8(node.tag_name) << ">";
+      for (const DomAttribute& attr : node.attributes) {
+        std::cout << " " << to8(attr.name) << "=\"" << to8(attr.value) << "\"";
+      }
+      std::cout << "\n";
+      break;
+    case NodeType::Text:
+      std::cout << indent << "#text \"" << to8(node.data) << "\"\n";
+      break;
+    case NodeType::Comment:
+      std::cout << indent << "#comment \"" << to8(node.data) << "\"\n";
+      break;
+  }
+  for (const auto& child : node.children()) print_dom_tree(*child, depth + 1);
+}
+
+int cmd_parse_html(int argc, char** argv) {
+  if (argc < 3) {
+    std::cerr << "usage: msedge+ parse-html <html> | --file <path> "
+                 "[--no-script] [--html] [--errors]\n";
+    return 2;
+  }
+  std::string input;
+  bool as_html = false;
+  bool show_errors = false;
+  HtmlParseOptions options;
+  int start = 2;
+  if (std::string(argv[2]) == "--file" || std::string(argv[2]) == "-f") {
+    if (argc < 4) {
+      std::cerr << "usage: msedge+ parse-html --file <path>\n";
+      return 2;
+    }
+    std::ifstream in(argv[3], std::ios::binary);
+    if (!in) {
+      std::cerr << "error: cannot open " << argv[3] << "\n";
+      return 1;
+    }
+    std::ostringstream buffer;
+    buffer << in.rdbuf();
+    input = buffer.str();
+    start = 4;
+  } else {
+    input = argv[2];
+    start = 3;
+  }
+  for (int i = start; i < argc; ++i) {
+    std::string arg = argv[i];
+    if (arg == "--no-script") options.scripting_enabled = false;
+    else if (arg == "--html") as_html = true;
+    else if (arg == "--errors") show_errors = true;
+  }
+  HtmlParser parser;
+  std::unique_ptr<Node> document = parser.parse(to16(input), options);
+  if (as_html) {
+    std::cout << to8(document->serialize_html()) << "\n";
+  } else {
+    print_dom_tree(*document, 0);
+  }
+  if (show_errors) {
+    for (const TokenizerParseError& e : parser.tokenizer_errors()) {
+      std::cout << "tokenizer-error " << e.code << " @" << e.offset << "\n";
+    }
+    for (const u16string& e : parser.tree_errors()) {
+      std::cout << "tree-error " << to8(e) << "\n";
+    }
+  }
+  return 0;
+}
+
+int cmd_render(int argc, char** argv) {
+  if (argc < 3) {
+    std::cerr << "usage: msedge+ render <html-file|-> [--out file.png] "
+                 "[--width N] [--height N] [--full-page] [--no-script] "
+                 "[--debug] [--no-links] [--ppm] [--dump-layout]\n";
+    return 2;
+  }
+  std::string input;
+  std::string input_path;
+  if (std::string(argv[2]) == "-") {
+    std::ostringstream buffer;
+    buffer << std::cin.rdbuf();
+    input = buffer.str();
+  } else {
+    std::ifstream in(argv[2], std::ios::binary);
+    if (!in) {
+      std::cerr << "error: cannot open " << argv[2] << "\n";
+      return 1;
+    }
+    std::ostringstream buffer;
+    buffer << in.rdbuf();
+    input = buffer.str();
+    input_path = argv[2];
+  }
+  PageOptions options;
+  options.load_local_stylesheets = true;
+  if (!input_path.empty()) {
+    auto slash = input_path.find_last_of('/');
+    options.base_directory = slash == std::string::npos
+                                 ? std::string(".")
+                                 : input_path.substr(0, slash);
+  }
+  std::string out_path = "out.png";
+  bool ppm = false;
+  bool dump = false;
+  for (int i = 3; i < argc; ++i) {
+    std::string arg = argv[i];
+    if ((arg == "--out" || arg == "-o") && i + 1 < argc) {
+      out_path = argv[++i];
+    } else if (arg == "--width" && i + 1 < argc) {
+      options.viewport_width = std::atof(argv[++i]);
+    } else if (arg == "--height" && i + 1 < argc) {
+      options.viewport_height = std::atof(argv[++i]);
+    } else if (arg == "--full-page") {
+      options.full_page = true;
+    } else if (arg == "--no-script") {
+      options.scripting_enabled = false;
+    } else if (arg == "--debug") {
+      options.debug_boxes = true;
+    } else if (arg == "--no-links") {
+      options.load_local_stylesheets = false;
+    } else if (arg == "--ppm") {
+      ppm = true;
+      if (out_path == "out.png") out_path = "out.ppm";
+    } else if (arg == "--dump-layout") {
+      dump = true;
+    }
+  }
+  PageResult r = render_html_to_page(to16(input), options);
+  bool ok = ppm ? write_ppm(out_path, r.width, r.height, r.pixels)
+                : write_png(out_path, r.width, r.height, r.pixels);
+  if (!ok) {
+    std::cerr << "error: cannot write " << out_path << "\n";
+    return 1;
+  }
+  std::cout << "rendered " << r.width << "x" << r.height << " -> "
+            << out_path << " (content height " << r.content_height << ")\n";
+  if (dump && r.layout_root) {
+    std::cout << to8(dump_layout(*r.layout_root));
+  }
+  return 0;
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
   if (argc < 2) {
     std::cerr << "usage: msedge+ <parse-args|parse-protocol|url-kind|theme|"
-                 "service-tab-settings|color|tokenize|css-tokenize|js> ...\n";
+                 "service-tab-settings|color|tokenize|css-tokenize|"
+                 "css-parse|parse-html|render|js> ...\n";
     return 2;
   }
   std::string cmd = argv[1];
@@ -341,6 +568,9 @@ int main(int argc, char** argv) {
   if (cmd == "color") return cmd_color(argc, argv);
   if (cmd == "tokenize") return cmd_tokenize(argc, argv);
   if (cmd == "css-tokenize") return cmd_css_tokenize(argc, argv);
+  if (cmd == "css-parse") return cmd_css_parse(argc, argv);
+  if (cmd == "parse-html") return cmd_parse_html(argc, argv);
+  if (cmd == "render") return cmd_render(argc, argv);
   if (cmd == "js") return cmd_js(argc, argv);
   std::cerr << "unknown command: " << cmd << "\n";
   return 2;

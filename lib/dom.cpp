@@ -1,0 +1,464 @@
+// SPDX-License-Identifier: MIT
+//
+// DOM node tree implementation (Document, DocumentType, Element, Text,
+// Comment), HTML serialization and query helpers.
+#include "edgehtml/dom.h"
+
+#include <algorithm>
+#include <cstring>
+#include <functional>
+
+#include "edgehtml/css_parser.h"
+
+namespace edgehtml {
+namespace {
+
+char16_t lower_char(char16_t c) {
+  return (c >= u'A' && c <= u'Z') ? static_cast<char16_t>(c + 32) : c;
+}
+
+u16string lower_str(u16string_view s) {
+  u16string out;
+  out.reserve(s.size());
+  for (char16_t c : s) out.push_back(lower_char(c));
+  return out;
+}
+
+bool ieq(u16string_view a, u16string_view b) {
+  if (a.size() != b.size()) return false;
+  for (std::size_t i = 0; i < a.size(); ++i) {
+    if (lower_char(a[i]) != lower_char(b[i])) return false;
+  }
+  return true;
+}
+
+bool is_space_char(char16_t c) {
+  return c == u' ' || c == u'\t' || c == u'\n' || c == u'\r' || c == u'\f';
+}
+
+bool is_void_element(u16string_view tag) {
+  static const char16_t* kVoid[] = {
+      u"area",  u"base",  u"basefont", u"bgsound", u"br",
+      u"col",   u"embed", u"frame",    u"hr",      u"img",
+      u"input", u"keygen",u"link",     u"meta",    u"param",
+      u"source",u"track", u"wbr",
+  };
+  for (const char16_t* v : kVoid) {
+    if (tag == v) return true;
+  }
+  return false;
+}
+
+bool is_rawtext_element(u16string_view tag) {
+  return tag == u"style" || tag == u"script" || tag == u"xmp" ||
+         tag == u"iframe" || tag == u"noembed" || tag == u"noframes" ||
+         tag == u"plaintext";
+}
+
+void escape_text(u16string_view text, u16string& out) {
+  for (char16_t c : text) {
+    if (c == u'&') out += u"&amp;";
+    else if (c == u'<') out += u"&lt;";
+    else if (c == u'>') out += u"&gt;";
+    else if (c == 0x00A0) out += u"&nbsp;";
+    else out.push_back(c);
+  }
+}
+
+void escape_attr(u16string_view text, u16string& out) {
+  for (char16_t c : text) {
+    if (c == u'&') out += u"&amp;";
+    else if (c == u'"') out += u"&quot;";
+    else if (c == u'<') out += u"&lt;";
+    else if (c == u'>') out += u"&gt;";
+    else out.push_back(c);
+  }
+}
+
+}  // namespace
+
+const char* node_type_name(NodeType type) {
+  switch (type) {
+    case NodeType::Document: return "Document";
+    case NodeType::DocumentType: return "DocumentType";
+    case NodeType::Element: return "Element";
+    case NodeType::Text: return "Text";
+    case NodeType::Comment: return "Comment";
+  }
+  return "Unknown";
+}
+
+Node::Node(NodeType type) : type_(type) {}
+Node::~Node() = default;
+
+Node* Node::append_child(std::unique_ptr<Node> child) {
+  if (!child) return nullptr;
+  Node* raw = child.get();
+  child->parent_ = this;
+  children_.push_back(std::move(child));
+  return raw;
+}
+
+Node* Node::insert_before(std::unique_ptr<Node> child, Node* reference) {
+  if (!child) return nullptr;
+  if (reference == nullptr) return append_child(std::move(child));
+  for (std::size_t i = 0; i < children_.size(); ++i) {
+    if (children_[i].get() == reference) {
+      Node* raw = child.get();
+      child->parent_ = this;
+      children_.insert(children_.begin() + static_cast<std::ptrdiff_t>(i),
+                       std::move(child));
+      return raw;
+    }
+  }
+  return append_child(std::move(child));
+}
+
+std::unique_ptr<Node> Node::remove_child(Node* child) {
+  for (std::size_t i = 0; i < children_.size(); ++i) {
+    if (children_[i].get() == child) {
+      std::unique_ptr<Node> out = std::move(children_[i]);
+      children_.erase(children_.begin() + static_cast<std::ptrdiff_t>(i));
+      out->parent_ = nullptr;
+      return out;
+    }
+  }
+  return nullptr;
+}
+
+void Node::remove_all_children() {
+  for (auto& child : children_) child->parent_ = nullptr;
+  children_.clear();
+}
+
+Node* Node::document_element() const {
+  for (const auto& child : children_) {
+    if (child->is_element()) return child.get();
+  }
+  return nullptr;
+}
+
+Node* Node::head_element() const {
+  Node* root = document_element();
+  if (root == nullptr) return nullptr;
+  for (const auto& child : root->children_) {
+    if (child->is_element() && child->tag_name == u"head") return child.get();
+  }
+  return nullptr;
+}
+
+Node* Node::body_element() const {
+  Node* root = document_element();
+  if (root == nullptr) return nullptr;
+  for (const auto& child : root->children_) {
+    if (child->is_element() && child->tag_name == u"body") return child.get();
+  }
+  return nullptr;
+}
+
+const u16string* Node::get_attribute(u16string_view name) const {
+  for (const DomAttribute& attr : attributes) {
+    if (ieq(attr.name, name)) return &attr.value;
+  }
+  return nullptr;
+}
+
+bool Node::has_attribute(u16string_view name) const {
+  return get_attribute(name) != nullptr;
+}
+
+void Node::set_attribute(const u16string& name, const u16string& value) {
+  u16string key = (ns == Namespace::HTML) ? lower_str(name) : name;
+  for (DomAttribute& attr : attributes) {
+    if (ieq(attr.name, key)) {
+      attr.value = value;
+      return;
+    }
+  }
+  DomAttribute attr;
+  attr.name = key;
+  attr.value = value;
+  attr.has_prefix = key.find(u':') != u16string::npos;
+  attributes.push_back(std::move(attr));
+}
+
+bool Node::remove_attribute(u16string_view name) {
+  for (std::size_t i = 0; i < attributes.size(); ++i) {
+    if (ieq(attributes[i].name, name)) {
+      attributes.erase(attributes.begin() + static_cast<std::ptrdiff_t>(i));
+      return true;
+    }
+  }
+  return false;
+}
+
+u16string Node::id() const {
+  const u16string* attr = get_attribute(u"id");
+  return attr ? *attr : u16string();
+}
+
+std::vector<u16string> Node::class_list() const {
+  std::vector<u16string> out;
+  const u16string* attr = get_attribute(u"class");
+  if (attr == nullptr) return out;
+  std::size_t i = 0;
+  while (i < attr->size()) {
+    while (i < attr->size() && is_space_char((*attr)[i])) ++i;
+    std::size_t start = i;
+    while (i < attr->size() && !is_space_char((*attr)[i])) ++i;
+    if (i > start) out.push_back(attr->substr(start, i - start));
+  }
+  return out;
+}
+
+bool Node::has_class(u16string_view cls) const {
+  std::vector<u16string> list = class_list();
+  for (const u16string& item : list) {
+    if (item == cls) return true;
+  }
+  return false;
+}
+
+std::vector<Node*> Node::element_children() const {
+  std::vector<Node*> out;
+  for (const auto& child : children_) {
+    if (child->is_element()) out.push_back(child.get());
+  }
+  return out;
+}
+
+Node* Node::previous_element_sibling() const {
+  if (parent_ == nullptr) return nullptr;
+  Node* prev = nullptr;
+  for (const auto& child : parent_->children_) {
+    if (child.get() == this) return prev;
+    if (child->is_element()) prev = child.get();
+  }
+  return nullptr;
+}
+
+Node* Node::next_element_sibling() const {
+  if (parent_ == nullptr) return nullptr;
+  bool found = false;
+  for (const auto& child : parent_->children_) {
+    if (found) {
+      if (child->is_element()) return child.get();
+      continue;
+    }
+    if (child.get() == this) found = true;
+  }
+  return nullptr;
+}
+
+std::size_t Node::index_in_parent() const {
+  if (parent_ == nullptr || !is_element()) return 0;
+  std::size_t index = 0;
+  for (const auto& child : parent_->children_) {
+    if (child->is_element()) ++index;
+    if (child.get() == this) return index;
+  }
+  return 0;
+}
+
+std::size_t Node::index_in_parent_of_type() const {
+  if (parent_ == nullptr || !is_element()) return 0;
+  std::size_t index = 0;
+  for (const auto& child : parent_->children_) {
+    if (child->is_element() && ieq(child->tag_name, tag_name)) ++index;
+    if (child.get() == this) return index;
+  }
+  return 0;
+}
+
+Node* Node::first_element_child() const {
+  for (const auto& child : children_) {
+    if (child->is_element()) return child.get();
+  }
+  return nullptr;
+}
+
+Node* Node::last_element_child() const {
+  for (auto it = children_.rbegin(); it != children_.rend(); ++it) {
+    if ((*it)->is_element()) return it->get();
+  }
+  return nullptr;
+}
+
+bool Node::is_empty_element() const {
+  for (const auto& child : children_) {
+    if (child->is_element()) return false;
+    if (child->is_text() && !child->data.empty()) return false;
+  }
+  return true;
+}
+
+u16string Node::text_content() const {
+  if (is_text() || is_comment()) return data;
+  u16string out;
+  for (const auto& child : children_) out += child->text_content();
+  return out;
+}
+
+Node* Node::append_text(u16string_view text) {
+  if (text.empty()) return nullptr;
+  if (!children_.empty() && children_.back()->is_text()) {
+    children_.back()->data.append(text);
+    return children_.back().get();
+  }
+  return append_child(make_text(text));
+}
+
+void Node::serialize_into(u16string& out) const {
+  switch (type_) {
+    case NodeType::Document:
+      for (const auto& child : children_) child->serialize_into(out);
+      break;
+    case NodeType::DocumentType:
+      out += u"<!DOCTYPE ";
+      out += doctype_name;
+      if (!public_id.empty()) {
+        out += u" PUBLIC \"";
+        out += public_id;
+        out += u"\"";
+        if (!system_id.empty()) {
+          out += u" \"";
+          out += system_id;
+          out += u"\"";
+        }
+      } else if (!system_id.empty()) {
+        out += u" SYSTEM \"";
+        out += system_id;
+        out += u"\"";
+      }
+      out += u">";
+      break;
+    case NodeType::Element:
+      out += u"<";
+      out += tag_name;
+      for (const DomAttribute& attr : attributes) {
+        out += u" ";
+        out += attr.name;
+        out += u"=\"";
+        escape_attr(attr.value, out);
+        out += u"\"";
+      }
+      out += u">";
+      if (ns == Namespace::HTML && is_void_element(tag_name)) break;
+      if (ns == Namespace::HTML && is_rawtext_element(tag_name)) {
+        for (const auto& child : children_) {
+          if (child->is_text()) out += child->data;
+          else child->serialize_into(out);
+        }
+      } else {
+        for (const auto& child : children_) child->serialize_into(out);
+      }
+      out += u"</";
+      out += tag_name;
+      out += u">";
+      break;
+    case NodeType::Text:
+      if (parent_ != nullptr && parent_->is_element() &&
+          parent_->ns == Namespace::HTML &&
+          is_rawtext_element(parent_->tag_name)) {
+        out += data;
+      } else {
+        escape_text(data, out);
+      }
+      break;
+    case NodeType::Comment:
+      out += u"<!--";
+      out += data;
+      out += u"-->";
+      break;
+  }
+}
+
+u16string Node::serialize_html() const {
+  u16string out;
+  serialize_into(out);
+  return out;
+}
+
+std::vector<Node*> Node::get_elements_by_tag_name(u16string_view tag) const {
+  std::vector<Node*> out;
+  bool all = (tag == u"*");
+  std::function<void(const Node*)> walk = [&](const Node* node) {
+    for (const auto& child : node->children_) {
+      if (child->is_element()) {
+        if (all || ieq(child->tag_name, tag)) out.push_back(child.get());
+      }
+      walk(child.get());
+    }
+  };
+  walk(this);
+  return out;
+}
+
+Node* Node::get_element_by_id(u16string_view wanted) const {
+  for (const auto& child : children_) {
+    if (child->is_element()) {
+      const u16string* attr = child->get_attribute(u"id");
+      if (attr != nullptr && *attr == wanted) return child.get();
+    }
+    if (Node* found = child->get_element_by_id(wanted)) return found;
+  }
+  return nullptr;
+}
+
+std::vector<Node*> Node::query_selector_all(
+    u16string_view selector_list) const {
+  std::vector<Node*> out;
+  SelectorList selectors;
+  if (!parse_selector_list(selector_list, &selectors)) return out;
+  std::function<void(const Node*)> walk = [&](const Node* node) {
+    for (const auto& child : node->children_) {
+      if (child->is_element() &&
+          matches_selector_list(selectors, *child)) {
+        out.push_back(child.get());
+      }
+      walk(child.get());
+    }
+  };
+  walk(this);
+  return out;
+}
+
+Node* Node::query_selector(u16string_view selector_list) const {
+  std::vector<Node*> all = query_selector_all(selector_list);
+  return all.empty() ? nullptr : all.front();
+}
+
+std::unique_ptr<Node> Node::make_document() {
+  return std::make_unique<Node>(NodeType::Document);
+}
+
+std::unique_ptr<Node> Node::make_element(const u16string& tag, Namespace ns) {
+  auto node = std::make_unique<Node>(NodeType::Element);
+  node->tag_name = (ns == Namespace::HTML) ? lower_str(tag) : tag;
+  node->ns = ns;
+  return node;
+}
+
+std::unique_ptr<Node> Node::make_text(u16string_view text) {
+  auto node = std::make_unique<Node>(NodeType::Text);
+  node->data.assign(text.begin(), text.end());
+  return node;
+}
+
+std::unique_ptr<Node> Node::make_comment(u16string_view text) {
+  auto node = std::make_unique<Node>(NodeType::Comment);
+  node->data.assign(text.begin(), text.end());
+  return node;
+}
+
+std::unique_ptr<Node> Node::make_doctype(const u16string& name,
+                                         const u16string& pub,
+                                         const u16string& sys) {
+  auto node = std::make_unique<Node>(NodeType::DocumentType);
+  node->doctype_name = name;
+  node->public_id = pub;
+  node->system_id = sys;
+  return node;
+}
+
+}  // namespace edgehtml

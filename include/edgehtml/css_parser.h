@@ -1,0 +1,238 @@
+// SPDX-License-Identifier: MIT
+//
+// Portable CSS selector, declaration and stylesheet parser built on top of
+// the reconstructed CssTokenizer. Covers the selector grammar used by
+// EdgeHTML's CSS engine (type/universal, class, id, attribute selectors,
+// structural and functional pseudo-classes, pseudo-elements, combinators),
+// declaration blocks with !important, and stylesheet/at-rule structure.
+#pragma once
+
+#include <cstddef>
+#include <cstdint>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "edgehtml/css_tokenizer.h"
+#include "edgehtml/types.h"
+
+namespace edgehtml {
+
+class Node;
+
+enum class SelectorCombinator {
+  None,
+  Descendant,        // whitespace
+  Child,             // >
+  AdjacentSibling,   // +
+  GeneralSibling,    // ~
+};
+
+enum class AttributeOperator {
+  Exists,
+  Equals,        // =
+  Includes,      // ~=
+  DashMatch,     // |=
+  Prefix,        // ^=
+  Suffix,        // $=
+  Substring,     // *=
+};
+
+struct Specificity {
+  int ids = 0;
+  int classes = 0;  // classes, attributes, pseudo-classes
+  int types = 0;    // type selectors, pseudo-elements
+
+  friend bool operator==(const Specificity& a, const Specificity& b) {
+    return a.ids == b.ids && a.classes == b.classes && a.types == b.types;
+  }
+  friend bool operator!=(const Specificity& a, const Specificity& b) {
+    return !(a == b);
+  }
+  friend bool operator<(const Specificity& a, const Specificity& b) {
+    if (a.ids != b.ids) return a.ids < b.ids;
+    if (a.classes != b.classes) return a.classes < b.classes;
+    return a.types < b.types;
+  }
+  friend bool operator>(const Specificity& a, const Specificity& b) {
+    return b < a;
+  }
+  friend bool operator<=(const Specificity& a, const Specificity& b) {
+    return !(b < a);
+  }
+  friend bool operator>=(const Specificity& a, const Specificity& b) {
+    return !(a < b);
+  }
+  u16string to_string() const;
+};
+
+enum class PseudoClassKind {
+  Root,
+  FirstChild,
+  LastChild,
+  OnlyChild,
+  Empty,
+  NthChild,
+  NthLastChild,
+  NthOfType,
+  NthLastOfType,
+  FirstOfType,
+  LastOfType,
+  OnlyOfType,
+  Not,
+  Is,
+  Where,
+  Has,
+  Link,
+  Visited,
+  Hover,
+  Active,
+  Focus,
+  FocusWithin,
+  FocusVisible,
+  Target,
+  Checked,
+  Disabled,
+  Enabled,
+  AnyLink,
+  Lang,
+  Unknown,
+};
+
+struct SelectorList;
+
+struct PseudoClass {
+  PseudoClassKind kind = PseudoClassKind::Unknown;
+  u16string name;      // lowercased pseudo-class name as written
+  u16string argument;  // raw argument text (lang, unknown)
+  int nth_a = 0;       // :nth-*(an+b)
+  int nth_b = 0;
+  std::shared_ptr<SelectorList> selectors;  // :not / :is / :where / :has
+};
+
+struct AttributeSelector {
+  u16string name;
+  AttributeOperator op = AttributeOperator::Exists;
+  u16string value;
+  bool case_insensitive = false;
+};
+
+struct CompoundSelector {
+  bool has_type = false;
+  u16string type_name;  // lowercased type selector; empty with has_type=false is universal
+  u16string id;
+  std::vector<u16string> classes;
+  std::vector<AttributeSelector> attributes;
+  std::vector<PseudoClass> pseudo_classes;
+  u16string pseudo_element;  // lowercased (before, after, first-line, ...)
+
+  Specificity specificity() const;
+  u16string to_string() const;
+};
+
+struct SelectorPart {
+  CompoundSelector compound;
+  // Combinator between the previous part and this part. The first part has
+  // SelectorCombinator::None.
+  SelectorCombinator combinator = SelectorCombinator::None;
+};
+
+struct ComplexSelector {
+  // Parts in source order (leftmost first). For `div > p span`, parts are
+  // [div(None), p(Child), span(Descendant)].
+  std::vector<SelectorPart> parts;
+
+  Specificity specificity() const;
+  bool has_pseudo_element() const;
+  u16string to_string() const;
+};
+
+struct SelectorList {
+  std::vector<ComplexSelector> selectors;
+
+  u16string to_string() const;
+  bool empty() const { return selectors.empty(); }
+};
+
+// ---- Parsing ---------------------------------------------------------------
+
+// Parses a selector list from CSS text.
+bool parse_selector_list(u16string_view text, SelectorList* out);
+bool parse_complex_selector(u16string_view text, ComplexSelector* out);
+
+// Parses a selector list from an existing token slice [begin, end).
+bool parse_selector_list_tokens(const std::vector<CssToken>& tokens,
+                                std::size_t begin, std::size_t end,
+                                SelectorList* out);
+
+// Parses `an+b` / `odd` / `even` syntax.
+bool parse_nth_expression(u16string_view text, int* a, int* b);
+
+// ---- Matching --------------------------------------------------------------
+
+bool is_nth_match(int a, int b, int index_one_based);
+bool matches_compound(const CompoundSelector& compound, const Node& element);
+bool matches_selector(const ComplexSelector& selector, const Node& element);
+bool matches_selector_list(const SelectorList& list, const Node& element);
+// Matches a selector with a pseudo-element (e.g. "p::before") against an
+// element, checking the compound selector and the pseudo-element name.
+bool matches_pseudo_element(const ComplexSelector& selector,
+                            const Node& element, u16string_view pseudo_name);
+
+// ---- Declarations ----------------------------------------------------------
+
+struct CssDeclaration {
+  u16string property;  // lowercased unless custom property (--*)
+  std::vector<CssToken> value;  // trimmed value tokens (may include internal whitespace)
+  bool important = false;
+};
+
+bool parse_declaration_list(const std::vector<CssToken>& tokens,
+                            std::size_t begin, std::size_t end,
+                            std::vector<CssDeclaration>* out);
+std::vector<CssDeclaration> parse_declarations(u16string_view css);
+
+// Reconstructs text from a token slice (whitespace -> single space, strings
+// without quotes, identifiers/functions/numbers with their content).
+u16string css_tokens_text(const std::vector<CssToken>& tokens,
+                          std::size_t begin, std::size_t end);
+
+// ---- Stylesheets -----------------------------------------------------------
+
+struct CssStyleRule {
+  SelectorList selectors;
+  std::vector<CssDeclaration> declarations;
+};
+
+struct CssAtRule {
+  u16string name;  // lowercased, without '@'
+  std::vector<CssToken> prelude;
+  bool has_block = false;
+  std::vector<CssToken> block;          // raw tokens inside { ... }
+  std::vector<CssStyleRule> rules;      // nested rules (@media/@supports/...)
+  std::vector<CssAtRule> at_rules;      // nested at-rules
+  std::vector<CssDeclaration> declarations;  // @font-face/@page/@viewport
+};
+
+struct CssStylesheet {
+  std::vector<CssStyleRule> rules;
+  std::vector<CssAtRule> at_rules;
+};
+
+CssStylesheet parse_stylesheet(u16string_view css);
+
+struct MediaContext {
+  float width = 1024.0f;
+  float height = 768.0f;
+  bool print = false;
+};
+
+// Evaluates a media query list against a simple viewport context
+// (all/screen/print, min-width, max-width, min-height, max-height, not/and).
+bool media_query_matches(const std::vector<CssToken>& prelude,
+                         const MediaContext& context);
+// Evaluates @supports conditions for the properties understood by the
+// reconstructed style engine.
+bool supports_query_matches(const std::vector<CssToken>& prelude);
+
+}  // namespace edgehtml

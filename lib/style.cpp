@@ -1,0 +1,1536 @@
+// SPDX-License-Identifier: MIT
+//
+// Computed style cascade: UA stylesheet, author stylesheets, inline styles,
+// selector specificity, !important, inheritance, shorthand expansion and
+// length/color value resolution.
+#include "edgehtml/style.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstddef>
+#include <cstdio>
+#include <cstdlib>
+#include <utility>
+
+namespace edgehtml {
+namespace {
+
+constexpr float kPi = 3.14159265358979323846f;
+
+char16_t lower_char(char16_t c) {
+  return (c >= u'A' && c <= u'Z') ? static_cast<char16_t>(c + 32) : c;
+}
+
+u16string lower_u16(u16string_view s) {
+  u16string out;
+  out.reserve(s.size());
+  for (char16_t c : s) out.push_back(lower_char(c));
+  return out;
+}
+
+bool ieq(u16string_view a, const char16_t* b) {
+  std::size_t n = 0;
+  while (b[n] != 0) ++n;
+  if (a.size() != n) return false;
+  for (std::size_t i = 0; i < n; ++i) {
+    if (lower_char(a[i]) != lower_char(b[i])) return false;
+  }
+  return true;
+}
+
+float clampf(float v, float lo, float hi) {
+  return v < lo ? lo : (v > hi ? hi : v);
+}
+
+using SigTokens = std::vector<const CssToken*>;
+
+SigTokens significant_tokens(const std::vector<CssToken>& value) {
+  SigTokens out;
+  for (const CssToken& t : value) {
+    if (t.type == CssTokenType::Whitespace ||
+        t.type == CssTokenType::EndOfFile) {
+      continue;
+    }
+    out.push_back(&t);
+  }
+  return out;
+}
+
+bool parse_length_at(const SigTokens& toks, std::size_t& i, Length* out,
+                     bool allow_auto, bool allow_percent = true,
+                     bool allow_negative = true, bool border_keywords = false) {
+  if (i >= toks.size()) return false;
+  std::size_t start = i;
+  int sign = 1;
+  if (toks[i]->type == CssTokenType::Minus) {
+    sign = -1;
+    ++i;
+  } else if (toks[i]->type == CssTokenType::Plus) {
+    ++i;
+  }
+  if (i >= toks.size()) {
+    i = start;
+    return false;
+  }
+  const CssToken* t = toks[i];
+  if (t->type == CssTokenType::Number) {
+    double v = t->get_numeric_double() * sign;
+    if (v != 0.0) {
+      i = start;
+      return false;
+    }
+    *out = Length::px(0.0f);
+    ++i;
+    return true;
+  }
+  if (t->type == CssTokenType::Percentage) {
+    if (!allow_percent) {
+      i = start;
+      return false;
+    }
+    double v = t->get_numeric_double() * sign;
+    if (!allow_negative && v < 0) {
+      i = start;
+      return false;
+    }
+    *out = Length::percent(static_cast<float>(v));
+    ++i;
+    return true;
+  }
+  if (t->type == CssTokenType::Dimension) {
+    u16string unit = lower_u16(t->string);
+    double v = t->get_numeric_double() * sign;
+    if (!allow_negative && v < 0) {
+      i = start;
+      return false;
+    }
+    Length result;
+    if (unit == u"px") result = Length::px(static_cast<float>(v));
+    else if (unit == u"em") result = Length{static_cast<float>(v), Length::Unit::Em};
+    else if (unit == u"rem") result = Length{static_cast<float>(v), Length::Unit::Rem};
+    else if (unit == u"pt") result = Length{static_cast<float>(v), Length::Unit::Pt};
+    else if (unit == u"pc") result = Length{static_cast<float>(v), Length::Unit::Pc};
+    else if (unit == u"in") result = Length{static_cast<float>(v), Length::Unit::In};
+    else if (unit == u"cm") result = Length{static_cast<float>(v), Length::Unit::Cm};
+    else if (unit == u"mm") result = Length{static_cast<float>(v), Length::Unit::Mm};
+    else if (unit == u"q") result = Length{static_cast<float>(v), Length::Unit::Q};
+    else if (unit == u"ex") result = Length{static_cast<float>(v), Length::Unit::Ex};
+    else if (unit == u"ch") result = Length{static_cast<float>(v), Length::Unit::Ch};
+    else if (unit == u"vw") result = Length{static_cast<float>(v), Length::Unit::Vw};
+    else if (unit == u"vh") result = Length{static_cast<float>(v), Length::Unit::Vh};
+    else if (unit == u"vmin") result = Length{static_cast<float>(v), Length::Unit::Vmin};
+    else if (unit == u"vmax") result = Length{static_cast<float>(v), Length::Unit::Vmax};
+    else {
+      i = start;
+      return false;
+    }
+    *out = result;
+    ++i;
+    return true;
+  }
+  if (t->type == CssTokenType::Ident) {
+    if (sign != 1) {
+      i = start;
+      return false;
+    }
+    u16string kw = lower_u16(t->string);
+    if (allow_auto && kw == u"auto") {
+      *out = Length::auto_length();
+      ++i;
+      return true;
+    }
+    if (border_keywords) {
+      if (kw == u"thin") { *out = Length::px(1.0f); ++i; return true; }
+      if (kw == u"medium") { *out = Length::px(3.0f); ++i; return true; }
+      if (kw == u"thick") { *out = Length::px(5.0f); ++i; return true; }
+    }
+  }
+  i = start;
+  return false;
+}
+
+bool parse_number_at(const SigTokens& toks, std::size_t& i, float* out) {
+  if (i >= toks.size()) return false;
+  std::size_t start = i;
+  int sign = 1;
+  if (toks[i]->type == CssTokenType::Minus) {
+    sign = -1;
+    ++i;
+  } else if (toks[i]->type == CssTokenType::Plus) {
+    ++i;
+  }
+  if (i >= toks.size() || toks[i]->type != CssTokenType::Number) {
+    i = start;
+    return false;
+  }
+  *out = static_cast<float>(toks[i]->get_numeric_double() * sign);
+  ++i;
+  return true;
+}
+
+void hsl_to_rgb(double h, double s, double l, double* r, double* g, double* b) {
+  h = std::fmod(h, 360.0);
+  if (h < 0) h += 360.0;
+  s = clampf(static_cast<float>(s), 0.0f, 1.0f);
+  l = clampf(static_cast<float>(l), 0.0f, 1.0f);
+  double c = (1.0 - std::fabs(2.0 * l - 1.0)) * s;
+  double hp = h / 60.0;
+  double x = c * (1.0 - std::fabs(std::fmod(hp, 2.0) - 1.0));
+  double m = l - c / 2.0;
+  double r1 = 0, g1 = 0, b1 = 0;
+  if (hp < 1.0) { r1 = c; g1 = x; }
+  else if (hp < 2.0) { r1 = x; g1 = c; }
+  else if (hp < 3.0) { g1 = c; b1 = x; }
+  else if (hp < 4.0) { g1 = x; b1 = c; }
+  else if (hp < 5.0) { r1 = x; b1 = c; }
+  else { r1 = c; b1 = x; }
+  *r = r1 + m;
+  *g = g1 + m;
+  *b = b1 + m;
+}
+
+bool parse_color_at(const SigTokens& toks, std::size_t& i, Color* out,
+                    const Color& current_color) {
+  if (i >= toks.size()) return false;
+  const CssToken* t = toks[i];
+  if (t->type == CssTokenType::Ident) {
+    u16string name = lower_u16(t->string);
+    if (name == u"currentcolor") {
+      *out = current_color;
+      ++i;
+      return true;
+    }
+    if (name == u"transparent") {
+      *out = Color::transparent();
+      ++i;
+      return true;
+    }
+    CColorValue cv;
+    std::int32_t hr = cv.from_html_string(t->string.data(),
+                                          static_cast<int>(t->string.size()));
+    if (hr != kColorOk) return false;
+    float r = 0, g = 0, b = 0, a = 0;
+    cv.get_color_channels(r, g, b, a);
+    *out = Color::from_rgba(r, g, b, a);
+    ++i;
+    return true;
+  }
+  if (t->type == CssTokenType::Hash || t->type == CssTokenType::HashId) {
+    u16string text = u"#" + t->string;
+    CColorValue cv;
+    std::int32_t hr =
+        cv.from_html_string(text.data(), static_cast<int>(text.size()));
+    if (hr != kColorOk) return false;
+    float r = 0, g = 0, b = 0, a = 0;
+    cv.get_color_channels(r, g, b, a);
+    *out = Color::from_rgba(r, g, b, a);
+    ++i;
+    return true;
+  }
+  if (t->type == CssTokenType::Function) {
+    u16string fn = lower_u16(t->string);
+    bool is_rgb = fn == u"rgb" || fn == u"rgba";
+    bool is_hsl = fn == u"hsl" || fn == u"hsla";
+    if (!is_rgb && !is_hsl) return false;
+    ++i;
+    std::vector<const CssToken*> args;
+    int depth = 1;
+    while (i < toks.size()) {
+      const CssToken* a = toks[i];
+      if (a->type == CssTokenType::RParen) {
+        --depth;
+        ++i;
+        if (depth == 0) break;
+        continue;
+      }
+      if (a->type == CssTokenType::LParen ||
+          a->type == CssTokenType::Function) {
+        ++depth;
+      }
+      args.push_back(a);
+      ++i;
+    }
+    struct Comp {
+      double value;
+      bool percent;
+    };
+    std::vector<Comp> comps;
+    std::vector<Comp> alphas;
+    bool after_slash = false;
+    for (const CssToken* a : args) {
+      if (a->type == CssTokenType::Comma) continue;
+      if (a->type == CssTokenType::Slash) {
+        after_slash = true;
+        continue;
+      }
+      if (a->type == CssTokenType::Number) {
+        (after_slash ? alphas : comps)
+            .push_back({a->get_numeric_double(), false});
+      } else if (a->type == CssTokenType::Percentage) {
+        (after_slash ? alphas : comps)
+            .push_back({a->get_numeric_double(), true});
+      } else if (a->type == CssTokenType::Dimension) {
+        u16string unit = lower_u16(a->string);
+        double v = a->get_numeric_double();
+        if (unit == u"deg") {
+        } else if (unit == u"rad") {
+          v = v * 180.0 / kPi;
+        } else if (unit == u"grad") {
+          v = v * 0.9;
+        } else if (unit == u"turn") {
+          v = v * 360.0;
+        } else {
+          return false;
+        }
+        comps.push_back({v, false});
+      } else {
+        return false;
+      }
+    }
+    if (comps.size() < 3) return false;
+    double alpha = 1.0;
+    if (!alphas.empty()) {
+      alpha = alphas[0].percent ? alphas[0].value / 100.0 : alphas[0].value;
+    } else if (comps.size() >= 4) {
+      alpha = comps[3].percent ? comps[3].value / 100.0 : comps[3].value;
+    }
+    alpha = clampf(static_cast<float>(alpha), 0.0f, 1.0f);
+    if (is_rgb) {
+      auto chan = [](const Comp& c) {
+        double v = c.percent ? c.value * 255.0 / 100.0 : c.value;
+        return clampf(static_cast<float>(v), 0.0f, 255.0f) / 255.0f;
+      };
+      *out = Color::from_rgba(chan(comps[0]), chan(comps[1]), chan(comps[2]),
+                              static_cast<float>(alpha));
+      return true;
+    }
+    double r = 0, g = 0, b = 0;
+    hsl_to_rgb(comps[0].value, comps[1].value / 100.0, comps[2].value / 100.0,
+               &r, &g, &b);
+    *out = Color::from_rgba(static_cast<float>(r), static_cast<float>(g),
+                            static_cast<float>(b), static_cast<float>(alpha));
+    return true;
+  }
+  return false;
+}
+
+bool parse_border_style_name(const u16string& kw, BorderStyle* out) {
+  if (kw == u"none") *out = BorderStyle::None;
+  else if (kw == u"hidden") *out = BorderStyle::Hidden;
+  else if (kw == u"solid") *out = BorderStyle::Solid;
+  else if (kw == u"dashed") *out = BorderStyle::Dashed;
+  else if (kw == u"dotted") *out = BorderStyle::Dotted;
+  else if (kw == u"double") *out = BorderStyle::Double;
+  else if (kw == u"inset" || kw == u"outset" || kw == u"groove" ||
+           kw == u"ridge") {
+    *out = BorderStyle::Solid;
+  } else {
+    return false;
+  }
+  return true;
+}
+
+bool parse_four_lengths(const SigTokens& toks, Length out[4], bool allow_auto,
+                        bool allow_percent, bool allow_negative) {
+  Length vals[4];
+  std::size_t count = 0;
+  std::size_t i = 0;
+  while (i < toks.size() && count < 4) {
+    Length l;
+    if (!parse_length_at(toks, i, &l, allow_auto, allow_percent,
+                         allow_negative)) {
+      return false;
+    }
+    vals[count++] = l;
+  }
+  if (count == 0 || i != toks.size()) return false;
+  if (count == 1) {
+    out[0] = out[1] = out[2] = out[3] = vals[0];
+  } else if (count == 2) {
+    out[0] = out[2] = vals[0];
+    out[1] = out[3] = vals[1];
+  } else if (count == 3) {
+    out[0] = vals[0];
+    out[1] = out[3] = vals[1];
+    out[2] = vals[2];
+  } else {
+    out[0] = vals[0];
+    out[1] = vals[1];
+    out[2] = vals[2];
+    out[3] = vals[3];
+  }
+  return true;
+}
+
+bool parse_four_styles(const SigTokens& toks, BorderStyle out[4]) {
+  BorderStyle vals[4];
+  std::size_t count = 0;
+  for (const CssToken* t : toks) {
+    if (t->type != CssTokenType::Ident || count >= 4) return false;
+    if (!parse_border_style_name(lower_u16(t->string), &vals[count])) return false;
+    ++count;
+  }
+  if (count == 0) return false;
+  if (count == 1) out[0] = out[1] = out[2] = out[3] = vals[0];
+  else if (count == 2) { out[0] = out[2] = vals[0]; out[1] = out[3] = vals[1]; }
+  else if (count == 3) { out[0] = vals[0]; out[1] = out[3] = vals[1]; out[2] = vals[2]; }
+  else { out[0] = vals[0]; out[1] = vals[1]; out[2] = vals[2]; out[3] = vals[3]; }
+  return true;
+}
+
+bool parse_four_colors(const SigTokens& toks, Color out[4],
+                       const Color& current_color) {
+  Color vals[4];
+  std::size_t count = 0;
+  std::size_t i = 0;
+  while (i < toks.size() && count < 4) {
+    if (!parse_color_at(toks, i, &vals[count], current_color)) return false;
+    ++count;
+  }
+  if (count == 0 || i != toks.size()) return false;
+  if (count == 1) out[0] = out[1] = out[2] = out[3] = vals[0];
+  else if (count == 2) { out[0] = out[2] = vals[0]; out[1] = out[3] = vals[1]; }
+  else if (count == 3) { out[0] = vals[0]; out[1] = out[3] = vals[1]; out[2] = vals[2]; }
+  else { out[0] = vals[0]; out[1] = vals[1]; out[2] = vals[2]; out[3] = vals[3]; }
+  return true;
+}
+
+bool parse_border_components(const SigTokens& toks, Length* width,
+                             BorderStyle* style, Color* color,
+                             const Color& current_color) {
+  bool got_width = false, got_style = false, got_color = false;
+  std::size_t i = 0;
+  while (i < toks.size()) {
+    std::size_t save = i;
+    if (!got_width) {
+      Length w;
+      if (parse_length_at(toks, i, &w, false, false, false, true)) {
+        *width = w;
+        got_width = true;
+        continue;
+      }
+      i = save;
+    }
+    if (!got_style && toks[i]->type == CssTokenType::Ident) {
+      BorderStyle bs;
+      if (parse_border_style_name(lower_u16(toks[i]->string), &bs)) {
+        *style = bs;
+        got_style = true;
+        ++i;
+        continue;
+      }
+    }
+    if (!got_color) {
+      Color c;
+      if (parse_color_at(toks, i, &c, current_color)) {
+        *color = c;
+        got_color = true;
+        continue;
+      }
+    }
+    return false;
+  }
+  return got_width || got_style || got_color;
+}
+
+bool parse_font_size_value(const SigTokens& toks, std::size_t& i,
+                           float parent_font_size, float root_font_size,
+                           const StyleContext& ctx, float* out_px) {
+  if (i >= toks.size()) return false;
+  const CssToken* t = toks[i];
+  if (t->type == CssTokenType::Ident) {
+    u16string kw = lower_u16(t->string);
+    float v = 0.0f;
+    if (kw == u"xx-small") v = 9.0f;
+    else if (kw == u"x-small") v = 10.0f;
+    else if (kw == u"small") v = 13.0f;
+    else if (kw == u"medium") v = 16.0f;
+    else if (kw == u"large") v = 18.0f;
+    else if (kw == u"x-large") v = 24.0f;
+    else if (kw == u"xx-large") v = 32.0f;
+    else if (kw == u"smaller") v = parent_font_size * 0.83f;
+    else if (kw == u"larger") v = parent_font_size * 1.2f;
+    else if (kw == u"initial") v = 16.0f;
+    else if (kw == u"inherit") v = parent_font_size;
+    else return false;
+    *out_px = v;
+    ++i;
+    return true;
+  }
+  Length l;
+  if (!parse_length_at(toks, i, &l, false, true, false)) return false;
+  switch (l.unit) {
+    case Length::Unit::Percent:
+      *out_px = parent_font_size * l.value / 100.0f;
+      break;
+    case Length::Unit::Em:
+      *out_px = parent_font_size * l.value;
+      break;
+    case Length::Unit::Rem:
+      *out_px = root_font_size * l.value;
+      break;
+    default:
+      *out_px = l.resolve(0.0f, parent_font_size, root_font_size,
+                          ctx.viewport_width, ctx.viewport_height);
+      break;
+  }
+  if (*out_px < 0.0f) *out_px = 0.0f;
+  return true;
+}
+
+void apply_font_shorthand(ComputedStyle& s, const SigTokens& toks,
+                          float parent_font_size, float root_font_size,
+                          const StyleContext& ctx) {
+  if (toks.empty()) return;
+  // Reset the font properties set by the shorthand.
+  s.font_style = FontStyle::Normal;
+  s.font_weight = 400;
+  s.line_height_normal = true;
+  s.line_height_spec = Length::auto_length();
+  std::size_t i = 0;
+  bool got_size = false;
+  while (i < toks.size()) {
+    const CssToken* t = toks[i];
+    if (t->type == CssTokenType::Ident) {
+      u16string kw = lower_u16(t->string);
+      if (kw == u"italic") { s.font_style = FontStyle::Italic; ++i; continue; }
+      if (kw == u"oblique") { s.font_style = FontStyle::Oblique; ++i; continue; }
+      if (kw == u"bold") { s.font_weight = 700; ++i; continue; }
+      if (kw == u"bolder") { s.font_weight = 700; ++i; continue; }
+      if (kw == u"lighter") { s.font_weight = 300; ++i; continue; }
+      if (kw == u"normal" || kw == u"small-caps") { ++i; continue; }
+    }
+    if (t->type == CssTokenType::Number) {
+      float n = static_cast<float>(t->get_numeric_double());
+      if (n >= 100.0f && n <= 900.0f) {
+        s.font_weight = static_cast<int>(n);
+        ++i;
+        continue;
+      }
+    }
+    // Otherwise this should be the font-size.
+    float px = 0.0f;
+    if (parse_font_size_value(toks, i, parent_font_size, root_font_size, ctx,
+                              &px)) {
+      s.font_size = px;
+      got_size = true;
+      break;
+    }
+    ++i;
+  }
+  if (!got_size) return;
+  if (i < toks.size() && toks[i]->type == CssTokenType::Slash) {
+    ++i;
+    if (i < toks.size()) {
+      const CssToken* lh = toks[i];
+      if (lh->type == CssTokenType::Ident && ieq(lh->string, u"normal")) {
+        s.line_height_normal = true;
+        ++i;
+      } else if (lh->type == CssTokenType::Number) {
+        s.line_height_normal = false;
+        s.line_height_spec =
+            Length::number(static_cast<float>(lh->get_numeric_double()));
+        ++i;
+      } else {
+        Length l;
+        std::size_t save = i;
+        if (parse_length_at(toks, i, &l, false, true, false)) {
+          s.line_height_normal = false;
+          s.line_height_spec = l;
+        } else {
+          i = save;
+        }
+      }
+    }
+  }
+  // Remaining tokens are the font family list.
+  u16string family;
+  for (; i < toks.size(); ++i) {
+    const CssToken* t = toks[i];
+    if (t->type == CssTokenType::Comma) {
+      family += u", ";
+    } else if (t->type == CssTokenType::Ident ||
+               t->type == CssTokenType::String) {
+      if (!family.empty() && family.back() != u' ') family += u" ";
+      family += t->string;
+    }
+  }
+  if (!family.empty()) s.font_family = family;
+}
+
+void apply_property(ComputedStyle& s, const u16string& prop,
+                    const std::vector<CssToken>& value,
+                    const ComputedStyle* parent, const StyleContext& ctx,
+                    float root_font_size) {
+  SigTokens toks = significant_tokens(value);
+  if (toks.empty()) return;
+  float parent_font_size =
+      parent != nullptr ? parent->font_size : ctx.root_font_size;
+
+  // "inherit" keyword handling for common inherited properties.
+  if (toks.size() == 1 && toks[0]->type == CssTokenType::Ident &&
+      ieq(toks[0]->string, u"inherit") && parent != nullptr) {
+    if (prop == u"color") s.color = parent->color;
+    else if (prop == u"font-size") s.font_size = parent->font_size;
+    else if (prop == u"font-weight") s.font_weight = parent->font_weight;
+    else if (prop == u"font-style") s.font_style = parent->font_style;
+    else if (prop == u"font-family") s.font_family = parent->font_family;
+    else if (prop == u"line-height") {
+      s.line_height_normal = parent->line_height_normal;
+      s.line_height_spec = parent->line_height_normal
+                               ? Length::auto_length()
+                               : Length::px(parent->line_height);
+    } else if (prop == u"text-align") s.text_align = parent->text_align;
+    else if (prop == u"white-space") s.white_space = parent->white_space;
+    else if (prop == u"visibility") s.visibility = parent->visibility;
+    else if (prop == u"list-style-type")
+      s.list_style_type = parent->list_style_type;
+    else if (prop == u"text-indent") s.text_indent = parent->text_indent;
+    return;
+  }
+
+  if (prop == u"display") {
+    if (toks.size() == 1 && toks[0]->type == CssTokenType::Ident) {
+      u16string kw = lower_u16(toks[0]->string);
+      if (kw == u"none") s.display = Display::None;
+      else if (kw == u"block") s.display = Display::Block;
+      else if (kw == u"inline") s.display = Display::Inline;
+      else if (kw == u"inline-block") s.display = Display::InlineBlock;
+      else if (kw == u"list-item") s.display = Display::ListItem;
+      else if (kw == u"table") s.display = Display::Table;
+      else if (kw == u"table-row") s.display = Display::TableRow;
+      else if (kw == u"table-cell") s.display = Display::TableCell;
+      else if (kw == u"table-row-group" || kw == u"table-header-group" ||
+               kw == u"table-footer-group")
+        s.display = Display::TableRowGroup;
+      else if (kw == u"table-caption" || kw == u"table-column" ||
+               kw == u"table-column-group")
+        s.display = kw == u"table-caption" ? Display::Block : Display::None;
+      else if (kw == u"flex") s.display = Display::Flex;
+      else if (kw == u"inline-flex") s.display = Display::InlineFlex;
+      else if (kw == u"inherit" && parent != nullptr)
+        s.display = parent->display;
+      else if (kw == u"initial") s.display = Display::Inline;
+    }
+    return;
+  }
+  if (prop == u"position") {
+    if (toks.size() == 1 && toks[0]->type == CssTokenType::Ident) {
+      u16string kw = lower_u16(toks[0]->string);
+      if (kw == u"static") s.position = Position::Static;
+      else if (kw == u"relative") s.position = Position::Relative;
+      else if (kw == u"absolute") s.position = Position::Absolute;
+      else if (kw == u"fixed") s.position = Position::Fixed;
+    }
+    return;
+  }
+  if (prop == u"top" || prop == u"right" || prop == u"bottom" ||
+      prop == u"left") {
+    Length l;
+    std::size_t i = 0;
+    if (parse_length_at(toks, i, &l, true, true, true) && i == toks.size()) {
+      if (prop == u"top") s.top = l;
+      else if (prop == u"right") s.right = l;
+      else if (prop == u"bottom") s.bottom = l;
+      else s.left = l;
+    }
+    return;
+  }
+  if (prop == u"width" || prop == u"height" || prop == u"min-width" ||
+      prop == u"max-width" || prop == u"min-height" || prop == u"max-height") {
+    Length l;
+    std::size_t i = 0;
+    if (i < toks.size() && toks[i]->type == CssTokenType::Ident &&
+        (ieq(toks[i]->string, u"min-content") ||
+         ieq(toks[i]->string, u"max-content") ||
+         ieq(toks[i]->string, u"fit-content"))) {
+      l = Length::auto_length();
+      ++i;
+    } else if (!parse_length_at(toks, i, &l, true, true, false)) {
+      return;
+    }
+    if (i != toks.size()) return;
+    if (prop == u"width") s.width = l;
+    else if (prop == u"height") s.height = l;
+    else if (prop == u"min-width") s.min_width = l;
+    else if (prop == u"max-width") s.max_width = l;
+    else if (prop == u"min-height") s.min_height = l;
+    else s.max_height = l;
+    return;
+  }
+  if (prop == u"margin") {
+    Length vals[4];
+    if (parse_four_lengths(toks, vals, true, true, true)) {
+      for (int k = 0; k < 4; ++k) s.margin[k] = vals[k];
+    }
+    return;
+  }
+  if (prop == u"margin-top" || prop == u"margin-right" ||
+      prop == u"margin-bottom" || prop == u"margin-left") {
+    Length l;
+    std::size_t i = 0;
+    if (parse_length_at(toks, i, &l, true, true, true) && i == toks.size()) {
+      int side = prop == u"margin-top" ? 0
+                 : prop == u"margin-right" ? 1
+                 : prop == u"margin-bottom" ? 2 : 3;
+      s.margin[side] = l;
+    }
+    return;
+  }
+  if (prop == u"padding") {
+    Length vals[4];
+    if (parse_four_lengths(toks, vals, false, true, false)) {
+      for (int k = 0; k < 4; ++k) s.padding[k] = vals[k];
+    }
+    return;
+  }
+  if (prop == u"padding-top" || prop == u"padding-right" ||
+      prop == u"padding-bottom" || prop == u"padding-left") {
+    Length l;
+    std::size_t i = 0;
+    if (parse_length_at(toks, i, &l, false, true, false) &&
+        i == toks.size()) {
+      int side = prop == u"padding-top" ? 0
+                 : prop == u"padding-right" ? 1
+                 : prop == u"padding-bottom" ? 2 : 3;
+      s.padding[side] = l;
+    }
+    return;
+  }
+  if (prop == u"border-width") {
+    Length vals[4];
+    std::size_t i = 0;
+    Length tmp[4];
+    std::size_t count = 0;
+    while (i < toks.size() && count < 4) {
+      if (!parse_length_at(toks, i, &tmp[count], false, false, false, true))
+        return;
+      ++count;
+    }
+    if (count == 0 || i != toks.size()) return;
+    if (count == 1) vals[0] = vals[1] = vals[2] = vals[3] = tmp[0];
+    else if (count == 2) { vals[0] = vals[2] = tmp[0]; vals[1] = vals[3] = tmp[1]; }
+    else if (count == 3) { vals[0] = tmp[0]; vals[1] = vals[3] = tmp[1]; vals[2] = tmp[2]; }
+    else { for (int k = 0; k < 4; ++k) vals[k] = tmp[k]; }
+    for (int k = 0; k < 4; ++k) s.border_width[k] = vals[k];
+    return;
+  }
+  if (prop == u"border-style") {
+    BorderStyle vals[4];
+    if (parse_four_styles(toks, vals)) {
+      for (int k = 0; k < 4; ++k) s.border_style[k] = vals[k];
+    }
+    return;
+  }
+  if (prop == u"border-color") {
+    Color vals[4];
+    if (parse_four_colors(toks, vals, s.color)) {
+      for (int k = 0; k < 4; ++k) s.border_color[k] = vals[k];
+    }
+    return;
+  }
+  if (prop == u"border") {
+    Length w = Length::px(3.0f);
+    BorderStyle bs = BorderStyle::None;
+    Color c;
+    if (!parse_border_components(toks, &w, &bs, &c, s.color)) return;
+    for (int k = 0; k < 4; ++k) {
+      s.border_width[k] = w;
+      s.border_style[k] = bs;
+      s.border_color[k] = c.valid ? c : s.color;
+    }
+    return;
+  }
+  if (prop == u"border-top" || prop == u"border-right" ||
+      prop == u"border-bottom" || prop == u"border-left") {
+    int side = prop == u"border-top" ? 0
+               : prop == u"border-right" ? 1
+               : prop == u"border-bottom" ? 2 : 3;
+    Length w = Length::px(3.0f);
+    BorderStyle bs = BorderStyle::None;
+    Color c;
+    if (!parse_border_components(toks, &w, &bs, &c, s.color)) return;
+    s.border_width[side] = w;
+    s.border_style[side] = bs;
+    s.border_color[side] = c.valid ? c : s.color;
+    return;
+  }
+  if (prop == u"border-radius") {
+    Length vals[4];
+    if (parse_four_lengths(toks, vals, false, true, false)) {
+      for (int k = 0; k < 4; ++k) {
+        s.border_radius[k] =
+            vals[k].is_percent() ? 0.0f : vals[k].resolve(0, s.font_size,
+                                                          root_font_size,
+                                                          ctx.viewport_width,
+                                                          ctx.viewport_height);
+      }
+    }
+    return;
+  }
+  if (prop == u"box-sizing") {
+    if (toks.size() == 1 && toks[0]->type == CssTokenType::Ident) {
+      if (ieq(toks[0]->string, u"border-box")) s.box_sizing = BoxSizing::BorderBox;
+      else if (ieq(toks[0]->string, u"content-box")) s.box_sizing = BoxSizing::ContentBox;
+    }
+    return;
+  }
+  if (prop == u"color") {
+    Color c;
+    std::size_t i = 0;
+    if (parse_color_at(toks, i, &c, parent ? parent->color : s.color) &&
+        i == toks.size()) {
+      s.color = c;
+    }
+    return;
+  }
+  if (prop == u"background-color") {
+    Color c;
+    std::size_t i = 0;
+    if (parse_color_at(toks, i, &c, s.color) && i == toks.size()) {
+      s.background_color = c;
+    }
+    return;
+  }
+  if (prop == u"background") {
+    // Extract a colour from the shorthand (first colour token); reset to
+    // transparent when "none" is given without a colour.
+    Color c;
+    bool found = false;
+    for (std::size_t i = 0; i < toks.size();) {
+      if (toks[i]->type == CssTokenType::Ident &&
+          ieq(toks[i]->string, u"none")) {
+        ++i;
+        continue;
+      }
+      std::size_t save = i;
+      if (parse_color_at(toks, i, &c, s.color)) {
+        found = true;
+        break;
+      }
+      i = save + 1;
+    }
+    s.background_color = found ? c : Color::transparent();
+    return;
+  }
+  if (prop == u"font-size") {
+    std::size_t i = 0;
+    float px = 0.0f;
+    if (parse_font_size_value(toks, i, parent_font_size, root_font_size, ctx,
+                              &px) &&
+        i == toks.size()) {
+      s.font_size = px;
+    }
+    return;
+  }
+  if (prop == u"font-weight") {
+    if (toks.size() == 1) {
+      const CssToken* t = toks[0];
+      if (t->type == CssTokenType::Number) {
+        s.font_weight = static_cast<int>(t->get_numeric_double());
+      } else if (t->type == CssTokenType::Ident) {
+        u16string kw = lower_u16(t->string);
+        if (kw == u"normal") s.font_weight = 400;
+        else if (kw == u"bold") s.font_weight = 700;
+        else if (kw == u"bolder")
+          s.font_weight = parent ? std::min(900, parent->font_weight + 300) : 700;
+        else if (kw == u"lighter")
+          s.font_weight = parent ? std::max(100, parent->font_weight - 300) : 100;
+      }
+    }
+    return;
+  }
+  if (prop == u"font-style") {
+    if (toks.size() == 1 && toks[0]->type == CssTokenType::Ident) {
+      u16string kw = lower_u16(toks[0]->string);
+      if (kw == u"normal") s.font_style = FontStyle::Normal;
+      else if (kw == u"italic") s.font_style = FontStyle::Italic;
+      else if (kw == u"oblique") s.font_style = FontStyle::Oblique;
+    }
+    return;
+  }
+  if (prop == u"font-family") {
+    u16string family;
+    for (const CssToken* t : toks) {
+      if (t->type == CssTokenType::Comma) {
+        family += u", ";
+      } else if (t->type == CssTokenType::Ident ||
+                 t->type == CssTokenType::String) {
+        if (!family.empty() && family.back() != u' ') family += u" ";
+        family += t->string;
+      }
+    }
+    if (!family.empty()) s.font_family = family;
+    return;
+  }
+  if (prop == u"font") {
+    apply_font_shorthand(s, toks, parent_font_size, root_font_size, ctx);
+    return;
+  }
+  if (prop == u"line-height") {
+    if (toks.size() == 1 && toks[0]->type == CssTokenType::Ident &&
+        ieq(toks[0]->string, u"normal")) {
+      s.line_height_normal = true;
+      s.line_height_spec = Length::auto_length();
+      return;
+    }
+    if (toks.size() == 1 && toks[0]->type == CssTokenType::Number) {
+      s.line_height_normal = false;
+      s.line_height_spec =
+          Length::number(static_cast<float>(toks[0]->get_numeric_double()));
+      return;
+    }
+    Length l;
+    std::size_t i = 0;
+    if (parse_length_at(toks, i, &l, false, true, false) && i == toks.size()) {
+      s.line_height_normal = false;
+      s.line_height_spec = l;
+    }
+    return;
+  }
+  if (prop == u"text-align") {
+    if (toks.size() == 1 && toks[0]->type == CssTokenType::Ident) {
+      u16string kw = lower_u16(toks[0]->string);
+      if (kw == u"left" || kw == u"start") s.text_align = TextAlign::Left;
+      else if (kw == u"center") s.text_align = TextAlign::Center;
+      else if (kw == u"right" || kw == u"end") s.text_align = TextAlign::Right;
+      else if (kw == u"justify") s.text_align = TextAlign::Justify;
+    }
+    return;
+  }
+  if (prop == u"text-decoration" || prop == u"text-decoration-line") {
+    bool underline = false, line_through = false;
+    bool saw_keyword = false;
+    for (const CssToken* t : toks) {
+      if (t->type != CssTokenType::Ident) continue;
+      u16string kw = lower_u16(t->string);
+      if (kw == u"underline") { underline = true; saw_keyword = true; }
+      else if (kw == u"line-through") { line_through = true; saw_keyword = true; }
+      else if (kw == u"none") { saw_keyword = true; }
+      else if (kw == u"overline" || kw == u"blink") { saw_keyword = true; }
+    }
+    if (saw_keyword) {
+      s.text_decoration_underline = underline;
+      s.text_decoration_line_through = line_through;
+    }
+    return;
+  }
+  if (prop == u"text-indent") {
+    Length l;
+    std::size_t i = 0;
+    if (parse_length_at(toks, i, &l, false, true, true) && i == toks.size()) {
+      s.text_indent = l;
+    }
+    return;
+  }
+  if (prop == u"white-space") {
+    if (toks.size() == 1 && toks[0]->type == CssTokenType::Ident) {
+      u16string kw = lower_u16(toks[0]->string);
+      if (kw == u"normal") s.white_space = WhiteSpace::Normal;
+      else if (kw == u"nowrap") s.white_space = WhiteSpace::NoWrap;
+      else if (kw == u"pre") s.white_space = WhiteSpace::Pre;
+      else if (kw == u"pre-wrap") s.white_space = WhiteSpace::PreWrap;
+      else if (kw == u"pre-line") s.white_space = WhiteSpace::PreLine;
+    }
+    return;
+  }
+  if (prop == u"vertical-align") {
+    if (toks.size() == 1 && toks[0]->type == CssTokenType::Ident) {
+      u16string kw = lower_u16(toks[0]->string);
+      if (kw == u"top" || kw == u"text-top") s.vertical_align = VerticalAlign::Top;
+      else if (kw == u"middle") s.vertical_align = VerticalAlign::Middle;
+      else if (kw == u"bottom" || kw == u"text-bottom")
+        s.vertical_align = VerticalAlign::Bottom;
+      else s.vertical_align = VerticalAlign::Baseline;
+    }
+    return;
+  }
+  if (prop == u"overflow" || prop == u"overflow-x" || prop == u"overflow-y") {
+    if (toks.size() >= 1 && toks[0]->type == CssTokenType::Ident) {
+      u16string kw = lower_u16(toks[0]->string);
+      if (kw == u"hidden") s.overflow = Overflow::Hidden;
+      else if (kw == u"scroll") s.overflow = Overflow::Scroll;
+      else if (kw == u"auto") s.overflow = Overflow::Auto;
+      else if (kw == u"visible") s.overflow = Overflow::Visible;
+    }
+    return;
+  }
+  if (prop == u"visibility") {
+    if (toks.size() == 1 && toks[0]->type == CssTokenType::Ident) {
+      if (ieq(toks[0]->string, u"hidden") || ieq(toks[0]->string, u"collapse"))
+        s.visibility = Visibility::Hidden;
+      else if (ieq(toks[0]->string, u"visible"))
+        s.visibility = Visibility::Visible;
+    }
+    return;
+  }
+  if (prop == u"opacity") {
+    float v = 1.0f;
+    std::size_t i = 0;
+    if (parse_number_at(toks, i, &v) && i == toks.size()) {
+      s.opacity = clampf(v, 0.0f, 1.0f);
+    } else if (toks.size() == 1 && toks[0]->type == CssTokenType::Percentage) {
+      s.opacity = clampf(static_cast<float>(toks[0]->get_numeric_double() / 100.0),
+                         0.0f, 1.0f);
+    }
+    return;
+  }
+  if (prop == u"flex-direction") {
+    if (toks.size() == 1 && toks[0]->type == CssTokenType::Ident) {
+      u16string kw = lower_u16(toks[0]->string);
+      if (kw == u"column" || kw == u"column-reverse")
+        s.flex_direction = FlexDirection::Column;
+      else if (kw == u"row" || kw == u"row-reverse")
+        s.flex_direction = FlexDirection::Row;
+    }
+    return;
+  }
+  if (prop == u"flex-wrap") {
+    if (toks.size() == 1 && toks[0]->type == CssTokenType::Ident) {
+      s.flex_wrap = !ieq(toks[0]->string, u"nowrap");
+    }
+    return;
+  }
+  if (prop == u"flex-grow") {
+    float v = 0.0f;
+    std::size_t i = 0;
+    if (parse_number_at(toks, i, &v) && i == toks.size())
+      s.flex_grow = std::max(0.0f, v);
+    return;
+  }
+  if (prop == u"flex-shrink") {
+    float v = 1.0f;
+    std::size_t i = 0;
+    if (parse_number_at(toks, i, &v) && i == toks.size())
+      s.flex_shrink = std::max(0.0f, v);
+    return;
+  }
+  if (prop == u"flex-basis") {
+    if (toks.size() == 1 && toks[0]->type == CssTokenType::Ident &&
+        (ieq(toks[0]->string, u"auto") || ieq(toks[0]->string, u"content"))) {
+      s.flex_basis = Length::auto_length();
+      return;
+    }
+    Length l;
+    std::size_t i = 0;
+    if (parse_length_at(toks, i, &l, false, true, false) && i == toks.size()) {
+      s.flex_basis = l;
+    }
+    return;
+  }
+  if (prop == u"flex") {
+    if (toks.size() == 1 && toks[0]->type == CssTokenType::Ident) {
+      u16string kw = lower_u16(toks[0]->string);
+      if (kw == u"none") {
+        s.flex_grow = 0.0f;
+        s.flex_shrink = 0.0f;
+        s.flex_basis = Length::auto_length();
+        return;
+      }
+      if (kw == u"auto") {
+        s.flex_grow = 1.0f;
+        s.flex_shrink = 1.0f;
+        s.flex_basis = Length::auto_length();
+        return;
+      }
+      if (kw == u"initial") {
+        s.flex_grow = 0.0f;
+        s.flex_shrink = 1.0f;
+        s.flex_basis = Length::auto_length();
+        return;
+      }
+    }
+    s.flex_grow = 0.0f;
+    s.flex_shrink = 1.0f;
+    s.flex_basis = Length::auto_length();
+    std::size_t i = 0;
+    float grow = 0.0f;
+    bool got_grow = false;
+    if (parse_number_at(toks, i, &grow)) {
+      s.flex_grow = std::max(0.0f, grow);
+      got_grow = true;
+      float shrink = 1.0f;
+      std::size_t save = i;
+      if (parse_number_at(toks, i, &shrink)) {
+        s.flex_shrink = std::max(0.0f, shrink);
+      } else {
+        i = save;
+      }
+    }
+    if (i < toks.size()) {
+      if (toks[i]->type == CssTokenType::Ident &&
+          (ieq(toks[i]->string, u"auto") || ieq(toks[i]->string, u"content"))) {
+        s.flex_basis = Length::auto_length();
+        ++i;
+      } else {
+        Length l;
+        if (parse_length_at(toks, i, &l, false, true, false)) {
+          s.flex_basis = l;
+        } else if (got_grow && toks[i]->type == CssTokenType::Number) {
+          s.flex_basis = Length::px(0.0f);
+        }
+      }
+    } else if (got_grow) {
+      s.flex_basis = Length::px(0.0f);
+    }
+    return;
+  }
+  if (prop == u"gap" || prop == u"row-gap" || prop == u"column-gap") {
+    Length l;
+    std::size_t i = 0;
+    if (parse_length_at(toks, i, &l, false, true, false)) {
+      s.gap = l;
+    }
+    return;
+  }
+  if (prop == u"justify-content") {
+    if (toks.size() >= 1 && toks[0]->type == CssTokenType::Ident) {
+      u16string kw = lower_u16(toks[0]->string);
+      if (kw == u"center") s.justify_content = 1;
+      else if (kw == u"flex-end" || kw == u"end" || kw == u"right")
+        s.justify_content = 2;
+      else if (kw == u"space-between") s.justify_content = 3;
+      else if (kw == u"space-around" || kw == u"space-evenly")
+        s.justify_content = 4;
+      else s.justify_content = 0;
+    }
+    return;
+  }
+  if (prop == u"align-items") {
+    if (toks.size() >= 1 && toks[0]->type == CssTokenType::Ident) {
+      u16string kw = lower_u16(toks[0]->string);
+      if (kw == u"stretch") s.align_items = 0;
+      else if (kw == u"center") s.align_items = 2;
+      else if (kw == u"flex-end" || kw == u"end") s.align_items = 3;
+      else s.align_items = 1;
+    }
+    return;
+  }
+  if (prop == u"float") {
+    if (toks.size() == 1 && toks[0]->type == CssTokenType::Ident) {
+      u16string kw = lower_u16(toks[0]->string);
+      if (kw == u"left") s.float_mode = FloatMode::Left;
+      else if (kw == u"right") s.float_mode = FloatMode::Right;
+      else s.float_mode = FloatMode::None;
+    }
+    return;
+  }
+  if (prop == u"clear") {
+    if (toks.size() == 1 && toks[0]->type == CssTokenType::Ident) {
+      u16string kw = lower_u16(toks[0]->string);
+      if (kw == u"left") s.clear = ClearMode::Left;
+      else if (kw == u"right") s.clear = ClearMode::Right;
+      else if (kw == u"both") s.clear = ClearMode::Both;
+      else s.clear = ClearMode::None;
+    }
+    return;
+  }
+  if (prop == u"z-index") {
+    if (toks.size() == 1 && toks[0]->type == CssTokenType::Number) {
+      s.z_index = static_cast<int>(toks[0]->get_numeric_double());
+    } else {
+      s.z_index = 0;
+    }
+    return;
+  }
+  if (prop == u"list-style-type" || prop == u"list-style") {
+    if (prop == u"list-style-type" && toks.size() == 1 &&
+        toks[0]->type == CssTokenType::Ident) {
+      u16string kw = lower_u16(toks[0]->string);
+      if (kw == u"disc") s.list_style_type = ListStyleType::Disc;
+      else if (kw == u"circle") s.list_style_type = ListStyleType::Circle;
+      else if (kw == u"square") s.list_style_type = ListStyleType::Square;
+      else if (kw == u"decimal") s.list_style_type = ListStyleType::Decimal;
+      else if (kw == u"none") s.list_style_type = ListStyleType::None;
+      return;
+    }
+    for (const CssToken* t : toks) {
+      if (t->type != CssTokenType::Ident) continue;
+      u16string kw = lower_u16(t->string);
+      if (kw == u"disc") s.list_style_type = ListStyleType::Disc;
+      else if (kw == u"circle") s.list_style_type = ListStyleType::Circle;
+      else if (kw == u"square") s.list_style_type = ListStyleType::Square;
+      else if (kw == u"decimal") s.list_style_type = ListStyleType::Decimal;
+      else if (kw == u"none") s.list_style_type = ListStyleType::None;
+    }
+    return;
+  }
+  // Unknown properties, custom properties (--*), and unsupported properties
+  // (cursor, transform, box-shadow, content, ...) are ignored.
+}
+
+void finalize_style(ComputedStyle& s, const StyleContext& ctx,
+                    float root_font_size) {
+  auto resolve_abs = [&](Length& l) {
+    if (l.unit == Length::Unit::Auto || l.unit == Length::Unit::Percent ||
+        l.unit == Length::Unit::Number) {
+      return;
+    }
+    l.value = l.resolve(0.0f, s.font_size, root_font_size,
+                        ctx.viewport_width, ctx.viewport_height);
+    l.unit = Length::Unit::Px;
+  };
+  for (int k = 0; k < 4; ++k) {
+    resolve_abs(s.margin[k]);
+    resolve_abs(s.padding[k]);
+    resolve_abs(s.border_width[k]);
+    if (s.border_style[k] == BorderStyle::None ||
+        s.border_style[k] == BorderStyle::Hidden) {
+      s.border_width[k] = Length::px(0.0f);
+    }
+    if (!s.border_color[k].valid) s.border_color[k] = s.color;
+  }
+  resolve_abs(s.top);
+  resolve_abs(s.right);
+  resolve_abs(s.bottom);
+  resolve_abs(s.left);
+  resolve_abs(s.width);
+  resolve_abs(s.height);
+  resolve_abs(s.min_width);
+  resolve_abs(s.max_width);
+  resolve_abs(s.min_height);
+  resolve_abs(s.max_height);
+  resolve_abs(s.text_indent);
+  resolve_abs(s.flex_basis);
+  resolve_abs(s.gap);
+  if (s.line_height_normal) {
+    s.line_height = s.font_size * 1.2f;
+  } else if (s.line_height_spec.unit == Length::Unit::Number) {
+    s.line_height = s.line_height_spec.value * s.font_size;
+  } else {
+    float v = s.line_height_spec.resolve(s.font_size, s.font_size,
+                                         root_font_size, ctx.viewport_width,
+                                         ctx.viewport_height);
+    s.line_height = v > 0.0f ? v : s.font_size * 1.2f;
+  }
+}
+
+ComputedStyle initial_style(const ComputedStyle* parent,
+                            const StyleContext& ctx) {
+  ComputedStyle s;
+  s.border_width[0] = s.border_width[1] = s.border_width[2] =
+      s.border_width[3] = Length::px(3.0f);
+  s.font_size = ctx.root_font_size;
+  if (parent != nullptr) {
+    s.color = parent->color;
+    s.font_size = parent->font_size;
+    s.font_weight = parent->font_weight;
+    s.font_style = parent->font_style;
+    s.font_family = parent->font_family;
+    s.text_align = parent->text_align;
+    s.white_space = parent->white_space;
+    s.text_indent = parent->text_indent;
+    s.visibility = parent->visibility;
+    s.list_style_type = parent->list_style_type;
+    if (parent->line_height_normal) {
+      s.line_height_normal = true;
+    } else {
+      s.line_height_normal = false;
+      s.line_height_spec = Length::px(parent->line_height);
+    }
+  }
+  return s;
+}
+
+struct Candidate {
+  bool important = false;
+  int origin = 0;  // 0 UA, 1 author, 2 inline
+  Specificity specificity;
+  std::size_t order = 0;
+  const CssDeclaration* declaration = nullptr;
+};
+
+bool candidate_less(const Candidate& a, const Candidate& b) {
+  if (a.important != b.important) return a.important < b.important;
+  if (a.origin != b.origin) return a.origin < b.origin;
+  if (a.specificity != b.specificity) return a.specificity < b.specificity;
+  return a.order < b.order;
+}
+
+}  // namespace
+
+// ---- Length / Color --------------------------------------------------------
+
+float Length::resolve(float basis, float font_size, float root_font_size,
+                      float viewport_width, float viewport_height) const {
+  switch (unit) {
+    case Unit::Auto: return 0.0f;
+    case Unit::Px: return value;
+    case Unit::Em: return value * font_size;
+    case Unit::Rem: return value * root_font_size;
+    case Unit::Percent: return value * basis / 100.0f;
+    case Unit::Pt: return value * 96.0f / 72.0f;
+    case Unit::Pc: return value * 16.0f;
+    case Unit::In: return value * 96.0f;
+    case Unit::Cm: return value * 96.0f / 2.54f;
+    case Unit::Mm: return value * 96.0f / 25.4f;
+    case Unit::Q: return value * 96.0f / 101.6f;
+    case Unit::Ex: return value * font_size * 0.5f;
+    case Unit::Ch: return value * font_size * 0.5f;
+    case Unit::Vw: return value * viewport_width / 100.0f;
+    case Unit::Vh: return value * viewport_height / 100.0f;
+    case Unit::Vmin:
+      return value * std::min(viewport_width, viewport_height) / 100.0f;
+    case Unit::Vmax:
+      return value * std::max(viewport_width, viewport_height) / 100.0f;
+    case Unit::Number: return value;
+  }
+  return 0.0f;
+}
+
+u16string Length::to_string() const {
+  auto num = [](float v) {
+    char buf[32];
+    std::snprintf(buf, sizeof(buf), "%g", static_cast<double>(v));
+    u16string out;
+    for (const char* p = buf; *p; ++p) out.push_back(static_cast<char16_t>(*p));
+    return out;
+  };
+  switch (unit) {
+    case Unit::Auto: return u"auto";
+    case Unit::Px: return num(value) + u"px";
+    case Unit::Em: return num(value) + u"em";
+    case Unit::Rem: return num(value) + u"rem";
+    case Unit::Percent: return num(value) + u"%";
+    case Unit::Pt: return num(value) + u"pt";
+    case Unit::Pc: return num(value) + u"pc";
+    case Unit::In: return num(value) + u"in";
+    case Unit::Cm: return num(value) + u"cm";
+    case Unit::Mm: return num(value) + u"mm";
+    case Unit::Q: return num(value) + u"Q";
+    case Unit::Ex: return num(value) + u"ex";
+    case Unit::Ch: return num(value) + u"ch";
+    case Unit::Vw: return num(value) + u"vw";
+    case Unit::Vh: return num(value) + u"vh";
+    case Unit::Vmin: return num(value) + u"vmin";
+    case Unit::Vmax: return num(value) + u"vmax";
+    case Unit::Number: return num(value);
+  }
+  return u"0px";
+}
+
+Color Color::from_rgba(float r, float g, float b, float a) {
+  Color c;
+  c.r = clampf(r, 0.0f, 1.0f);
+  c.g = clampf(g, 0.0f, 1.0f);
+  c.b = clampf(b, 0.0f, 1.0f);
+  c.a = clampf(a, 0.0f, 1.0f);
+  c.valid = true;
+  return c;
+}
+
+std::uint32_t Color::argb() const {
+  auto ch = [](float v) -> std::uint32_t {
+    float f = clampf(v, 0.0f, 1.0f) * 255.0f + 0.5f;
+    std::uint32_t i = static_cast<std::uint32_t>(f);
+    return i > 255u ? 255u : i;
+  };
+  return (ch(a) << 24) | (ch(r) << 16) | (ch(g) << 8) | ch(b);
+}
+
+// ---- StyleEngine -----------------------------------------------------------
+
+StyleEngine::StyleEngine(const StyleContext& context) : context_(context) {}
+
+const CssStylesheet& StyleEngine::user_agent_stylesheet() {
+  static const CssStylesheet sheet = parse_stylesheet(uR"CSS(
+html, body, div, p, h1, h2, h3, h4, h5, h6, ul, ol, li, dl, dt, dd,
+blockquote, pre, form, fieldset, legend, figure, figcaption, header, footer,
+main, nav, section, article, aside, address, center, details, summary, dialog,
+menu, dir, hr, table { display: block; }
+head, title, meta, link, style, script, base, noscript, template, param,
+source, track, col, colgroup { display: none; }
+li { display: list-item; }
+body { margin: 8px; }
+p { margin-top: 1em; margin-bottom: 1em; }
+h1 { font-size: 2em; font-weight: bold; margin-top: 0.67em; margin-bottom: 0.67em; }
+h2 { font-size: 1.5em; font-weight: bold; margin-top: 0.83em; margin-bottom: 0.83em; }
+h3 { font-size: 1.17em; font-weight: bold; margin-top: 1em; margin-bottom: 1em; }
+h4 { font-weight: bold; margin-top: 1.33em; margin-bottom: 1.33em; }
+h5 { font-size: 0.83em; font-weight: bold; margin-top: 1.67em; margin-bottom: 1.67em; }
+h6 { font-size: 0.67em; font-weight: bold; margin-top: 2.33em; margin-bottom: 2.33em; }
+ul, ol { margin-top: 1em; margin-bottom: 1em; padding-left: 40px; }
+ul, menu, dir { list-style-type: disc; }
+ol { list-style-type: decimal; }
+dl { margin-top: 1em; margin-bottom: 1em; }
+dd { margin-left: 40px; }
+blockquote { margin-top: 1em; margin-bottom: 1em; margin-left: 40px; margin-right: 40px; }
+pre { white-space: pre; margin-top: 1em; margin-bottom: 1em; }
+code, pre, kbd, samp, tt { font-family: monospace; }
+b, strong { font-weight: bold; }
+i, em, cite, var, dfn { font-style: italic; }
+u, ins { text-decoration: underline; }
+s, strike, del { text-decoration: line-through; }
+small { font-size: 0.83em; }
+big { font-size: 1.17em; }
+sub { font-size: 0.83em; vertical-align: bottom; }
+sup { font-size: 0.83em; vertical-align: top; }
+center { text-align: center; }
+a:link { color: #0000EE; text-decoration: underline; }
+hr { border-top: 1px solid #999999; margin-top: 0.5em; margin-bottom: 0.5em; height: 0; }
+img { display: inline-block; }
+table { display: table; }
+thead { display: table-row-group; }
+tbody { display: table-row-group; }
+tfoot { display: table-row-group; }
+tr { display: table-row; }
+td, th { display: table-cell; padding: 1px; }
+th { font-weight: bold; text-align: center; }
+caption { display: block; text-align: center; }
+input, button, select, textarea { display: inline-block; border: 1px solid #767676; padding: 2px 4px; background-color: #FFFFFF; color: #000000; }
+input[type=hidden] { display: none; }
+button { padding: 2px 8px; text-align: center; }
+textarea { white-space: pre-wrap; }
+span, a, em, strong, b, i, u, s, small, big, code, kbd, samp, var, cite,
+dfn, abbr, acronym, label, q, sub, sup, br, wbr, mark, time, data, del, ins,
+font, nobr { display: inline; }
+[hidden] { display: none; }
+)CSS");
+  return sheet;
+}
+
+std::vector<CssStyleRule> StyleEngine::flatten_rules(const CssStylesheet& sheet,
+                                                     const MediaContext& media) {
+  std::vector<CssStyleRule> out;
+  for (const CssStyleRule& rule : sheet.rules) out.push_back(rule);
+  for (const CssAtRule& at : sheet.at_rules) {
+    if (at.name == u"media") {
+      if (media_query_matches(at.prelude, media)) {
+        CssStylesheet nested;
+        nested.rules = at.rules;
+        nested.at_rules = at.at_rules;
+        auto sub = flatten_rules(nested, media);
+        out.insert(out.end(), sub.begin(), sub.end());
+      }
+    } else if (at.name == u"supports") {
+      if (supports_query_matches(at.prelude)) {
+        CssStylesheet nested;
+        nested.rules = at.rules;
+        nested.at_rules = at.at_rules;
+        auto sub = flatten_rules(nested, media);
+        out.insert(out.end(), sub.begin(), sub.end());
+      }
+    } else if (at.name == u"layer" || at.name == u"document" ||
+               at.name == u"-moz-document") {
+      CssStylesheet nested;
+      nested.rules = at.rules;
+      nested.at_rules = at.at_rules;
+      auto sub = flatten_rules(nested, media);
+      out.insert(out.end(), sub.begin(), sub.end());
+    }
+  }
+  return out;
+}
+
+namespace {
+
+void collect_rule_candidates(const std::vector<CssStyleRule>& rules, int origin,
+                             std::size_t* order, const Node& element,
+                             std::vector<Candidate>* candidates) {
+  for (const CssStyleRule& rule : rules) {
+    bool matched = false;
+    Specificity best;
+    for (const ComplexSelector& sel : rule.selectors.selectors) {
+      if (sel.has_pseudo_element()) continue;
+      if (!matches_selector(sel, element)) continue;
+      matched = true;
+      Specificity sp = sel.specificity();
+      if (best < sp) best = sp;
+    }
+    if (!matched) continue;
+    for (const CssDeclaration& decl : rule.declarations) {
+      Candidate c;
+      c.important = decl.important;
+      c.origin = origin;
+      c.specificity = best;
+      c.order = (*order)++;
+      c.declaration = &decl;
+      candidates->push_back(c);
+    }
+  }
+}
+
+ComputedStyle compute_element_style(
+    const Node& element, const ComputedStyle* parent,
+    const std::vector<CssStyleRule>& ua_rules,
+    const std::vector<CssStyleRule>& author_rules, const StyleContext& ctx,
+    float root_font_size) {
+  ComputedStyle style = initial_style(parent, ctx);
+  std::vector<Candidate> candidates;
+  std::size_t order = 0;
+  collect_rule_candidates(ua_rules, 0, &order, element, &candidates);
+  collect_rule_candidates(author_rules, 1, &order, element, &candidates);
+  // Inline style attribute.
+  std::vector<CssDeclaration> inline_decls;
+  const u16string* style_attr = element.get_attribute(u"style");
+  if (style_attr != nullptr) {
+    inline_decls = parse_declarations(*style_attr);
+    for (const CssDeclaration& decl : inline_decls) {
+      Candidate c;
+      c.important = decl.important;
+      c.origin = 2;
+      c.specificity = Specificity{1, 0, 0};
+      c.order = order++;
+      c.declaration = &decl;
+      candidates.push_back(c);
+    }
+  }
+  std::stable_sort(candidates.begin(), candidates.end(), candidate_less);
+  for (const Candidate& c : candidates) {
+    apply_property(style, c.declaration->property, c.declaration->value,
+                   parent, ctx, root_font_size);
+  }
+  finalize_style(style, ctx, root_font_size);
+  return style;
+}
+
+void compute_children(Node* node, const ComputedStyle* parent_style,
+                      const std::vector<CssStyleRule>& ua_rules,
+                      const std::vector<CssStyleRule>& author_rules,
+                      const StyleContext& ctx, float root_font_size,
+                      std::unordered_map<const Node*, ComputedStyle>* styles) {
+  for (const auto& child : node->children()) {
+    if (!child->is_element()) continue;
+    ComputedStyle style = compute_element_style(
+        *child, parent_style, ua_rules, author_rules, ctx, root_font_size);
+    auto inserted = styles->emplace(child.get(), std::move(style));
+    compute_children(child.get(), &inserted.first->second, ua_rules,
+                     author_rules, ctx, root_font_size, styles);
+  }
+}
+
+}  // namespace
+
+void StyleEngine::compute(Node* document) {
+  styles_.clear();
+  if (document == nullptr) return;
+  MediaContext media;
+  media.width = context_.viewport_width;
+  media.height = context_.viewport_height;
+  media.print = context_.print;
+
+  std::vector<CssStyleRule> ua_rules =
+      flatten_rules(user_agent_stylesheet(), media);
+  std::vector<CssStyleRule> author_rules;
+  for (const CssStylesheet& sheet : sheets_) {
+    auto rules = flatten_rules(sheet, media);
+    author_rules.insert(author_rules.end(), rules.begin(), rules.end());
+  }
+
+  Node* root = document->document_element();
+  if (root == nullptr) return;
+  ComputedStyle root_style =
+      compute_element_style(*root, nullptr, ua_rules, author_rules, context_,
+                            context_.root_font_size);
+  float root_font_size = root_style.font_size;
+  auto inserted = styles_.emplace(root, std::move(root_style));
+  compute_children(root, &inserted.first->second, ua_rules, author_rules,
+                   context_, root_font_size, &styles_);
+}
+
+const ComputedStyle* StyleEngine::style_for(const Node* node) const {
+  auto it = styles_.find(node);
+  return it == styles_.end() ? nullptr : &it->second;
+}
+
+}  // namespace edgehtml

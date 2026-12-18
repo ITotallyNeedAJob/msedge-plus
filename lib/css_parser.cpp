@@ -1,0 +1,1663 @@
+// SPDX-License-Identifier: MIT
+//
+// Portable CSS selector / declaration / stylesheet parser built on top of
+// the reconstructed CssTokenizer. Selector matching operates on the DOM node
+// tree from dom.h.
+#include "edgehtml/css_parser.h"
+
+#include <algorithm>
+#include <cctype>
+#include <cstdlib>
+#include <cstring>
+#include <limits>
+#include <utility>
+
+#include "edgehtml/dom.h"
+
+namespace edgehtml {
+namespace {
+
+char16_t ascii_lower_char(char16_t c) {
+  return (c >= u'A' && c <= u'Z') ? static_cast<char16_t>(c + 32) : c;
+}
+
+u16string ascii_lower(u16string_view s) {
+  u16string out;
+  out.reserve(s.size());
+  for (char16_t c : s) out.push_back(ascii_lower_char(c));
+  return out;
+}
+
+bool equals_ci(u16string_view a, u16string_view b) {
+  if (a.size() != b.size()) return false;
+  for (std::size_t i = 0; i < a.size(); ++i) {
+    if (ascii_lower_char(a[i]) != ascii_lower_char(b[i])) return false;
+  }
+  return true;
+}
+
+bool equals_ci(u16string_view a, const char16_t* b) {
+  std::size_t n = 0;
+  while (b[n] != 0) ++n;
+  return equals_ci(a, u16string_view(b, n));
+}
+
+bool starts_with(u16string_view s, u16string_view prefix) {
+  return s.size() >= prefix.size() && s.compare(0, prefix.size(), prefix) == 0;
+}
+
+bool ends_with(u16string_view s, u16string_view suffix) {
+  return s.size() >= suffix.size() &&
+         s.compare(s.size() - suffix.size(), suffix.size(), suffix) == 0;
+}
+
+bool is_ws(char16_t c) {
+  return c == u' ' || c == u'\t' || c == u'\n' || c == u'\r' || c == u'\f';
+}
+
+u16string int_to_u16(int value) {
+  if (value == 0) return u"0";
+  bool neg = value < 0;
+  unsigned long long v = neg ? static_cast<unsigned long long>(-(long long)value)
+                             : static_cast<unsigned long long>(value);
+  u16string digits;
+  while (v > 0) {
+    digits.push_back(static_cast<char16_t>(u'0' + (v % 10)));
+    v /= 10;
+  }
+  if (neg) digits.push_back(u'-');
+  std::reverse(digits.begin(), digits.end());
+  return digits;
+}
+
+u16string trim_ws(u16string_view s) {
+  std::size_t b = 0;
+  std::size_t e = s.size();
+  while (b < e && is_ws(s[b])) ++b;
+  while (e > b && is_ws(s[e - 1])) --e;
+  return u16string(s.substr(b, e - b));
+}
+
+const CssToken& eof_token() {
+  static const CssToken token = [] {
+    CssToken t;
+    t.type = CssTokenType::EndOfFile;
+    return t;
+  }();
+  return token;
+}
+
+bool is_at_token(CssTokenType t) {
+  switch (t) {
+    case CssTokenType::AtImport:
+    case CssTokenType::AtPage:
+    case CssTokenType::AtMedia:
+    case CssTokenType::AtFontFace:
+    case CssTokenType::AtCharset:
+    case CssTokenType::AtNamespace:
+    case CssTokenType::AtKeyframes:
+    case CssTokenType::AtViewport:
+    case CssTokenType::AtList:
+    case CssTokenType::AtUnknown:
+    case CssTokenType::AtSupports:
+      return true;
+    default:
+      return false;
+  }
+}
+
+// ---- Token cursor over a slice --------------------------------------------
+
+struct TokenCursor {
+  const std::vector<CssToken>& tokens;
+  std::size_t pos;
+  std::size_t end;
+
+  bool at_end() const {
+    return pos >= end || tokens[pos].type == CssTokenType::EndOfFile;
+  }
+  const CssToken& peek(std::size_t off = 0) const {
+    std::size_t i = pos + off;
+    return (i < end) ? tokens[i] : eof_token();
+  }
+  bool skip_ws() {
+    bool any = false;
+    while (!at_end() && tokens[pos].type == CssTokenType::Whitespace) {
+      ++pos;
+      any = true;
+    }
+    return any;
+  }
+};
+
+u16string token_value_text(const CssToken& t) {
+  switch (t.type) {
+    case CssTokenType::String:
+    case CssTokenType::Ident:
+    case CssTokenType::Hash:
+    case CssTokenType::HashId:
+      return t.string;
+    case CssTokenType::Number:
+      return t.number_text;
+    case CssTokenType::Percentage:
+      return t.number_text + u"%";
+    case CssTokenType::Dimension:
+      return t.number_text + t.string;
+    default:
+      return u16string();
+  }
+}
+
+// Collects tokens up to and including the ')' matching a Function token that
+// sits at cursor.pos. Advances past both the Function token and its ')'.
+bool collect_function_args(TokenCursor& c, std::vector<CssToken>* args) {
+  if (c.at_end() || c.tokens[c.pos].type != CssTokenType::Function) return false;
+  int depth = 1;
+  ++c.pos;
+  while (!c.at_end()) {
+    const CssToken& t = c.tokens[c.pos];
+    if (t.type == CssTokenType::RParen) {
+      ++c.pos;
+      if (--depth == 0) return true;
+      continue;
+    }
+    if (t.type == CssTokenType::LParen || t.type == CssTokenType::Function ||
+        t.type == CssTokenType::LBrace || t.type == CssTokenType::LBracket) {
+      ++depth;
+    } else if (t.type == CssTokenType::RBrace ||
+               t.type == CssTokenType::RBracket) {
+      if (depth > 1) --depth;
+    }
+    args->push_back(t);
+    ++c.pos;
+  }
+  return false;
+}
+
+// ---- Selector parsing ------------------------------------------------------
+
+PseudoClassKind pseudo_kind_from_name(const u16string& name) {
+  if (name == u"root") return PseudoClassKind::Root;
+  if (name == u"first-child") return PseudoClassKind::FirstChild;
+  if (name == u"last-child") return PseudoClassKind::LastChild;
+  if (name == u"only-child") return PseudoClassKind::OnlyChild;
+  if (name == u"empty") return PseudoClassKind::Empty;
+  if (name == u"nth-child") return PseudoClassKind::NthChild;
+  if (name == u"nth-last-child") return PseudoClassKind::NthLastChild;
+  if (name == u"nth-of-type") return PseudoClassKind::NthOfType;
+  if (name == u"nth-last-of-type") return PseudoClassKind::NthLastOfType;
+  if (name == u"first-of-type") return PseudoClassKind::FirstOfType;
+  if (name == u"last-of-type") return PseudoClassKind::LastOfType;
+  if (name == u"only-of-type") return PseudoClassKind::OnlyOfType;
+  if (name == u"not") return PseudoClassKind::Not;
+  if (name == u"is" || name == u"matches" || name == u"-webkit-any" ||
+      name == u"any")
+    return PseudoClassKind::Is;
+  if (name == u"where") return PseudoClassKind::Where;
+  if (name == u"has") return PseudoClassKind::Has;
+  if (name == u"link") return PseudoClassKind::Link;
+  if (name == u"visited") return PseudoClassKind::Visited;
+  if (name == u"hover") return PseudoClassKind::Hover;
+  if (name == u"active") return PseudoClassKind::Active;
+  if (name == u"focus") return PseudoClassKind::Focus;
+  if (name == u"focus-within") return PseudoClassKind::FocusWithin;
+  if (name == u"focus-visible") return PseudoClassKind::FocusVisible;
+  if (name == u"target") return PseudoClassKind::Target;
+  if (name == u"checked") return PseudoClassKind::Checked;
+  if (name == u"disabled") return PseudoClassKind::Disabled;
+  if (name == u"enabled") return PseudoClassKind::Enabled;
+  if (name == u"any-link") return PseudoClassKind::AnyLink;
+  if (name == u"lang") return PseudoClassKind::Lang;
+  return PseudoClassKind::Unknown;
+}
+
+bool is_legacy_pseudo_element(const u16string& name) {
+  return name == u"before" || name == u"after" || name == u"first-line" ||
+         name == u"first-letter";
+}
+
+bool parse_selector_list_cursor(TokenCursor& c, SelectorList* out);
+
+bool parse_attribute_selector(TokenCursor& c, AttributeSelector* out) {
+  // Current token is '['.
+  ++c.pos;
+  c.skip_ws();
+  if (c.at_end() || c.peek().type != CssTokenType::Ident) return false;
+  out->name = ascii_lower(c.peek().string);
+  ++c.pos;
+  c.skip_ws();
+  if (!c.at_end() && c.peek().type == CssTokenType::RBracket) {
+    ++c.pos;
+    out->op = AttributeOperator::Exists;
+    return true;
+  }
+  if (c.at_end()) return false;
+  switch (c.peek().type) {
+    case CssTokenType::Equals: out->op = AttributeOperator::Equals; break;
+    case CssTokenType::Includes: out->op = AttributeOperator::Includes; break;
+    case CssTokenType::DashMatch: out->op = AttributeOperator::DashMatch; break;
+    case CssTokenType::PrefixMatch: out->op = AttributeOperator::Prefix; break;
+    case CssTokenType::SuffixMatch: out->op = AttributeOperator::Suffix; break;
+    case CssTokenType::SubstringMatch:
+      out->op = AttributeOperator::Substring;
+      break;
+    default: return false;
+  }
+  ++c.pos;
+  c.skip_ws();
+  if (c.at_end()) return false;
+  const CssToken& v = c.peek();
+  if (v.type != CssTokenType::String && v.type != CssTokenType::Ident &&
+      v.type != CssTokenType::Number && v.type != CssTokenType::Dimension &&
+      v.type != CssTokenType::Percentage && v.type != CssTokenType::Hash &&
+      v.type != CssTokenType::HashId) {
+    return false;
+  }
+  out->value = token_value_text(v);
+  ++c.pos;
+  c.skip_ws();
+  if (!c.at_end() && c.peek().type == CssTokenType::Ident) {
+    if (equals_ci(c.peek().string, u"i")) {
+      out->case_insensitive = true;
+      ++c.pos;
+      c.skip_ws();
+    } else if (equals_ci(c.peek().string, u"s")) {
+      out->case_insensitive = false;
+      ++c.pos;
+      c.skip_ws();
+    }
+  }
+  if (c.at_end() || c.peek().type != CssTokenType::RBracket) return false;
+  ++c.pos;
+  return true;
+}
+
+bool parse_pseudo(TokenCursor& c, CompoundSelector* out) {
+  // Current token is ':'.
+  ++c.pos;
+  if (c.at_end()) return false;
+  if (c.peek().type == CssTokenType::Colon) {
+    // Pseudo-element.
+    ++c.pos;
+    if (c.at_end()) return false;
+    const CssToken& t = c.peek();
+    if (t.type == CssTokenType::Ident) {
+      out->pseudo_element = ascii_lower(t.string);
+      ++c.pos;
+      return true;
+    }
+    if (t.type == CssTokenType::Function) {
+      out->pseudo_element = ascii_lower(t.string);
+      std::vector<CssToken> args;
+      return collect_function_args(c, &args);
+    }
+    return false;
+  }
+  const CssToken& t = c.peek();
+  if (t.type == CssTokenType::Ident) {
+    u16string name = ascii_lower(t.string);
+    ++c.pos;
+    if (is_legacy_pseudo_element(name)) {
+      out->pseudo_element = name;
+      return true;
+    }
+    PseudoClass p;
+    p.name = name;
+    p.kind = pseudo_kind_from_name(name);
+    out->pseudo_classes.push_back(std::move(p));
+    return true;
+  }
+  if (t.type == CssTokenType::Function) {
+    u16string name = ascii_lower(t.string);
+    std::vector<CssToken> args;
+    if (!collect_function_args(c, &args)) return false;
+    PseudoClass p;
+    p.name = name;
+    p.kind = pseudo_kind_from_name(name);
+    switch (p.kind) {
+      case PseudoClassKind::Not:
+      case PseudoClassKind::Is:
+      case PseudoClassKind::Where:
+      case PseudoClassKind::Has: {
+        TokenCursor sub{args, 0, args.size()};
+        sub.skip_ws();
+        // :has() accepts relative selectors; strip a leading combinator.
+        if (p.kind == PseudoClassKind::Has && !sub.at_end() &&
+            (sub.peek().type == CssTokenType::Greater ||
+             sub.peek().type == CssTokenType::Plus ||
+             sub.peek().type == CssTokenType::Tilde)) {
+          ++sub.pos;
+          sub.skip_ws();
+        }
+        auto list = std::make_shared<SelectorList>();
+        if (parse_selector_list_cursor(sub, list.get())) {
+          p.selectors = list;
+        } else if (p.kind == PseudoClassKind::Not) {
+          return false;
+        }
+        break;
+      }
+      case PseudoClassKind::NthChild:
+      case PseudoClassKind::NthLastChild:
+      case PseudoClassKind::NthOfType:
+      case PseudoClassKind::NthLastOfType: {
+        u16string text = css_tokens_text(args, 0, args.size());
+        if (!parse_nth_expression(text, &p.nth_a, &p.nth_b)) return false;
+        break;
+      }
+      case PseudoClassKind::Lang: {
+        p.argument = trim_ws(css_tokens_text(args, 0, args.size()));
+        break;
+      }
+      default: {
+        p.argument = trim_ws(css_tokens_text(args, 0, args.size()));
+        break;
+      }
+    }
+    out->pseudo_classes.push_back(std::move(p));
+    return true;
+  }
+  return false;
+}
+
+bool parse_compound_cursor(TokenCursor& c, CompoundSelector* out) {
+  *out = CompoundSelector{};
+  bool any = false;
+  c.skip_ws();
+
+  // Optional type selector (with optional namespace prefix: ns|E, *|E, |E).
+  if (!c.at_end()) {
+    const CssToken& t = c.peek();
+    if (t.type == CssTokenType::Pipe) {
+      ++c.pos;
+      if (!c.at_end() &&
+          (c.peek().type == CssTokenType::Ident ||
+           c.peek().type == CssTokenType::Star)) {
+        if (c.peek().type == CssTokenType::Ident) {
+          out->has_type = true;
+          out->type_name = ascii_lower(c.peek().string);
+        }
+        ++c.pos;
+        any = true;
+      } else {
+        return false;
+      }
+    } else if ((t.type == CssTokenType::Ident ||
+                t.type == CssTokenType::Star) &&
+               c.peek(1).type == CssTokenType::Pipe &&
+               (c.peek(2).type == CssTokenType::Ident ||
+                c.peek(2).type == CssTokenType::Star)) {
+      if (c.peek(2).type == CssTokenType::Ident) {
+        out->has_type = true;
+        out->type_name = ascii_lower(c.peek(2).string);
+      }
+      c.pos += 3;
+      any = true;
+    } else if (t.type == CssTokenType::Ident) {
+      out->has_type = true;
+      out->type_name = ascii_lower(t.string);
+      ++c.pos;
+      any = true;
+    } else if (t.type == CssTokenType::Star) {
+      ++c.pos;  // universal
+      any = true;
+    }
+  }
+
+  while (!c.at_end()) {
+    const CssToken& t = c.peek();
+    if (t.type == CssTokenType::Dot) {
+      ++c.pos;
+      if (c.at_end() || c.peek().type != CssTokenType::Ident) return false;
+      out->classes.push_back(ascii_lower(c.peek().string));
+      ++c.pos;
+      any = true;
+    } else if (t.type == CssTokenType::HashId ||
+               t.type == CssTokenType::Hash) {
+      if (!out->id.empty()) return false;
+      out->id = t.string;
+      ++c.pos;
+      any = true;
+    } else if (t.type == CssTokenType::LBracket) {
+      AttributeSelector attr;
+      if (!parse_attribute_selector(c, &attr)) return false;
+      out->attributes.push_back(std::move(attr));
+      any = true;
+    } else if (t.type == CssTokenType::Colon) {
+      if (!parse_pseudo(c, out)) return false;
+      any = true;
+    } else {
+      break;
+    }
+  }
+  return any;
+}
+
+bool parse_complex_cursor(TokenCursor& c, ComplexSelector* out) {
+  out->parts.clear();
+  c.skip_ws();
+  if (c.at_end()) return false;
+  CompoundSelector first;
+  if (!parse_compound_cursor(c, &first)) return false;
+  out->parts.push_back(SelectorPart{std::move(first), SelectorCombinator::None});
+
+  while (true) {
+    bool had_ws = c.skip_ws();
+    if (c.at_end() || c.peek().type == CssTokenType::Comma) break;
+    SelectorCombinator comb = SelectorCombinator::Descendant;
+    if (c.peek().type == CssTokenType::Greater) {
+      comb = SelectorCombinator::Child;
+      ++c.pos;
+      c.skip_ws();
+    } else if (c.peek().type == CssTokenType::Plus) {
+      comb = SelectorCombinator::AdjacentSibling;
+      ++c.pos;
+      c.skip_ws();
+    } else if (c.peek().type == CssTokenType::Tilde) {
+      comb = SelectorCombinator::GeneralSibling;
+      ++c.pos;
+      c.skip_ws();
+    } else if (!had_ws) {
+      return false;
+    }
+    if (c.at_end() || c.peek().type == CssTokenType::Comma) return false;
+    CompoundSelector next;
+    if (!parse_compound_cursor(c, &next)) return false;
+    out->parts.push_back(SelectorPart{std::move(next), comb});
+  }
+  return !out->parts.empty();
+}
+
+bool parse_selector_list_cursor(TokenCursor& c, SelectorList* out) {
+  out->selectors.clear();
+  c.skip_ws();
+  if (c.at_end()) return false;
+  while (true) {
+    ComplexSelector sel;
+    if (!parse_complex_cursor(c, &sel)) return false;
+    out->selectors.push_back(std::move(sel));
+    c.skip_ws();
+    if (!c.at_end() && c.peek().type == CssTokenType::Comma) {
+      ++c.pos;
+      c.skip_ws();
+      if (c.at_end()) return false;  // trailing comma invalidates selector list
+      continue;
+    }
+    break;
+  }
+  return !c.at_end() ? false : !out->selectors.empty();
+}
+
+// ---- Serialization helpers -------------------------------------------------
+
+void append_compound(const CompoundSelector& c, u16string& out) {
+  if (c.has_type) {
+    out += c.type_name;
+  } else if (c.id.empty() && c.classes.empty() && c.attributes.empty() &&
+             c.pseudo_classes.empty() && c.pseudo_element.empty()) {
+    out += u"*";
+  }
+  if (!c.id.empty()) {
+    out += u"#";
+    out += c.id;
+  }
+  for (const u16string& cls : c.classes) {
+    out += u".";
+    out += cls;
+  }
+  for (const AttributeSelector& a : c.attributes) {
+    out += u"[";
+    out += a.name;
+    switch (a.op) {
+      case AttributeOperator::Exists: break;
+      case AttributeOperator::Equals: out += u"="; break;
+      case AttributeOperator::Includes: out += u"~="; break;
+      case AttributeOperator::DashMatch: out += u"|="; break;
+      case AttributeOperator::Prefix: out += u"^="; break;
+      case AttributeOperator::Suffix: out += u"$="; break;
+      case AttributeOperator::Substring: out += u"*="; break;
+    }
+    if (a.op != AttributeOperator::Exists) {
+      out += u"\"";
+      out += a.value;
+      out += u"\"";
+      if (a.case_insensitive) out += u" i";
+    }
+    out += u"]";
+  }
+  for (const PseudoClass& p : c.pseudo_classes) {
+    out += u":";
+    out += p.name;
+    if (p.kind == PseudoClassKind::NthChild ||
+        p.kind == PseudoClassKind::NthLastChild ||
+        p.kind == PseudoClassKind::NthOfType ||
+        p.kind == PseudoClassKind::NthLastOfType) {
+      out += u"(";
+      out += int_to_u16(p.nth_a) + u"n";
+      if (p.nth_b >= 0) out += u"+";
+      out += int_to_u16(p.nth_b);
+      out += u")";
+    } else if (p.selectors) {
+      out += u"(";
+      out += p.selectors->to_string();
+      out += u")";
+    } else if (!p.argument.empty()) {
+      out += u"(";
+      out += p.argument;
+      out += u")";
+    }
+  }
+  if (!c.pseudo_element.empty()) {
+    out += u"::";
+    out += c.pseudo_element;
+  }
+}
+
+// ---- Declaration / stylesheet parsing -------------------------------------
+
+bool is_valid_property_name(u16string_view name) {
+  if (name.empty()) return false;
+  bool all_ok = true;
+  for (char16_t c : name) {
+    bool ok = (c >= u'a' && c <= u'z') || (c >= u'A' && c <= u'Z') ||
+              (c >= u'0' && c <= u'9') || c == u'-' || c == u'_' || c >= 0x80;
+    if (!ok) {
+      all_ok = false;
+      break;
+    }
+  }
+  return all_ok;
+}
+
+void parse_stylesheet_range(const std::vector<CssToken>& tokens,
+                            std::size_t begin, std::size_t end,
+                            CssStylesheet* out) {
+  std::size_t i = begin;
+  while (i < end) {
+    while (i < end && (tokens[i].type == CssTokenType::Whitespace ||
+                       tokens[i].type == CssTokenType::CDO ||
+                       tokens[i].type == CssTokenType::CDC ||
+                       tokens[i].type == CssTokenType::Semicolon)) {
+      ++i;
+    }
+    if (i >= end || tokens[i].type == CssTokenType::EndOfFile) break;
+
+    if (is_at_token(tokens[i].type)) {
+      CssAtRule rule;
+      rule.name = ascii_lower(tokens[i].string);
+      ++i;
+      std::size_t pstart = i;
+      int depth = 0;
+      while (i < end) {
+        const CssToken& x = tokens[i];
+        if (x.type == CssTokenType::EndOfFile) break;
+        if (depth == 0 && (x.type == CssTokenType::LBrace ||
+                           x.type == CssTokenType::Semicolon ||
+                           x.type == CssTokenType::RBrace)) {
+          break;
+        }
+        depth += x.nesting_depth_change();
+        if (depth < 0) depth = 0;
+        ++i;
+      }
+      std::size_t pbegin = pstart, pend = i;
+      while (pbegin < pend && tokens[pbegin].type == CssTokenType::Whitespace) ++pbegin;
+      while (pend > pbegin && tokens[pend - 1].type == CssTokenType::Whitespace) --pend;
+      rule.prelude.assign(tokens.begin() + static_cast<std::ptrdiff_t>(pbegin),
+                          tokens.begin() + static_cast<std::ptrdiff_t>(pend));
+
+      if (i < end && tokens[i].type == CssTokenType::LBrace) {
+        rule.has_block = true;
+        ++i;
+        std::size_t bstart = i;
+        int bdepth = 1;
+        while (i < end && bdepth > 0) {
+          const CssToken& x = tokens[i];
+          if (x.type == CssTokenType::EndOfFile) break;
+          if (x.type == CssTokenType::LBrace) {
+            ++bdepth;
+          } else if (x.type == CssTokenType::RBrace) {
+            --bdepth;
+            if (bdepth == 0) break;
+          }
+          ++i;
+        }
+        std::size_t bend = i;
+        if (i < end && tokens[i].type == CssTokenType::RBrace) ++i;
+        rule.block.assign(tokens.begin() + static_cast<std::ptrdiff_t>(bstart),
+                          tokens.begin() + static_cast<std::ptrdiff_t>(bend));
+        if (rule.name == u"media" || rule.name == u"supports" ||
+            rule.name == u"document" || rule.name == u"layer" ||
+            rule.name == u"-moz-document") {
+          CssStylesheet nested;
+          parse_stylesheet_range(tokens, bstart, bend, &nested);
+          rule.rules = std::move(nested.rules);
+          rule.at_rules = std::move(nested.at_rules);
+        } else if (rule.name == u"font-face" || rule.name == u"page" ||
+                   rule.name == u"viewport" || rule.name == u"-ms-viewport") {
+          parse_declaration_list(tokens, bstart, bend, &rule.declarations);
+        }
+      } else if (i < end && tokens[i].type == CssTokenType::Semicolon) {
+        ++i;
+      }
+      out->at_rules.push_back(std::move(rule));
+      continue;
+    }
+
+    // Qualified rule.
+    std::size_t sstart = i;
+    int depth = 0;
+    while (i < end) {
+      const CssToken& x = tokens[i];
+      if (x.type == CssTokenType::EndOfFile) break;
+      if (depth == 0 && (x.type == CssTokenType::LBrace ||
+                         x.type == CssTokenType::Semicolon ||
+                         x.type == CssTokenType::RBrace)) {
+        break;
+      }
+      depth += x.nesting_depth_change();
+      if (depth < 0) depth = 0;
+      ++i;
+    }
+    std::size_t send = i;
+    if (i < end && tokens[i].type == CssTokenType::LBrace) {
+      ++i;
+      std::size_t bstart = i;
+      int bdepth = 1;
+      while (i < end && bdepth > 0) {
+        const CssToken& x = tokens[i];
+        if (x.type == CssTokenType::EndOfFile) break;
+        if (x.type == CssTokenType::LBrace) {
+          ++bdepth;
+        } else if (x.type == CssTokenType::RBrace) {
+          --bdepth;
+          if (bdepth == 0) break;
+        }
+        ++i;
+      }
+      std::size_t bend = i;
+      if (i < end && tokens[i].type == CssTokenType::RBrace) ++i;
+      SelectorList sels;
+      std::vector<CssDeclaration> decls;
+      if (parse_selector_list_tokens(tokens, sstart, send, &sels)) {
+        parse_declaration_list(tokens, bstart, bend, &decls);
+        CssStyleRule rule;
+        rule.selectors = std::move(sels);
+        rule.declarations = std::move(decls);
+        out->rules.push_back(std::move(rule));
+      }
+    } else {
+      // Stray token or block-less rule: skip it.
+      if (i == sstart) {
+        ++i;
+      } else if (i < end) {
+        ++i;
+      }
+    }
+  }
+}
+
+// ---- Media query helpers ---------------------------------------------------
+
+float media_length_px(const CssToken& number_token, const CssToken& unit_token,
+                      bool* ok) {
+  *ok = true;
+  double value = number_token.get_numeric_double();
+  if (unit_token.type == CssTokenType::Number) return static_cast<float>(value);
+  if (unit_token.type == CssTokenType::Dimension) {
+    u16string unit = ascii_lower(unit_token.string);
+    if (unit == u"px") return static_cast<float>(value);
+    if (unit == u"em" || unit == u"rem") return static_cast<float>(value * 16.0);
+    if (unit == u"pt") return static_cast<float>(value * 96.0 / 72.0);
+    if (unit == u"pc") return static_cast<float>(value * 16.0);
+    if (unit == u"in") return static_cast<float>(value * 96.0);
+    if (unit == u"cm") return static_cast<float>(value * 96.0 / 2.54);
+    if (unit == u"mm") return static_cast<float>(value * 96.0 / 25.4);
+    if (unit == u"q") return static_cast<float>(value * 96.0 / 101.6);
+  }
+  *ok = false;
+  return 0.0f;
+}
+
+// Evaluates a parenthesized media feature from tokens[begin..end) where the
+// outer parentheses have already been stripped.
+bool eval_media_feature(const std::vector<CssToken>& tokens,
+                        std::size_t begin, std::size_t end,
+                        const MediaContext& ctx) {
+  std::vector<std::size_t> significant;
+  for (std::size_t i = begin; i < end; ++i) {
+    if (tokens[i].type != CssTokenType::Whitespace) significant.push_back(i);
+  }
+  if (significant.empty()) return false;
+  const CssToken& name_tok = tokens[significant[0]];
+  if (name_tok.type != CssTokenType::Ident) return false;
+  u16string name = ascii_lower(name_tok.string);
+  if (significant.size() == 1) {
+    if (name == u"color" || name == u"grid" || name == u"hover") return true;
+    return false;
+  }
+  if (significant.size() < 3 || tokens[significant[1]].type != CssTokenType::Colon)
+    return false;
+  const CssToken& val = tokens[significant[2]];
+  if (name == u"orientation") {
+    if (val.type != CssTokenType::Ident) return false;
+    bool landscape = ctx.width >= ctx.height;
+    return equals_ci(val.string, landscape ? u"landscape" : u"portrait");
+  }
+  bool ok = false;
+  float px = 0.0f;
+  if (val.type == CssTokenType::Number || val.type == CssTokenType::Dimension) {
+    px = media_length_px(val, val, &ok);
+  } else if (val.type == CssTokenType::Percentage) {
+    px = static_cast<float>(val.get_numeric_double()) / 100.0f * ctx.width;
+    ok = true;
+  }
+  if (!ok) return false;
+  if (name == u"min-width" || name == u"width")
+    return name == u"width" ? ctx.width == px : ctx.width >= px;
+  if (name == u"max-width") return ctx.width <= px;
+  if (name == u"min-height" || name == u"height")
+    return name == u"height" ? ctx.height == px : ctx.height >= px;
+  if (name == u"max-height") return ctx.height <= px;
+  if (name == u"min-device-width") return ctx.width >= px;
+  if (name == u"max-device-width") return ctx.width <= px;
+  if (name == u"min-device-height") return ctx.height >= px;
+  if (name == u"max-device-height") return ctx.height <= px;
+  return false;
+}
+
+bool eval_media_query(const std::vector<CssToken>& tokens,
+                      std::size_t begin, std::size_t end,
+                      const MediaContext& ctx) {
+  std::size_t i = begin;
+  auto skip_ws = [&]() {
+    while (i < end && tokens[i].type == CssTokenType::Whitespace) ++i;
+  };
+  skip_ws();
+  bool negate = false;
+  if (i < end && tokens[i].type == CssTokenType::Ident &&
+      equals_ci(tokens[i].string, u"not")) {
+    negate = true;
+    ++i;
+    skip_ws();
+  } else if (i < end && tokens[i].type == CssTokenType::Ident &&
+             equals_ci(tokens[i].string, u"only")) {
+    ++i;
+    skip_ws();
+  }
+  if (i >= end) return false;
+
+  bool result = true;
+  bool saw_condition = false;
+  if (tokens[i].type == CssTokenType::Ident) {
+    u16string type = ascii_lower(tokens[i].string);
+    if (type == u"all") {
+      result = true;
+    } else if (type == u"screen") {
+      result = !ctx.print;
+    } else if (type == u"print") {
+      result = ctx.print;
+    } else {
+      result = false;  // unknown media type
+    }
+    saw_condition = true;
+    ++i;
+    skip_ws();
+    if (i < end && tokens[i].type == CssTokenType::Ident &&
+        equals_ci(tokens[i].string, u"and")) {
+      ++i;
+      skip_ws();
+    } else if (i < end) {
+      // Trailing garbage.
+      return false;
+    }
+  }
+
+  // Conditions: sequences of "(feature)" joined by "and".
+  while (i < end) {
+    if (tokens[i].type == CssTokenType::Ident &&
+        equals_ci(tokens[i].string, u"and")) {
+      ++i;
+      skip_ws();
+      continue;
+    }
+    if (tokens[i].type == CssTokenType::LParen) {
+      int depth = 1;
+      std::size_t fstart = i + 1;
+      ++i;
+      while (i < end && depth > 0) {
+        if (tokens[i].type == CssTokenType::LParen) ++depth;
+        else if (tokens[i].type == CssTokenType::RParen) {
+          --depth;
+          if (depth == 0) break;
+        }
+        ++i;
+      }
+      std::size_t fend = i;
+      if (i < end && tokens[i].type == CssTokenType::RParen) ++i;
+      bool feature = eval_media_feature(tokens, fstart, fend, ctx);
+      result = result && feature;
+      saw_condition = true;
+      skip_ws();
+      continue;
+    }
+    // Unexpected token: ignore the rest of the query.
+    break;
+  }
+  if (!saw_condition) return false;
+  return negate ? !result : result;
+}
+
+bool is_known_supported_property(u16string_view prop) {
+  static const char16_t* kProps[] = {
+      u"display", u"position", u"top", u"right", u"bottom", u"left",
+      u"width", u"height", u"min-width", u"max-width", u"min-height",
+      u"max-height", u"margin", u"margin-top", u"margin-right",
+      u"margin-bottom", u"margin-left", u"padding", u"padding-top",
+      u"padding-right", u"padding-bottom", u"padding-left", u"border",
+      u"border-width", u"border-style", u"border-color", u"border-top",
+      u"border-right", u"border-bottom", u"border-left", u"border-radius",
+      u"box-sizing", u"color", u"background", u"background-color",
+      u"font", u"font-size", u"font-family", u"font-weight", u"font-style",
+      u"line-height", u"text-align", u"text-decoration", u"text-indent",
+      u"white-space", u"vertical-align", u"overflow", u"visibility",
+      u"opacity", u"flex", u"flex-direction", u"justify-content",
+      u"align-items", u"flex-wrap", u"flex-grow", u"flex-shrink",
+      u"flex-basis", u"gap", u"float", u"clear", u"z-index",
+      u"list-style", u"list-style-type", u"cursor", u"transform",
+      u"box-shadow", u"text-shadow", u"content", u"word-wrap",
+      u"overflow-wrap", u"letter-spacing", u"text-transform",
+  };
+  for (const char16_t* p : kProps) {
+    if (equals_ci(prop, p)) return true;
+  }
+  return false;
+}
+
+}  // namespace
+
+// ---- Public selector helpers ----------------------------------------------
+
+bool parse_nth_expression(u16string_view text, int* a, int* b) {
+  if (a == nullptr || b == nullptr) return false;
+  u16string s;
+  for (char16_t c : trim_ws(text)) {
+    if (c == u' ' || c == u'\t' || c == u'\n' || c == u'\r' || c == u'\f')
+      continue;
+    s.push_back(ascii_lower_char(c));
+  }
+  if (s.empty()) return false;
+  if (s == u"odd") {
+    *a = 2;
+    *b = 1;
+    return true;
+  }
+  if (s == u"even") {
+    *a = 2;
+    *b = 0;
+    return true;
+  }
+  std::size_t i = 0;
+  auto parse_int = [&](int* out) -> bool {
+    std::size_t start = i;
+    bool neg = false;
+    if (i < s.size() && (s[i] == u'+' || s[i] == u'-')) {
+      neg = s[i] == u'-';
+      ++i;
+    }
+    std::size_t digits_start = i;
+    long long value = 0;
+    while (i < s.size() && s[i] >= u'0' && s[i] <= u'9') {
+      value = value * 10 + (s[i] - u'0');
+      if (value > 100000000LL) return false;
+      ++i;
+    }
+    if (i == digits_start) {
+      if (neg && i > start) {
+        // Just a sign: valid only when directly followed by 'n'.
+        *out = neg ? -1 : 1;
+        return true;
+      }
+      i = start;
+      return false;
+    }
+    *out = static_cast<int>(neg ? -value : value);
+    return true;
+  };
+
+  std::size_t npos = s.find(u'n');
+  if (npos == u16string::npos) {
+    int value = 0;
+    if (!parse_int(&value) || i != s.size()) return false;
+    *a = 0;
+    *b = value;
+    return true;
+  }
+  // Parse the coefficient before 'n'.
+  if (npos == 0) {
+    *a = 1;
+  } else {
+    int coeff = 0;
+    if (!parse_int(&coeff) || i != npos) return false;
+    *a = coeff;
+  }
+  i = npos + 1;
+  int offset = 0;
+  if (i < s.size()) {
+    if (s[i] == u'+' || s[i] == u'-') {
+      if (!parse_int(&offset) || i != s.size()) return false;
+    } else {
+      return false;
+    }
+  }
+  *b = offset;
+  return true;
+}
+
+Specificity CompoundSelector::specificity() const {
+  Specificity s;
+  if (has_type) ++s.types;
+  if (!id.empty()) ++s.ids;
+  s.classes += static_cast<int>(classes.size());
+  s.classes += static_cast<int>(attributes.size());
+  if (!pseudo_element.empty()) ++s.types;
+  for (const PseudoClass& p : pseudo_classes) {
+    if (p.kind == PseudoClassKind::Where) continue;
+    if (p.kind == PseudoClassKind::Not || p.kind == PseudoClassKind::Is ||
+        p.kind == PseudoClassKind::Has) {
+      if (p.selectors) {
+        Specificity max;
+        for (const ComplexSelector& sel : p.selectors->selectors) {
+          Specificity cur = sel.specificity();
+          if (max < cur) max = cur;
+        }
+        s.ids += max.ids;
+        s.classes += max.classes;
+        s.types += max.types;
+      }
+      continue;
+    }
+    ++s.classes;
+  }
+  return s;
+}
+
+Specificity ComplexSelector::specificity() const {
+  Specificity total;
+  for (const SelectorPart& part : parts) {
+    Specificity s = part.compound.specificity();
+    total.ids += s.ids;
+    total.classes += s.classes;
+    total.types += s.types;
+  }
+  return total;
+}
+
+bool ComplexSelector::has_pseudo_element() const {
+  return !parts.empty() && !parts.back().compound.pseudo_element.empty();
+}
+
+u16string Specificity::to_string() const {
+  return u"(" + int_to_u16(ids) + u"," + int_to_u16(classes) + u"," +
+         int_to_u16(types) + u")";
+}
+
+u16string CompoundSelector::to_string() const {
+  u16string out;
+  append_compound(*this, out);
+  return out;
+}
+
+u16string ComplexSelector::to_string() const {
+  u16string out;
+  for (std::size_t i = 0; i < parts.size(); ++i) {
+    if (i > 0) {
+      switch (parts[i].combinator) {
+        case SelectorCombinator::Descendant: out += u" "; break;
+        case SelectorCombinator::Child: out += u" > "; break;
+        case SelectorCombinator::AdjacentSibling: out += u" + "; break;
+        case SelectorCombinator::GeneralSibling: out += u" ~ "; break;
+        case SelectorCombinator::None: break;
+      }
+    }
+    append_compound(parts[i].compound, out);
+  }
+  return out;
+}
+
+u16string SelectorList::to_string() const {
+  u16string out;
+  for (std::size_t i = 0; i < selectors.size(); ++i) {
+    if (i) out += u", ";
+    out += selectors[i].to_string();
+  }
+  return out;
+}
+
+bool parse_selector_list_tokens(const std::vector<CssToken>& tokens,
+                                std::size_t begin, std::size_t end,
+                                SelectorList* out) {
+  if (out == nullptr) return false;
+  TokenCursor cursor{tokens, begin, std::min(end, tokens.size())};
+  return parse_selector_list_cursor(cursor, out);
+}
+
+bool parse_selector_list(u16string_view text, SelectorList* out) {
+  if (out == nullptr) return false;
+  CssTokenizer tokenizer;
+  std::vector<CssToken> tokens = tokenizer.tokenize(text);
+  return parse_selector_list_tokens(tokens, 0, tokens.size(), out);
+}
+
+bool parse_complex_selector(u16string_view text, ComplexSelector* out) {
+  if (out == nullptr) return false;
+  SelectorList list;
+  if (!parse_selector_list(text, &list)) return false;
+  if (list.selectors.size() != 1) return false;
+  *out = std::move(list.selectors[0]);
+  return true;
+}
+
+// ---- Matching --------------------------------------------------------------
+
+bool is_nth_match(int a, int b, int index_one_based) {
+  if (index_one_based <= 0) return false;
+  if (a == 0) return index_one_based == b;
+  int diff = index_one_based - b;
+  if (diff % a != 0) return false;
+  return diff / a >= 0;
+}
+
+namespace {
+
+bool is_form_control(const Node& el) {
+  const u16string& t = el.tag_name;
+  return t == u"button" || t == u"input" || t == u"select" ||
+         t == u"textarea" || t == u"optgroup" || t == u"option" ||
+         t == u"fieldset";
+}
+
+std::size_t element_sibling_count(const Node& el) {
+  if (el.parent() == nullptr) return 0;
+  std::size_t count = 0;
+  for (const auto& child : el.parent()->children()) {
+    if (child->is_element()) ++count;
+  }
+  return count;
+}
+
+bool has_lang(const Node& el, const u16string& lang) {
+  u16string wanted = ascii_lower(lang);
+  for (const Node* cur = &el; cur != nullptr; cur = cur->parent()) {
+    if (!cur->is_element()) continue;
+    const u16string* attr = cur->get_attribute(u"lang");
+    if (attr == nullptr) continue;
+    u16string value = ascii_lower(*attr);
+    if (value == wanted) return true;
+    if (value.size() > wanted.size() && starts_with(value, wanted) &&
+        value[wanted.size()] == u'-') {
+      return true;
+    }
+    return false;
+  }
+  return false;
+}
+
+bool attribute_value_matches(const AttributeSelector& attr,
+                             const u16string& value) {
+  u16string lhs = attr.case_insensitive ? ascii_lower(value) : value;
+  u16string rhs = attr.case_insensitive ? ascii_lower(attr.value) : attr.value;
+  switch (attr.op) {
+    case AttributeOperator::Exists: return true;
+    case AttributeOperator::Equals: return lhs == rhs;
+    case AttributeOperator::Includes: {
+      if (rhs.empty()) return false;
+      std::size_t i = 0;
+      while (i < lhs.size()) {
+        while (i < lhs.size() && is_ws(lhs[i])) ++i;
+        std::size_t start = i;
+        while (i < lhs.size() && !is_ws(lhs[i])) ++i;
+        if (i > start && lhs.compare(start, i - start, rhs) == 0) return true;
+      }
+      return false;
+    }
+    case AttributeOperator::DashMatch:
+      if (rhs.empty()) return false;
+      return lhs == rhs ||
+             (lhs.size() > rhs.size() && starts_with(lhs, rhs) &&
+              lhs[rhs.size()] == u'-');
+    case AttributeOperator::Prefix:
+      return !rhs.empty() && lhs.size() >= rhs.size() &&
+             lhs.compare(0, rhs.size(), rhs) == 0;
+    case AttributeOperator::Suffix:
+      return !rhs.empty() && ends_with(lhs, rhs);
+    case AttributeOperator::Substring:
+      return !rhs.empty() && lhs.find(rhs) != u16string::npos;
+  }
+  return false;
+}
+
+bool matches_pseudo_class_impl(const PseudoClass& p, const Node& el) {
+  switch (p.kind) {
+    case PseudoClassKind::Root:
+      return el.parent() != nullptr && el.parent()->is_document();
+    case PseudoClassKind::FirstChild:
+      return el.parent() != nullptr && el.index_in_parent() == 1;
+    case PseudoClassKind::LastChild:
+      return el.parent() != nullptr && el.index_in_parent() > 0 &&
+             el.next_element_sibling() == nullptr;
+    case PseudoClassKind::OnlyChild:
+      return el.parent() != nullptr && el.index_in_parent() == 1 &&
+             el.next_element_sibling() == nullptr;
+    case PseudoClassKind::Empty:
+      return el.is_empty_element();
+    case PseudoClassKind::NthChild:
+      return is_nth_match(p.nth_a, p.nth_b,
+                          static_cast<int>(el.index_in_parent()));
+    case PseudoClassKind::NthLastChild: {
+      std::size_t count = element_sibling_count(el);
+      std::size_t idx = el.index_in_parent();
+      if (idx == 0) return false;
+      return is_nth_match(p.nth_a, p.nth_b,
+                          static_cast<int>(count - idx + 1));
+    }
+    case PseudoClassKind::NthOfType:
+      return is_nth_match(p.nth_a, p.nth_b,
+                          static_cast<int>(el.index_in_parent_of_type()));
+    case PseudoClassKind::NthLastOfType: {
+      std::size_t count = 0;
+      if (el.parent() != nullptr) {
+        for (const auto& c : el.parent()->children()) {
+          if (c->is_element() && equals_ci(c->tag_name, el.tag_name)) ++count;
+        }
+      }
+      std::size_t idx = el.index_in_parent_of_type();
+      if (idx == 0) return false;
+      return is_nth_match(p.nth_a, p.nth_b,
+                          static_cast<int>(count - idx + 1));
+    }
+    case PseudoClassKind::FirstOfType:
+      return el.parent() != nullptr && el.index_in_parent_of_type() == 1;
+    case PseudoClassKind::LastOfType: {
+      if (el.parent() == nullptr || el.index_in_parent_of_type() == 0)
+        return false;
+      for (Node* s = el.next_element_sibling(); s != nullptr;
+           s = s->next_element_sibling()) {
+        if (equals_ci(s->tag_name, el.tag_name)) return false;
+      }
+      return true;
+    }
+    case PseudoClassKind::OnlyOfType: {
+      if (el.parent() == nullptr || el.index_in_parent_of_type() != 1)
+        return false;
+      for (Node* s = el.next_element_sibling(); s != nullptr;
+           s = s->next_element_sibling()) {
+        if (equals_ci(s->tag_name, el.tag_name)) return false;
+      }
+      return true;
+    }
+    case PseudoClassKind::Not:
+      return p.selectors && !matches_selector_list(*p.selectors, el);
+    case PseudoClassKind::Is:
+    case PseudoClassKind::Where:
+      return p.selectors && matches_selector_list(*p.selectors, el);
+    case PseudoClassKind::Has: {
+      if (!p.selectors) return false;
+      std::vector<const Node*> stack;
+      for (const auto& child : el.children()) {
+        if (child->is_element()) stack.push_back(child.get());
+      }
+      while (!stack.empty()) {
+        const Node* cur = stack.back();
+        stack.pop_back();
+        if (matches_selector_list(*p.selectors, *cur)) return true;
+        for (const auto& child : cur->children()) {
+          if (child->is_element()) stack.push_back(child.get());
+        }
+      }
+      return false;
+    }
+    case PseudoClassKind::Link:
+    case PseudoClassKind::AnyLink:
+      return (el.tag_name == u"a" || el.tag_name == u"area") &&
+             el.has_attribute(u"href");
+    case PseudoClassKind::Visited:
+    case PseudoClassKind::Hover:
+    case PseudoClassKind::Active:
+    case PseudoClassKind::Focus:
+    case PseudoClassKind::FocusWithin:
+    case PseudoClassKind::FocusVisible:
+    case PseudoClassKind::Target:
+      return false;
+    case PseudoClassKind::Checked:
+      if (el.tag_name == u"input") return el.has_attribute(u"checked");
+      if (el.tag_name == u"option") return el.has_attribute(u"selected");
+      return false;
+    case PseudoClassKind::Disabled:
+      return is_form_control(el) && el.has_attribute(u"disabled");
+    case PseudoClassKind::Enabled:
+      return is_form_control(el) && !el.has_attribute(u"disabled");
+    case PseudoClassKind::Lang:
+      return !p.argument.empty() && has_lang(el, p.argument);
+    case PseudoClassKind::Unknown:
+      return false;
+  }
+  return false;
+}
+
+bool match_complex_from(const ComplexSelector& selector, std::size_t index,
+                        const Node& el);
+
+}  // namespace
+
+bool matches_compound(const CompoundSelector& compound, const Node& element) {
+  if (!element.is_element()) return false;
+  if (!compound.pseudo_element.empty()) return false;
+  if (compound.has_type) {
+    if (element.ns == Namespace::HTML) {
+      if (!equals_ci(element.tag_name, compound.type_name)) return false;
+    } else {
+      if (!equals_ci(element.tag_name, compound.type_name)) return false;
+    }
+  }
+  if (!compound.id.empty()) {
+    const u16string* attr = element.get_attribute(u"id");
+    if (attr == nullptr || *attr != compound.id) return false;
+  }
+  for (const u16string& cls : compound.classes) {
+    if (!element.has_class(cls)) return false;
+  }
+  for (const AttributeSelector& attr : compound.attributes) {
+    const u16string* value = element.get_attribute(attr.name);
+    if (value == nullptr) return false;
+    if (attr.op == AttributeOperator::Exists) continue;
+    if (!attribute_value_matches(attr, *value)) return false;
+  }
+  for (const PseudoClass& pseudo : compound.pseudo_classes) {
+    if (!matches_pseudo_class_impl(pseudo, element)) return false;
+  }
+  return true;
+}
+
+namespace {
+
+bool match_complex_from(const ComplexSelector& selector, std::size_t index,
+                        const Node& el) {
+  if (!matches_compound(selector.parts[index].compound, el)) return false;
+  if (index == 0) return true;
+  switch (selector.parts[index].combinator) {
+    case SelectorCombinator::Descendant:
+      for (Node* anc = el.parent(); anc != nullptr; anc = anc->parent()) {
+        if (anc->is_element() && match_complex_from(selector, index - 1, *anc))
+          return true;
+      }
+      return false;
+    case SelectorCombinator::Child: {
+      Node* parent = el.parent();
+      return parent != nullptr && parent->is_element() &&
+             match_complex_from(selector, index - 1, *parent);
+    }
+    case SelectorCombinator::AdjacentSibling: {
+      Node* prev = el.previous_element_sibling();
+      return prev != nullptr && match_complex_from(selector, index - 1, *prev);
+    }
+    case SelectorCombinator::GeneralSibling:
+      for (Node* prev = el.previous_element_sibling(); prev != nullptr;
+           prev = prev->previous_element_sibling()) {
+        if (match_complex_from(selector, index - 1, *prev)) return true;
+      }
+      return false;
+    case SelectorCombinator::None:
+      return false;
+  }
+  return false;
+}
+
+}  // namespace
+
+bool matches_selector(const ComplexSelector& selector, const Node& element) {
+  if (!element.is_element() || selector.parts.empty()) return false;
+  return match_complex_from(selector, selector.parts.size() - 1, element);
+}
+
+bool matches_selector_list(const SelectorList& list, const Node& element) {
+  for (const ComplexSelector& sel : list.selectors) {
+    if (matches_selector(sel, element)) return true;
+  }
+  return false;
+}
+
+bool matches_pseudo_element(const ComplexSelector& selector,
+                            const Node& element, u16string_view pseudo_name) {
+  if (!element.is_element() || selector.parts.empty()) return false;
+  const CompoundSelector& last = selector.parts.back().compound;
+  if (!equals_ci(last.pseudo_element, pseudo_name)) return false;
+  ComplexSelector copy = selector;
+  copy.parts.back().compound.pseudo_element.clear();
+  return match_complex_from(copy, copy.parts.size() - 1, element);
+}
+
+// ---- Token text ------------------------------------------------------------
+
+u16string css_tokens_text(const std::vector<CssToken>& tokens,
+                          std::size_t begin, std::size_t end) {
+  u16string out;
+  end = std::min(end, tokens.size());
+  auto append_space = [&]() {
+    if (!out.empty() && out.back() != u' ') out.push_back(u' ');
+  };
+  for (std::size_t i = begin; i < end; ++i) {
+    const CssToken& t = tokens[i];
+    switch (t.type) {
+      case CssTokenType::Whitespace:
+        append_space();
+        break;
+      case CssTokenType::Ident:
+      case CssTokenType::String:
+        out += t.string;
+        break;
+      case CssTokenType::Function:
+        out += t.string;
+        out += u"(";
+        break;
+      case CssTokenType::Hash:
+      case CssTokenType::HashId:
+        out += u"#";
+        out += t.string;
+        break;
+      case CssTokenType::Number:
+        out += t.number_text;
+        break;
+      case CssTokenType::Percentage:
+        out += t.number_text;
+        out += u"%";
+        break;
+      case CssTokenType::Dimension:
+        out += t.number_text;
+        out += t.string;
+        break;
+      case CssTokenType::Uri:
+        out += u"url(";
+        out += t.string;
+        out += u")";
+        break;
+      case CssTokenType::Bang: out += u"!"; break;
+      case CssTokenType::Plus: out += u"+"; break;
+      case CssTokenType::Minus: out += u"-"; break;
+      case CssTokenType::Slash: out += u"/"; break;
+      case CssTokenType::Comma: out += u","; break;
+      case CssTokenType::Semicolon: out += u";"; break;
+      case CssTokenType::Dot: out += u"."; break;
+      case CssTokenType::Colon: out += u":"; break;
+      case CssTokenType::Equals: out += u"="; break;
+      case CssTokenType::Star: out += u"*"; break;
+      case CssTokenType::Greater: out += u">"; break;
+      case CssTokenType::Tilde: out += u"~"; break;
+      case CssTokenType::LParen: out += u"("; break;
+      case CssTokenType::RParen: out += u")"; break;
+      case CssTokenType::LBrace: out += u"{"; break;
+      case CssTokenType::RBrace: out += u"}"; break;
+      case CssTokenType::LBracket: out += u"["; break;
+      case CssTokenType::RBracket: out += u"]"; break;
+      case CssTokenType::Pipe: out += u"|"; break;
+      case CssTokenType::CDO: out += u"<!--"; break;
+      case CssTokenType::CDC: out += u"-->"; break;
+      case CssTokenType::Includes: out += u"~="; break;
+      case CssTokenType::DashMatch: out += u"|="; break;
+      case CssTokenType::PrefixMatch: out += u"^="; break;
+      case CssTokenType::SuffixMatch: out += u"$="; break;
+      case CssTokenType::SubstringMatch: out += u"*="; break;
+      default:
+        break;
+    }
+  }
+  return out;
+}
+
+// ---- Declarations ----------------------------------------------------------
+
+bool parse_declaration_list(const std::vector<CssToken>& tokens,
+                            std::size_t begin, std::size_t end,
+                            std::vector<CssDeclaration>* out) {
+  if (out == nullptr) return false;
+  out->clear();
+  end = std::min(end, tokens.size());
+  std::size_t i = begin;
+  while (i < end) {
+    while (i < end && (tokens[i].type == CssTokenType::Whitespace ||
+                       tokens[i].type == CssTokenType::Semicolon)) {
+      ++i;
+    }
+    if (i >= end || tokens[i].type == CssTokenType::EndOfFile) break;
+    if (tokens[i].type == CssTokenType::RBrace) {
+      ++i;
+      continue;
+    }
+
+    std::size_t decl_end = i;
+    int depth = 0;
+    while (decl_end < end) {
+      const CssToken& t = tokens[decl_end];
+      if (t.type == CssTokenType::EndOfFile) break;
+      if (depth == 0 &&
+          (t.type == CssTokenType::Semicolon ||
+           t.type == CssTokenType::RBrace)) {
+        break;
+      }
+      int d = t.nesting_depth_change();
+      depth += d;
+      if (depth < 0) depth = 0;
+      ++decl_end;
+    }
+
+    std::size_t colon = decl_end;
+    depth = 0;
+    for (std::size_t k = i; k < decl_end; ++k) {
+      const CssToken& t = tokens[k];
+      if (depth == 0 && t.type == CssTokenType::Colon) {
+        colon = k;
+        break;
+      }
+      int d = t.nesting_depth_change();
+      depth += d;
+      if (depth < 0) depth = 0;
+    }
+
+    if (colon < decl_end) {
+      std::size_t pbegin = i, pend = colon;
+      while (pbegin < pend && tokens[pbegin].type == CssTokenType::Whitespace)
+        ++pbegin;
+      while (pend > pbegin &&
+             tokens[pend - 1].type == CssTokenType::Whitespace)
+        --pend;
+      u16string prop;
+      bool ok = pend > pbegin;
+      for (std::size_t k = pbegin; k < pend && ok; ++k) {
+        const CssToken& t = tokens[k];
+        if (t.type == CssTokenType::Ident) {
+          prop += t.string;
+        } else if (t.type == CssTokenType::Whitespace) {
+          continue;
+        } else {
+          ok = false;
+        }
+      }
+      if (ok && is_valid_property_name(prop)) {
+        std::size_t vbegin = colon + 1, vend = decl_end;
+        while (vbegin < vend && tokens[vbegin].type == CssTokenType::Whitespace)
+          ++vbegin;
+        while (vend > vbegin &&
+               tokens[vend - 1].type == CssTokenType::Whitespace)
+          --vend;
+        bool important = false;
+        if (vend > vbegin) {
+          std::size_t k = vend;
+          while (k > vbegin && tokens[k - 1].type == CssTokenType::Whitespace)
+            --k;
+          if (k > vbegin && tokens[k - 1].type == CssTokenType::Ident &&
+              equals_ci(tokens[k - 1].string, u"important")) {
+            std::size_t j = k - 1;
+            while (j > vbegin &&
+                   tokens[j - 1].type == CssTokenType::Whitespace)
+              --j;
+            if (j > vbegin && tokens[j - 1].type == CssTokenType::Bang) {
+              important = true;
+              vend = j - 1;
+              while (vend > vbegin &&
+                     tokens[vend - 1].type == CssTokenType::Whitespace)
+                --vend;
+            }
+          }
+        }
+        if (vend > vbegin) {
+          CssDeclaration decl;
+          bool custom = prop.size() >= 2 && prop[0] == u'-' && prop[1] == u'-';
+          decl.property = custom ? prop : ascii_lower(prop);
+          decl.value.assign(
+              tokens.begin() + static_cast<std::ptrdiff_t>(vbegin),
+              tokens.begin() + static_cast<std::ptrdiff_t>(vend));
+          decl.important = important;
+          out->push_back(std::move(decl));
+        }
+      }
+    }
+
+    if (decl_end < end) {
+      if (tokens[decl_end].type == CssTokenType::EndOfFile) break;
+      ++decl_end;  // consume ';' or stray '}'
+    }
+    i = decl_end;
+  }
+  return true;
+}
+
+std::vector<CssDeclaration> parse_declarations(u16string_view css) {
+  CssTokenizer tokenizer;
+  std::vector<CssToken> tokens = tokenizer.tokenize(css);
+  std::vector<CssDeclaration> decls;
+  parse_declaration_list(tokens, 0, tokens.size(), &decls);
+  return decls;
+}
+
+// ---- Stylesheets -----------------------------------------------------------
+
+CssStylesheet parse_stylesheet(u16string_view css) {
+  CssTokenizer tokenizer;
+  std::vector<CssToken> tokens = tokenizer.tokenize(css);
+  CssStylesheet sheet;
+  parse_stylesheet_range(tokens, 0, tokens.size(), &sheet);
+  return sheet;
+}
+
+// ---- Media / supports ------------------------------------------------------
+
+bool media_query_matches(const std::vector<CssToken>& prelude,
+                         const MediaContext& context) {
+  if (prelude.empty()) return true;
+  std::size_t start = 0;
+  int depth = 0;
+  bool any = false;
+  bool matched = false;
+  for (std::size_t i = 0; i <= prelude.size(); ++i) {
+    bool split = (i == prelude.size());
+    if (!split) {
+      const CssToken& t = prelude[i];
+      if (t.type == CssTokenType::EndOfFile) {
+        split = true;
+      } else if (t.type == CssTokenType::LParen ||
+                 t.type == CssTokenType::Function) {
+        ++depth;
+      } else if (t.type == CssTokenType::RParen) {
+        if (depth > 0) --depth;
+      } else if (depth == 0 && t.type == CssTokenType::Comma) {
+        split = true;
+      }
+    }
+    if (split) {
+      // Trim whitespace from the query slice.
+      std::size_t b = start, e = i;
+      while (b < e && prelude[b].type == CssTokenType::Whitespace) ++b;
+      while (e > b && prelude[e - 1].type == CssTokenType::Whitespace) --e;
+      if (e > b) {
+        any = true;
+        if (eval_media_query(prelude, b, e, context)) matched = true;
+      }
+      start = i + 1;
+    }
+  }
+  return !any ? true : matched;
+}
+
+bool supports_query_matches(const std::vector<CssToken>& prelude) {
+  // Simple evaluator: scan for ( property : value ) features, combine with
+  // and/or, honour a leading "not".
+  std::vector<std::size_t> significant;
+  for (std::size_t i = 0; i < prelude.size(); ++i) {
+    if (prelude[i].type != CssTokenType::Whitespace &&
+        prelude[i].type != CssTokenType::EndOfFile) {
+      significant.push_back(i);
+    }
+  }
+  if (significant.empty()) return false;
+  std::size_t idx = 0;
+  bool negate = false;
+  if (prelude[significant[idx]].type == CssTokenType::Ident &&
+      equals_ci(prelude[significant[idx]].string, u"not")) {
+    negate = true;
+    ++idx;
+  }
+  bool result = true;
+  bool saw_feature = false;
+  bool last_or = false;
+  while (idx < significant.size()) {
+    const CssToken& t = prelude[significant[idx]];
+    if (t.type == CssTokenType::Ident && equals_ci(t.string, u"and")) {
+      last_or = false;
+      ++idx;
+      continue;
+    }
+    if (t.type == CssTokenType::Ident && equals_ci(t.string, u"or")) {
+      last_or = true;
+      ++idx;
+      continue;
+    }
+    if (t.type == CssTokenType::LParen) {
+      ++idx;
+      std::vector<std::size_t> feature;
+      int depth = 1;
+      while (idx < significant.size()) {
+        const CssToken& x = prelude[significant[idx]];
+        if (x.type == CssTokenType::LParen) {
+          ++depth;
+        } else if (x.type == CssTokenType::RParen) {
+          --depth;
+          if (depth == 0) {
+            ++idx;
+            break;
+          }
+        }
+        if (depth >= 1) feature.push_back(significant[idx]);
+        ++idx;
+      }
+      bool supported = false;
+      if (!feature.empty()) {
+        const CssToken& first = prelude[feature[0]];
+        if (first.type == CssTokenType::Ident) {
+          supported = is_known_supported_property(first.string);
+        }
+      }
+      saw_feature = true;
+      if (last_or) {
+        result = result || supported;
+      } else {
+        result = result && supported;
+      }
+      continue;
+    }
+    ++idx;
+  }
+  if (!saw_feature) return false;
+  return negate ? !result : result;
+}
+
+}  // namespace edgehtml
