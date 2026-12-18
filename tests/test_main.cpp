@@ -13,6 +13,7 @@
 
 #include "edgehtml/activation_args.h"
 #include "edgehtml/color_value.h"
+#include "edgehtml/css_tokenizer.h"
 #include "edgehtml/command_line.h"
 #include "edgehtml/html_tokenizer.h"
 #include "edgehtml/js_runtime.h"
@@ -1122,6 +1123,288 @@ void test_html_tokenizer() {
   CHECK(seen.size() == 4);
 }
 
+
+void test_css_tokenizer() {
+  // Character predicates and enum values from the decompiled handlers.
+  CHECK(CssTokenizer::is_space(u' '));
+  CHECK(CssTokenizer::is_space(u'\n'));
+  CHECK(!CssTokenizer::is_space(u'a'));
+  CHECK(CssTokenizer::is_identifier_char(u'-'));
+  CHECK(CssTokenizer::is_identifier_char(u'9'));
+  CHECK(!CssTokenizer::is_identifier_char(u'('));
+  CHECK(CssTokenizer::is_ident_first_char(u'_'));
+  CHECK(CssTokenizer::is_ident_first_char(u'\\'));
+  CHECK(CssTokenizer::is_ident_first_char(0x80));
+  CHECK(!CssTokenizer::is_ident_first_char(u'-'));
+  CHECK(static_cast<std::uint32_t>(CssTokenType::Ident) == 1);
+  CHECK(static_cast<std::uint32_t>(CssTokenType::Number) == 2);
+  CHECK(static_cast<std::uint32_t>(CssTokenType::Minus) == 4);
+  CHECK(static_cast<std::uint32_t>(CssTokenType::EndOfFile) == 22);
+  CHECK(static_cast<std::uint32_t>(CssTokenType::String) == 23);
+  CHECK(static_cast<std::uint32_t>(CssTokenType::Hash) == 24);
+  CHECK(static_cast<std::uint32_t>(CssTokenType::CDO) == 26);
+  CHECK(static_cast<std::uint32_t>(CssTokenType::CDC) == 27);
+  CHECK(static_cast<std::uint32_t>(CssTokenType::Percentage) == 37);
+  CHECK(static_cast<std::uint32_t>(CssTokenType::Dimension) == 38);
+  CHECK(static_cast<std::uint32_t>(CssTokenType::Uri) == 39);
+  CHECK(static_cast<std::uint32_t>(CssTokenType::Whitespace) == 41);
+  CHECK(static_cast<std::uint32_t>(CssTokenType::Function) == 42);
+  CHECK(static_cast<std::uint32_t>(CssTokenType::Delim) == 43);
+  CHECK(static_cast<std::uint32_t>(CssTokenType::HashId) == 57);
+
+  CssTokenizer tok;
+  auto toks = tok.tokenize(u"body { color: red; margin: 10px 2.5em 50% .5; }");
+  CHECK(!toks.empty());
+  CHECK(toks[0].type == CssTokenType::Ident);
+  CHECK_EQ_U16(toks[0].string, u"body");
+  CHECK(toks[0].raw_start == 0 && toks[0].raw_length == 4);
+  CHECK(toks[1].type == CssTokenType::Whitespace);
+  CHECK(toks[2].type == CssTokenType::LBrace);
+  CHECK(toks[3].type == CssTokenType::Whitespace);
+  CHECK(toks[4].type == CssTokenType::Ident && toks[4].string == u"color");
+  CHECK(toks[5].type == CssTokenType::Colon);
+  CHECK(toks[7].type == CssTokenType::Ident && toks[7].string == u"red");
+  CHECK(toks[8].type == CssTokenType::Semicolon);
+
+  // Find the dimension / percentage / number tokens.
+  bool saw_10px = false, saw_25em = false, saw_50pct = false, saw_dot5 = false;
+  for (const auto& t : toks) {
+    if (t.type == CssTokenType::Dimension && t.string == u"px" &&
+        t.number_text == u"10" && t.get_numeric_double() == 10.0)
+      saw_10px = true;
+    if (t.type == CssTokenType::Dimension && t.string == u"em" &&
+        t.number_text == u"2.5" && t.get_numeric_double() == 2.5 &&
+        (t.flags & 2u) != 0)
+      saw_25em = true;
+    if (t.type == CssTokenType::Percentage && t.number_text == u"50" &&
+        t.get_numeric_integer() == 50u)
+      saw_50pct = true;
+    if (t.type == CssTokenType::Number && t.number_text == u".5" &&
+        t.get_numeric_double() == 0.5)
+      saw_dot5 = true;
+  }
+  CHECK(saw_10px && saw_25em && saw_50pct && saw_dot5);
+  CHECK(toks.back().type == CssTokenType::EndOfFile);
+
+  // Numbers with exponent and unit handling.
+  toks = tok.tokenize(u"1e3 1e+3 1.5e-2 1em 1E");
+  CHECK(toks[0].type == CssTokenType::Number);
+  CHECK_EQ_U16(toks[0].number_text, u"1e3");
+  CHECK(toks[0].get_numeric_double() == 1000.0);
+  CHECK((toks[0].flags & 4u) != 0);
+  CHECK(toks[0].get_numeric_integer() == 1000u);
+  CHECK(toks[2].type == CssTokenType::Number);
+  CHECK_EQ_U16(toks[2].number_text, u"1e+3");
+  CHECK(toks[4].type == CssTokenType::Number);
+  CHECK_EQ_U16(toks[4].number_text, u"1.5e-2");
+  CHECK(toks[4].get_numeric_double() == 0.015);
+  CHECK((toks[4].flags & 6u) == 6u);
+  CHECK(toks[6].type == CssTokenType::Dimension);
+  CHECK_EQ_U16(toks[6].string, u"em");
+  CHECK_EQ_U16(toks[6].number_text, u"1");
+  CHECK(toks[8].type == CssTokenType::Dimension);
+  CHECK_EQ_U16(toks[8].string, u"E");
+
+  // Hash tokens: identifier-start => HashId (57), otherwise Hash (24).
+  toks = tok.tokenize(u"#123 #abc #-x #-");
+  CHECK(toks[0].type == CssTokenType::Hash);
+  CHECK_EQ_U16(toks[0].string, u"123");
+  CHECK(toks[2].type == CssTokenType::HashId);
+  CHECK_EQ_U16(toks[2].string, u"abc");
+  CHECK(toks[4].type == CssTokenType::HashId);
+  CHECK_EQ_U16(toks[4].string, u"-x");
+  CHECK(toks[6].type == CssTokenType::Hash);
+  CHECK_EQ_U16(toks[6].string, u"-");
+
+  // At-rules.
+  toks = tok.tokenize(
+      u"@media @import @page @font-face @charset @namespace @keyframes "
+      u"@-webkit-keyframes @-ms-viewport @list @supports @foo");
+  std::vector<CssTokenType> at_types;
+  for (const auto& t : toks)
+    if (t.type != CssTokenType::Whitespace &&
+        t.type != CssTokenType::EndOfFile)
+      at_types.push_back(t.type);
+  CHECK(at_types.size() == 12);
+  CHECK(at_types[0] == CssTokenType::AtMedia);
+  CHECK(at_types[1] == CssTokenType::AtImport);
+  CHECK(at_types[2] == CssTokenType::AtPage);
+  CHECK(at_types[3] == CssTokenType::AtFontFace);
+  CHECK(at_types[4] == CssTokenType::AtCharset);
+  CHECK(at_types[5] == CssTokenType::AtNamespace);
+  CHECK(at_types[6] == CssTokenType::AtKeyframes);
+  CHECK(at_types[7] == CssTokenType::AtKeyframes);
+  CHECK(at_types[8] == CssTokenType::AtViewport);
+  CHECK(at_types[9] == CssTokenType::AtList);
+  CHECK(at_types[10] == CssTokenType::AtSupports);
+  CHECK(at_types[11] == CssTokenType::AtUnknown);
+
+  // Selectors / match operators / CDO / CDC / comments.
+  toks = tok.tokenize(u"/* c */ #id .cls[attr~=val] > p + q::before");
+  CHECK(toks[0].type == CssTokenType::Whitespace);
+  CHECK(toks[1].type == CssTokenType::HashId && toks[1].string == u"id");
+  CHECK(toks[3].type == CssTokenType::Dot);
+  CHECK(toks[4].type == CssTokenType::Ident && toks[4].string == u"cls");
+  CHECK(toks[5].type == CssTokenType::LBracket);
+  CHECK(toks[7].type == CssTokenType::Includes);
+  CHECK(toks[9].type == CssTokenType::RBracket);
+  CHECK(toks[11].type == CssTokenType::Greater);
+  CHECK(toks[15].type == CssTokenType::Plus);
+
+  toks = tok.tokenize(u"<!-- --> a $= b ^= c *= d |= e | f ~ g");
+  std::vector<CssTokenType> ops;
+  for (const auto& t : toks)
+    if (t.type != CssTokenType::Whitespace && t.type != CssTokenType::Ident &&
+        t.type != CssTokenType::EndOfFile)
+      ops.push_back(t.type);
+  CHECK(ops.size() == 8);
+  CHECK(ops[0] == CssTokenType::CDO);
+  CHECK(ops[1] == CssTokenType::CDC);
+  CHECK(ops[2] == CssTokenType::SuffixMatch);
+  CHECK(ops[3] == CssTokenType::PrefixMatch);
+  CHECK(ops[4] == CssTokenType::SubstringMatch);
+  CHECK(ops[5] == CssTokenType::DashMatch);
+  CHECK(ops[6] == CssTokenType::Pipe);
+  CHECK(ops[7] == CssTokenType::Tilde);
+
+  // Escaped identifiers (HandleEscape / IsUnicode).
+  toks = tok.tokenize(u"a\\62 c");
+  CHECK(toks.size() == 2);
+  CHECK(toks[0].type == CssTokenType::Ident);
+  CHECK_EQ_U16(toks[0].string, u"abc");
+  CHECK(toks[0].is_escaped());
+  CHECK(toks[0].raw_length == 6);
+
+  toks = tok.tokenize(u"\\41 BC");
+  CHECK(toks[0].type == CssTokenType::Ident);
+  CHECK_EQ_U16(toks[0].string, u"ABC");
+  CHECK(toks[0].is_escaped());
+
+  toks = tok.tokenize(u"\\1F600 x");
+  CHECK(toks[0].type == CssTokenType::Ident);
+  CHECK_EQ_U16(toks[0].string, u"\U0001F600x");
+
+  // Strings and string escapes.
+  toks = tok.tokenize(u"\"a\\\"b\"");
+  CHECK(toks.size() == 2);
+  CHECK(toks[0].type == CssTokenType::String);
+  CHECK_EQ_U16(toks[0].string, u"a\"b");
+
+  toks = tok.tokenize(u"'a\\62 c'");
+  CHECK(toks[0].type == CssTokenType::String);
+  CHECK_EQ_U16(toks[0].string, u"abc");
+
+  // Escaped newline inside a string is a line continuation.
+  toks = tok.tokenize(u"\"a\\\nb\"");
+  CHECK(toks[0].type == CssTokenType::String);
+  CHECK_EQ_U16(toks[0].string, u"ab");
+
+  // Unescaped newline terminates a bad string.
+  toks = tok.tokenize(u"\"line\nbreak\"");
+  CHECK(toks[0].type == CssTokenType::BadStringOrUri);
+  CHECK_EQ_U16(toks[0].string, u"line");
+  CHECK(toks[1].type == CssTokenType::Whitespace);
+  CHECK(toks[1].line_count == 1);
+  CHECK(toks[2].type == CssTokenType::Ident && toks[2].string == u"break");
+
+  // URLs: quoted and unquoted forms, and fallback to function.
+  toks = tok.tokenize(u"url(foo.css)");
+  CHECK(toks.size() == 2);
+  CHECK(toks[0].type == CssTokenType::Uri);
+  CHECK_EQ_U16(toks[0].string, u"foo.css");
+
+  toks = tok.tokenize(u"url( \"x.png\" )");
+  CHECK(toks.size() == 2);
+  CHECK(toks[0].type == CssTokenType::Uri);
+  CHECK_EQ_U16(toks[0].string, u"x.png");
+
+  toks = tok.tokenize(u"url(foo bar)");
+  CHECK(toks[0].type == CssTokenType::BadStringOrUri);
+
+  toks = tok.tokenize(u"url(\"a\"x)");
+  CHECK(toks[0].type == CssTokenType::Function);
+  CHECK(toks[0].raw_length == 4);  // "url("
+  // FallBackFromURIToFunction rewinds to the quote; HandleString has already
+  // overwritten the function token string with the quoted content in the
+  // original binary, so the token string is "a".
+  CHECK_EQ_U16(toks[0].string, u"a");
+  CHECK(toks[1].type == CssTokenType::String && toks[1].string == u"a");
+  CHECK(toks[2].type == CssTokenType::Ident && toks[2].string == u"x");
+  CHECK(toks[3].type == CssTokenType::RParen);
+
+  // Functions and the token stack.
+  toks = tok.tokenize(u"calc(100% - 10px)");
+  CHECK(toks[0].type == CssTokenType::Function);
+  CHECK_EQ_U16(toks[0].string, u"calc");
+  CHECK(toks[0].raw_length == 5);  // includes '('
+  CHECK(toks[1].type == CssTokenType::Percentage);
+  CHECK(toks[3].type == CssTokenType::Minus);
+  CHECK(toks[5].type == CssTokenType::Dimension);
+  CHECK(toks[6].type == CssTokenType::RParen);
+  CHECK(toks[6].raw_length == 1);
+
+  // An unclosed function emits its pending RParen from the stack at EOF.
+  toks = tok.tokenize(u"calc(100% - 10px");
+  CHECK(toks.back().type == CssTokenType::EndOfFile);
+  CHECK(toks[toks.size() - 2].type == CssTokenType::RParen);
+  CHECK(toks[toks.size() - 2].raw_length == 0);
+
+  // Mismatched ']' becomes Delim, then EOF pops the pending ')'.
+  toks = tok.tokenize(u"a(b]");
+  CHECK(toks[0].type == CssTokenType::Function);
+  CHECK(toks[1].type == CssTokenType::Ident && toks[1].string == u"b");
+  CHECK(toks[2].type == CssTokenType::Delim);
+  CHECK(toks[3].type == CssTokenType::RParen);
+  CHECK(toks[4].type == CssTokenType::EndOfFile);
+
+  toks = tok.tokenize(u"{");
+  CHECK(toks[0].type == CssTokenType::LBrace);
+  CHECK(toks[1].type == CssTokenType::RBrace);
+  CHECK(toks[2].type == CssTokenType::EndOfFile);
+
+  // Whitespace skipping helper and keyword helpers.
+  tok.init(u"  @media  body");
+  CHECK(tok.next_non_space_token() == CssTokenType::AtMedia);
+  CHECK(tok.current_token().is_string_equal_to(u"MEDIA"));
+  CHECK(!tok.is_keyword(u"media"));  // CssTokenizer::IsKeyword requires type <= 1
+  CHECK(tok.next_non_space_token() == CssTokenType::Ident);
+  CHECK(tok.current_token().is_keyword(u"body"));
+  CHECK(tok.is_keyword(u"BODY"));
+  CHECK(!tok.is_keyword(u"bod"));
+
+  // Token helpers.
+  CssToken fn;
+  fn.type = CssTokenType::Function;
+  fn.string = u"calc";
+  CHECK(fn.is_function(u"CALC"));
+  CHECK(!fn.is_keyword(u"calc"));  // IsKeyword is only for token types 0..1
+  CHECK(fn.nesting_depth_change() == 1);
+  CssToken idt;
+  idt.type = CssTokenType::Ident;
+  idt.string = u"calc";
+  CHECK(idt.is_keyword(u"CALC"));
+  CssToken rp;
+  rp.type = CssTokenType::RParen;
+  CHECK(rp.nesting_depth_change() == -1);
+  CHECK(CssTokenType::LBrace == CssTokenType::LBrace);
+
+  CHECK(CssTokenizer::is_end_of_declaration_token(CssTokenType::Semicolon));
+  CHECK(CssTokenizer::is_end_of_declaration_token(CssTokenType::RBrace));
+  CHECK(CssTokenizer::is_end_of_declaration_token(CssTokenType::EndOfFile));
+  CHECK(!CssTokenizer::is_end_of_declaration_token(CssTokenType::LBrace));
+
+  tok.init(u"screen, print;");
+  CHECK(tok.next_non_space_token() == CssTokenType::Ident);
+  CHECK(!tok.is_end_media_query_token());
+  tok.next_non_space_token();  // comma
+  CHECK(tok.is_end_media_query_token());
+  tok.init(u"a;");
+  tok.next_non_space_token();
+  tok.set_stop_at_block(true);
+  tok.next_non_space_token();
+  CHECK(tok.is_end_media_list_token());
+}
+
 }  // namespace
 
 int main() {
@@ -1137,6 +1420,7 @@ int main() {
   test_reader_theme();
   test_color_value();
   test_html_tokenizer();
+  test_css_tokenizer();
   test_js_runtime();
 
   std::cout << (g_checks - g_failures) << "/" << g_checks << " checks passed\n";

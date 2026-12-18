@@ -10,6 +10,7 @@
 
 #include "edgehtml/activation_args.h"
 #include "edgehtml/color_value.h"
+#include "edgehtml/css_tokenizer.h"
 #include "edgehtml/html_tokenizer.h"
 #include "edgehtml/js_runtime.h"
 #include "edgehtml/policy.h"
@@ -281,12 +282,54 @@ int cmd_tokenize(int argc, char** argv) {
   return 0;
 }
 
+int cmd_css_tokenize(int argc, char** argv) {
+  if (argc < 3) {
+    std::cerr << "usage: msedge+ css-tokenize <css> | --file <path>\n";
+    return 2;
+  }
+  std::string input;
+  if (std::string(argv[2]) == "--file" || std::string(argv[2]) == "-f") {
+    if (argc < 4) {
+      std::cerr << "usage: msedge+ css-tokenize --file <path>\n";
+      return 2;
+    }
+    std::ifstream in(argv[3], std::ios::binary);
+    if (!in) {
+      std::cerr << "error: cannot open " << argv[3] << "\n";
+      return 1;
+    }
+    std::ostringstream buffer;
+    buffer << in.rdbuf();
+    input = buffer.str();
+  } else {
+    input = argv[2];
+  }
+  CssTokenizer tokenizer;
+  std::vector<CssToken> tokens = tokenizer.tokenize(to16(input));
+  for (const CssToken& t : tokens) {
+    std::cout << css_token_type_name(t.type);
+    if (!t.string.empty()) std::cout << " string=\"" << to8(t.string) << "\"";
+    if (!t.number_text.empty())
+      std::cout << " number=\"" << to8(t.number_text) << "\"";
+    if (t.type == CssTokenType::Number ||
+        t.type == CssTokenType::Percentage ||
+        t.type == CssTokenType::Dimension) {
+      std::cout << " value=" << t.get_numeric_double();
+    }
+    if (t.flags != 0) std::cout << " flags=0x" << std::hex
+                                << static_cast<unsigned>(t.flags) << std::dec;
+    std::cout << " raw=[" << t.raw_start << "," << t.raw_length << "]"
+              << " line=" << t.line_count << "\n";
+  }
+  return 0;
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
   if (argc < 2) {
     std::cerr << "usage: msedge+ <parse-args|parse-protocol|url-kind|theme|"
-                 "service-tab-settings|color|tokenize|js> ...\n";
+                 "service-tab-settings|color|tokenize|css-tokenize|js> ...\n";
     return 2;
   }
   std::string cmd = argv[1];
@@ -297,6 +340,7 @@ int main(int argc, char** argv) {
   if (cmd == "service-tab-settings") return cmd_service_tab_settings(argc, argv);
   if (cmd == "color") return cmd_color(argc, argv);
   if (cmd == "tokenize") return cmd_tokenize(argc, argv);
+  if (cmd == "css-tokenize") return cmd_css_tokenize(argc, argv);
   if (cmd == "js") return cmd_js(argc, argv);
   std::cerr << "unknown command: " << cmd << "\n";
   return 2;

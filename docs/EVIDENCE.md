@@ -488,3 +488,91 @@ Limitations: the tokenizer is standalone; the tree constructor is responsible fo
 switching to RCDATA/RAWTEXT/ScriptData and for providing the "appropriate end tag"
 name (available through the `last_start_tag_name` overload). The full HTML5 parser,
 tree constructor, DOM and CSS layout are not yet reconstructed.
+
+### 9.3 CSS tokenizer (`CssTokenizer` / `CssToken`)
+
+| Function | Address | Reconstruction |
+|---|---|---|
+| `CssTokenizer::CssTokenizer` | `0x180553004` | `CssTokenizer::CssTokenizer` |
+| `CssTokenizer::Init(span)` | `0x18033a4e0` | `CssTokenizer::init` |
+| `CssTokenizer::Init(ptr,len)` | `0x1804300cc` | `CssTokenizer::init` wrapper |
+| `CssTokenizer::NextToken` | `0x18036f550` | `CssTokenizer::next_token` |
+| `CssTokenizer::NextNonSpaceToken` | `0x180832a30` | `CssTokenizer::next_non_space_token` |
+| `CssTokenizer::CurrentToken` | `0x180575fc0` | `CssTokenizer::current_token` |
+| `CssTokenizer::IsAtEndOfTokenStream` | `0x180832a20` | `CssTokenizer::is_at_end_of_token_stream` |
+| `CssTokenizer::IsKeyword` | `0x18042f49c` | `CssTokenizer::is_keyword` |
+| `CssTokenizer::IsEndMediaQueryToken` | `0x18042ed44` | `CssTokenizer::is_end_media_query_token` |
+| `CssTokenizer::IsEndMediaListToken` | `0x18042ed6c` | `CssTokenizer::is_end_media_list_token` |
+| `CssTokenizer::IsEndOfDeclarationToken` | `0x18041bc68` | `CssTokenizer::is_end_of_declaration_token` |
+| `CssTokenizer::NextChar` | `0x180367ca0` | `CssTokenizer::next_char` |
+| `CssTokenizer::NextCharLineCount` | `0x18050dc50` | `CssTokenizer::next_char_line_count` |
+| `CssTokenizer::PeekNextChar` | `0x18052d0d0` | `CssTokenizer::peek_next_char` |
+| `CssTokenizer::PeekNextCurrentChar` | `0x180832a54` | `CssTokenizer::peek_next_current_char` |
+| `CssTokenizer::EatWhiteSpace` | `0x18055cda8` | `CssTokenizer::eat_whitespace` |
+| `CssTokenizer::HandleIdent` | `0x18036f490` | `CssTokenizer::handle_ident` |
+| `CssTokenizer::HandleDigit` | `0x18036f200` | `CssTokenizer::handle_digit` |
+| `CssTokenizer::HandleHyphen` | `0x18052d070` | `CssTokenizer::handle_hyphen` |
+| `CssTokenizer::HandleString` | `0x18050db60` | `CssTokenizer::handle_string` |
+| `CssTokenizer::HandleURI` | `0x18036ff10` | `CssTokenizer::handle_uri` |
+| `CssTokenizer::HandleForwardSlash` | `0x180251640` | `CssTokenizer::handle_forward_slash` |
+| `CssTokenizer::HandleLeftBracket` | `0x1808329bc` | `CssTokenizer::handle_left_bracket` |
+| `CssTokenizer::HandleAt` | `0x18043ffa0` | `CssTokenizer::handle_at` |
+| `CssTokenizer::HandleEscape` | `0x180275a08` | `CssTokenizer::handle_escape` |
+| `CssTokenizer::IsUnicode` | `0x180275b64` | `CssTokenizer::is_unicode` |
+| `CssTokenizer::FallBackFromURIToFunction` | `0x180832984` | `CssTokenizer::fall_back_from_uri_to_function` |
+| `CssTokenizer::PushTokenStack` | `0x1805405f0` | `CssTokenizer::push_token_stack` |
+| `CssTokenizer::VerifyPopTokenStack` | `0x180543498` | `CssTokenizer::verify_pop_token_stack` |
+| `CssTokenizer::IsSpace` | `0x180370050` | `CssTokenizer::is_space` |
+| `CssTokenizer::IsIdentifierChar` | `0x18036fe80` | `CssTokenizer::is_identifier_char` |
+| `CssTokenizer::IsIdentFirstChar` | `0x18036fed0` | `CssTokenizer::is_ident_first_char` |
+| `CssToken::Init` | `0x180369c20` | `CssToken` default state |
+| `CssToken::IsStringEqualTo` | `0x18043cae0` | `CssToken::is_string_equal_to` |
+| `CssToken::IsKeyword` | `0x18043974c` | `CssToken::is_keyword` |
+| `CssToken::IsFunction` | `0x1801f9908` | `CssToken::is_function` |
+| `CssToken::EnsureStringBuffered` | `0x1802c4914` | decoded string accumulation |
+| `CssToken::StringSpan` | `0x180438060` | `CssToken::string` |
+| `CssToken::GetNumericDouble` | `0x180431c48` | `CssToken::get_numeric_double` (`wcstod` equivalent) |
+| `CssToken::GetNumericInteger` | `0x1804aba8c` | `CssToken::get_numeric_integer` (`wcstoul` equivalent) |
+| `CssToken::NestingDepthChange` | `0x180832910` | `CssToken::nesting_depth_change` |
+| `CssToken::CopyFrom` | `0x180370500` | value semantics |
+
+`CssToken` layout in the binary (embedded at `CssTokenizer+48`): `+0` token type
+(`TOKEN_TYPE`), `+8/+16` raw source span, `+24/+32` numeric text span, `+40/+48`
+string content span, `+56` `CBuffer*`, `+64` flags (`0x1` escapes/string buffer,
+`0x2` number saw `.`, `0x4` number saw exponent, `0x8` string already buffered).
+Observed token type values: `Ident=1`, `Number=2`, `Minus=4`, `Plus=5`, `Slash=6`,
+`Comma=7`, `Semicolon=8`, `Dot=9`, `Colon=10`, `Equals=11`, `Star=12`,
+`Comment=14`, `LParen=17`, `RParen=18`, `LBrace=19`, `RBrace=20`, `EOF=22`,
+`String=23`, `Hash=24` (identifier chars after `#`), `Bang=25`, `CDO=26`, `CDC=27`,
+`Greater=28`, `Tilde=29`, `LBracket=30`, `RBracket=31`, `Includes=32` (`~=`),
+`DashMatch=33` (`|=`), `PrefixMatch=34` (`^=`), `SuffixMatch=35` (`$=`),
+`SubstringMatch=36` (`*=`), `Percentage=37`, `Dimension=38`, `Uri=39`,
+`BadStringOrUri=40`, `Whitespace=41`, `Function=42`, `Delim=43`, at-keywords
+`45..55` (`import`, `page`, `media`, `font-face`, `charset`, `namespace`,
+`keyframes`, `-ms-viewport`, `list`, unknown, `supports`), `HashId=57`
+(would-start-identifier after `#`), `Pipe=58`.
+
+Behaviour notes recovered from the handlers:
+
+* `NextToken` resets the token and `token_start_ = read_index_ - 1`, dispatches on
+  `cur_`, and skips `Comment` tokens (`14`) by looping. At EOF it pops pending
+  closing tokens from the token stack (`)`/`]`/`}` pushed by `(`, `[`, `{` and
+  functions) before returning `EndOfFile`.
+* `HandleHyphen`: `-->` yields `CDC`; otherwise a would-start-identifier `-`
+  scans an identifier, and lone `-` yields `Minus` (4). `-` followed by `(`
+  yields `Function`.
+* `HandleDigit`: scans digits, `%`, `.`, exponent (`e`/`E` with optional sign and
+  digit), and an identifier unit (yielding `Dimension`); `.` without a following
+  digit yields `Dot` (9). Numeric text excludes `%` and unit.
+* `HandleString`: decodes escapes, treats backslash-newline as line continuation
+  (invalid escape path), returns `BadStringOrUri` on an unescaped newline.
+* `HandleURI`: parses quoted or unquoted URLs; on failure falls back to a
+  `Function` token (rewinding `read_index_`/line bookkeeping). In the quoted
+  fallback path the function token's string content has already been replaced
+  by `HandleString`, matching the original binary.
+* `HandleEscape`/`IsUnicode`: up to 6 hex digits, optional single whitespace
+  terminator (CRLF handled as a unit), UTF-16 surrogate encoding for codepoints
+  above `U+FFFF`; a backslash followed by LF/FF/CR is rejected.
+* Token stack pop at EOF sets `raw_length = 0`; unmatched `)`/`}`/`]` yield
+  `Delim` when the stack top mismatches, or the closing token type when the
+  stack is empty.
