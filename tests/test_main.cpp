@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "edgehtml/activation_args.h"
+#include "edgehtml/color_value.h"
 #include "edgehtml/command_line.h"
 #include "edgehtml/js_runtime.h"
 #include "edgehtml/policy.h"
@@ -736,6 +737,192 @@ void test_reader_theme() {
   CHECK(threw);
 }
 
+void test_color_value() {
+  std::size_t css_count = 0;
+  std::size_t sys_count = 0;
+  const ColorTableEntry* css = css_color_table(&css_count);
+  const ColorTableEntry* sys = system_color_table(&sys_count);
+  CHECK(css_count == 148);
+  CHECK(sys_count == 29);
+  CHECK(css != nullptr && sys != nullptr);
+  CHECK_EQ_U16(u16string(css[0].name, css[0].length), u"aliceblue");
+  CHECK(css[0].color == 0xFFF8F0u && css[0].table_index == 0u);
+  CHECK_EQ_U16(u16string(css[119].name, css[119].length), u"rebeccapurple");
+  CHECK(css[119].color == 0x993366u && css[119].table_index == 119u);
+  CHECK_EQ_U16(u16string(css[120].name, css[120].length), u"red");
+  CHECK(css[120].color == 0x0000FFu && css[120].table_index == 120u);
+  CHECK_EQ_U16(u16string(sys[0].name, sys[0].length), u"-ms-hotlight");
+  CHECK(sys[0].color == 26u && sys[0].table_index == 0u);
+  CHECK_EQ_U16(u16string(sys[28].name, sys[28].length), u"windowtext");
+  CHECK(sys[28].color == 8u && sys[28].table_index == 28u);
+  CHECK(find_css_color_entry(u"ReBeCcApUrPlE") == &css[119]);
+  CHECK(find_system_color_entry(u"ACTIVEBORDER") == &sys[1]);
+  CHECK(css_color_entry_by_index(148) == nullptr);
+  CHECK(system_color_entry_by_index(29) == nullptr);
+
+  CColorValue c;
+  CHECK(c.from_html_string(u"red", ParsingFlags::None) == kColorOk);
+  CHECK(c.type() == ColorType::CssNamed);
+  CHECK((c.raw_data() & 0xFFFFu) == 120u);
+  CHECK(c.raw_data() == 0x0BFF0078u);
+  CHECK(c.get_pure_color_ref() == 0x0000FFu);
+  CHECK(c.get_color_ref() == 0x020000FFu);
+  CHECK(c.is_valid() && c.is_defined() && c.has_direct_color_ref() == false);
+  CHECK(c.get_alpha() == 1.0f);
+  CHECK_EQ_U16(c.format(), u"red");
+  CHECK_EQ_U16(c.format(7), u"#ff0000");
+  CHECK_EQ_U16(c.format(16, true), u"rgb(255, 0, 0)");
+  CHECK_EQ_U16(c.format(16, false), u"rgb(255,0,0)");
+  CHECK_EQ_U16(c.format(17, true), u"rgba(255, 0, 0, 1)");
+  CHECK_EQ_U16(c.format(17, false), u"rgba(255,0,0,1)");
+
+  CColorValue hex;
+  CHECK(hex.from_html_string(u"#abc", ParsingFlags::None) == kColorOk);
+  CHECK(hex.type() == ColorType::Hex3);
+  CHECK(hex.raw_data() == 0x04CCBBAAu);
+  CHECK_EQ_U16(hex.format(), u"#abc");
+  CHECK_EQ_U16(hex.format(7), u"#aabbcc");
+  CHECK(hex.format_buffer(nullptr, 0) == kColorInvalidArg);
+
+  CHECK(hex.from_html_string(u"#ff0000", ParsingFlags::None) == kColorOk);
+  CHECK(hex.type() == ColorType::Hex6);
+  CHECK(hex.raw_data() == 0x070000FFu);
+  CHECK(hex.get_pure_color_ref() == 0xFFu);
+  CHECK_EQ_U16(hex.format(), u"#ff0000");
+
+  CHECK(hex.from_html_string(u"  #abc  ", ParsingFlags::None) == kColorOk);
+  CHECK(hex.type() == ColorType::Hex3);
+  CHECK(hex.from_html_string(u"  #abc  ", ParsingFlags::NoTrim) ==
+        kColorInvalidArg);
+
+  CHECK(hex.from_html_string(u"ff0000", ParsingFlags::Lenient) == kColorOk);
+  CHECK(hex.type() == ColorType::Hex6 && hex.raw_data() == 0x070000FFu);
+  CHECK(hex.from_html_string(u"ff0000", ParsingFlags::None) ==
+        kColorInvalidArg);
+  CHECK(hex.from_html_string(u"ff0000", ParsingFlags::HexFallback) == kColorOk);
+  CHECK(hex.from_html_string(u"#1234", ParsingFlags::None) == kColorInvalidArg);
+  CHECK(hex.from_html_string(u"#1234", ParsingFlags::Lenient) == kColorOk);
+  CHECK(hex.type() == ColorType::Hex4);
+  CHECK_EQ_U16(hex.format(), u"#1234");
+  CHECK(hex.from_html_string(u"#abcde", ParsingFlags::Lenient) == kColorOk);
+  CHECK(hex.type() == ColorType::Hex5);
+  CHECK(hex.raw_data() == 0x06E0CDABu);
+  CHECK_EQ_U16(hex.format(), u"#abcde");
+  CHECK(hex.from_html_string(u"#1234567", ParsingFlags::Lenient) == kColorOk);
+  CHECK(hex.type() == ColorType::Hex6);
+  CHECK(hex.raw_data() == 0x07704512u);
+  CHECK_EQ_U16(hex.format(), u"#124570");
+  CHECK(hex.from_html_string(u"#gggggg", ParsingFlags::Lenient) == kColorOk);
+  CHECK(hex.raw_data() == 0x07000000u);
+  CHECK(hex.from_html_string(u"#ggg", ParsingFlags::None) == kColorInvalidArg);
+
+  // FormatBuffer's capacity cap for short hex types reproduces the original
+  // truncation/STRSAFE_E_INSUFFICIENT_BUFFER path.
+  CHECK(hex.from_html_string(u"#f", ParsingFlags::Lenient) == kColorOk);
+  CHECK(hex.type() == ColorType::Hex1);
+  char16_t small[16] = {};
+  CHECK(hex.format_buffer(small, 16) == kColorOk);
+  CHECK_EQ_U16(u16string(small), u"#f");
+  CHECK(hex.from_html_string(u"#ab", ParsingFlags::Lenient) == kColorOk);
+  CHECK(hex.type() == ColorType::Hex2);
+  CHECK_EQ_U16(hex.format(), u"#ab");
+
+  CColorValue keywords;
+  CHECK(keywords.from_html_string(u"transparent", ParsingFlags::None) ==
+        kColorOk);
+  CHECK(keywords.raw_data() == 0x08FFFFFFu);
+  CHECK(keywords.type() == ColorType::Transparent);
+  CHECK(!keywords.is_defined() && keywords.is_valid());
+  CHECK(keywords.get_alpha() == 0.0f);
+  CHECK_EQ_U16(keywords.format(), u"transparent");
+  float r, g, b, a;
+  keywords.get_color_channels(r, g, b, a);
+  CHECK(r == 0.0f && g == 0.0f && b == 0.0f && a == 0.0f);
+
+  CHECK(keywords.from_html_string(u"currentColor", ParsingFlags::None) ==
+        kColorOk);
+  CHECK(keywords.raw_data() == 0x0AFFFFFFu);
+  CHECK(keywords.is_defined() && keywords.is_valid());
+  CHECK(keywords.get_alpha() == 1.0f);
+  CHECK_EQ_U16(keywords.format(), u"currentColor");
+
+  CHECK(keywords.from_html_string(u"invert", ParsingFlags::None) ==
+        kColorInvalidArg);
+  CHECK(keywords.from_html_string(u"invert", ParsingFlags::AllowInvert) ==
+        kColorOk);
+  CHECK(keywords.raw_data() == 0x09FFFFFFu);
+  CHECK_EQ_U16(keywords.format(), u"invert");
+  CHECK(keywords.from_html_string(u"invert", ParsingFlags::Lenient) == kColorOk);
+  CHECK(keywords.type() == ColorType::Hex6);
+
+  CHECK(keywords.from_html_string(u"", ParsingFlags::None) == kColorOk);
+  CHECK(keywords.type() == ColorType::Invalid && keywords.is_valid());
+  CHECK(!keywords.is_defined());
+  CHECK(keywords.from_html_string(u"   ", ParsingFlags::None) == kColorOk);
+  CHECK(keywords.type() == ColorType::Invalid);
+
+  // System colour provider is injected for deterministic tests.
+  set_system_color_provider([](std::uint32_t index) -> std::uint32_t {
+    if (index == 10u) return 0x00030201u;  // BGR(1,2,3)
+    return 0u;
+  });
+  CHECK(keywords.from_html_string(u"activeborder", ParsingFlags::None) ==
+        kColorOk);
+  CHECK(keywords.type() == ColorType::SystemNamed);
+  CHECK(keywords.raw_data() == 0x0CFF0001u);
+  CHECK(keywords.get_pure_color_ref() == 0x00030201u);
+  CHECK(keywords.get_color_ref() == 0x02030201u);
+  CHECK_EQ_U16(keywords.format(), u"activeborder");
+  CHECK_EQ_U16(keywords.format(7), u"#010203");
+  CColorValue direct_sys;
+  direct_sys.set_raw_data(0x0D00000Au);
+  CHECK(direct_sys.type() == ColorType::SystemIndex);
+  CHECK(direct_sys.get_pure_color_ref() == 0x00030201u);
+  CHECK_EQ_U16(direct_sys.format(), u"#010203");
+  reset_system_color_provider();
+
+  CColorValue hsl;
+  hsl.set_raw_data(0x120000FFu);  // type 18, BGR red
+  CHECK(hsl.type() == ColorType::Hsl);
+  CHECK(hsl.is_valid());
+  CHECK_EQ_U16(hsl.format(255, true), u"hsl(0, 100%, 50%)");
+  CHECK_EQ_U16(hsl.format(255, false), u"hsl(0,100%,50%)");
+  int hh = 0, ss = 0, ll = 0;
+  CColorValue::get_hsl_from_rgb(0, 255, 0, hh, ss, ll);
+  CHECK(hh == 120 && ss == 100 && ll == 50);
+  CColorValue::get_hsl_from_rgb(0, 0, 255, hh, ss, ll);
+  CHECK(hh == 240 && ss == 100 && ll == 50);
+  CColorValue::get_hsl_from_rgb(128, 128, 128, hh, ss, ll);
+  CHECK(hh == 0 && ss == 0 && ll == 50);
+
+  CColorValue rgba(0x01FF0080u, 0.5f);  // BGR(128,0,255), alpha 0.5
+  CHECK(rgba.type() == ColorType::Rgba);
+  CHECK(rgba.is_valid());
+  CHECK(rgba.get_alpha() == 0.5f);
+  CHECK_EQ_U16(rgba.format(), u"rgba(128, 0, 255, 0.5)");
+
+  CColorValue comp_src(0x010000FFu, 0.5f);  // red, alpha 0.5
+  CColorValue comp_dst(0x01FF0000u, 1.0f);  // blue, alpha 1
+  CColorValue comp_out;
+  CColorValue::composite_source_over(comp_src, comp_dst, comp_out);
+  CHECK(comp_out.type() == ColorType::Rgba);
+  CHECK(comp_out.alpha() == 1.0f);
+  CHECK(comp_out.raw_data() == 0x01800080u);
+
+  std::uint32_t ref = 0;
+  CHECK(get_color_value_from_string(u"red", false, true, &ref) == kColorOk);
+  CHECK(ref == 0x020000FFu);
+  CHECK(get_color_value_from_string(u"ff0000", false, true, &ref) ==
+        kColorInvalidArg);
+  CHECK(get_color_value_from_string(u"ff0000", false, false, &ref) ==
+        kColorOk);
+  CHECK(ref == 0x020000FFu);
+  CHECK(get_color_value_from_string(nullptr, false, false, &ref) ==
+        kColorInvalidArg);
+  CHECK(get_color_value_from_string(u"red", false, false, nullptr) ==
+        kColorInvalidArg);
+}
+
 void test_js_runtime() {
 #ifdef EDGEHTML_HAVE_CHAKRA
   JsRuntime runtime;
@@ -779,6 +966,7 @@ int main() {
   test_url_utils();
   test_policy();
   test_reader_theme();
+  test_color_value();
   test_js_runtime();
 
   std::cout << (g_checks - g_failures) << "/" << g_checks << " checks passed\n";
