@@ -50,7 +50,7 @@ implementation they declare.
 | `lib/command_line.cpp` | SPEC-ONLY | CLI glue; no EdgeHTML function is mapped to it in this ledger. |
 | `lib/css_parser.cpp` | PARTIAL | DLL: attribute-selector value grammar and absence of Selectors 4 case flags from `HandleAttributeSelector` (`0x180437890`, §34); `:nth-*()` grammar from `CNthSelectorPart::LoadParam` (`0x1804695C0`, §35); property-name and `!important` rules from `ParseOneDeclaration`/`ParseOneValueCore` (`0x18036D7A0`/`0x18036E0F0`, §36). Rest: portable selector/declaration/stylesheet parser layered on the RE-VERIFIED tokenizer (§9.4). |
 | `lib/dom.cpp` | SPEC-ONLY | Portable DOM per the HTML specification (§9.5). |
-| `lib/html_parser.cpp` | PARTIAL | DLL: DOCTYPE classification from §33 (`CMarkupVersion` predicates at `0x1804D7E20`/`0x1804D7D98`, quirky IDs from `0x18041C460`); `<a>`/`<form>` start-tag rules from `StartAnchor`/`HandleStartForm` (`0x18018E610`/`0x18018AE60`, §37); adoption-agency inner-loop cap and foster decision from `AdoptionAgencyAlgorithm` (`0x18018E770`, §38). Rest: portable HTML5 tree constructor (§9.5). |
+| `lib/html_parser.cpp` | PARTIAL | DLL: DOCTYPE classification from §33 (`CMarkupVersion` predicates at `0x1804D7E20`/`0x1804D7D98`, quirky IDs from `0x18041C460`); `<a>`/`<form>` start-tag rules from `StartAnchor`/`HandleStartForm` (`0x18018E610`/`0x18018AE60`, §37); adoption-agency inner-loop cap and foster decision from `AdoptionAgencyAlgorithm` (`0x18018E770`, §38); end-tag paths for `</br>`/`</body>`/`</html>` (`0x18031EF60`/`0x1804C66A0`/`0x18031CA90`, §39). Rest: portable HTML5 tree constructor (§9.5). |
 | `lib/style.cpp` | SPEC-ONLY | Portable cascade (§9.6); consumes `CColorValue`, which is RE-VERIFIED. |
 | `lib/layout.cpp` | SPEC-ONLY | Portable block/inline/table/flex/positioning layout (§9.7). |
 | `lib/render.cpp` | SPEC-ONLY | Portable software rasterizer, PNG/PPM writers (§9.8). |
@@ -1633,3 +1633,33 @@ needs a table-related element directly below the formatting element, and the
 table-context stack clearing makes that state hard to reach.
 
 Not ported: the missing early returns.
+
+## 39. InBody end tags: `</br>`, `</body>`, `</html>`
+
+Target: `edgehtml.dll` 11.00.17763.9623 (same SHA-256 as §9). Reused database:
+`../source-material/ida/work/edgehtml.i64`. Dump (with a forced disassembly for
+`EndBrToken`): `../source-material/ida/work/edgehtml.endtags.pseudocode.txt`.
+
+| Function | Address | Reconstruction |
+|---|---|---|
+| `CInBodyInsertionMode::EndBrToken` | `0x18031EF60` | `lib/html_parser.cpp` end tag `br` |
+| `CInBodyInsertionMode::EndBodyToken` | `0x1804C66A0` | end tag `body` |
+| `CInBodyInsertionMode::EndHtmlToken` | `0x18031CA90` | end tag `html` |
+
+Recovered behaviour:
+
+* `EndBrToken` is not a noreturn thunk (Hex-Rays had failed on it): the
+  disassembly shows `ParseError(1522)` at `0x18031EF87`, then
+  `CreateEmptyElementAfterReconstruct` with an empty tag record. It is the
+  `<br>` start-tag behaviour preceded by a parse error.
+* `EndBodyToken` zeroes a flag, reports `1509` when `body` is not in scope,
+  walks the open stack reporting `1521` for elements outside the allowed set
+  when parse-error checking is enabled, then sets the insertion mode to
+  after-body. Unlike the specification, it does **not** ignore the token when
+  `body` is out of scope.
+* `EndHtmlToken` calls `EndBodyToken` and, on success with the flag clear, sets
+  the tree constructor's reprocess byte (`+105`).
+
+Ported: the `</br>` parse error, and the unconditional switch to after-body for
+`</body>`/`</html>` (an error is recorded when `body` is out of scope). Tests
+assert the inserted `<br>` and the recorded error.

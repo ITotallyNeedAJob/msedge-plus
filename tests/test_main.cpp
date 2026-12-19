@@ -1901,6 +1901,14 @@ void test_html_parser() {
   CHECK(forms.size() == 2);
   CHECK(forms[1]->parent() == forms[0]);
 
+  // EndBrToken (0x18031EF60) records a parse error, then inserts <br>.
+  {
+    HtmlParser br_parser;
+    auto br_doc = br_parser.parse(u"<p>a</br>b");
+    CHECK(br_doc->query_selector(u"br") != nullptr);
+    CHECK(!br_parser.tree_errors().empty());
+  }
+
   // Rawtext, RCDATA and script data state switching.
   auto raw = parse_html(
       u"<style>a > b { color: red; }</style>"

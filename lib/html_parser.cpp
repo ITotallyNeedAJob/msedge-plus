@@ -1336,15 +1336,13 @@ struct HtmlParser::Impl {
     if (token.type == HtmlTokenType::EndTag) {
       const u16string& tag = token.data;
       if (tag == u"template") return handle_in_head(token);
-      if (tag == u"body") {
-        if (!has_in_scope(u"body")) return false;
+      if (tag == u"body" || tag == u"html") {
+        // EndBodyToken (0x1804C66A0): a missing body in scope is a parse
+        // error, but EdgeHTML still switches to the after-body mode. For
+        // </html>, EndHtmlToken (0x18031CA90) then reprocesses the token.
+        if (!has_in_scope(u"body")) error(u"body end tag not in scope");
         mode_ = Mode::AfterBody;
-        return false;
-      }
-      if (tag == u"html") {
-        if (!has_in_scope(u"body")) return false;
-        mode_ = Mode::AfterBody;
-        return true;
+        return tag == u"html";
       }
       if (contains_tag(tag, {u"address", u"article", u"aside", u"blockquote",
                              u"button", u"center", u"details", u"dialog",
@@ -1415,6 +1413,9 @@ struct HtmlParser::Impl {
         return false;
       }
       if (tag == u"br") {
+        // EndBrToken (0x18031EF60): parse error, then the <br> start-tag
+        // behaviour (CreateEmptyElementAfterReconstruct).
+        error(u"end tag br");
         HtmlToken br;
         br.type = HtmlTokenType::StartTag;
         br.data = u"br";
