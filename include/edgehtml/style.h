@@ -82,6 +82,8 @@ enum class Display {
   TableRowGroup,
   Flex,
   InlineFlex,
+  Grid,
+  InlineGrid,
 };
 
 enum class Position { Static, Relative, Absolute, Fixed };
@@ -98,6 +100,15 @@ enum class ListStyleType { Disc, Circle, Square, Decimal, None };
 enum class FontStyle { Normal, Italic, Oblique };
 enum class VerticalAlign { Baseline, Top, Middle, Bottom };
 enum class BackgroundSize { Auto, Cover, Contain, Explicit };
+
+// One track of a grid-template-* list. `Fixed` covers lengths and percentages,
+// `Fr` is the flexible fraction unit, and `Auto` is content-sized.
+struct GridTrack {
+  enum class Kind { Auto, Fixed, Fr };
+  Kind kind = Kind::Auto;
+  Length size;
+  float fr = 1.0f;
+};
 
 struct ComputedStyle {
   Display display = Display::Inline;
@@ -153,6 +164,11 @@ struct ComputedStyle {
   float flex_shrink = 1.0f;
   Length flex_basis;
   Length gap;
+  // CSS Grid tracks. Placement is auto-flow row-major; explicit line/area
+  // placement is not modeled.
+  std::vector<GridTrack> grid_template_columns;
+  std::vector<GridTrack> grid_template_rows;
+  Length grid_auto_rows;
   int justify_content = 0;  // 0 start, 1 center, 2 end, 3 space-between, 4 space-around
   int align_items = 0;      // 0 stretch, 1 start, 2 center, 3 end
   FloatMode float_mode = FloatMode::None;
@@ -171,7 +187,8 @@ struct ComputedStyle {
   }
   bool is_block_level() const {
     return display == Display::Block || display == Display::ListItem ||
-           display == Display::Flex || display == Display::Table ||
+           display == Display::Flex || display == Display::Grid ||
+           display == Display::Table ||
            display == Display::TableRow || display == Display::TableCell ||
            display == Display::TableRowGroup;
   }

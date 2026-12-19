@@ -35,6 +35,7 @@ enum class BoxType {
   TableRow,
   TableCell,
   Flex,
+  Grid,
   ListItem,
   Replaced,
 };

@@ -52,6 +52,7 @@ bool is_block_level_box(const LayoutBox* box) {
     case BoxType::Block:
     case BoxType::ListItem:
     case BoxType::Flex:
+    case BoxType::Grid:
     case BoxType::Table:
     case BoxType::TableRowGroup:
     case BoxType::TableRow:
@@ -78,6 +79,7 @@ const char* box_type_name(BoxType type) {
     case BoxType::TableRow: return "TableRow";
     case BoxType::TableCell: return "TableCell";
     case BoxType::Flex: return "Flex";
+    case BoxType::Grid: return "Grid";
     case BoxType::ListItem: return "ListItem";
     case BoxType::Replaced: return "Replaced";
   }
@@ -141,10 +143,12 @@ struct LayoutEngine::Impl {
     switch (style.display) {
       case Display::Inline: box->type = BoxType::Inline; break;
       case Display::InlineBlock:
-      case Display::InlineFlex: box->type = BoxType::InlineBlock; break;
+      case Display::InlineFlex:
+      case Display::InlineGrid: box->type = BoxType::InlineBlock; break;
       case Display::Block: box->type = BoxType::Block; break;
       case Display::ListItem: box->type = BoxType::ListItem; break;
       case Display::Flex: box->type = BoxType::Flex; break;
+      case Display::Grid: box->type = BoxType::Grid; break;
       case Display::Table: box->type = BoxType::Table; break;
       case Display::TableRowGroup: box->type = BoxType::TableRowGroup; break;
       case Display::TableRow: box->type = BoxType::TableRow; break;
@@ -239,7 +243,7 @@ struct LayoutEngine::Impl {
         box->type == BoxType::TableRowGroup || box->type == BoxType::Replaced) {
       return;
     }
-    if (box->type == BoxType::Flex) {
+    if (box->type == BoxType::Flex || box->type == BoxType::Grid) {
       std::vector<std::unique_ptr<LayoutBox>> out;
       std::unique_ptr<LayoutBox> anon;
       auto flush = [&]() {
@@ -250,6 +254,16 @@ struct LayoutEngine::Impl {
       };
       for (auto& child : box->children) {
         if (child->type == BoxType::Text) {
+          // White-space-only text runs do not generate flex/grid items.
+          bool blank = true;
+          for (char16_t c : child->text) {
+            if (c != u' ' && c != u'\t' && c != u'\r' && c != u'\n' &&
+                c != u'\f') {
+              blank = false;
+              break;
+            }
+          }
+          if (blank) continue;
           if (!anon) anon = make_anonymous_block(box);
           anon->children.push_back(std::move(child));
         } else {
@@ -1281,6 +1295,209 @@ struct LayoutEngine::Impl {
     return max_outer_h;
   }
 
+  // Resolves a track list against `available` space: fixed tracks first,
+  // then `fr` tracks share the remaining space (or auto tracks share it when
+  // no fraction is present).
+  void resolve_grid_tracks(const std::vector<GridTrack>& tracks,
+                           float available, float font_size,
+                           std::vector<float>* sizes) const {
+    sizes->assign(tracks.size(), 0.0f);
+    float fixed_total = 0.0f;
+    float fr_sum = 0.0f;
+    int auto_count = 0;
+    for (std::size_t i = 0; i < tracks.size(); ++i) {
+      const GridTrack& track = tracks[i];
+      if (track.kind == GridTrack::Kind::Fixed) {
+        (*sizes)[i] = std::max(
+            0.0f, track.size.resolve(available, font_size, root_font_size_,
+                                     vp_w_, vp_h_));
+        fixed_total += (*sizes)[i];
+      } else if (track.kind == GridTrack::Kind::Fr) {
+        fr_sum += track.fr;
+      } else {
+        ++auto_count;
+      }
+    }
+    const float remaining = std::max(0.0f, available - fixed_total);
+    if (fr_sum > 0.0f) {
+      for (std::size_t i = 0; i < tracks.size(); ++i)
+        if (tracks[i].kind == GridTrack::Kind::Fr)
+          (*sizes)[i] = remaining * tracks[i].fr / fr_sum;
+    } else if (auto_count > 0 && remaining > 0.0f) {
+      for (std::size_t i = 0; i < tracks.size(); ++i)
+        if (tracks[i].kind == GridTrack::Kind::Auto)
+          (*sizes)[i] = remaining / static_cast<float>(auto_count);
+    }
+  }
+
+  // ---- Grid container layout ----
+  float layout_grid(LayoutBox* box) {
+    const float x0 = box->content_box.x;
+    const float y0 = box->content_box.y;
+    const float inner_w = box->content_box.w;
+    const float inner_h = box->content_box.h;
+    const bool has_height = !box->style.height.is_auto();
+    const float gap = box->style.gap.is_auto()
+                          ? 0.0f
+                          : resolve_len(box->style.gap, inner_w, box->style);
+    LayoutBox* saved_positioned = current_positioned_;
+    if (box->style.position != Position::Static) current_positioned_ = box;
+
+    std::vector<LayoutBox*> items;
+    for (auto& cp : box->children) {
+      LayoutBox* item = cp.get();
+      if (item->style.position == Position::Absolute ||
+          item->style.position == Position::Fixed) {
+        item->out_of_flow = true;
+        item->is_absolute = true;
+        AbsItem abs;
+        abs.box = item;
+        abs.containing_block = item->style.position == Position::Fixed
+                                   ? nullptr
+                                   : current_positioned_;
+        abs.static_x = x0;
+        abs.static_y = y0;
+        abs_items_.push_back(abs);
+      } else {
+        items.push_back(item);
+      }
+    }
+
+    std::vector<GridTrack> columns = box->style.grid_template_columns;
+    if (columns.empty()) columns.push_back(GridTrack{});
+    const float column_gaps = gap * static_cast<float>(columns.size() - 1);
+    std::vector<float> widths;
+    resolve_grid_tracks(columns,
+                        std::max(0.0f, inner_w - column_gaps),
+                        box->style.font_size, &widths);
+
+    const std::size_t column_count = columns.size();
+    const std::size_t row_count =
+        items.empty() ? 0 : (items.size() + column_count - 1) / column_count;
+
+    // First pass: place each item in its cell width and measure row heights.
+    std::vector<float> row_heights(row_count, 0.0f);
+    for (std::size_t idx = 0; idx < items.size(); ++idx) {
+      LayoutBox* item = items[idx];
+      const std::size_t col = idx % column_count;
+      const std::size_t row = idx / column_count;
+      ComputedStyle& s = item->style;
+      const float cw = widths[col];
+      const float ml = margin_value(s, 3, cw);
+      const float mr = margin_value(s, 1, cw);
+      const float pl = resolve_len(s.padding[3], cw, s);
+      const float pr = resolve_len(s.padding[1], cw, s);
+      const float bl = resolve_len(s.border_width[3], cw, s);
+      const float br = resolve_len(s.border_width[1], cw, s);
+      const float border_w = std::max(0.0f, cw - ml - mr);
+      const float content_w = std::max(0.0f, border_w - pl - pr - bl - br);
+      const Length saved_width = s.width;
+      const BoxSizing saved_bs = s.box_sizing;
+      const Length saved_ml = s.margin[3];
+      const Length saved_mr = s.margin[1];
+      if (s.width.is_auto()) {
+        s.width = Length::px(content_w);
+        s.box_sizing = BoxSizing::ContentBox;
+      }
+      if (s.margin[3].is_auto()) s.margin[3] = Length::px(0.0f);
+      if (s.margin[1].is_auto()) s.margin[1] = Length::px(0.0f);
+      layout_block_box(item, x0, cw, y0, 0.0f, false);
+      s.width = saved_width;
+      s.box_sizing = saved_bs;
+      s.margin[3] = saved_ml;
+      s.margin[1] = saved_mr;
+      const float outer_h = item->margin[0] + item->border_box.h + item->margin[2];
+      row_heights[row] = std::max(row_heights[row], outer_h);
+    }
+
+    // Explicit template rows: fixed lengths apply; fraction rows share the
+    // container height when it is definite. Implicit rows honor auto-rows.
+    const std::vector<GridTrack>& template_rows = box->style.grid_template_rows;
+    float fr_rows_sum = 0.0f;
+    for (std::size_t r = 0; r < row_count; ++r) {
+      if (r < template_rows.size()) {
+        const GridTrack& track = template_rows[r];
+        if (track.kind == GridTrack::Kind::Fixed) {
+          row_heights[r] = std::max(
+              0.0f, track.size.resolve(has_height ? inner_h : 0.0f,
+                                       box->style.font_size, root_font_size_,
+                                       vp_w_, vp_h_));
+        } else if (track.kind == GridTrack::Kind::Fr) {
+          fr_rows_sum += track.fr;
+        }
+      } else if (!box->style.grid_auto_rows.is_auto()) {
+        row_heights[r] = std::max(
+            0.0f, resolve_len(box->style.grid_auto_rows,
+                              has_height ? inner_h : 0.0f, box->style));
+      }
+    }
+    const float row_gaps =
+        gap * (row_count > 0 ? static_cast<float>(row_count - 1) : 0.0f);
+    if (has_height && fr_rows_sum > 0.0f) {
+      float consumed = 0.0f;
+      for (std::size_t r = 0; r < row_count; ++r) {
+        const bool is_fr =
+            r < template_rows.size() &&
+            template_rows[r].kind == GridTrack::Kind::Fr;
+        if (!is_fr) consumed += row_heights[r];
+      }
+      const float remaining = std::max(0.0f, inner_h - consumed - row_gaps);
+      for (std::size_t r = 0; r < row_count; ++r) {
+        if (r < template_rows.size() &&
+            template_rows[r].kind == GridTrack::Kind::Fr)
+          row_heights[r] = remaining * template_rows[r].fr / fr_rows_sum;
+      }
+    }
+
+    float total_h = 0.0f;
+    for (float h : row_heights) total_h += h;
+    total_h += row_gaps;
+
+    std::vector<float> column_offsets(column_count, 0.0f);
+    float x = x0;
+    for (std::size_t c = 0; c < column_count; ++c) {
+      column_offsets[c] = x;
+      x += widths[c] + gap;
+    }
+    std::vector<float> row_offsets(row_count, 0.0f);
+    float y = y0;
+    for (std::size_t r = 0; r < row_count; ++r) {
+      row_offsets[r] = y;
+      y += row_heights[r] + gap;
+    }
+
+    // Second pass: move items into their cells and stretch auto heights.
+    const int align = box->style.align_items;
+    for (std::size_t idx = 0; idx < items.size(); ++idx) {
+      LayoutBox* item = items[idx];
+      const std::size_t col = idx % column_count;
+      const std::size_t row = idx / column_count;
+      const float outer_h =
+          item->margin[0] + item->border_box.h + item->margin[2];
+      float target_y = row_offsets[row] + item->margin[0];
+      if (align == 2)
+        target_y = row_offsets[row] +
+                   std::max(0.0f, row_heights[row] - outer_h) * 0.5f +
+                   item->margin[0];
+      else if (align == 3)
+        target_y = row_offsets[row] +
+                   std::max(0.0f, row_heights[row] - outer_h) + item->margin[0];
+      shift_box(item, column_offsets[col] + item->margin[3] - item->border_box.x,
+                target_y - item->border_box.y);
+      if (align == 0 && item->style.height.is_auto()) {
+        const float target_border_h =
+            std::max(0.0f, row_heights[row] - item->margin[0] - item->margin[2]);
+        const float old_bh = item->border_box.h;
+        if (target_border_h > old_bh) {
+          item->border_box.h = target_border_h;
+          item->content_box.h += target_border_h - old_bh;
+        }
+      }
+    }
+    current_positioned_ = saved_positioned;
+    return total_h;
+  }
+
   // ---- Block box layout ----
   void layout_block_box(LayoutBox* box, float cb_x, float cb_width,
                         float border_y, float cb_height, bool shrink_to_fit) {
@@ -1377,6 +1594,9 @@ struct LayoutEngine::Impl {
     } else if (box->type == BoxType::Flex || s.display == Display::Flex ||
                s.display == Display::InlineFlex) {
       auto_content_h = layout_flex(box);
+    } else if (box->type == BoxType::Grid || s.display == Display::Grid ||
+               s.display == Display::InlineGrid) {
+      auto_content_h = layout_grid(box);
     } else if (box->type == BoxType::Table) {
       auto_content_h = layout_table(box);
     } else if (box->type == BoxType::TableRowGroup ||

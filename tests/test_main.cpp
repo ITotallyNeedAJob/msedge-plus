@@ -2101,6 +2101,36 @@ void test_style_cascade() {
   CHECK(cbg->background_repeat_x && cbg->background_repeat_y);
   CHECK(near(cbg->background_color.a, 0.0f));
 
+  // Grid tracks: fr, fixed, percentage, auto, repeat() and gap.
+  auto doc6 = parse_html(
+      u"<html><head><style>"
+      u"#g { display: grid; gap: 10px;"
+      u"     grid-template-columns: 1fr 200px 25% auto;"
+      u"     grid-template-rows: repeat(2, 50px) auto; grid-auto-rows: 7px; }"
+      u"</style></head><body><div id=g></div></body></html>");
+  StyleEngine grid_engine(ctx);
+  grid_engine.add_stylesheet_text(doc6->query_selector(u"style")->text_content());
+  grid_engine.compute(doc6.get());
+  const ComputedStyle* gs = grid_engine.style_for(doc6->get_element_by_id(u"g"));
+  CHECK(gs != nullptr && gs->display == Display::Grid);
+  CHECK(gs->grid_template_columns.size() == 4);
+  CHECK(gs->grid_template_columns[0].kind == GridTrack::Kind::Fr &&
+        near(gs->grid_template_columns[0].fr, 1.0f));
+  CHECK(gs->grid_template_columns[1].kind == GridTrack::Kind::Fixed &&
+        gs->grid_template_columns[1].size.unit == Length::Unit::Px &&
+        near(gs->grid_template_columns[1].size.value, 200.0f));
+  CHECK(gs->grid_template_columns[2].kind == GridTrack::Kind::Fixed &&
+        gs->grid_template_columns[2].size.is_percent() &&
+        near(gs->grid_template_columns[2].size.value, 25.0f));
+  CHECK(gs->grid_template_columns[3].kind == GridTrack::Kind::Auto);
+  CHECK(gs->grid_template_rows.size() == 3);
+  CHECK(gs->grid_template_rows[0].size.unit == Length::Unit::Px &&
+        near(gs->grid_template_rows[0].size.value, 50.0f));
+  CHECK(gs->grid_template_rows[2].kind == GridTrack::Kind::Auto);
+  CHECK(gs->grid_auto_rows.unit == Length::Unit::Px &&
+        near(gs->grid_auto_rows.value, 7.0f));
+  CHECK(gs->gap.unit == Length::Unit::Px && near(gs->gap.value, 10.0f));
+
   // Font metrics sanity.
   CHECK(near(font_char_advance(u'A', 16.0f), 9.6f));
   CHECK(near(font_text_width(u"abcd", 16.0f), 38.4f));
@@ -2356,6 +2386,22 @@ void test_renderer_and_page() {
   CHECK(result.pixels[20 * 100 + 0] == 0xFF0000FFu);
   CHECK(result.pixels[25 * 100 + 5] == 0xFFFFFFFFu);
   CHECK(result.pixels[32 * 100 + 0] == 0xFF0000FFu);
+
+  // CSS Grid: fixed + flexible columns, gaps and an implicit second row.
+  auto grid = render_html_to_page(
+      u"<html><head><style>body{margin:0}"
+      u"#g{display:grid;grid-template-columns:40px 1fr;gap:10px;width:90px}"
+      u"#g div{height:10px}"
+      u".r{background:#ff0000}.g{background:#00ff00}.b{background:#0000ff}"
+      u"</style></head><body><div id=g>"
+      u"<div class=r></div><div class=g></div><div class=b></div>"
+      u"</div></body></html>",
+      options);
+  CHECK(grid.pixels[5 * 100 + 10] == 0xFFFF0000u);   // row 0, column 0
+  CHECK(grid.pixels[5 * 100 + 55] == 0xFF00FF00u);   // row 0, column 1
+  CHECK(grid.pixels[25 * 100 + 10] == 0xFF0000FFu);  // row 1, column 0
+  CHECK(grid.pixels[5 * 100 + 45] == 0xFFFFFFFFu);   // column gap
+  CHECK(grid.pixels[15 * 100 + 10] == 0xFFFFFFFFu);  // row gap
 
   // Canvas background propagation from body.
   auto bg = render_html_to_page(

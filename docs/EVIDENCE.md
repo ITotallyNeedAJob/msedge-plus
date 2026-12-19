@@ -1187,3 +1187,27 @@ Tests cover longhand and shorthand parsing, repeat/no-repeat, keyword
 positioning, `cover` and explicit sizes, the load-images switch, and a
 Bubblewrap broker page that paints a same-origin background image while
 cross-origin URLs remain blocked.
+
+## 25. CSS Grid layout
+
+No new DLL behavior is claimed for this milestone. The style engine accepts
+`display: grid`/`inline-grid`, `grid-template-columns`/`grid-template-rows`
+(lengths, percentages, `fr`, `auto`/content keywords, bounded `repeat()`),
+`grid-auto-rows` and `gap`. Track lists are capped at 64 entries and `repeat()`
+nesting at four levels.
+
+The layout engine treats grid containers as block-level boxes and auto-places
+items row-major. Column tracks resolve fixed lengths first, then `fr` tracks
+share the remainder (or `auto` tracks share it when no fraction is present).
+Each item is laid out at its column width; row heights come from the tallest
+item, explicit template rows, `grid-auto-rows`, or a share of a definite
+container height for `fr` rows. Items are shifted into their cells and
+auto-height items stretch to the row by default; `align-items: center`/`end`
+are honored. White-space-only text runs no longer generate flex/grid items.
+Explicit line/area placement, named lines, `minmax()`, subgrid and masonry are
+not modeled, and `row-gap`/`column-gap` share the single stored gap.
+
+Tests cover track parsing (`fr`, fixed, percentage, auto, `repeat()`, gap),
+rendered pixel positions for fixed/`1fr` columns, column and row gaps, implicit
+rows, and a Bubblewrap broker page that paints two grid cells at their expected
+pixels.

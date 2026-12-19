@@ -207,6 +207,8 @@ def main(binary, tab_test, script_tests):
                     <img src=red.ppm><img src=redirect>
                     <img src='{a_url}/must-not-load'>
                     <div style="position:absolute;left:20px;top:20px;width:8px;height:8px;background-image:url(red.ppm)"></div>
+                    <div style="position:absolute;left:40px;top:20px;width:22px;height:10px;display:grid;grid-template-columns:10px 10px;gap:2px;grid-auto-rows:10px">
+                      <div style="background:#00ff00"></div><div style="background:#ff00ff"></div></div>
                     <script>document.body.textContent='should never run';</script>"""
                 media, payload = "text/html; charset=utf-8", html.encode()
             elif side == "B" and self.path == "/sub/tab-start":
@@ -395,6 +397,8 @@ def main(binary, tab_test, script_tests):
             pixel = pixel_reader(path)
             assert pixel(0, 0) == (255, 0, 0), "same-origin image did not paint"
             assert pixel(22, 22) == (255, 0, 0), "CSS background image did not load through the broker"
+            assert pixel(42, 22) == (0, 255, 0), "grid first cell did not paint"
+            assert pixel(54, 22) == (255, 0, 255), "grid second cell did not paint"
             assert pixel(100, 100) == (0, 0, 255), "stylesheet missing or wrong MIME stylesheet applied"
             assert seen == [("A", "/start"), ("B", "/sub/page"), ("B", "/sub/good.css"),
                             ("B", "/sub/wrong-type"), ("B", "/sub/red.ppm"),

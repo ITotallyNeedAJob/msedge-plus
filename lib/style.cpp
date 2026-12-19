@@ -683,6 +683,73 @@ void apply_background_repeat(ComputedStyle* s, const u16string& first,
       second != nullptr ? *second != u"no-repeat" : s->background_repeat_x;
 }
 
+constexpr std::size_t kGridTrackMax = 64;
+
+// Parses one grid track list (grid-template-columns/rows) starting at `i`.
+// Supports lengths/percentages, `fr`, `auto`/content keywords and a bounded
+// one-level `repeat()`; stops at a comma or closing parenthesis.
+void parse_grid_track_list(const SigTokens& toks, std::size_t& i,
+                           std::vector<GridTrack>* out, int depth) {
+  while (i < toks.size() && out->size() < kGridTrackMax) {
+    const CssToken* t = toks[i];
+    if (t->type == CssTokenType::Comma || t->type == CssTokenType::RParen)
+      break;
+    if (t->type == CssTokenType::Ident) {
+      // auto | min-content | max-content | subgrid | masonry: content-sized.
+      ++i;
+      out->push_back(GridTrack{});
+      continue;
+    }
+    if (t->type == CssTokenType::Dimension) {
+      const u16string unit = lower_u16(t->string);
+      if (unit == u"fr") {
+        const double v = t->get_numeric_double();
+        ++i;
+        if (v > 0.0 && v <= 1000000.0) {
+          GridTrack track;
+          track.kind = GridTrack::Kind::Fr;
+          track.fr = static_cast<float>(v);
+          out->push_back(track);
+        }
+        continue;
+      }
+    }
+    if (t->is_function(u"repeat") && depth < 4) {
+      ++i;
+      int count = 1;
+      if (i < toks.size() && toks[i]->type == CssTokenType::Number) {
+        count = static_cast<int>(toks[i]->get_numeric_double());
+        ++i;
+      }
+      count = std::clamp(count, 0, 64);
+      if (i < toks.size() && toks[i]->type == CssTokenType::Comma) ++i;
+      std::vector<GridTrack> repeated;
+      while (i < toks.size() && toks[i]->type != CssTokenType::RParen &&
+             repeated.size() < kGridTrackMax) {
+        const std::size_t before = repeated.size();
+        parse_grid_track_list(toks, i, &repeated, depth + 1);
+        if (repeated.size() == before) ++i;  // no progress: skip one token
+      }
+      if (i < toks.size() && toks[i]->type == CssTokenType::RParen) ++i;
+      for (int k = 0; k < count && out->size() < kGridTrackMax; ++k)
+        for (const GridTrack& track : repeated) {
+          if (out->size() >= kGridTrackMax) break;
+          out->push_back(track);
+        }
+      continue;
+    }
+    Length l;
+    if (parse_length_at(toks, i, &l, false, true, false)) {
+      GridTrack track;
+      track.kind = GridTrack::Kind::Fixed;
+      track.size = l;
+      out->push_back(track);
+      continue;
+    }
+    ++i;
+  }
+}
+
 void apply_property(ComputedStyle& s, const u16string& prop,
                     const std::vector<CssToken>& value,
                     const ComputedStyle* parent, const StyleContext& ctx,
@@ -733,6 +800,8 @@ void apply_property(ComputedStyle& s, const u16string& prop,
         s.display = kw == u"table-caption" ? Display::Block : Display::None;
       else if (kw == u"flex") s.display = Display::Flex;
       else if (kw == u"inline-flex") s.display = Display::InlineFlex;
+      else if (kw == u"grid") s.display = Display::Grid;
+      else if (kw == u"inline-grid") s.display = Display::InlineGrid;
       else if (kw == u"inherit" && parent != nullptr)
         s.display = parent->display;
       else if (kw == u"initial") s.display = Display::Inline;
@@ -1318,6 +1387,31 @@ void apply_property(ComputedStyle& s, const u16string& prop,
     std::size_t i = 0;
     if (parse_length_at(toks, i, &l, false, true, false)) {
       s.gap = l;
+    }
+    return;
+  }
+  if (prop == u"grid-template-columns" || prop == u"grid-template-rows") {
+    std::vector<GridTrack> tracks;
+    std::size_t i = 0;
+    const bool none = toks.size() == 1 &&
+                      toks[0]->type == CssTokenType::Ident &&
+                      ieq(toks[0]->string, u"none");
+    if (!none) parse_grid_track_list(toks, i, &tracks, 0);
+    if (prop == u"grid-template-columns")
+      s.grid_template_columns = std::move(tracks);
+    else
+      s.grid_template_rows = std::move(tracks);
+    return;
+  }
+  if (prop == u"grid-auto-rows") {
+    Length l;
+    std::size_t i = 0;
+    if (toks.size() == 1 && toks[0]->type == CssTokenType::Ident &&
+        ieq(toks[0]->string, u"auto")) {
+      s.grid_auto_rows = Length::auto_length();
+    } else if (parse_length_at(toks, i, &l, false, true, false) &&
+               i == toks.size()) {
+      s.grid_auto_rows = l;
     }
     return;
   }
