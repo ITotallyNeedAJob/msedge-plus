@@ -7,6 +7,7 @@
 #include <string>
 #include <vector>
 
+#include "edgehtml/form.h"
 #include "edgehtml/net.h"
 
 namespace edgehtml {
@@ -14,6 +15,13 @@ namespace edgehtml {
 struct ContentLink {
   std::uint32_t left, top, right, bottom;  // half-open, in document pixels
   std::string url;
+};
+
+struct ContentFormAction {
+  std::uint32_t left, top, right, bottom;  // submit control, document pixels
+  std::string method;  // uppercase GET or POST
+  std::string url;     // final GET URL or POST action URL
+  std::string body;    // URL-encoded body for POST; empty for GET
 };
 
 struct ContentAnchor {
@@ -29,6 +37,7 @@ struct ContentFrame {
   std::uint32_t content_height = 0;
   std::string title;
   std::vector<ContentLink> links;
+  std::vector<ContentFormAction> forms;
   std::vector<ContentAnchor> anchors;
   std::vector<std::uint32_t> pixels;
 };
@@ -41,6 +50,7 @@ struct RemoteScriptUpdate {
   std::optional<ContentFrame> frame;
   std::optional<unsigned> next_timer_ms;
   bool default_prevented = false;
+  std::optional<FormSubmission> form_submission;
 };
 
 // One process/DOM per selected remote document. The caller owns the broker

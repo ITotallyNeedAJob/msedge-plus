@@ -39,13 +39,30 @@ def pixel_reader(path):
 
 def main(binary, tab_test, script_tests):
     seen = []
+    posts = []
     pcm = b"P3\n1 1\n255\n255 0 0\n"
 
     class Handler(http.server.BaseHTTPRequestHandler):
         def log_message(self, *_):
             pass
 
+        def do_POST(self):
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+            except (TypeError, ValueError):
+                length = -1
+            if length < 0 or length > 256 * 1024:
+                self.send_response(413)
+                self.end_headers()
+                return
+            body = self.rfile.read(length) if length else b""
+            posts.append((self.path, body.decode("utf-8", "replace")))
+            self._serve()
+
         def do_GET(self):
+            self._serve()
+
+        def _serve(self):
             side = self.server.side
             seen.append((side, self.path))
             status = 200
@@ -235,6 +252,59 @@ def main(binary, tab_test, script_tests):
                 status, media, payload = 404, "text/plain; charset=utf-8", b"missing"
             elif side == "B" and self.path == "/sub/fetch-after-click":
                 media, payload = "text/plain; charset=utf-8", b"after-fetch"
+            elif side == "B" and self.path == "/sub/form-start":
+                media = "text/html; charset=utf-8"
+                payload = f"""<title>Form isolated</title>
+                    <style>html,body{{margin:0;background:#ffffff}}
+                    form{{margin:0;padding:0}}
+                    button{{display:block;height:32px;width:160px;margin:0;padding:0;border:0}}
+                    input{{display:none}}</style>
+                    <form action=/sub/form-result method=get>
+                      <input type=hidden name=q value='hello world'>
+                      <input type=hidden name=c value=1>
+                      <button>GetForm</button></form>
+                    <form action=/sub/form-post method=post>
+                      <input type=hidden name=n value=one>
+                      <input type=hidden name=u value='caf\u00e9'>
+                      <button>PostForm</button></form>
+                    <form action='{a_url}/steal' method=post>
+                      <input type=hidden name=secret value=1>
+                      <button>BadForm</button></form>
+                    <form action=/sub/form-post method=post enctype='multipart/form-data'>
+                      <input type=hidden name=m value=1>
+                      <button>MultiForm</button></form>""".encode()
+            elif side == "B" and self.path.startswith("/sub/form-result"):
+                media = "text/html; charset=utf-8"
+                payload = b"<title>Form got</title><p id=done>Got</p>"
+            elif side == "B" and self.path == "/sub/form-post":
+                media = "text/html; charset=utf-8"
+                payload = b"<title>Form posted</title><p id=done>Posted</p>"
+            elif side == "B" and self.path == "/sub/form-script":
+                media = "text/html; charset=utf-8"
+                payload = f"""<title>Form script</title>
+                    <style>body{{margin:0;background:#003300}}
+                    form{{margin:0;padding:0}}
+                    button{{display:block;height:32px;width:180px;margin:0;padding:0;border:0}}
+                    input{{display:none}}</style>
+                    <form action=/sub/form-post method=post>
+                      <input id=v name=v value=before>
+                      <button id=go>GoForm</button></form>
+                    <form action=/sub/form-post method=get>
+                      <input id=w name=w value=stay>
+                      <button id=prevent>PreventForm</button></form>
+                    <form action='{a_url}/steal' method=post>
+                      <button id=bad>BadForm</button></form>
+                    <script>
+                    var t = document.querySelector('title');
+                    document.getElementById('go').addEventListener('click', function () {{
+                      document.getElementById('v').value = 'caf\u00e9 & more';
+                    }});
+                    document.getElementById('prevent').addEventListener('click', function (e) {{
+                      e.preventDefault();
+                      t.textContent = 'Prevented';
+                      document.body.setAttribute('style', 'background:#880000;margin:0');
+                    }});
+                    </script>""".encode()
             elif side == "B" and self.path == "/sub/tab-next":
                 media, payload = "text/html", b"<title>Isolated next</title><p>Next page</p>"
             elif side == "B" and self.path == "/sub/tab-assets.css":
@@ -288,6 +358,17 @@ def main(binary, tab_test, script_tests):
             subprocess.run([str(no_helper), a_url + "/tabs", "--expect-no-helper"],
                            check=True, timeout=20)
             assert seen == [("A", "/tabs"), ("B", "/sub/tab-start")], seen
+            seen.clear()
+            posts.clear()
+            subprocess.run([tab_test, b_url + "/sub/form-start", "--forms-static"],
+                           check=True, timeout=20)
+            assert seen == [("B", "/sub/form-start"),
+                            ("B", "/sub/form-result?q=hello+world&c=1"),
+                            ("B", "/sub/form-start"), ("B", "/sub/form-post"),
+                            ("B", "/sub/form-start")], seen
+            assert posts == [("/sub/form-post", "n=one&u=caf%C3%A9")], posts
+            print("Static isolated forms submitted bounded same-origin GET/POST data and "
+                  "rejected cross-origin and multipart submissions.", flush=True)
             if script_tests == "1":
                 seen.clear()
                 subprocess.run([tab_test, b_url + "/scripted", "--scripts", a_url + "/scripted"],
@@ -318,6 +399,16 @@ def main(binary, tab_test, script_tests):
                                 ("B", "/sub/fetch-after-click")], seen
                 print("Fetch broker served same-origin JSON/text/404 and denied cross-origin, "
                       "redirect, and POST requests; click-handler fetch repainted.")
+                seen.clear()
+                posts.clear()
+                subprocess.run([tab_test, b_url + "/sub/form-script", "--forms-script"],
+                               check=True, timeout=24)
+                assert seen == [("B", "/sub/form-script"), ("B", "/sub/form-post"),
+                                ("B", "/sub/form-script")], seen
+                assert posts == [("/sub/form-post", "v=caf%C3%A9+%26+more")], posts
+                print("Scripted isolated form: click handler mutation was encoded in a bounded POST, "
+                      "preventDefault cancelled navigation, and cross-origin submission was blocked.",
+                      flush=True)
         finally:
             for server in (a, b):
                 server.shutdown()

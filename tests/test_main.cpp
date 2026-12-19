@@ -28,6 +28,7 @@
 #include "edgehtml/dom.h"
 #include "edgehtml/detail/sandbox_wire.h"
 #include "edgehtml/edgeiso_policy.h"
+#include "edgehtml/form.h"
 #include "edgehtml/command_line.h"
 #include "edgehtml/html_parser.h"
 #include "edgehtml/html_tokenizer.h"
@@ -2534,6 +2535,214 @@ bool click_box(BrowserTab& tab, const LayoutBox& box, const Node& target) {
   return false;
 }
 
+void test_form_submission() {
+  CHECK(form_urlencode(u"hello world") == "hello+world");
+  CHECK(form_urlencode(u"a+b&c=d*e~f") == "a%2Bb%26c%3Dd*e%7Ef");
+  CHECK(form_urlencode(u"line1\nline2\r\nline3") == "line1%0D%0Aline2%0D%0Aline3");
+  CHECK(form_urlencode(u"h\u00e9") == "h%C3%A9");
+
+  HtmlParser parser;
+  auto doc = parser.parse(
+      u"<form id=f action='/submit' method=post>"
+      u"<input name=a value=x>"
+      u"<input type=hidden name=h value=1>"
+      u"<input id=c type=checkbox name=c checked>"
+      u"<input type=checkbox name=u>"
+      u"<input type=radio name=r value=r1 checked>"
+      u"<input type=radio name=r value=r2>"
+      u"<textarea id=t name=t>line1\nline2</textarea>"
+      u"<select id=s name=s><option value=o1>One</option><option value=o2 selected>Two</option></select>"
+      u"<select name=m multiple><option selected>a</option><option selected value=b>B</option></select>"
+      u"<select name=mn multiple><option>n1</option></select>"
+      u"<input disabled name=dis value=no>"
+      u"<fieldset disabled><legend><input name=legend value=yes></legend>"
+      u"<input name=fs value=no></fieldset>"
+      u"<button id=go type=submit name=go value=send>Send</button>"
+      u"<input id=pic type=image name=pic>"
+      u"<button type=reset name=reset value=no>Reset</button>"
+      u"<input type=button name=btn value=no>"
+      u"<input type=file name=upload>"
+      u"</form>"
+      u"<form id=g action='/search?old=1#frag' method=get>"
+      u"<input name=q value='a b'><button id=gob>Go</button></form>"
+      u"<form id=f2 action='/base' method=get><input name=x value=1>"
+      u"<button id=ov type=submit formaction='/over?keep=0' formmethod=post name=s value=1>Over</button></form>"
+      u"<form id=bad action='https://other.test/steal' method=post>"
+      u"<input name=secret value=1><button id=badb>Bad</button></form>"
+      u"<form id=multipart action='/upload' method=post enctype='multipart/form-data'>"
+      u"<input name=x value=1><button>Multi</button></form>");
+  const std::string document_url = "https://example.test/form/page";
+  Node* form = doc->get_element_by_id(u"f");
+  Node* go = doc->get_element_by_id(u"go");
+  CHECK(form && go && is_submit_control(*go) && form_owner(*go, *doc) == form);
+  CHECK(form_control_value(*doc->get_element_by_id(u"t")) == u"line1\nline2");
+  CHECK(form_control_value(*doc->get_element_by_id(u"s")) == u"o2");
+  CHECK(form_control_value(*doc->query_selector(u"select[name=mn]")).empty());
+  CHECK(form_control_value(*doc->get_element_by_id(u"c")) == u"on");
+
+  std::string error;
+  auto post = build_form_submission(*doc, *form, go, document_url);
+  CHECK(!post.valid && post.error.find("File uploads") != std::string::npos);
+  // A file input with a name blocks submission until file selection exists.
+  Node* upload = doc->query_selector(u"input[name=upload]");
+  CHECK(upload != nullptr);
+  CHECK(upload && upload->remove_attribute(u"name"));
+  post = build_form_submission(*doc, *form, go, document_url);
+  CHECK(post.valid);
+  CHECK(post.method == "POST" && post.url == "https://example.test/submit");
+  CHECK(post.body == "a=x&h=1&c=on&r=r1&t=line1%0D%0Aline2&s=o2&m=a&m=b"
+                     "&legend=yes&go=send");
+  CHECK(validate_form_submission(post, document_url, &error));
+  auto without = build_form_submission(*doc, *form, nullptr, document_url);
+  CHECK(without.valid && without.body == "a=x&h=1&c=on&r=r1&t=line1%0D%0Aline2&s=o2&m=a&m=b&legend=yes");
+  auto image = build_form_submission(*doc, *form, doc->get_element_by_id(u"pic"), document_url, 7, 9);
+  CHECK(image.valid && image.body.find("pic.x=7&pic.y=9") != std::string::npos);
+
+  Node* get_form = doc->get_element_by_id(u"g");
+  auto get = build_form_submission(*doc, *get_form, doc->get_element_by_id(u"gob"), document_url);
+  CHECK(get.valid && get.method == "GET" && get.body.empty());
+  CHECK(get.url == "https://example.test/search?q=a+b#frag");
+  CHECK(validate_form_submission(get, document_url));
+
+  Node* override_form = doc->get_element_by_id(u"f2");
+  auto over = build_form_submission(*doc, *override_form, doc->get_element_by_id(u"ov"), document_url);
+  CHECK(over.valid && over.method == "POST" && over.url == "https://example.test/over?keep=0" &&
+        over.body == "x=1&s=1");
+
+  Node* bad_form = doc->get_element_by_id(u"bad");
+  auto bad = build_form_submission(*doc, *bad_form, doc->get_element_by_id(u"badb"), document_url);
+  CHECK(bad.valid && !validate_form_submission(bad, document_url, &error) &&
+        error.find("Cross-origin") != std::string::npos);
+  Node* multipart = doc->get_element_by_id(u"multipart");
+  auto multi = build_form_submission(*doc, *multipart, nullptr, document_url);
+  CHECK(!multi.valid && multi.error.find("Unsupported form enctype") != std::string::npos);
+  multipart->set_attribute(u"enctype", u"text/plain");
+  CHECK(!build_form_submission(*doc, *multipart, nullptr, document_url).valid);
+  multipart->set_attribute(u"method", u"dialog");
+  multipart->set_attribute(u"enctype", u"application/x-www-form-urlencoded");
+  CHECK(!build_form_submission(*doc, *multipart, nullptr, document_url).valid);
+
+  FormSubmission invalid = post;
+  invalid.content_type = "text/plain";
+  CHECK(!validate_form_submission(invalid, document_url, &error));
+  invalid = post;
+  invalid.url = "https://user@example.test/submit";
+  CHECK(!validate_form_submission(invalid, document_url, &error));
+  invalid = post;
+  invalid.body = "a=%ZZ";
+  CHECK(!validate_form_submission(invalid, document_url, &error));
+  invalid = post;
+  invalid.body = std::string(kFormBodyMax + 1, 'a');
+  CHECK(!validate_form_submission(invalid, document_url, &error));
+  invalid = post;
+  invalid.body.clear();
+  for (std::size_t i = 0; i <= kFormFieldMax; ++i)
+    invalid.body += (i ? "&a=" : "a=");
+  CHECK(!validate_form_submission(invalid, document_url, &error));
+  CHECK(!valid_form_urlencoded("a=%2"));
+
+  FormSubmission local;
+  local.valid = true;
+  local.method = "GET";
+  local.url = "file:///tmp/page.html?q=1";
+  local.content_type = "application/x-www-form-urlencoded";
+  CHECK(validate_form_submission(local, "file:///tmp/page.html"));
+  local.url = "file:///tmp/other.html";
+  CHECK(!validate_form_submission(local, "file:///tmp/page.html"));
+  local.url = "file:///tmp/page.html";
+  local.method = "POST";
+  CHECK(!validate_form_submission(local, "file:///tmp/page.html"));
+  local.method = "GET";
+  CHECK(!validate_form_submission(local, "file://remote.test/tmp/page.html"));
+
+  // Native same-origin GET and POST form navigation through BrowserTab.
+  struct SeenRequest {
+    std::string url, method, body, content_type;
+  };
+  std::vector<SeenRequest> seen;
+  BrowserTab tab;
+  tab.resize(420, 320);
+  tab.fetcher().set_transport([&](const std::string& url, const NetRequestOptions& options,
+                                  NetResponse* out) {
+    std::string content_type;
+    for (const auto& h : options.headers)
+      if (h.name == "Content-Type") content_type = h.value;
+    seen.push_back({url, options.method, options.body, content_type});
+    out->ok = true;
+    out->final_url = url;
+    out->content_type = "text/html; charset=utf-8";
+    if (url == "https://example.test/form") {
+      out->body =
+          "<title>Form page</title>"
+          "<form action='/result' method='get'><input name=q value='hello world'>"
+          "<input type=checkbox name=c checked><button id=get type=submit>GoGet</button></form>"
+          "<form action='/post' method='post'><textarea name=t>x&amp;y</textarea>"
+          "<input name=n value=one><button id=post name=b value=go>GoPost</button></form>"
+          "<form action='https://other.test/steal' method='post'><button id=bad>Bad</button></form>"
+          "<form action='/post' method='post' enctype='multipart/form-data'>"
+          "<button id=multi>Multi</button></form>";
+    } else if (url.rfind("https://example.test/result?", 0) == 0) {
+      out->body = "<title>GET result</title><p id=done>Got</p>";
+    } else if (url == "https://example.test/post" && options.method == "POST") {
+      out->body = "<title>POST result</title><p id=done>Posted</p>";
+    } else {
+      out->body = "<title>Unexpected</title>";
+    }
+    return true;
+  });
+  CHECK(tab.navigate("https://example.test/form"));
+  auto* get_button = tab.document()->get_element_by_id(u"get");
+  CHECK(get_button && tab.frame().layout_root && click_box(tab, *tab.frame().layout_root, *get_button));
+  CHECK(seen.size() == 2 && seen.back().method == "GET" && seen.back().body.empty());
+  CHECK(seen.back().url == "https://example.test/result?q=hello+world&c=on");
+  CHECK(tab.url() == "https://example.test/result?q=hello+world&c=on" && tab.title() == "GET result");
+  CHECK(tab.can_back());
+  CHECK(tab.back() && tab.title() == "Form page");
+  auto* post_button = tab.document()->get_element_by_id(u"post");
+  CHECK(post_button && tab.frame().layout_root && click_box(tab, *tab.frame().layout_root, *post_button));
+  CHECK(seen.size() == 4 && seen.back().method == "POST");
+  CHECK(seen.back().url == "https://example.test/post");
+  CHECK(seen.back().body == "t=x%26y&n=one&b=go");
+  CHECK(seen.back().content_type == "application/x-www-form-urlencoded");
+  CHECK(tab.url() == "https://example.test/post" && tab.title() == "POST result");
+  CHECK(tab.back() && tab.title() == "Form page");
+  const auto requests_before_bad = seen.size();
+  auto* bad_button = tab.document()->get_element_by_id(u"bad");
+  CHECK(bad_button && tab.frame().layout_root && click_box(tab, *tab.frame().layout_root, *bad_button));
+  CHECK(seen.size() == requests_before_bad && tab.url() == "https://example.test/form");
+  CHECK(tab.error().find("Cross-origin") != std::string::npos);
+  auto* multi_button = tab.document()->get_element_by_id(u"multi");
+  CHECK(multi_button && tab.frame().layout_root && click_box(tab, *tab.frame().layout_root, *multi_button));
+  CHECK(seen.size() == requests_before_bad && tab.error().find("enctype") != std::string::npos);
+
+#ifdef EDGEHTML_HAVE_CHAKRA
+  auto script_doc = parser.parse(
+      u"<form id=f><input id=i name=i value=old><input id=c type=checkbox name=c>"
+      u"<select id=s name=s><option value=a>A</option><option value=b>B</option></select>"
+      u"<textarea id=t name=t>old</textarea></form>"
+      u"<script>"
+      u"document.getElementById('i').value='new';"
+      u"document.getElementById('c').checked=true;"
+      u"document.getElementById('s').value='b';"
+      u"document.getElementById('t').value='next';"
+      u"document.title=document.getElementById('c').form.id;"
+      u"</script>");
+  PageScript script_host(*script_doc);
+  script_host.run_inline_scripts();
+  CHECK(script_host.last_error().empty());
+  CHECK(form_control_value(*script_doc->get_element_by_id(u"i")) == u"new");
+  CHECK(form_control_value(*script_doc->get_element_by_id(u"c")) == u"on");
+  CHECK(script_doc->get_element_by_id(u"c")->has_attribute(u"checked"));
+  CHECK(form_control_value(*script_doc->get_element_by_id(u"s")) == u"b");
+  CHECK(form_control_value(*script_doc->get_element_by_id(u"t")) == u"next");
+  auto* script_form = script_doc->get_element_by_id(u"f");
+  auto script_submit = build_form_submission(*script_doc, *script_form, nullptr,
+                                             "https://example.test/form");
+  CHECK(script_submit.valid &&
+        script_submit.url == "https://example.test/form?i=new&c=on&s=b&t=next");
+#endif
+}
+
 void test_browser_navigation() {
   BrowserTab tab;
   tab.resize(300, 150);
@@ -2646,12 +2855,17 @@ void test_content_frame_validation() {
   source.content_height = 640;
   source.title = "Remote page";
   source.links.push_back({0, 5, 100, 20, "https://example.test/next"});
+  source.forms.push_back({2, 24, 120, 48, "POST", "https://example.test/submit", "q=a+b&n=1"});
   source.anchors.push_back({610, "below"});
   auto wire = encode_frame(source);
   ContentFrame output;
   CHECK(decode_frame(wire, output));
   CHECK(output.width == 320 && output.height == 640 && output.title == "Remote page");
   CHECK(output.links.size() == 1 && output.links.front().url == source.links.front().url);
+  CHECK(output.forms.size() == 1 && output.forms.front().method == "POST" &&
+        output.forms.front().url == "https://example.test/submit" &&
+        output.forms.front().body == "q=a+b&n=1" &&
+        output.forms.front().left == 2 && output.forms.front().bottom == 48);
   CHECK(output.anchors.size() == 1 && output.anchors.front().y == 610);
   CHECK(!decode_frame(wire.substr(0, wire.size() - 1), output));
   CHECK(!decode_frame(wire + "!", output));
@@ -2670,9 +2884,35 @@ void test_content_frame_validation() {
   source.anchors.front().y = 640;
   CHECK(!decode_frame(encode_frame(source), output));
   source.anchors.front().y = 610;
+  source.forms.front().url = "https://user@example.test/submit";
+  CHECK(!decode_frame(encode_frame(source), output));
+  source.forms.front().url = "https://example.test/submit";
   wire = encode_frame(source);
   wire[16] = '\xc0'; // Invalid UTF-8 lead byte in title data.
   CHECK(!decode_frame(wire, output));
+
+  FormSubmission submission;
+  submission.valid = true;
+  submission.method = "POST";
+  submission.url = "https://example.test/submit";
+  submission.body = "q=a+b";
+  submission.content_type = "application/x-www-form-urlencoded";
+  const auto form_wire = encode_form_submission(submission);
+  FormSubmission decoded;
+  CHECK(!form_wire.empty() && decode_form_submission(form_wire, decoded));
+  CHECK(decoded.valid && decoded.method == "POST" &&
+        decoded.url == submission.url && decoded.body == submission.body);
+  CHECK(!decode_form_submission(form_wire.substr(0, form_wire.size() - 1), decoded));
+  CHECK(!decode_form_submission(form_wire + "!", decoded));
+  auto bad_form_wire = form_wire;
+  bad_form_wire.back() = '%';
+  CHECK(!decode_form_submission(bad_form_wire, decoded));
+  auto unsupported = submission;
+  unsupported.method = "PUT";
+  CHECK(encode_form_submission(unsupported).empty());
+  unsupported = submission;
+  unsupported.method = "GET";
+  CHECK(encode_form_submission(unsupported).empty());
 }
 
 void test_broker_origin() {
@@ -2798,6 +3038,7 @@ int main() {
   test_renderer_and_page();
   test_page_resources();
   test_browser_navigation();
+  test_form_submission();
   test_browser_app_worker();
   test_content_frame_validation();
   test_broker_origin();

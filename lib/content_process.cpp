@@ -399,6 +399,7 @@ struct RemoteScriptSession::Impl {
   ContentProcess process{-1};
   FrameRequest view{0, 0, false, true};
   std::string origin;
+  std::string document_url;
   AssetBudget budget;
 #endif
   explicit Impl(ResourceFetcher& fetcher) : broker(fetcher) {}
@@ -421,6 +422,16 @@ struct RemoteScriptSession::Impl {
         if (header.kind == Kind::Frame && !candidate.frame) {
           candidate.frame.emplace();
           if (!receive_child_frame(channel, header, view, *candidate.frame)) return false;
+        } else if (header.kind == Kind::FormRequest) {
+          if (command != Kind::Click || candidate.form_submission) return false;
+          std::string body;
+          edgehtml::FormSubmission parsed;
+          if (!read_payload(read, header, kMetadataMax, body) ||
+              !decode_form_submission(body, parsed)) return false;
+          // The helper is untrusted: only a validated same-origin, bounded
+          // submission may ever cause a navigation in the tab worker.
+          if (edgehtml::validate_form_submission(parsed, document_url))
+            candidate.form_submission = std::move(parsed);
         } else if (header.kind == Kind::State) {
           if ((initial || command == Kind::View) && !candidate.frame) return false;
           std::string body;
@@ -463,6 +474,7 @@ bool RemoteScriptSession::start(const NetResponse& document, int width, int heig
   using namespace sandbox_wire;
   if (impl_->process.pid >= 0) { error = "An isolated script process is already running."; return false; }
   impl_->origin = http_origin_key(document.final_url);
+  impl_->document_url = document.final_url;
   if (!document.ok || impl_->origin.empty() || document.body.size() > kDocumentMax ||
       document.content_type.size() > kMimeMax || document.content_type.find('\0') != std::string::npos ||
       width < 1 || width > static_cast<int>(kDimensionMax) ||

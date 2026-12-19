@@ -1014,3 +1014,40 @@ The loopback regression checks first-party JSON, UTF-8 text, relative URLs,
 The server verifies that cross-origin URLs, same-origin redirects to another URL,
 and POST requests produce no extra HTTP request. Default-off script behavior is
 checked before origin opt-in.
+
+## 20. Native HTML form submission in local and isolated tabs
+
+This milestone implements portable HTML form controls and submission in
+`lib/form.cpp`, wired through the shared DOM bindings, the content-frame wire
+protocol and `BrowserTab`. No new DLL analysis is claimed here; the browser
+policy is fail-closed Linux code, not a reconstruction of EdgeHTML form
+internals.
+
+The shared form logic resolves explicit `form=id` ownership and disabled
+fieldsets, collects successful controls in document order, honors submitter
+`formaction`/`formmethod`/`formenctype`, handles checkboxes, radios, selects,
+textareas, hidden/default controls and image-input coordinates, and encodes
+`application/x-www-form-urlencoded` data with UTF-8 and CRLF line-ending rules.
+URLs, fields, values and bodies are capped (8 KiB action URL, 256 fields, 64 KiB
+per value, 128 KiB body). `GET` appends the encoded controls to the resolved
+action URL and `POST` sends them as a bounded URL-encoded body with an explicit
+`Content-Type`.
+
+`validate_form_submission` is shared by the local tab path and the isolated
+parent. It accepts only HTTP(S) same-origin GET/POST targets, or GET back to the
+same local file for local pages; it rejects credentials, control characters,
+backslashes, malformed bodies, unsupported methods/content types and
+cross-origin targets. Local pages serialize forms from their live DOM after
+script click handlers. Isolated static pages receive validated submit-control
+rectangles in `ContentFrame.forms`; isolated scripted pages compute a fresh
+`FormRequest` after their click handlers and the parent accepts at most one such
+packet during a matching click before validating it again. In both isolated
+paths a rejected form causes no navigation and no HTTP request.
+
+The unit and loopback suites cover URL encoding, control collection, disabled
+and unsupported controls, submitter overrides, caps, cross-origin rejection,
+same-document/GET/POST navigation, Back history, static isolated forms,
+scripted isolated form mutations, `preventDefault()` cancellation, a missing
+form helper error, and verification that `fetch` POST remains rejected while
+form POST navigates. Multipart/text enctypes, file uploads, `dialog` methods
+and programmatic `submit()`/`requestSubmit()` remain unsupported.

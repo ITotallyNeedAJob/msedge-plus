@@ -27,6 +27,16 @@ bool node_offset(const LayoutBox& box, const Node& node, float& y) {
   return false;
 }
 
+bool node_border_box(const LayoutBox& box, const Node& node, Rect& out) {
+  if (box.node == &node && box.border_box.w > 0 && box.border_box.h > 0) {
+    out = box.border_box;
+    return true;
+  }
+  for (const auto& child : box.children)
+    if (node_border_box(*child, node, out)) return true;
+  return false;
+}
+
 std::string local_file_url(const std::string& path) {
   if (path.empty() || path.find('\0') != std::string::npos) return {};
   std::error_code ec;
@@ -44,6 +54,27 @@ std::string local_file_url(const std::string& path) {
     }
   }
   return base;
+}
+
+FormSubmission form_submission_from_action(const ContentFormAction& action) {
+  FormSubmission submission;
+  submission.valid = true;
+  submission.method = action.method;
+  submission.url = action.url;
+  submission.body = action.body;
+  submission.content_type = "application/x-www-form-urlencoded";
+  return submission;
+}
+
+bool form_action_at(const ContentFrame& frame, float x, float y,
+                    FormSubmission& submission) {
+  for (const auto& action : frame.forms) {
+    if (x >= action.left && x < action.right && y >= action.top && y < action.bottom) {
+      submission = form_submission_from_action(action);
+      return true;
+    }
+  }
+  return false;
 }
 
 std::string without_fragment(const std::string& url) {
@@ -111,13 +142,16 @@ BrowserTab::BrowserTab(BrowserOptions options) : options_(std::move(options)) {
   navigate("about:blank");
 }
 
-bool BrowserTab::load(const std::string& target) {
+bool BrowserTab::load(const std::string& target, const std::string& method,
+                      const std::string& body) {
   error_.clear();
+  const bool post = method == "POST";
   if (target.empty()) {
     error_ = "Enter an HTTP(S) URL or the path to a local HTML file.";
     return false;
   }
-  if (!url_.empty() && target != url_ && without_fragment(target) == without_fragment(url_)) {
+  if (!post && !url_.empty() && target != url_ &&
+      without_fragment(target) == without_fragment(url_)) {
     url_ = target;
     return true;
   }
@@ -127,6 +161,10 @@ bool BrowserTab::load(const std::string& target) {
     error_ = "Unsupported navigation address.";
     return false;
   }
+  if (post && !remote) {
+    error_ = "Form POST navigation requires an HTTP(S) target.";
+    return false;
+  }
   u16string html;
   std::string final_url = target;
   if (target == "about:blank") {
@@ -134,6 +172,11 @@ bool BrowserTab::load(const std::string& target) {
            u"<p>Enter an HTTP(S) URL or local HTML path in the address bar.</p>";
   } else {
     NetRequestOptions request;
+    request.method = method;
+    request.body = body;
+    if (post)
+      request.headers.push_back(HttpHeader{"Content-Type",
+                                           "application/x-www-form-urlencoded"});
     request.allow_file = local;
     request.allow_network = remote;
     request.use_cache = false;
@@ -205,6 +248,15 @@ bool BrowserTab::load(const std::string& target) {
     }
   }
   repaint();
+  return true;
+}
+
+bool BrowserTab::submit_form(const FormSubmission& submission) {
+  if (!validate_form_submission(submission, url_, &error_)) return false;
+  if (!load(submission.url, submission.method, submission.body)) return false;
+  if (!history_.empty()) history_.resize(history_index_ + 1);
+  history_.push_back({url_, std::nullopt});
+  history_index_ = history_.size() - 1;
   return true;
 }
 
@@ -305,15 +357,39 @@ bool BrowserTab::click(float x, float y) {
         break;
       }
     }
+    std::optional<FormSubmission> metadata_form;
+    FormSubmission candidate;
+    if (form_action_at(isolated_metadata_, x, y, candidate))
+      metadata_form = std::move(candidate);
     if (remote_script_) {
       RemoteScriptUpdate update;
       if (!remote_script_->click(static_cast<std::uint32_t>(x), static_cast<std::uint32_t>(y), update, error_)) {
         remote_timer_due_.reset();
         return true;
       }
-      if (update.default_prevented) destination.clear();
+      const bool prevented = update.default_prevented;
+      std::optional<FormSubmission> fresh = std::move(update.form_submission);
+      if (prevented) {
+        destination.clear();
+        fresh.reset();
+      } else if (fresh) {
+        destination.clear();
+      }
       apply_script_update(std::move(update));
+      if (prevented) return true;
+      // Scripted helpers compute a fresh submission after click handlers, so
+      // pre-click metadata is never used even if a handler changed the DOM.
+      if (fresh) {
+        submit_form(*fresh);
+        return true;
+      }
       if (destination.empty()) return true;
+      navigate(destination);
+      return true;
+    }
+    if (metadata_form) {
+      submit_form(*metadata_form);
+      return true;
     }
     // Navigation is only a validated link from the clicked frame, never a script IPC command.
     if (destination.empty()) return false;
@@ -325,6 +401,34 @@ bool BrowserTab::click(float x, float y) {
   if (!element) return false;
   const bool prevented = script_ && script_->dispatch_click(*element);
   const bool dirty = script_ && script_->take_dirty();
+  if (!prevented) {
+    if (const Node* submit = find_submit_control(*document_, element)) {
+      if (const Node* form = form_owner(*submit, *document_)) {
+        int image_x = 0, image_y = 0;
+        const auto* type_attr = submit->get_attribute(u"type");
+        u16string type = type_attr ? *type_attr : u16string{};
+        for (auto& c : type) if (c >= u'A' && c <= u'Z') c = static_cast<char16_t>(c - u'A' + u'a');
+        if (submit->tag_name == u"input" && type == u"image") {
+          Rect box{};
+          if (node_border_box(*frame_.layout_root, *submit, box)) {
+            image_x = static_cast<int>(std::floor(x - box.x));
+            image_y = static_cast<int>(std::floor(y - box.y));
+          }
+        }
+        const auto* before = document_.get();
+        const auto submission = build_form_submission(*document_, *form, submit, url_,
+                                                      image_x, image_y);
+        bool navigated = false;
+        if (!submission.valid) {
+          error_ = submission.error.empty() ? "Invalid form submission" : submission.error;
+        } else {
+          navigated = submit_form(submission);
+        }
+        if (dirty && (!navigated || before == document_.get())) repaint();
+        return true;  // The UI also needs to display a submission error.
+      }
+    }
+  }
   if (!prevented) for (auto* node = element; node; node = node->parent()) {
     if (!node->is_element() || node->ns != Namespace::HTML || node->tag_name != u"a") continue;
     const auto* href = node->get_attribute(u"href");

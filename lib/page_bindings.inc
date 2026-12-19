@@ -23,6 +23,13 @@ R"JS(
       set id(v) { this.setAttribute('id', v); },
       get className() { return this.getAttribute('class') || ''; },
       set className(v) { this.setAttribute('class', v); },
+      get name() { return this.getAttribute('name') || ''; },
+      set name(v) { this.setAttribute('name', v); },
+      get value() { return native('formValue', String(id)); },
+      set value(v) { native('setFormValue', String(id), v == null ? '' : String(v)); },
+      get checked() { return this.getAttribute('checked') !== null; },
+      set checked(v) { if (v) this.setAttribute('checked', ''); else this.removeAttribute('checked'); },
+      get form() { return node(native('formOwner', String(id))); },
       get tagName() { return native('tag', String(id)); },
       get parentElement() { return node(native('parentElement', String(id))); },
       getAttribute: function (name) {

@@ -41,8 +41,10 @@ AppX package `Microsoft.MicrosoftEdge_8wekyb3d8bbwe`), with the open-source
   not reconstructed XAML/WinRT or EdgeHTML DOM bindings. Remote desktop tabs
   render static documents in a restricted process; that is not a complete
   browser security model. Remote scripts are off by default; a per-origin opt-in
-  can run limited scripts/modules and a bounded same-origin GET `fetch` subset
-  in a separate interpreter. Browser cookies/cache,
+  can run limited scripts/modules, a bounded same-origin GET `fetch` subset,
+  and form-submission clicks in a separate interpreter. HTML forms support
+  bounded same-origin URL-encoded GET/POST navigation, but not multipart/text
+  bodies, file uploads, or programmatic submission. Browser cookies/cache,
   CORS/CSP, modern layout features and full bidirectional paragraph layout are
   not yet implemented.
 * XAML/WinRT UI orchestration (`ActivationHelper::HandleOnProtocolActivatedInternal`
@@ -205,11 +207,13 @@ whose contents you trust. The ChakraCore host runs classic inline scripts after
 parsing and exposes `document`, `getElementById`, `querySelector`, attributes,
 `textContent`, click listeners with bubbling and `preventDefault`,
 `DOMContentLoaded`, and `setTimeout`/`setInterval` with cancellation. Mutations
-reflow and repaint the same DOM. Scripts have execution and memory limits, but
-these are not an isolation boundary. Linked scripts, modules, parser-blocking
-execution, form submission, `fetch`/XHR, storage and full DOM event semantics
-are not supported. Switching to a different file or to HTTP(S) does not carry
-over script permission.
+reflow and repaint the same DOM. Clicking submit controls submits the form's
+current URL-encoded controls with same-origin GET/POST rules; script changes to
+`value`, `checked`, `name` and `form` are included. Scripts have execution and
+memory limits, but these are not an isolation boundary. Linked scripts, modules,
+parser-blocking execution, programmatic form submission (`requestSubmit`/`submit`),
+`fetch`/XHR, storage and full DOM event semantics are not supported. Switching
+to a different file or to HTTP(S) does not carry over script permission.
 
 ### Experimental remote scripts
 
@@ -250,6 +254,17 @@ timers independently of the CSS/image **Web assets** toggle. Only use
 experimental mode for pages you trust. The local trusted-file runtime remains
 ChakraCore and still runs only inline scripts.
 
+Clicking a submit button in an opted-in isolated page also submits its form
+through native browser navigation. The helper recomputes the URL-encoded
+submission after click handlers run, so scripted control changes are included
+and `preventDefault()` cancels submission. The parent accepts a fresh bounded
+form record only during that click exchange, validates the final same-origin
+GET/POST URL and body, and navigates through the same document loader as the
+address bar. Cross-origin targets, credentials, multipart/text bodies, file
+uploads, oversized forms and `dialog` methods are rejected; `fetch` remains
+GET-only and does not gain POST support. Static isolated pages use the same
+validated form rectangles without scripts.
+
 ## Fonts
 
 Local desktop tabs, restricted remote tabs and `render` honor CSS family lists,
@@ -285,10 +300,10 @@ falling back to the bitmap font when no usable face is available. JavaScript is
 disabled and a sandbox failure does not fall back to unsandboxed rendering.
 
 Remote desktop tabs use the same boundary by default. The child returns a
-validated frame, HTTP(S) link rectangles and fragment positions; the parent owns
-navigation, current scrolling and per-entry Back/Forward scroll history. Remote
-tabs use the same installed system-font outlines; per-user font directories are
-not exposed to the sandbox. The
+validated frame, HTTP(S) link rectangles, submit-control form records and
+fragment positions; the parent owns navigation, current scrolling and
+per-entry Back/Forward scroll history. Remote tabs use the same installed
+system-font outlines; per-user font directories are not exposed to the sandbox. The
 **Web assets** toggle enables brokered remote CSS and images. Local pages and the
 plain `render` command still use the host renderer.
 

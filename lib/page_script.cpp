@@ -9,6 +9,7 @@
 #include <string_view>
 #include <vector>
 
+#include "edgehtml/form.h"
 #include "edgehtml/net.h"
 
 namespace edgehtml {
@@ -105,6 +106,18 @@ struct PageScript::Impl {
     return std::to_string(nodes.size() - 1);
   }
 
+  bool replace_text(Node& n, const u16string& text) {
+    // Retain detached element subtrees while JavaScript wrappers can exist.
+    if (detached.size() + n.children().size() > 4096) return false;
+    while (!n.children().empty()) {
+      auto child = n.remove_child(n.children().back().get());
+      if (child->is_element()) detached.push_back(std::move(child));
+    }
+    if (!text.empty()) n.append_text(text);
+    dirty = true;
+    return true;
+  }
+
   std::int64_t milliseconds(Clock::time_point time) const {
     return std::chrono::duration_cast<std::chrono::milliseconds>(time - epoch).count();
   }
@@ -128,6 +141,10 @@ struct PageScript::Impl {
     if (op == "parent") return handle(n.parent());
     if (op == "parentElement") return handle(n.parent() && n.parent()->is_element() ? n.parent() : nullptr);
     if (op == "text") return utf16_to_utf8(n.text_content());
+    if (op == "formValue")
+      return n.is_element() ? utf16_to_utf8(form_control_value(n)) : std::string{};
+    if (op == "formOwner")
+      return handle(n.is_element() ? form_owner(n, document) : nullptr);
     if (op == "tag") {
       auto tag = utf16_to_utf8(n.tag_name);
       if (n.ns == Namespace::HTML) for (auto& c : tag) if (c >= 'a' && c <= 'z') c -= 'a' - 'A';
@@ -147,14 +164,26 @@ struct PageScript::Impl {
     } else if (op == "removeAttr") {
       dirty = n.remove_attribute(arg) || dirty;
     } else if (op == "setText") {
-      // Retain detached element subtrees while JavaScript wrappers can exist.
-      if (detached.size() + n.children().size() > 4096) return {};
-      while (!n.children().empty()) {
-        auto child = n.remove_child(n.children().back().get());
-        if (child->is_element()) detached.push_back(std::move(child));
+      replace_text(n, arg);
+    } else if (op == "setFormValue") {
+      if (n.tag_name == u"textarea") {
+        replace_text(n, arg);
+      } else if (n.tag_name == u"select") {
+        bool chosen = false;
+        for (Node* option : n.get_elements_by_tag_name(u"option")) {
+          const bool match = !chosen && form_control_value(*option) == arg;
+          if (match) {
+            option->set_attribute(u"selected", u"");
+            chosen = true;
+          } else {
+            option->remove_attribute(u"selected");
+          }
+        }
+        dirty = true;
+      } else {
+        n.set_attribute(u"value", arg);
+        dirty = true;
       }
-      if (!arg.empty()) n.append_text(arg);
-      dirty = true;
     }
     return {};
   }

@@ -10,6 +10,8 @@
 #include <sstream>
 #include <string>
 #include <unordered_map>
+#include <vector>
+#include <optional>
 
 #include <fcntl.h>
 #include <linux/audit.h>
@@ -23,6 +25,7 @@
 
 #include "edgehtml/detail/layout_hit.h"
 #include "edgehtml/detail/sandbox_wire.h"
+#include "edgehtml/form.h"
 #include "edgehtml/html_parser.h"
 #include "edgehtml/page.h"
 #ifdef EDGEHTML_CONTENT_SCRIPT_HELPER
@@ -114,6 +117,34 @@ edgehtml::Rect intersect(const edgehtml::Rect& a, const edgehtml::Rect& b) {
 struct HitRegions {
   edgehtml::ContentFrame frame;
   std::string_view document_url;
+  const edgehtml::Node* document = nullptr;
+  std::vector<const edgehtml::Node*> submitted_controls;
+
+  void collect_form(const edgehtml::Node* control, const edgehtml::Rect& box) {
+    using namespace sandbox_wire;
+    if (!document || !control || frame.forms.size() >= kFormActionMax ||
+        std::find(submitted_controls.begin(), submitted_controls.end(), control) !=
+            submitted_controls.end()) return;
+    submitted_controls.push_back(control);
+    const auto* form = edgehtml::form_owner(*control, *document);
+    if (!form) return;
+    const auto submission = edgehtml::build_form_submission(
+        *document, *form, control, std::string(document_url),
+        static_cast<int>(std::max(0.0f, std::floor(box.w / 2))),
+        static_cast<int>(std::max(0.0f, std::floor(box.h / 2))));
+    if (!submission.valid) return;
+    const auto left = static_cast<std::uint32_t>(std::clamp(
+        std::floor(box.x), 0.0f, static_cast<float>(frame.width)));
+    const auto top = static_cast<std::uint32_t>(std::clamp(
+        std::floor(box.y), 0.0f, static_cast<float>(frame.height)));
+    const auto right = static_cast<std::uint32_t>(std::clamp(
+        std::ceil(box.right()), 0.0f, static_cast<float>(frame.width)));
+    const auto bottom = static_cast<std::uint32_t>(std::clamp(
+        std::ceil(box.bottom()), 0.0f, static_cast<float>(frame.height)));
+    if (left >= right || top >= bottom) return;
+    frame.forms.push_back({left, top, right, bottom, submission.method,
+                           submission.url, submission.body});
+  }
 
   void collect_node(const edgehtml::Node* node, const edgehtml::Rect& bounds,
                     const edgehtml::Rect& clip, bool text) {
@@ -122,6 +153,8 @@ struct HitRegions {
                    std::isfinite(bounds.right()) && std::isfinite(bounds.bottom()))) return;
     const auto box = intersect(bounds, clip);
     if (!(box.w > 0 && box.h > 0)) return;
+    if (node->is_element() && edgehtml::is_submit_control(*node))
+      collect_form(node, box);
     bool found_link = false;
     for (auto* n = node; n && !n->is_document(); n = n->parent()) {
       if (!n->is_element()) continue;
@@ -312,7 +345,7 @@ int render_brokered(const char* document_url, const char* content_type,
   auto page = edgehtml::paint_document(*document, options, fetcher);
   if (!channel_ok || !page.error.empty()) return 4;
   const auto send_frame = [&]() {
-    HitRegions hits{{}, document_url};
+    HitRegions hits{{}, document_url, document.get(), {}};
     hits.frame.width = static_cast<std::uint32_t>(page.width);
     hits.frame.height = static_cast<std::uint32_t>(page.height);
     hits.frame.content_height = static_cast<std::uint32_t>(std::clamp(
@@ -349,13 +382,25 @@ int render_brokered(const char* document_url, const char* content_type,
       if (!read_payload(receive, header, 12, payload)) return 3;
       bool prevented = false;
       bool reflow = false;
+      std::optional<edgehtml::FormSubmission> form_submission;
       if (header.kind == Kind::Click) {
         std::array<std::uint32_t, 2> point;
         if (!decode_words(payload, point) || point[0] >= static_cast<unsigned>(page.width) ||
             point[1] >= static_cast<unsigned>(page.height)) return 3;
         if (page.layout_root) {
           const auto* target = edgehtml::detail::hit_element(*page.layout_root, point[0] + 0.5f, point[1] + 0.5f);
-          if (target) prevented = script->dispatch_click(*target);
+          if (target) {
+            prevented = script->dispatch_click(*target);
+            if (!prevented) {
+              if (const auto* submit = edgehtml::find_submit_control(*document, target)) {
+                if (const auto* form = edgehtml::form_owner(*submit, *document)) {
+                  auto submission = edgehtml::build_form_submission(
+                      *document, *form, submit, document_url);
+                  if (submission.valid) form_submission = std::move(submission);
+                }
+              }
+            }
+          }
         }
       } else if (header.kind == Kind::Tick && payload.empty()) {
         script->run_due_timers();
@@ -373,6 +418,10 @@ int render_brokered(const char* document_url, const char* content_type,
       if (script->take_dirty() || reflow) {
         page = edgehtml::paint_document(*document, options, fetcher);
         if (!channel_ok || !page.error.empty() || !send_frame()) return 4;
+      }
+      if (form_submission) {
+        const auto packet = encode_form_submission(*form_submission);
+        if (!packet.empty() && !write_packet(transmit, Kind::FormRequest, packet)) return 4;
       }
       if (!state(prevented)) return 4;
     }

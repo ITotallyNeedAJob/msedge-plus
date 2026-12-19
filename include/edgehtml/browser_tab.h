@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "edgehtml/content_process.h"
+#include "edgehtml/form.h"
 #include "edgehtml/page.h"
 #include "edgehtml/page_script.h"
 
@@ -57,7 +58,9 @@ class BrowserTab {
   ResourceFetcher& fetcher() { return fetcher_; }
 
  private:
-  bool load(const std::string& url);
+  bool load(const std::string& url, const std::string& method = "GET",
+            const std::string& body = {});
+  bool submit_form(const FormSubmission& submission);
   void repaint();
   bool render_isolated(const NetResponse& document);
   void apply_content_frame(ContentFrame&& frame);

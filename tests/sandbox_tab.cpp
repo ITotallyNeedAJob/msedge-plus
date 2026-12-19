@@ -166,6 +166,82 @@ void fetch_tab(const std::string& url) {
   std::cout << "Isolated same-origin fetch: JSON/text/404, UTF-8, relative URLs, "
                "Promise rejection, and click-handler repaint passed.\n";
 }
+void form_static_tab(const std::string& url) {
+  edgehtml::BrowserOptions options;
+  options.isolate_remote = true;
+  edgehtml::BrowserWorker tab(options);
+  update(tab);
+  tab.resize(360, 240);
+  update(tab);
+  tab.navigate(url);
+  const auto start = update(tab);
+  require(start->status == "Isolated static page" && start->title == "Form isolated" &&
+          start->height >= 128,
+          "isolated static form page did not render");
+  tab.click(10, 16, start->frame_revision);
+  const auto got = update(tab);
+  require(got->title == "Form got" &&
+          got->url.find("/sub/form-result?q=hello+world&c=1") != std::string::npos &&
+          got->url.find("hello+world&c=1") != std::string::npos,
+          "static isolated GET form did not navigate with encoded controls");
+  tab.back();
+  const auto back1 = update(tab);
+  require(back1->title == "Form isolated", "Back from GET form result failed");
+  tab.click(10, 48, back1->frame_revision);
+  const auto posted = update(tab);
+  require(posted->title == "Form posted" &&
+          posted->url.find("/sub/form-post") != std::string::npos,
+          "static isolated POST form did not navigate");
+  tab.back();
+  const auto back2 = update(tab);
+  require(back2->title == "Form isolated", "Back from POST form result failed");
+  tab.click(10, 80, back2->frame_revision);
+  const auto bad = update(tab);
+  require(bad->url == back2->url && bad->status.find("Cross-origin") != std::string::npos,
+          "static isolated cross-origin form was not rejected");
+  tab.click(10, 112, back2->frame_revision);
+  const auto multi = update(tab);
+  require(multi->url == back2->url,
+          "static isolated multipart form unexpectedly navigated");
+  std::cout << "Static isolated forms: same-origin GET/POST encoding, Back navigation, "
+               "and cross-origin/multipart rejection passed.\n";
+}
+
+void form_script_tab(const std::string& url) {
+  edgehtml::BrowserOptions options;
+  options.isolate_remote = true;
+  options.experimental_script_origin = edgehtml::http_origin_key(url);
+  require(!options.experimental_script_origin.empty(), "form test origin resolution failed");
+  edgehtml::BrowserWorker tab(options);
+  update(tab);
+  tab.resize(360, 240);
+  update(tab);
+  tab.navigate(url);
+  const auto start = update(tab);
+  require(start->status == "Isolated experimental scripts" && start->title == "Form script" &&
+          start->pixels && (*start->pixels)[100 * start->width + 100] == 0xff003300u,
+          "isolated scripted form page did not initialize");
+  tab.click(10, 16, start->frame_revision);
+  const auto posted = update(tab);
+  require(posted->title == "Form posted" &&
+          posted->url.find("/sub/form-post") != std::string::npos,
+          "isolated scripted POST form did not submit");
+  tab.back();
+  const auto back = update(tab);
+  require(back->title == "Form script", "Back from scripted form result failed");
+  tab.click(10, 48, back->frame_revision);
+  const auto prevented = update(tab);
+  require(prevented->url == back->url && prevented->title == "Prevented" &&
+          prevented->pixels && (*prevented->pixels)[100 * prevented->width + 100] == 0xff880000u,
+          "preventDefault on a form submit button did not cancel submission and repaint");
+  tab.click(10, 80, prevented->frame_revision);
+  const auto blocked = update(tab);
+  require(blocked->url == prevented->url,
+          "isolated cross-origin scripted form escaped origin validation");
+  std::cout << "Scripted isolated forms: click-handler value mutation, bounded POST wire "
+               "submission, preventDefault cancellation, and origin rejection passed.\n";
+}
+
 void font_tab(const std::string& url) {
   edgehtml::BrowserOptions options;
   options.isolate_remote = true;
@@ -210,6 +286,14 @@ int main(int argc, char** argv) {
     }
     if (argc == 3 && std::string_view(argv[2]) == "--fetch") {
       fetch_tab(argv[1]);
+      return 0;
+    }
+    if (argc == 3 && std::string_view(argv[2]) == "--forms-static") {
+      form_static_tab(argv[1]);
+      return 0;
+    }
+    if (argc == 3 && std::string_view(argv[2]) == "--forms-script") {
+      form_script_tab(argv[1]);
       return 0;
     }
     if (argc > 3) return 2;

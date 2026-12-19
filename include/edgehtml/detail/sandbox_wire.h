@@ -24,6 +24,7 @@ constexpr std::size_t kMetadataMax = 512u * 1024u;
 constexpr std::uint32_t kDimensionMax = 4096;
 constexpr std::size_t kPixelsMax = std::size_t{kDimensionMax} * kDimensionMax * 4;
 constexpr std::size_t kLinkMax = 2048;
+constexpr std::size_t kFormActionMax = 64;
 constexpr std::size_t kAnchorMax = 1024;
 constexpr std::size_t kTitleMax = 512;
 constexpr std::size_t kAnchorIdMax = 1024;
@@ -32,7 +33,7 @@ constexpr std::uint32_t kNoTimer = 0xffffffffu;
 constexpr std::uint32_t kLongestTimer = 0x7fffffffu;
 enum class Kind : unsigned char { Document = 1, Get, Asset, Denied, Png, Frame, Pixels,
                                   Click, Tick, View, State, GetScript, GetFetch,
-                                  FetchResponse };
+                                  FetchResponse, FormRequest };
 
 template<std::size_t N>
 std::array<char, N * 4> encode_words(const std::array<std::uint32_t, N>& words) {
@@ -57,6 +58,8 @@ bool decode_words(std::string_view bytes, std::array<std::uint32_t, N>& words) {
 std::string encode_frame(const edgehtml::ContentFrame& frame);
 // On failure, leaves the caller's previous snapshot unchanged.
 bool decode_frame(std::string_view bytes, edgehtml::ContentFrame& frame);
+std::string encode_form_submission(const edgehtml::FormSubmission& submission);
+bool decode_form_submission(std::string_view bytes, edgehtml::FormSubmission& submission);
 
 struct Header {
   Kind kind;
