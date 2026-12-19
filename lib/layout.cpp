@@ -1332,6 +1332,8 @@ struct LayoutEngine::Impl {
 
   // ---- Grid container layout ----
   float layout_grid(LayoutBox* box) {
+    constexpr std::size_t kMaxGridColumns = 64;
+    constexpr std::size_t kMaxGridRows = 1024;
     const float x0 = box->content_box.x;
     const float y0 = box->content_box.y;
     const float inner_w = box->content_box.w;
@@ -1340,10 +1342,18 @@ struct LayoutEngine::Impl {
     const float gap = box->style.gap.is_auto()
                           ? 0.0f
                           : resolve_len(box->style.gap, inner_w, box->style);
+
     LayoutBox* saved_positioned = current_positioned_;
     if (box->style.position != Position::Static) current_positioned_ = box;
 
-    std::vector<LayoutBox*> items;
+    struct GridItem {
+      LayoutBox* box = nullptr;
+      std::size_t col = 0;
+      std::size_t row = 0;
+      std::size_t col_span = 1;
+      std::size_t row_span = 1;
+    };
+    std::vector<GridItem> items;
     for (auto& cp : box->children) {
       LayoutBox* item = cp.get();
       if (item->style.position == Position::Absolute ||
@@ -1359,30 +1369,162 @@ struct LayoutEngine::Impl {
         abs.static_y = y0;
         abs_items_.push_back(abs);
       } else {
-        items.push_back(item);
+        GridItem grid_item;
+        grid_item.box = item;
+        items.push_back(grid_item);
       }
     }
 
+    std::size_t template_columns =
+        std::max<std::size_t>(1, box->style.grid_template_columns.size());
+    const std::size_t template_rows = box->style.grid_template_rows.size();
+
+    // Positive lines are 1-based from the start; negative lines count from
+    // the end of the explicit grid (-1 is the final line).
+    auto line_index = [](int line, std::size_t count) -> long {
+      const long n = static_cast<long>(count);
+      return line > 0 ? static_cast<long>(line) - 1
+                      : n + 1 + static_cast<long>(line);
+    };
+    auto resolve_axis = [&](const GridPlacement& placement, std::size_t count,
+                            std::size_t limit, std::size_t* start,
+                            std::size_t* span) {
+      long first = placement.start != 0 ? line_index(placement.start, count) : -1;
+      long second = placement.end != 0 ? line_index(placement.end, count) : -1;
+      if (placement.span > 0) {
+        if (first >= 0) {
+          second = first + placement.span;
+        } else if (second >= 0) {
+          first = second - placement.span;
+        } else {
+          // Bare `span N`: auto start, but the span still constrains
+          // auto-placement.
+          *span = std::min<std::size_t>(
+              static_cast<std::size_t>(placement.span), limit);
+          *start = 0;
+          return false;
+        }
+      } else if (first >= 0 && second >= 0) {
+        if (second < first) std::swap(first, second);
+      } else if (first >= 0) {
+        second = first + 1;
+      } else if (second >= 0) {
+        first = second - 1;
+      }
+      if (first < 0) return false;
+      const long clamped = std::min<long>(first, static_cast<long>(limit) - 1);
+      *start = static_cast<std::size_t>(clamped);
+      *span = static_cast<std::size_t>(std::max<long>(
+          1, std::min<long>(second - first,
+                           static_cast<long>(limit) - clamped)));
+      return true;
+    };
+
+    // Occupancy of explicitly and previously auto-placed items.
+    std::vector<std::vector<bool>> occupied;
+    std::size_t occupied_columns = 0;
+    auto ensure_grid = [&](std::size_t rows, std::size_t cols) {
+      cols = std::min(cols, kMaxGridColumns);
+      rows = std::min(rows, kMaxGridRows);
+      if (cols > occupied_columns) occupied_columns = cols;
+      for (auto& row : occupied) row.resize(occupied_columns, false);
+      while (occupied.size() < rows) occupied.emplace_back(occupied_columns, false);
+    };
+    auto fits = [&](std::size_t row, std::size_t col, std::size_t row_span,
+                    std::size_t col_span) {
+      if (row + row_span > kMaxGridRows || col + col_span > kMaxGridColumns)
+        return false;
+      for (std::size_t r = row; r < row + row_span && r < occupied.size(); ++r)
+        for (std::size_t c = col;
+             c < col + col_span && c < occupied[r].size(); ++c)
+          if (occupied[r][c]) return false;
+      return true;
+    };
+    auto mark = [&](std::size_t row, std::size_t col, std::size_t row_span,
+                    std::size_t col_span) {
+      ensure_grid(row + row_span, col + col_span);
+      for (std::size_t r = row; r < row + row_span; ++r)
+        for (std::size_t c = col; c < col + col_span; ++c)
+          occupied[r][c] = true;
+    };
+
+    std::size_t cursor_row = 0;
+    std::size_t cursor_col = 0;
+    std::size_t max_col = 0;
+    std::size_t max_row = 0;
+    for (GridItem& item : items) {
+      std::size_t col = 0, row = 0, col_span = 1, row_span = 1;
+      const bool has_col = resolve_axis(item.box->style.grid_column,
+                                        template_columns, kMaxGridColumns,
+                                        &col, &col_span);
+      const bool has_row = resolve_axis(item.box->style.grid_row,
+                                        template_rows, kMaxGridRows, &row,
+                                        &row_span);
+      if (!has_col || !has_row) {
+        std::size_t r = has_row ? row : cursor_row;
+        std::size_t c = has_col ? col : cursor_col;
+        if (r >= kMaxGridRows) r = kMaxGridRows - 1;
+        if (c >= kMaxGridColumns) c = kMaxGridColumns - 1;
+        bool found = false;
+        while (r < kMaxGridRows) {
+          if (fits(r, c, row_span, col_span)) {
+            found = true;
+            break;
+          }
+          if (has_col) {
+            ++r;
+          } else if (has_row) {
+            if (++c + col_span > kMaxGridColumns) break;
+          } else {
+            // Row-major auto flow wraps at the explicit column count; only a
+            // span wider than the explicit grid creates implicit columns.
+            const std::size_t wrap =
+                std::max(template_columns, col_span);
+            if (++c + col_span > wrap) {
+              c = 0;
+              ++r;
+            }
+          }
+        }
+        if (!found) {
+          r = 0;
+          c = 0;
+        }
+        row = r;
+        col = c;
+        if (!has_row) cursor_row = row;
+        if (!has_col) cursor_col = col;
+      }
+      item.col = col;
+      item.row = row;
+      item.col_span = col_span;
+      item.row_span = row_span;
+      mark(row, col, row_span, col_span);
+      max_col = std::max(max_col, col + col_span);
+      max_row = std::max(max_row, row + row_span);
+    }
+
+    std::size_t column_count =
+        std::min(std::max(template_columns, max_col), kMaxGridColumns);
+    column_count = std::max<std::size_t>(1, column_count);
+    const std::size_t row_count = std::min(max_row, kMaxGridRows);
+
     std::vector<GridTrack> columns = box->style.grid_template_columns;
-    if (columns.empty()) columns.push_back(GridTrack{});
-    const float column_gaps = gap * static_cast<float>(columns.size() - 1);
+    columns.resize(column_count);  // implicit columns are auto-sized
+    const float column_gaps = gap * static_cast<float>(column_count - 1);
     std::vector<float> widths;
     resolve_grid_tracks(columns,
                         std::max(0.0f, inner_w - column_gaps),
                         box->style.font_size, &widths);
 
-    const std::size_t column_count = columns.size();
-    const std::size_t row_count =
-        items.empty() ? 0 : (items.size() + column_count - 1) / column_count;
-
-    // First pass: place each item in its cell width and measure row heights.
+    // First pass: lay each item out at its spanned column width and measure
+    // row heights.
     std::vector<float> row_heights(row_count, 0.0f);
-    for (std::size_t idx = 0; idx < items.size(); ++idx) {
-      LayoutBox* item = items[idx];
-      const std::size_t col = idx % column_count;
-      const std::size_t row = idx / column_count;
-      ComputedStyle& s = item->style;
-      const float cw = widths[col];
+    for (GridItem& item : items) {
+      ComputedStyle& s = item.box->style;
+      float cw = gap * static_cast<float>(item.col_span - 1);
+      for (std::size_t c = item.col; c < item.col + item.col_span; ++c)
+        cw += widths[c];
       const float ml = margin_value(s, 3, cw);
       const float mr = margin_value(s, 1, cw);
       const float pl = resolve_len(s.padding[3], cw, s);
@@ -1401,22 +1543,25 @@ struct LayoutEngine::Impl {
       }
       if (s.margin[3].is_auto()) s.margin[3] = Length::px(0.0f);
       if (s.margin[1].is_auto()) s.margin[1] = Length::px(0.0f);
-      layout_block_box(item, x0, cw, y0, 0.0f, false);
+      layout_block_box(item.box, x0, cw, y0, 0.0f, false);
       s.width = saved_width;
       s.box_sizing = saved_bs;
       s.margin[3] = saved_ml;
       s.margin[1] = saved_mr;
-      const float outer_h = item->margin[0] + item->border_box.h + item->margin[2];
-      row_heights[row] = std::max(row_heights[row], outer_h);
+      const float outer_h =
+          item.box->margin[0] + item.box->border_box.h + item.box->margin[2];
+      const float share = outer_h / static_cast<float>(item.row_span);
+      for (std::size_t r = item.row; r < item.row + item.row_span; ++r)
+        row_heights[r] = std::max(row_heights[r], share);
     }
 
     // Explicit template rows: fixed lengths apply; fraction rows share the
     // container height when it is definite. Implicit rows honor auto-rows.
-    const std::vector<GridTrack>& template_rows = box->style.grid_template_rows;
+    const std::vector<GridTrack>& template_row_list = box->style.grid_template_rows;
     float fr_rows_sum = 0.0f;
     for (std::size_t r = 0; r < row_count; ++r) {
-      if (r < template_rows.size()) {
-        const GridTrack& track = template_rows[r];
+      if (r < template_row_list.size()) {
+        const GridTrack& track = template_row_list[r];
         if (track.kind == GridTrack::Kind::Fixed) {
           row_heights[r] = std::max(
               0.0f, track.size.resolve(has_height ? inner_h : 0.0f,
@@ -1436,16 +1581,15 @@ struct LayoutEngine::Impl {
     if (has_height && fr_rows_sum > 0.0f) {
       float consumed = 0.0f;
       for (std::size_t r = 0; r < row_count; ++r) {
-        const bool is_fr =
-            r < template_rows.size() &&
-            template_rows[r].kind == GridTrack::Kind::Fr;
+        const bool is_fr = r < template_row_list.size() &&
+                           template_row_list[r].kind == GridTrack::Kind::Fr;
         if (!is_fr) consumed += row_heights[r];
       }
       const float remaining = std::max(0.0f, inner_h - consumed - row_gaps);
       for (std::size_t r = 0; r < row_count; ++r) {
-        if (r < template_rows.size() &&
-            template_rows[r].kind == GridTrack::Kind::Fr)
-          row_heights[r] = remaining * template_rows[r].fr / fr_rows_sum;
+        if (r < template_row_list.size() &&
+            template_row_list[r].kind == GridTrack::Kind::Fr)
+          row_heights[r] = remaining * template_row_list[r].fr / fr_rows_sum;
       }
     }
 
@@ -1468,29 +1612,31 @@ struct LayoutEngine::Impl {
 
     // Second pass: move items into their cells and stretch auto heights.
     const int align = box->style.align_items;
-    for (std::size_t idx = 0; idx < items.size(); ++idx) {
-      LayoutBox* item = items[idx];
-      const std::size_t col = idx % column_count;
-      const std::size_t row = idx / column_count;
+    for (GridItem& item : items) {
+      float cell_h = gap * static_cast<float>(item.row_span - 1);
+      for (std::size_t r = item.row; r < item.row + item.row_span; ++r)
+        cell_h += row_heights[r];
       const float outer_h =
-          item->margin[0] + item->border_box.h + item->margin[2];
-      float target_y = row_offsets[row] + item->margin[0];
+          item.box->margin[0] + item.box->border_box.h + item.box->margin[2];
+      float target_y = row_offsets[item.row] + item.box->margin[0];
       if (align == 2)
-        target_y = row_offsets[row] +
-                   std::max(0.0f, row_heights[row] - outer_h) * 0.5f +
-                   item->margin[0];
+        target_y = row_offsets[item.row] +
+                   std::max(0.0f, cell_h - outer_h) * 0.5f +
+                   item.box->margin[0];
       else if (align == 3)
-        target_y = row_offsets[row] +
-                   std::max(0.0f, row_heights[row] - outer_h) + item->margin[0];
-      shift_box(item, column_offsets[col] + item->margin[3] - item->border_box.x,
-                target_y - item->border_box.y);
-      if (align == 0 && item->style.height.is_auto()) {
-        const float target_border_h =
-            std::max(0.0f, row_heights[row] - item->margin[0] - item->margin[2]);
-        const float old_bh = item->border_box.h;
+        target_y = row_offsets[item.row] +
+                   std::max(0.0f, cell_h - outer_h) + item.box->margin[0];
+      shift_box(item.box,
+                column_offsets[item.col] + item.box->margin[3] -
+                    item.box->border_box.x,
+                target_y - item.box->border_box.y);
+      if (align == 0 && item.box->style.height.is_auto()) {
+        const float target_border_h = std::max(
+            0.0f, cell_h - item.box->margin[0] - item.box->margin[2]);
+        const float old_bh = item.box->border_box.h;
         if (target_border_h > old_bh) {
-          item->border_box.h = target_border_h;
-          item->content_box.h += target_border_h - old_bh;
+          item.box->border_box.h = target_border_h;
+          item.box->content_box.h += target_border_h - old_bh;
         }
       }
     }

@@ -2131,6 +2131,24 @@ void test_style_cascade() {
         near(gs->grid_auto_rows.value, 7.0f));
   CHECK(gs->gap.unit == Length::Unit::Px && near(gs->gap.value, 10.0f));
 
+  // Explicit grid placement: lines, negative lines, spans and longhands.
+  auto doc7 = parse_html(
+      u"<html><head><style>"
+      u"#p { display: grid; grid-column: 2 / span 3; grid-row: -1 / 3; }"
+      u"#q { grid-column-start: 2; grid-column-end: 4; grid-row: span 2; }"
+      u"</style></head><body><div id=p></div><div id=q></div></body></html>");
+  StyleEngine place_engine(ctx);
+  place_engine.add_stylesheet_text(doc7->query_selector(u"style")->text_content());
+  place_engine.compute(doc7.get());
+  const ComputedStyle* ps = place_engine.style_for(doc7->get_element_by_id(u"p"));
+  CHECK(ps != nullptr);
+  CHECK(ps->grid_column.start == 2 && ps->grid_column.span == 3);
+  CHECK(ps->grid_row.start == -1 && ps->grid_row.end == 3);
+  const ComputedStyle* qs = place_engine.style_for(doc7->get_element_by_id(u"q"));
+  CHECK(qs != nullptr);
+  CHECK(qs->grid_column.start == 2 && qs->grid_column.end == 4);
+  CHECK(qs->grid_row.span == 2);
+
   // Font metrics sanity.
   CHECK(near(font_char_advance(u'A', 16.0f), 9.6f));
   CHECK(near(font_text_width(u"abcd", 16.0f), 38.4f));
@@ -2402,6 +2420,24 @@ void test_renderer_and_page() {
   CHECK(grid.pixels[25 * 100 + 10] == 0xFF0000FFu);  // row 1, column 0
   CHECK(grid.pixels[5 * 100 + 45] == 0xFFFFFFFFu);   // column gap
   CHECK(grid.pixels[15 * 100 + 10] == 0xFFFFFFFFu);  // row gap
+
+  // Explicit grid placement: line numbers, spans and occupied-cell skipping.
+  auto placed = render_html_to_page(
+      u"<html><head><style>body{margin:0}"
+      u"#g{display:grid;grid-template-columns:20px 20px 20px;width:60px}"
+      u"#g div{height:10px}"
+      u".a{grid-column:2;background:#ff0000}"
+      u".b{grid-column:span 2;background:#00ff00}"
+      u".c{grid-row:1;grid-column:1;background:#0000ff}"
+      u"</style></head><body><div id=g>"
+      u"<div class=a></div><div class=b></div><div class=c></div>"
+      u"</div></body></html>",
+      options);
+  CHECK(placed.pixels[5 * 100 + 25] == 0xFFFF0000u);   // .a at column 2
+  CHECK(placed.pixels[15 * 100 + 5] == 0xFF00FF00u);   // .b spans columns 1-2 on row 2
+  CHECK(placed.pixels[15 * 100 + 25] == 0xFF00FF00u);
+  CHECK(placed.pixels[5 * 100 + 5] == 0xFF0000FFu);    // .c explicitly row 1, column 1
+  CHECK(placed.pixels[5 * 100 + 45] == 0xFFFFFFFFu);   // untouched third column
 
   // Canvas background propagation from body.
   auto bg = render_html_to_page(

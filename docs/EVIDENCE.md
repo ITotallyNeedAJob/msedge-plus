@@ -1211,3 +1211,18 @@ Tests cover track parsing (`fr`, fixed, percentage, auto, `repeat()`, gap),
 rendered pixel positions for fixed/`1fr` columns, column and row gaps, implicit
 rows, and a Bubblewrap broker page that paints two grid cells at their expected
 pixels.
+
+## 26. Explicit CSS Grid placement
+
+No new DLL behavior is claimed for this milestone. `grid-column`/`grid-row`
+(and their `-start`/`-end` longhands) accept positive line numbers, negative
+lines counted from the end of the explicit grid (-1 is the final line),
+`span N`, and slash-separated start/end pairs. Named lines and named areas are
+accepted syntactically but treated as auto.
+
+Placement builds a bounded occupancy grid (64 columns, 1024 rows). Items with
+definite positions are placed in document order, then auto items search
+row-major from the placement cursor; fully auto items wrap at the explicit
+column count, while a span wider than the grid or an explicit line can create
+implicit columns. Spanned cells share the summed track widths and row heights,
+and `align-items` stretch/center/end apply within the spanned row.

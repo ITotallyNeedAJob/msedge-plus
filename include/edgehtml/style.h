@@ -110,6 +110,15 @@ struct GridTrack {
   float fr = 1.0f;
 };
 
+// A grid-column/grid-row placement. Zero means auto. Positive lines count from
+// the start (1-based), negative lines from the end (-1 is the last line), and
+// `span` counts tracks when an explicit span was given.
+struct GridPlacement {
+  int start = 0;
+  int end = 0;
+  int span = 0;
+};
+
 struct ComputedStyle {
   Display display = Display::Inline;
   Position position = Position::Static;
@@ -169,6 +178,8 @@ struct ComputedStyle {
   std::vector<GridTrack> grid_template_columns;
   std::vector<GridTrack> grid_template_rows;
   Length grid_auto_rows;
+  GridPlacement grid_column;
+  GridPlacement grid_row;
   int justify_content = 0;  // 0 start, 1 center, 2 end, 3 space-between, 4 space-around
   int align_items = 0;      // 0 stretch, 1 start, 2 center, 3 end
   FloatMode float_mode = FloatMode::None;

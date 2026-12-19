@@ -750,6 +750,59 @@ void parse_grid_track_list(const SigTokens& toks, std::size_t& i,
   }
 }
 
+// Parses one half of a grid placement: `auto`, a line number (optionally
+// signed) or `span <integer>`. Named lines are accepted but not modeled.
+bool parse_grid_line(const SigTokens& toks, std::size_t& i, int* line,
+                     int* span) {
+  if (i >= toks.size()) return false;
+  if (toks[i]->type == CssTokenType::Ident) {
+    const u16string kw = lower_u16(toks[i]->string);
+    ++i;
+    if (kw == u"span") {
+      if (i < toks.size() && toks[i]->type == CssTokenType::Number) {
+        const int n = static_cast<int>(toks[i]->get_numeric_double());
+        ++i;
+        if (n > 0) *span = std::min(n, 64);
+      }
+    }
+    return true;
+  }
+  int sign = 1;
+  if (toks[i]->type == CssTokenType::Minus) {
+    sign = -1;
+    ++i;
+  }
+  if (i >= toks.size() || toks[i]->type != CssTokenType::Number) return false;
+  const double v = toks[i]->get_numeric_double() * sign;
+  ++i;
+  if (v != 0.0)
+    *line = static_cast<int>(std::clamp(v, -100000.0, 100000.0));
+  return true;
+}
+
+GridPlacement parse_grid_placement(const SigTokens& toks) {
+  GridPlacement p;
+  std::size_t i = 0;
+  int first_line = 0, first_span = 0;
+  if (!parse_grid_line(toks, i, &first_line, &first_span)) return p;
+  int second_line = 0, second_span = 0;
+  if (i < toks.size() && toks[i]->type == CssTokenType::Slash) {
+    ++i;
+    parse_grid_line(toks, i, &second_line, &second_span);
+  }
+  if (first_span > 0) {
+    p.span = first_span;
+    p.end = second_line;
+  } else {
+    p.start = first_line;
+    if (second_span > 0)
+      p.span = second_span;
+    else
+      p.end = second_line;
+  }
+  return p;
+}
+
 void apply_property(ComputedStyle& s, const u16string& prop,
                     const std::vector<CssToken>& value,
                     const ComputedStyle* parent, const StyleContext& ctx,
@@ -1412,6 +1465,31 @@ void apply_property(ComputedStyle& s, const u16string& prop,
     } else if (parse_length_at(toks, i, &l, false, true, false) &&
                i == toks.size()) {
       s.grid_auto_rows = l;
+    }
+    return;
+  }
+  if (prop == u"grid-column" || prop == u"grid-row") {
+    GridPlacement placement = parse_grid_placement(toks);
+    if (prop == u"grid-column")
+      s.grid_column = placement;
+    else
+      s.grid_row = placement;
+    return;
+  }
+  if (prop == u"grid-column-start" || prop == u"grid-column-end" ||
+      prop == u"grid-row-start" || prop == u"grid-row-end") {
+    std::size_t i = 0;
+    int line = 0, span = 0;
+    if (!parse_grid_line(toks, i, &line, &span)) return;
+    const bool column = prop.find(u"column") != u16string::npos;
+    const bool start = prop.find(u"start") != u16string::npos;
+    GridPlacement& placement = column ? s.grid_column : s.grid_row;
+    if (start) {
+      placement.start = line;
+      if (span > 0) placement.span = span;
+    } else {
+      placement.end = line;
+      if (span > 0) placement.span = span;
     }
     return;
   }
