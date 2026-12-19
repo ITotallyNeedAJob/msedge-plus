@@ -1607,23 +1607,47 @@ bool matches_pseudo_class_impl(const PseudoClass& p, const Node& el) {
         }
         if (ok && static_cast<int>(value.size()) < min_length) invalid = true;
       }
-      // pattern (CSite::DoValidation 0x180086D18, vtable slot 400, error bit
-      // 2). The original compiles the pattern with the markup regex engine
-      // and anchors it implicitly; MSEdge+ approximates it with std::regex
-      // ECMAScript. An invalid pattern is ignored. It applies only to
-      // text-like input types and only to a non-empty value.
+      // pattern (CSite::DoValidation 0x180086D18, vtable slot 400 ->
+      // CInput::ValidatePatternConstraint 0x180085E40, error bit 2). For a
+      // control that supports `multiple` with the attribute set, each
+      // comma-separated token is whitespace-stripped and checked separately
+      // (empty tokens are skipped); otherwise the whole value is checked.
+      // The regex engine itself is approximated with std::regex ECMAScript:
+      // the HTML spec anchors the pattern implicitly and an invalid pattern
+      // is ignored.
       const u16string* pattern_attr = el.get_attribute(u"pattern");
       if (!invalid && is_input && pattern_attr != nullptr && !value.empty() &&
           (type.empty() || type == u"text" || type == u"search" ||
            type == u"url" || type == u"tel" || type == u"email" ||
            type == u"password")) {
-        try {
-          const std::regex re(
-              utf16_to_utf8(u"^(?:" + *pattern_attr + u")$"),
-              std::regex::ECMAScript);
-          invalid = !std::regex_match(utf16_to_utf8(value), re);
-        } catch (const std::regex_error&) {
-          // Invalid pattern: the constraint does not apply.
+        auto pattern_matches = [&](const u16string& text) {
+          try {
+            const std::regex re(
+                utf16_to_utf8(u"^(?:" + *pattern_attr + u")$"),
+                std::regex::ECMAScript);
+            return std::regex_match(utf16_to_utf8(text), re);
+          } catch (const std::regex_error&) {
+            return true;  // Invalid pattern: the constraint does not apply.
+          }
+        };
+        if (type == u"email" && el.has_attribute(u"multiple")) {
+          std::size_t start = 0;
+          while (start <= value.size()) {
+            std::size_t comma = value.find(u',', start);
+            if (comma == u16string::npos) comma = value.size();
+            u16string part = value.substr(start, comma - start);
+            // CCharPreprocess::StripWhiteSpace.
+            while (!part.empty() && is_ws(part.front())) part.erase(part.begin());
+            while (!part.empty() && is_ws(part.back())) part.pop_back();
+            if (!part.empty() && !pattern_matches(part)) {
+              invalid = true;
+              break;
+            }
+            if (comma == value.size()) break;
+            start = comma + 1;
+          }
+        } else {
+          invalid = !pattern_matches(value);
         }
       }
       // Numeric constraints for number/range inputs (GetMinimumHelper

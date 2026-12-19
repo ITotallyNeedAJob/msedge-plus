@@ -1937,6 +1937,26 @@ void test_css_parser() {
   CHECK(matches(u":valid", x5));
   CHECK(!matches(u":valid", x6));
   CHECK(!matches(u":invalid", x6));
+  // ValidatePatternConstraint (0x180085E40): with `multiple`, each
+  // comma-separated token is trimmed and checked on its own; empty tokens are
+  // skipped.
+  auto multi_pat = parse_html(
+      u"<input id=y1 type=email multiple value='a@b.com, c@d.com'"
+      u" pattern='[a-z@.]+'>"
+      u"<input id=y2 type=email multiple value='a@b.com, c@d.com'"
+      u" pattern='.*,.*'>"
+      u"<input id=y3 type=email multiple value='a@b.com,, c@d.com'"
+      u" pattern='[a-z@.]+'>"
+      u"<input id=y4 type=email multiple value=' a@b.com , c@d.com '"
+      u" pattern='[a-z@.]+'>");
+  Node* y1 = multi_pat->get_element_by_id(u"y1");
+  Node* y2 = multi_pat->get_element_by_id(u"y2");
+  Node* y3 = multi_pat->get_element_by_id(u"y3");
+  Node* y4 = multi_pat->get_element_by_id(u"y4");
+  CHECK(matches(u":valid", y1));
+  CHECK(matches(u":invalid", y2));
+  CHECK(matches(u":valid", y3));
+  CHECK(matches(u":valid", y4));
   // Numeric constraints (ValidateNumericConstraints 0x1800D2900).
   auto num_doc = parse_html(
       u"<input id=n1 type=number min=5 value=3>"
