@@ -311,6 +311,14 @@ u16string Node::text_content() const {
   return out;
 }
 
+void Node::set_text_content(u16string_view text) {
+  // Tree::ElementNode::SetTextContent (0x180115CB0): remove the children, then
+  // create a text node only when the new text is non-empty. The specification
+  // always creates one, even for "".
+  children_.clear();
+  if (!text.empty()) append_child(make_text(text));
+}
+
 Node* Node::append_text(u16string_view text) {
   if (text.empty()) return nullptr;
   if (!children_.empty() && children_.back()->is_text()) {

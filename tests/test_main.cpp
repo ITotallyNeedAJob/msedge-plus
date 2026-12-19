@@ -1962,6 +1962,15 @@ void test_html_parser() {
   CHECK(comment_p->children().size() == 3);
   CHECK(comment_p->children()[1]->is_comment() &&
         comment_p->children()[1]->text_content() == u"c");
+  // SetTextContent (0x180115CB0) only creates a text node for non-empty text.
+  auto tc_doc = parse_html(u"<div id=t><b>x</b></div>");
+  Node* tc = tc_doc->get_element_by_id(u"t");
+  CHECK(tc != nullptr);
+  tc->set_text_content(u"hello");
+  CHECK(tc->children().size() == 1 && tc->text_content() == u"hello");
+  tc->set_text_content(u"");
+  CHECK(tc->children().empty());
+  CHECK(tc->text_content().empty());
   // Attribute names are case-insensitive on HTML elements but exact on
   // foreign elements (GetAttributeNode 0x1800D9554 / GetAttributeNodeNSLegacy
   // 0x1800D95E0).

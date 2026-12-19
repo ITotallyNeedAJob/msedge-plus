@@ -96,6 +96,7 @@ class Node {
   bool is_empty_element() const;
 
   u16string text_content() const;
+  void set_text_content(u16string_view text);
   // Appends text to the last child when it is a text node, otherwise creates
   // a new text child (used by the tree constructor's insert-a-character path).
   Node* append_text(u16string_view text);
