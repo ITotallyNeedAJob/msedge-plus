@@ -76,11 +76,47 @@ void script_tab(const std::string& url, const std::string& other_origin) {
   std::cout << "Opt-in isolated scripts: click/timer DOM updates, validated replacement frames, "
                "deadline termination, reload, and origin-scoped permission passed.\n";
 }
+void external_script_tab(const std::string& url) {
+  edgehtml::BrowserOptions options;
+  options.isolate_remote = true;
+  {
+    edgehtml::BrowserWorker tab(options);
+    update(tab);
+    tab.navigate(url);
+    auto frame = update(tab);
+    require(frame->title == "External scripts off" && frame->status == "Isolated static page",
+            "external script activated without permission");
+  }
+  // Web assets remains off: script opt-in is an independent capability.
+  options.experimental_script_origin = edgehtml::http_origin_key(url);
+  edgehtml::BrowserWorker tab(options);
+  update(tab);
+  tab.resize(320, 200);
+  update(tab);
+  tab.navigate(url);
+  const auto before = update(tab);
+  require(before->status == "Isolated experimental scripts" && before->title == "Ready IFXD",
+          "classic script order, deferred execution, or DOMContentLoaded did not match");
+  require(before->pixels && (*before->pixels)[100 * before->width + 100] == 0xff003300u,
+          "external script did not produce the expected frame");
+  tab.click(12, 12, before->frame_revision);
+  const auto clicked = update(tab);
+  require(clicked->url == before->url && clicked->title == "Clicked IFXD" &&
+          clicked->frame_revision > before->frame_revision && clicked->pixels &&
+          (*clicked->pixels)[100 * clicked->width + 100] == 0xff000088u,
+          "external click handler did not cancel navigation and repaint");
+  std::cout << "External classic scripts: default-off, inline/external order, defer before "
+               "DOMContentLoaded, and isolated click repaint passed.\n";
+}
 }  // namespace
 
 int main(int argc, char** argv) {
   if (argc < 2 || argc > 4) return 2;
   try {
+    if (argc == 3 && std::string_view(argv[2]) == "--external-scripts") {
+      external_script_tab(argv[1]);
+      return 0;
+    }
     if (argc == 4 && std::string_view(argv[2]) == "--scripts") {
       script_tab(argv[1], argv[3]);
       return 0;

@@ -145,6 +145,10 @@ class ResourceFetcher {
 // Extracts charset from a Content-Type header value (lowercased, empty if absent).
 std::string parse_charset_from_content_type(const std::string& content_type);
 
+// Recognizes classic JavaScript MIME essences, not module or import-map types.
+// Callers must remove Content-Type parameters before testing the essence.
+bool is_classic_javascript_mime(std::string_view essence);
+
 // Decodes raw HTML/CSS response bytes to UTF-16 using BOM and Content-Type charset.
 u16string decode_text_payload(const std::string& bytes,
                               const std::string& content_type,

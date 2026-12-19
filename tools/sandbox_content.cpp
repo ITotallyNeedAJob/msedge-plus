@@ -168,40 +168,43 @@ int render_brokered(const char* document_url, const char* content_type,
   edgehtml::ResourceFetcher fetcher;
   unsigned requests = 0;
   bool channel_ok = true;
+  auto download = [&](Kind kind, const std::string& url, edgehtml::NetResponse& response) {
+    if (!channel_ok || requests >= kRequestMax || url.empty() || url.size() > kUrlMax) return false;
+    ++requests;
+    const auto limit = kind == Kind::GetScript ? kScriptMax : kAssetMax;
+    std::string payload;
+    Header reply{};
+    channel_ok = write_packet(transmit, kind, url) && read_header(receive, reply) &&
+                 ((reply.kind == Kind::Denied && reply.size == 0) ||
+                  (reply.kind == Kind::Asset && read_payload(receive, reply, limit + kMimeMax + 1, payload)));
+    if (!channel_ok || reply.kind == Kind::Denied) return false;
+    const auto separator = payload.find('\0');
+    if (separator == std::string::npos || separator > kMimeMax || payload.size() - separator - 1 > limit) {
+      channel_ok = false;
+      return false;
+    }
+    response.content_type = payload.substr(0, separator);
+    response.body = payload.substr(separator + 1);
+    response.ok = true;
+    return true;
+  };
   std::unordered_map<std::string, edgehtml::NetResponse> cached;
   std::size_t cache_budget = 8u * 1024u * 1024u;
   fetcher.set_transport([&](const std::string& url, const edgehtml::NetRequestOptions&,
                             edgehtml::NetResponse* response) {
-    if (scripts) {
+    if (channel_ok && scripts) {
       if (const auto it = cached.find(url); it != cached.end()) {
         *response = it->second;
         return response->ok;
       }
     }
-    if (!channel_ok || requests >= kRequestMax || url.size() > kUrlMax) return false;
-    ++requests;
-    std::string payload;
-    Header reply{};
-    channel_ok = write_packet(transmit, Kind::Get, url) && read_header(receive, reply) &&
-                 ((reply.kind == Kind::Denied && reply.size == 0) ||
-                  (reply.kind == Kind::Asset && read_payload(receive, reply, kAssetMax + kMimeMax + 1, payload)));
-    if (!channel_ok || reply.kind == Kind::Denied) {
-      if (channel_ok && scripts) cached.emplace(url, *response);
-      return false;
-    }
-    const auto separator = payload.find('\0');
-    if (separator == std::string::npos || separator > kMimeMax || payload.size() - separator - 1 > kAssetMax) {
-      channel_ok = false;
-      return false;
-    }
-    response->content_type = payload.substr(0, separator);
-    response->body = payload.substr(separator + 1);
-    response->ok = true;
-    if (scripts && response->body.size() <= cache_budget) {
+    const auto requested_before = requests;
+    const bool ok = download(Kind::Get, url, *response);
+    if (scripts && channel_ok && requests != requested_before && response->body.size() <= cache_budget) {
       cache_budget -= response->body.size();
       cached.emplace(url, *response);
     }
-    return true;
+    return ok;
   });
   edgehtml::HtmlParser parser;
   edgehtml::HtmlParseOptions parse_options;
@@ -217,7 +220,16 @@ int render_brokered(const char* document_url, const char* content_type,
       return 4;
     }
     if (!script->available()) return 4;
-    script->run_inline_scripts();
+    unsigned script_requests = 0;
+    script->run_classic_scripts([&](std::string_view ref) -> std::optional<std::string> {
+      if (script_requests >= kScriptRequestMax) return std::nullopt;
+      const auto url = edgehtml::resolve_url(document_url, std::string(ref));
+      if (!edgehtml::is_http_or_https_url(url)) return std::nullopt;
+      ++script_requests;
+      edgehtml::NetResponse response;
+      if (!download(Kind::GetScript, url, response)) return std::nullopt;
+      return edgehtml::utf16_to_utf8(edgehtml::decode_text_payload(response.body, response.content_type));
+    });
     script->take_dirty();
   }
 #endif

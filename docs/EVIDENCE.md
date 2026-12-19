@@ -914,3 +914,36 @@ and OS resource limits. These are Linux design choices, not recovered Windows
 policy. Loopback tests check pixel changes from both click and timer, retained
 DOM state, default-off behavior, no permission spillover, and fail-closed timeout
 recovery.
+
+## 17. Startup-only external classic scripts
+
+Static analysis of the same x64 1809 `edgehtml.dll` sample found these script
+loading and scheduling boundaries:
+
+| Routine | Observed behavior |
+| --- | --- |
+| `CScriptData::DownLoadScript` at `0x180416db8` (`ev_3d161daed67fb1e2dd1cbfb968fa182dcf4e1ca78b135980d4f019bc55025f24`) | Creates a network context, can block script execution while binding, and assigns the context back to script data. |
+| `CMarkup::CommitQueuedScripts` at `0x18047db24` (`ev_4f57b636a9303ca45fddec36efbe9212d5d2a6132bfa87fa3bca8157a95b1a1a`) | Checks whether immediate execution is allowed before committing queued script data; has a separate path that blocks execution. |
+| `CScriptElement::GetScriptData_defer` at `0x180476ff0` (`ev_2115c73dbb00374993733d74ece3a41b7ec3e079ae4894445fbb24703ffa23b0`) | In the recovered classic-script branch, the presence of `defer` alone is not enough: `src` must be present and `async` must not be set. The separate module branch is not ported. |
+
+The isolated interpreter now snapshots classic scripts in document order and
+uses a dedicated broker packet for source loading. This is a portable startup
+queue inspired by the DLL evidence, not a reconstruction of the Windows binder
+or parser suspension. The DOM is fully parsed first. Immediate jobs run in
+order, then supported external deferred jobs in order, then `DOMContentLoaded`.
+Inline contents of external scripts are ignored, and external async jobs,
+modules, and integrity-tagged sources are skipped rather than treated as
+verified synchronous scripts. No dynamic loading or script-exposed fetch API
+is added.
+
+The parent accepts script-source requests only during a successful opted-in
+startup exchange before its first frame. It checks the final document origin,
+accepts only classic JavaScript response MIME essences, disables redirects and
+credentials, and applies a 512 KiB response cap, 2 MiB script budget and at most
+16 script requests within the shared broker budget. CSS/image loading remains
+an independent capability. These checks are deliberate Linux restrictions, not
+claims about EdgeHTML's MIME policy or CSP. The loopback test checks ordered
+startup execution, deferred work before `DOMContentLoaded`, charset handling,
+and repaint after a click; the server verifies disallowed requests and redirects
+were not followed. Retained static REA evidence:
+`/tmp/opencode/msedge-external-script-evidence.json`.

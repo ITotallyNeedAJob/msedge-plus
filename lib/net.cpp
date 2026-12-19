@@ -763,6 +763,19 @@ std::string NetResponse::header_value(const std::string& name_ci) const {
   return "";
 }
 
+bool is_classic_javascript_mime(std::string_view essence) {
+  if (essence.size() > 32) return false;
+  auto type = lower_ascii_str(std::string(essence));
+  return type == "text/javascript" || type == "application/javascript" ||
+         type == "text/ecmascript" || type == "application/ecmascript" ||
+         type == "application/x-javascript" || type == "text/x-javascript" ||
+         type == "application/x-ecmascript" || type == "text/x-ecmascript" ||
+         type == "text/jscript" || type == "text/livescript" ||
+         (type.size() == sizeof("text/javascript1.0") - 1 &&
+          type.compare(0, type.size() - 1, "text/javascript1.") == 0 &&
+          type.back() >= '0' && type.back() <= '5');
+}
+
 std::string parse_charset_from_content_type(const std::string& content_type) {
   std::string low = lower_ascii_str(content_type);
   auto pos = low.find("charset=");

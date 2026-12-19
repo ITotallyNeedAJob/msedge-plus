@@ -59,7 +59,47 @@ def main(binary, tab_test, script_tests):
                 self.send_header("Location", a_url + "/must-not-follow")
                 self.end_headers()
                 return
-            if self.path == "/scripted":
+            if side == "B" and self.path in ("/external-start", "/scripts/redirect.js"):
+                self.send_response(302)
+                path = "/scripts/page" if self.path == "/external-start" else "/scripts/must-not-follow.js"
+                self.send_header("Location", b_url + path)
+                self.end_headers()
+                return
+            if side == "B" and self.path == "/scripts/page":
+                html = f"""<title>External scripts off</title>
+                    <style>body{{margin:0;background:#003300}} a{{display:block;height:32px}}</style>
+                    <a id=go href=/must-not-navigate>Click</a>
+                    <script>var order = 'I'; var title = document.querySelector('title');</script>
+                    <script defer src=deferred.js></script>
+                    <script src=first.js>order += 'inline-src-must-not-run';</script>
+                    <script src=wrong-mime.js></script>
+                    <script src=redirect.js></script>
+                    <script src='{a_url}/must-not-load.js'></script>
+                    <script src='file:///not-a-script'></script>
+                    <script src='data:text/javascript,order%2B%3Dbad'></script>
+                    <script async src=must-not-load-async.js></script>
+                    <script integrity='sha256-test' src=must-not-load-integrity.js></script>
+                    <script type=module src=must-not-load-module.js></script>
+                    <script>
+                      order += 'X';
+                      document.addEventListener('DOMContentLoaded', function () {{
+                        title.textContent = 'Ready ' + order;
+                      }});
+                    </script>"""
+                media, payload = "text/html; charset=utf-8", html.encode()
+            elif side == "B" and self.path == "/scripts/first.js":
+                media = "Application/JavaScript; charset=windows-1252"
+                payload = b"""order += 'caf\xe9' === 'caf\\u00e9' ? 'F' : '!';
+                    document.getElementById('go').addEventListener('click', function (e) {
+                      e.preventDefault();
+                      title.textContent = 'Clicked ' + order;
+                      document.body.setAttribute('style', 'background:#000088;margin:0');
+                    });"""
+            elif side == "B" and self.path == "/scripts/wrong-mime.js":
+                media, payload = "text/plain", b"order += 'wrong-MIME';"
+            elif side == "B" and self.path == "/scripts/deferred.js":
+                media, payload = "text/javascript", b"order += 'D';"
+            elif self.path == "/scripted":
                 media = "text/html; charset=utf-8"
                 payload = b"""<title>Scripts off</title><style>body{margin:0} a{display:block;height:32px}</style>
                     <a id=go href=/must-not-navigate>Click</a><a id=busy href=/must-not-navigate>Busy</a>
@@ -154,6 +194,15 @@ def main(binary, tab_test, script_tests):
                                check=True, timeout=32)
                 assert seen == [("B", "/scripted"), ("B", "/scripted"),
                                 ("B", "/scripted"), ("A", "/scripted")], seen
+                seen.clear()
+                subprocess.run([tab_test, b_url + "/external-start", "--external-scripts"],
+                               check=True, timeout=20)
+                assert seen == [("B", "/external-start"), ("B", "/scripts/page"),
+                                ("B", "/external-start"), ("B", "/scripts/page"),
+                                ("B", "/scripts/first.js"), ("B", "/scripts/wrong-mime.js"),
+                                ("B", "/scripts/redirect.js"), ("B", "/scripts/deferred.js")], seen
+                print("Script broker blocked cross-origin, file/data, and redirected scripts; "
+                      "async, integrity-tagged, and module jobs were not fetched.")
         finally:
             for server in (a, b):
                 server.shutdown()

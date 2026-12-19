@@ -223,10 +223,17 @@ JIT or executable thunks. It retains the DOM across user clicks, timers, and
 resizes. The parent enforces a two-second event deadline, kills an unresponsive
 worker, and leaves the last validated frame visible. Reload starts a fresh worker.
 The parent still controls navigation and honors `preventDefault()`; the worker
-has no direct network or filesystem access. This does not add external scripts,
-modules, modern JavaScript APIs, `fetch`/XHR, storage, or browser-grade CSP.
-Only use this experimental mode for pages you trust. The local trusted-file
-runtime remains ChakraCore.
+has no direct network or filesystem access. In this mode, same-origin external
+classic scripts are fetched by the parent during startup, independently of the
+CSS/image **Web assets** toggle. The broker requires a JavaScript MIME type,
+does not follow subresource redirects, and does not send credentials. Inline
+and external scripts run in document order after parsing; supported external
+`defer` scripts run afterward and before `DOMContentLoaded`. This is not
+parser-blocking execution. External `async` and integrity-tagged scripts are
+skipped; modules, dynamic script insertion, modern JavaScript APIs, `fetch`/XHR,
+storage, and browser-grade CSP remain unsupported. Only use experimental mode
+for pages you trust. The local trusted-file runtime remains ChakraCore and
+still runs only inline scripts.
 
 ## Fonts
 

@@ -15,6 +15,9 @@ constexpr std::size_t kDocumentMax = 8u * 1024u * 1024u;
 constexpr std::size_t kUrlMax = 8192;
 constexpr std::size_t kMimeMax = 256;
 constexpr std::size_t kAssetMax = 2u * 1024u * 1024u;
+constexpr std::size_t kScriptMax = 512u * 1024u;
+constexpr std::size_t kScriptBudget = 2u * 1024u * 1024u;
+constexpr unsigned kScriptRequestMax = 16;
 constexpr std::size_t kImageMax = 4u * 1024u * 1024u;
 constexpr unsigned kRequestMax = 32;
 constexpr std::size_t kMetadataMax = 512u * 1024u;
@@ -28,7 +31,7 @@ constexpr std::size_t kAnchorIdMax = 1024;
 constexpr std::uint32_t kNoTimer = 0xffffffffu;
 constexpr std::uint32_t kLongestTimer = 0x7fffffffu;
 enum class Kind : unsigned char { Document = 1, Get, Asset, Denied, Png, Frame, Pixels,
-                                  Click, Tick, View, State };
+                                  Click, Tick, View, State, GetScript };
 
 template<std::size_t N>
 std::array<char, N * 4> encode_words(const std::array<std::uint32_t, N>& words) {

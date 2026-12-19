@@ -9,7 +9,7 @@
 #include <string_view>
 #include <vector>
 
-#include "edgehtml/js_runtime.h"
+#include "edgehtml/net.h"
 
 namespace edgehtml {
 namespace {
@@ -24,21 +24,42 @@ std::int64_t number(std::string_view s) {
   return result.ec == std::errc() && result.ptr == s.data() + s.size() ? n : 0;
 }
 
-void collect_scripts(const Node& node, std::vector<std::string>& scripts) {
+u16string_view trim_html_space(u16string_view text) {
+  constexpr u16string_view space = u" \t\r\n\f";
+  const auto first = text.find_first_not_of(space);
+  return first == u16string_view::npos ? u16string_view{} :
+      text.substr(first, text.find_last_not_of(space) - first + 1);
+}
+
+struct ScriptJob {
+  std::string source_or_ref;
+  bool external;
+  bool deferred;
+};
+
+void collect_scripts(const Node& node, bool allow_external, std::vector<ScriptJob>& scripts) {
   if (scripts.size() >= 128) return;
   if (node.is_element() && node.ns == Namespace::HTML) {
     if (node.tag_name == u"template" || node.tag_name == u"noscript") return;
     if (node.tag_name == u"script") {
       const auto* type = node.get_attribute(u"type");
-      if (!node.has_attribute(u"src") &&
-          (!type || type->empty() || equals_case_insensitive(*type, u"text/javascript") ||
-           equals_case_insensitive(*type, u"application/javascript"))) {
-        scripts.push_back(utf16_to_utf8(node.text_content()));
+      const auto essence = type ? trim_html_space(*type) : u16string_view{};
+      if (!essence.empty() && (essence.size() > 32 ||
+          !is_classic_javascript_mime(utf16_to_utf8(essence)))) return;
+      if (const auto* src = node.get_attribute(u"src")) {
+        // Async scheduling and SRI are not implemented. In particular, never
+        // execute an integrity-tagged script without verifying that integrity.
+        if (!allow_external || node.has_attribute(u"async") || node.has_attribute(u"integrity")) return;
+        const auto ref = trim_html_space(*src);
+        if (!ref.empty() && ref.size() <= 8192)
+          scripts.push_back({utf16_to_utf8(ref), true, node.has_attribute(u"defer")});
+      } else {
+        scripts.push_back({utf16_to_utf8(node.text_content()), false, false});
       }
       return;
     }
   }
-  for (const auto& child : node.children()) collect_scripts(*child, scripts);
+  for (const auto& child : node.children()) collect_scripts(*child, allow_external, scripts);
 }
 
 }  // namespace
@@ -136,15 +157,28 @@ PageScript::PageScript(Node& document, const RuntimeFactory& make_runtime)
     : impl_(std::make_unique<Impl>(document, make_runtime)) {}
 PageScript::~PageScript() = default;
 
-void PageScript::run_inline_scripts() {
+void PageScript::run_classic_scripts(const ExternalScriptLoader& load_external) {
   if (!impl_->initialized || impl_->ran_scripts) return;
   impl_->ran_scripts = true;
-  std::vector<std::string> scripts;
-  collect_scripts(impl_->document, scripts);
-  std::size_t i = 0;
-  for (const auto& source : scripts) impl_->eval(source, "<inline script " + std::to_string(++i) + ">");
+  // The tree is already parsed. Snapshot jobs so script DOM mutations cannot
+  // invalidate traversal or start fetching arbitrary newly inserted scripts.
+  std::vector<ScriptJob> scripts;
+  collect_scripts(impl_->document, static_cast<bool>(load_external), scripts);
+  for (bool deferred : {false, true}) {
+    for (const auto& job : scripts) {
+      if (job.deferred != deferred) continue;
+      if (job.external) {
+        if (auto source = load_external(job.source_or_ref))
+          impl_->eval(*source, "<external script>");
+      } else {
+        impl_->eval(job.source_or_ref, "<inline script>");
+      }
+    }
+  }
   impl_->eval("__msedgePage.ready()", "<DOMContentLoaded>");
 }
+
+void PageScript::run_inline_scripts() { run_classic_scripts({}); }
 
 bool PageScript::dispatch_click(const Node& target) {
   if (!impl_->initialized) return false;

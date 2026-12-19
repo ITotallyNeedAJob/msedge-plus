@@ -194,12 +194,13 @@ struct Channel {
   }
 };
 
-bool acceptable_asset_mime(const std::string& content_type) {
+bool acceptable_asset_mime(const std::string& content_type, bool script) {
   if (content_type.size() > sandbox_wire::kMimeMax ||
       std::any_of(content_type.begin(), content_type.end(), [](unsigned char c) { return c < 32 || c >= 127; }))
     return false;
   auto type = content_type.substr(0, content_type.find(';'));
   while (!type.empty() && type.back() == ' ') type.pop_back();
+  if (script) return edgehtml::is_classic_javascript_mime(type);
   for (auto& c : type) if (c >= 'A' && c <= 'Z') c += 'a' - 'A';
   return type == "text/css" || (type.size() > 6 && type.compare(0, 6, "image/") == 0);
 }
@@ -207,30 +208,38 @@ bool acceptable_asset_mime(const std::string& content_type) {
 struct AssetBudget {
   std::size_t bytes = 8u * 1024u * 1024u;
   unsigned requests = 0;
+  std::size_t script_bytes = sandbox_wire::kScriptBudget;
+  unsigned script_requests = 0;
 };
 
 bool serve_asset(const Channel& channel, const sandbox_wire::Header& header,
                  const std::string& origin, edgehtml::ResourceFetcher& fetcher,
-                 bool enabled, AssetBudget& budget) {
+                 bool enabled, AssetBudget& budget, bool startup_scripts = false) {
   using namespace sandbox_wire;
   auto read = [&](char* data, std::size_t size) { return channel.read(data, size); };
   auto write = [&](const char* data, std::size_t size) { return channel.write(data, size); };
-  if (header.kind != Kind::Get || ++budget.requests > kRequestMax) return false;
+  const bool script = header.kind == Kind::GetScript;
+  if ((!script && header.kind != Kind::Get) || (script && !startup_scripts) ||
+      ++budget.requests > kRequestMax) return false;
+  const bool within_script_count = !script || ++budget.script_requests <= kScriptRequestMax;
   std::string url;
   if (!read_payload(read, header, kUrlMax, url)) return false;
   const auto ms = remaining_ms(channel.deadline);
   if (ms <= 0) return false;
-  if (enabled && budget.bytes && edgehtml::http_origin_key(url) == origin) {
+  const auto limit = script ? std::min({budget.bytes, budget.script_bytes, kScriptMax})
+                            : std::min(budget.bytes, kAssetMax);
+  if ((script ? within_script_count : enabled) && limit && edgehtml::http_origin_key(url) == origin) {
     edgehtml::NetRequestOptions options;
     options.allow_file = false;
     options.use_cache = false;
     options.follow_redirects = false;
-    options.max_bytes = std::min(budget.bytes, kAssetMax);
+    options.max_bytes = limit;
     options.timeout_ms = std::min(ms, 2500);
     options.connect_timeout_ms = std::min(ms, 1500);
     auto response = fetcher.fetch(url.substr(0, url.find('#')), options);
     budget.bytes -= std::min(budget.bytes, response.body.size());
-    if (response.ok && acceptable_asset_mime(response.content_type) &&
+    if (script) budget.script_bytes -= std::min(budget.script_bytes, response.body.size());
+    if (response.ok && response.body.size() <= limit && acceptable_asset_mime(response.content_type, script) &&
         edgehtml::http_origin_key(response.final_url) == origin) {
       return write_packet(write, Kind::Asset, response.content_type + '\0' + response.body);
     }
@@ -366,7 +375,7 @@ struct RemoteScriptSession::Impl {
           update = std::move(candidate);
           return true;
         } else if (candidate.frame || !serve_asset(channel, header, origin, broker,
-                                                   view.allow_assets, budget)) {
+                                                   view.allow_assets, budget, initial)) {
           return false;
         }
       }
