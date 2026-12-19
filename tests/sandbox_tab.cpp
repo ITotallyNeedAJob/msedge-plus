@@ -108,11 +108,38 @@ void external_script_tab(const std::string& url) {
   std::cout << "External classic scripts: default-off, inline/external order, defer before "
                "DOMContentLoaded, and isolated click repaint passed.\n";
 }
+void module_tab(const std::string& url) {
+  edgehtml::BrowserOptions options;
+  options.isolate_remote = true;
+  options.experimental_script_origin = edgehtml::http_origin_key(url);
+  edgehtml::BrowserWorker tab(options);
+  update(tab);
+  tab.resize(320, 200);
+  update(tab);
+  tab.navigate(url);
+  const auto before = update(tab);
+  require(before->status == "Isolated experimental scripts" && before->title == "Ready IMT 42",
+          "module graph, one-time evaluation, nomodule, or startup ordering failed");
+  require(before->pixels && (*before->pixels)[100 * before->width + 100] == 0xff003300u,
+          "initial module page did not paint");
+  tab.click(12, 12, before->frame_revision);
+  const auto after = update(tab);
+  require(after->url == before->url && after->frame_revision > before->frame_revision &&
+          after->title == "Promise IMT 42" && after->pixels &&
+          (*after->pixels)[100 * after->width + 100] == 0xff440088u,
+          "module's Promise job did not repaint inside the isolated tab");
+  std::cout << "QuickJS-NG module graph: nested same-origin imports, one-time evaluation, "
+               "classic/module startup order, and Promise-driven DOM repaint passed.\n";
+}
 }  // namespace
 
 int main(int argc, char** argv) {
   if (argc < 2 || argc > 4) return 2;
   try {
+    if (argc == 3 && std::string_view(argv[2]) == "--modules") {
+      module_tab(argv[1]);
+      return 0;
+    }
     if (argc == 3 && std::string_view(argv[2]) == "--external-scripts") {
       external_script_tab(argv[1]);
       return 0;

@@ -1,148 +1,200 @@
 // SPDX-License-Identifier: MIT
-// Duktape is an interpreter-only Linux backend. ChakraCore's pinned prebuilt
-// interpreter-only configuration fails standalone and is not used here.
+// QuickJS-NG, linked without its OS/stdio helper modules or a JIT.
 #include "sandbox_script_runtime.h"
 
-#include <cstddef>
-#include <cstdlib>
 #include <cstring>
 #include <stdexcept>
-#include <string_view>
 #include <utility>
 
-#include <duktape.h>
+#include <quickjs.h>
 #include <unistd.h>
+
+#include "edgehtml/detail/sandbox_wire.h"
 
 namespace {
 constexpr std::size_t kHeapMax = 64u * 1024u * 1024u;
 constexpr std::size_t kBridgeStringMax = 2u * 1024u * 1024u;
+constexpr unsigned kJobMax = 512;
 
-struct alignas(std::max_align_t) Allocation { std::size_t size; };
-
-std::string utf8(const char* input, std::size_t size) {
-  // Duktape uses CESU-8 for UTF-16 surrogate pairs.
-  return edgehtml::utf16_to_utf8(edgehtml::utf8_to_utf16({input, size}));
-}
-
-std::string cesu8(std::string_view input) {
-  std::string result;
-  for (const auto c : edgehtml::utf8_to_utf16(input)) {
-    if (c < 0x80) result.push_back(static_cast<char>(c));
-    else if (c < 0x800) {
-      result.push_back(static_cast<char>(0xc0 | (c >> 6)));
-      result.push_back(static_cast<char>(0x80 | (c & 0x3f)));
-    } else {
-      result.push_back(static_cast<char>(0xe0 | (c >> 12)));
-      result.push_back(static_cast<char>(0x80 | ((c >> 6) & 0x3f)));
-      result.push_back(static_cast<char>(0x80 | (c & 0x3f)));
-    }
-  }
-  return result;
-}
-
-class DuktapeRuntime {
+class QuickRuntime {
  public:
-  explicit DuktapeRuntime(edgehtml::JsRuntime::HostCall host) : host_(std::move(host)) {
-    context_ = duk_create_heap(allocate, reallocate, release, this, fatal);
-    if (!context_) throw std::runtime_error("Duktape heap initialization failed");
-    duk_push_heap_stash(context_);
-    duk_push_pointer(context_, this);
-    duk_put_prop_string(context_, -2, "runtime");
-    duk_pop(context_);
-    duk_push_c_function(context_, host_call, DUK_VARARGS);
-    duk_put_global_string(context_, "__msedgeHost");
-    // Do not write web console data to the renderer's IPC stdout.
-    duk_push_c_function(context_, ignore, DUK_VARARGS);
-    duk_put_global_string(context_, "print");
-    duk_push_object(context_);
-    for (auto* name : {"log", "warn", "error"}) {
-      duk_push_c_function(context_, ignore, DUK_VARARGS);
-      duk_put_prop_string(context_, -2, name);
-    }
-    duk_put_global_string(context_, "console");
-    // The embedder has no optional Duktape internal bindings to offer pages.
-    duk_push_global_object(context_);
-    duk_del_prop_string(context_, -1, "Duktape");
-    duk_pop(context_);
+  QuickRuntime(edgehtml::JsRuntime::HostCall host, std::string url,
+               edgehtml::PageScript::ExternalScriptLoader load_module)
+      : host_(std::move(host)), document_url_(std::move(url)), load_module_(std::move(load_module)) {
+    runtime_ = JS_NewRuntime();
+    if (!runtime_) throw std::runtime_error("QuickJS runtime initialization failed");
+    JS_SetMemoryLimit(runtime_, kHeapMax);
+    JS_SetMaxStackSize(runtime_, 512u * 1024u);
+    JS_SetModuleLoaderFunc(runtime_, normalize, load, this);
+    JS_SetDynamicImportFunc(runtime_, reject_dynamic_import, nullptr);
+    ctx_ = JS_NewContext(runtime_);
+    if (!ctx_) { JS_FreeRuntime(runtime_); throw std::runtime_error("QuickJS context initialization failed"); }
+    JS_SetContextOpaque(ctx_, this);
+    auto global = JS_GetGlobalObject(ctx_);
+    JS_SetPropertyStr(ctx_, global, "__msedgeHost", JS_NewCFunction(ctx_, host_call, "host", 0));
+    JS_SetPropertyStr(ctx_, global, "print", JS_NewCFunction(ctx_, ignore, "print", 0));
+    auto console = JS_NewObject(ctx_);
+    for (auto* name : {"log", "warn", "error"})
+      JS_SetPropertyStr(ctx_, console, name, JS_NewCFunction(ctx_, ignore, name, 0));
+    JS_SetPropertyStr(ctx_, global, "console", console);
+    JS_FreeValue(ctx_, global);
   }
 
-  ~DuktapeRuntime() { duk_destroy_heap(context_); }
+  ~QuickRuntime() { JS_FreeContext(ctx_); JS_FreeRuntime(runtime_); }
 
-  edgehtml::JsEvalResult eval(const std::string& source, const std::string&) {
+  edgehtml::JsEvalResult eval(const std::string& source, const std::string& name) {
+    auto value = JS_Eval(ctx_, source.c_str(), source.size(), name.c_str(), JS_EVAL_TYPE_GLOBAL);
     edgehtml::JsEvalResult result;
-    result.ok = duk_peval_lstring(context_, source.data(), source.size()) == DUK_EXEC_SUCCESS;
-    duk_size_t size = 0;
-    const char* text = duk_safe_to_lstring(context_, -1, &size);
-    if (text && size <= kBridgeStringMax)
-      (result.ok ? result.value : result.error) = utf8(text, size);
-    duk_pop(context_);
+    result.ok = !JS_IsException(value);
+    if (result.ok) result.value = string(ctx_, value);
+    else result.error = exception(ctx_);
+    JS_FreeValue(ctx_, value);
+    checkpoint();
+    return result;
+  }
+
+  edgehtml::JsEvalResult module(std::string_view source_or_ref, bool external) {
+    edgehtml::JsEvalResult result;
+    JSValue promise;
+    loading_ = true;
+    if (external) {
+      // A script element's src is a URL reference, not a module specifier.
+      // Resolve first so a plain filename also works for a module entry point.
+      const auto url = edgehtml::resolve_url(document_url_, std::string(source_or_ref));
+      promise = JS_LoadModule(ctx_, document_url_.c_str(), url.c_str(), JS_UNDEFINED);
+    } else {
+      const auto name = document_url_.substr(0, document_url_.find('#')) +
+                        "#msedge-inline-" + std::to_string(++inline_id_);
+      const std::string source(source_or_ref);
+      promise = JS_Eval(ctx_, source.c_str(), source.size(), name.c_str(), JS_EVAL_TYPE_MODULE);
+    }
+    loading_ = false;
+    if (JS_IsException(promise)) {
+      result.error = exception(ctx_);
+      checkpoint();
+    } else {
+      checkpoint();
+      const auto state = JS_PromiseState(ctx_, promise);
+      result.ok = state == JS_PROMISE_FULFILLED;
+      if (state == JS_PROMISE_REJECTED) {
+        auto reason = JS_PromiseResult(ctx_, promise);
+        result.error = string(ctx_, reason);
+        JS_FreeValue(ctx_, reason);
+        JS_PromiseMarkAsHandled(ctx_, promise);
+      } else if (!result.ok) {
+        result.error = "Asynchronous module completion is not supported";
+      }
+      JS_FreeValue(ctx_, promise);
+    }
     return result;
   }
 
  private:
-  static void* allocate(void* self, duk_size_t size) {
-    return reallocate(self, nullptr, size);
-  }
-
-  static void* reallocate(void* opaque, void* ptr, duk_size_t size) {
-    auto& self = *static_cast<DuktapeRuntime*>(opaque);
-    auto* allocation = ptr ? static_cast<Allocation*>(ptr) - 1 : nullptr;
-    const auto old = allocation ? allocation->size : 0;
-    if (size == 0) {
-      self.heap_bytes_ -= old;
-      std::free(allocation);
-      return nullptr;
+  static std::string string(JSContext* ctx, JSValueConst value) {
+    size_t size = 0;
+    const auto* text = JS_ToCStringLen(ctx, &size, value);
+    if (!text) {
+      JS_FreeValue(ctx, JS_GetException(ctx));
+      return {};
     }
-    const auto retained = self.heap_bytes_ - old;
-    if (size > kHeapMax - retained || sizeof(Allocation) > kHeapMax - retained - size) return nullptr;
-    auto* resized = static_cast<Allocation*>(std::realloc(allocation, size + sizeof(Allocation)));
-    if (!resized) return nullptr;
-    resized->size = size + sizeof(Allocation);
-    self.heap_bytes_ = retained + resized->size;
-    return resized + 1;
+    std::string result;
+    if (size <= kBridgeStringMax) result.assign(text, size);
+    JS_FreeCString(ctx, text);
+    return result;
   }
 
-  static void release(void* self, void* ptr) { reallocate(self, ptr, 0); }
-  static void fatal(void*, const char*) { _exit(4); }
-  static duk_ret_t ignore(duk_context*) { return 0; }
+  static std::string exception(JSContext* ctx) {
+    const auto error = JS_GetException(ctx);
+    const auto result = string(ctx, error);
+    JS_FreeValue(ctx, error);
+    return result;
+  }
 
-  static duk_ret_t host_call(duk_context* ctx) {
-    const auto count = duk_get_top(ctx);
-    if (count > 8) return 0;
-    duk_push_heap_stash(ctx);
-    duk_get_prop_string(ctx, -1, "runtime");
-    auto* self = static_cast<DuktapeRuntime*>(duk_get_pointer(ctx, -1));
-    duk_pop_2(ctx);
-    if (!self) return 0;
-    // Finish destruction of C++ temporaries before calling a Duktape operation
-    // that can longjmp on allocation failure.
+  void checkpoint() {
+    // The parent also bounds wall-clock execution, including an individual job.
+    for (unsigned jobs = 0; JS_IsJobPending(runtime_); ++jobs) {
+      if (jobs == kJobMax) _exit(4);
+      JSContext* job_ctx = nullptr;
+      if (JS_ExecutePendingJob(runtime_, &job_ctx) < 0 && job_ctx)
+        JS_FreeValue(job_ctx, JS_GetException(job_ctx));
+    }
+  }
+
+  static JSValue ignore(JSContext*, JSValueConst, int, JSValueConst*) { return JS_UNDEFINED; }
+
+  static JSValue host_call(JSContext* ctx, JSValueConst, int argc, JSValueConst* argv) {
+    auto* self = static_cast<QuickRuntime*>(JS_GetContextOpaque(ctx));
+    if (!self || argc > 8) return JS_UNDEFINED;
     try {
       std::vector<std::string> args;
-      for (duk_idx_t i = 0; i < count; ++i) {
-        duk_size_t size = 0;
-        const auto* text = duk_get_lstring(ctx, i, &size);
-        if (!text || size > kBridgeStringMax) return 0;
-        args.push_back(utf8(text, size));
+      for (int i = 0; i < argc; ++i) {
+        if (!JS_IsString(argv[i])) return JS_UNDEFINED;
+        args.push_back(string(ctx, argv[i]));
       }
-      self->reply_ = cesu8(self->host_(args));
-      if (self->reply_.size() > kBridgeStringMax) return 0;
+      auto reply = self->host_(args);
+      if (reply.size() > kBridgeStringMax) return JS_UNDEFINED;
+      return JS_NewStringLen(ctx, reply.data(), reply.size());
     } catch (...) {
-      return 0;
+      return JS_ThrowInternalError(ctx, "DOM callback failed");
     }
-    duk_push_lstring(ctx, self->reply_.data(), self->reply_.size());
-    return 1;
+  }
+
+  static char* normalize(JSContext* ctx, const char* base, const char* name, void* opaque) {
+    auto& self = *static_cast<QuickRuntime*>(opaque);
+    try {
+      const std::string_view ref(name);
+      if (self.loading_ && ref.size() <= sandbox_wire::kUrlMax &&
+          (ref.substr(0, 2) == "./" || ref.substr(0, 3) == "../" ||
+           (!ref.empty() && ref.front() == '/') || edgehtml::is_http_or_https_url(std::string(ref)))) {
+        const auto url = edgehtml::resolve_url(base, std::string(ref));
+        if (url.size() <= sandbox_wire::kUrlMax && edgehtml::is_http_or_https_url(url)) {
+          auto* copy = js_strdup(ctx, url.c_str());
+          if (!copy) JS_ThrowOutOfMemory(ctx);
+          return copy;
+        }
+      }
+    } catch (...) { /* Convert allocation/URL errors to a script exception. */ }
+    JS_ThrowTypeError(ctx, "Unsupported module specifier");
+    return nullptr;
+  }
+
+  static JSModuleDef* load(JSContext* ctx, const char* url, void* opaque) {
+    auto& self = *static_cast<QuickRuntime*>(opaque);
+    if (self.loading_) try {
+      if (auto source = self.load_module_(url)) {
+        const auto compiled = JS_Eval(ctx, source->c_str(), source->size(), url,
+                                      JS_EVAL_TYPE_MODULE | JS_EVAL_FLAG_COMPILE_ONLY);
+        if (JS_IsException(compiled)) return nullptr;
+        auto* module = static_cast<JSModuleDef*>(JS_VALUE_GET_PTR(compiled));
+        JS_FreeValue(ctx, compiled); // The engine's loaded module list owns the module.
+        return module;
+      }
+    } catch (...) { /* Convert allocation/broker errors to a script exception. */ }
+    JS_ThrowReferenceError(ctx, "Module source denied or unavailable");
+    return nullptr;
+  }
+
+  static void reject_dynamic_import(JSContext* ctx, const char*, const char*, JSValue token,
+                                    JSValueConst, void*) {
+    JS_ThrowTypeError(ctx, "Dynamic import is not supported");
+    JS_FinishDynamicImport(ctx, token, JS_EXCEPTION, JS_GetException(ctx));
   }
 
   edgehtml::JsRuntime::HostCall host_;
-  std::size_t heap_bytes_ = 0;
-  duk_context* context_ = nullptr;
-  std::string reply_;
+  std::string document_url_;
+  edgehtml::PageScript::ExternalScriptLoader load_module_;
+  JSRuntime* runtime_ = nullptr;
+  JSContext* ctx_ = nullptr;
+  bool loading_ = false;
+  unsigned inline_id_ = 0;
 };
 }  // namespace
 
-edgehtml::PageScript::Evaluate make_sandbox_script_runtime(edgehtml::JsRuntime::HostCall host) {
-  auto runtime = std::make_shared<DuktapeRuntime>(std::move(host));
-  return [runtime](const std::string& source, const std::string& name) {
-    return runtime->eval(source, name);
+SandboxScriptRuntime make_sandbox_script_runtime(edgehtml::JsRuntime::HostCall host,
+    std::string url, edgehtml::PageScript::ExternalScriptLoader load_module) {
+  auto runtime = std::make_shared<QuickRuntime>(std::move(host), std::move(url), std::move(load_module));
+  return {
+    [runtime](const std::string& source, const std::string& name) { return runtime->eval(source, name); },
+    [runtime](std::string_view source, bool external) { return runtime->module(source, external); }
   };
 }

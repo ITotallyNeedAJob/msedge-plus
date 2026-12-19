@@ -26,6 +26,9 @@ class PageScript {
   // Startup-only classic script snapshot. The loader, if supplied, applies URL,
   // response and process-boundary policy; trusted local mode supplies no loader.
   using ExternalScriptLoader = std::function<std::optional<std::string>(std::string_view)>;
+  using EvaluateModule = std::function<JsEvalResult(std::string_view, bool external)>;
+  void run_startup_scripts(const ExternalScriptLoader& load_external,
+                           const EvaluateModule& evaluate_module);
   void run_classic_scripts(const ExternalScriptLoader& load_external);
   void run_inline_scripts();
   bool dispatch_click(const Node& target);  // true if preventDefault() was called

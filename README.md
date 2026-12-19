@@ -67,7 +67,10 @@ and user namespaces; without them remote navigation fails closed. Pass
 requires FreeType, Fontconfig, HarfBuzz and at least one installed outline font
 (the Arch package depends on DejaVu). `-DEDGEHTML_WITH_SYSTEM_FONTS=OFF` keeps
 only the built-in bitmap font. The opt-in remote interpreter helper requires
-Duktape 2.7 or newer; use `-DEDGEHTML_WITH_REMOTE_INTERPRETER=OFF` to omit it.
+QuickJS-NG 0.18 or newer (`quickjs-ng` on Arch); use
+`-DEDGEHTML_WITH_REMOTE_INTERPRETER=OFF` to omit it. For a separately installed
+QuickJS-NG, set `-DEDGEHTML_QUICKJS_ROOT=/path/to/prefix`.
+`-DEDGEHTML_BUNDLE_QUICKJS=ON` copies that runtime into the MSEdge+ installation.
 
 ```sh
 # The ChakraCore tarball is kept outside this repository in ../source-material/
@@ -218,8 +221,8 @@ msedge+ browse --experimental-remote-js http://127.0.0.1:8000/
 
 The permission is not saved or carried to new tabs, other origins, or
 cross-origin redirect destinations. A separate Bubblewrap/seccomp worker runs
-classic inline scripts with Duktape (an ES5-era interpreter), which never needs
-JIT or executable thunks. It retains the DOM across user clicks, timers, and
+classic scripts and startup modules with QuickJS-NG, an interpreter that does
+not require JIT or executable thunks. It retains the DOM across user clicks, timers, and
 resizes. The parent enforces a two-second event deadline, kills an unresponsive
 worker, and leaves the last validated frame visible. Reload starts a fresh worker.
 The parent still controls navigation and honors `preventDefault()`; the worker
@@ -228,10 +231,13 @@ classic scripts are fetched by the parent during startup, independently of the
 CSS/image **Web assets** toggle. The broker requires a JavaScript MIME type,
 does not follow subresource redirects, and does not send credentials. Inline
 and external scripts run in document order after parsing; supported external
-`defer` scripts run afterward and before `DOMContentLoaded`. This is not
-parser-blocking execution. External `async` and integrity-tagged scripts are
-skipped; modules, dynamic script insertion, modern JavaScript APIs, `fetch`/XHR,
-storage, and browser-grade CSP remain unsupported. Only use experimental mode
+`defer` scripts and modules run afterward and before `DOMContentLoaded`. Relative
+and same-origin HTTP(S) static module imports use that same startup broker. Promise
+jobs run after scripts, clicks and timer callbacks, so settled promises can update
+and repaint the page. This is not parser-blocking execution. External `async`
+and integrity-tagged scripts are skipped. Dynamic imports, import maps, top-level
+`await`, dynamic script insertion, `fetch`/XHR, storage, and browser-grade CSP
+remain unsupported. Only use experimental mode
 for pages you trust. The local trusted-file runtime remains ChakraCore and
 still runs only inline scripts.
 

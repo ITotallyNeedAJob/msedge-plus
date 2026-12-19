@@ -35,31 +35,38 @@ struct ScriptJob {
   std::string source_or_ref;
   bool external;
   bool deferred;
+  bool module;
 };
 
-void collect_scripts(const Node& node, bool allow_external, std::vector<ScriptJob>& scripts) {
+void collect_scripts(const Node& node, bool allow_external, bool allow_modules,
+                     std::vector<ScriptJob>& scripts) {
   if (scripts.size() >= 128) return;
   if (node.is_element() && node.ns == Namespace::HTML) {
     if (node.tag_name == u"template" || node.tag_name == u"noscript") return;
     if (node.tag_name == u"script") {
       const auto* type = node.get_attribute(u"type");
       const auto essence = type ? trim_html_space(*type) : u16string_view{};
-      if (!essence.empty() && (essence.size() > 32 ||
-          !is_classic_javascript_mime(utf16_to_utf8(essence)))) return;
+      const bool module = equals_case_insensitive(essence, u"module");
+      if (!module && allow_modules && node.has_attribute(u"nomodule")) return;
+      if (module) {
+        if (!allow_modules || node.has_attribute(u"async")) return;
+      } else if (!essence.empty() && (essence.size() > 32 ||
+                 !is_classic_javascript_mime(utf16_to_utf8(essence)))) return;
       if (const auto* src = node.get_attribute(u"src")) {
         // Async scheduling and SRI are not implemented. In particular, never
         // execute an integrity-tagged script without verifying that integrity.
-        if (!allow_external || node.has_attribute(u"async") || node.has_attribute(u"integrity")) return;
+        if ((!allow_external && !module) || node.has_attribute(u"async") ||
+            node.has_attribute(u"integrity")) return;
         const auto ref = trim_html_space(*src);
         if (!ref.empty() && ref.size() <= 8192)
-          scripts.push_back({utf16_to_utf8(ref), true, node.has_attribute(u"defer")});
+          scripts.push_back({utf16_to_utf8(ref), true, module || node.has_attribute(u"defer"), module});
       } else {
-        scripts.push_back({utf16_to_utf8(node.text_content()), false, false});
+        scripts.push_back({utf16_to_utf8(node.text_content()), false, module, module});
       }
       return;
     }
   }
-  for (const auto& child : node.children()) collect_scripts(*child, allow_external, scripts);
+  for (const auto& child : node.children()) collect_scripts(*child, allow_external, allow_modules, scripts);
 }
 
 }  // namespace
@@ -157,17 +164,22 @@ PageScript::PageScript(Node& document, const RuntimeFactory& make_runtime)
     : impl_(std::make_unique<Impl>(document, make_runtime)) {}
 PageScript::~PageScript() = default;
 
-void PageScript::run_classic_scripts(const ExternalScriptLoader& load_external) {
+void PageScript::run_startup_scripts(const ExternalScriptLoader& load_external,
+                                     const EvaluateModule& evaluate_module) {
   if (!impl_->initialized || impl_->ran_scripts) return;
   impl_->ran_scripts = true;
   // The tree is already parsed. Snapshot jobs so script DOM mutations cannot
   // invalidate traversal or start fetching arbitrary newly inserted scripts.
   std::vector<ScriptJob> scripts;
-  collect_scripts(impl_->document, static_cast<bool>(load_external), scripts);
+  collect_scripts(impl_->document, static_cast<bool>(load_external),
+                  static_cast<bool>(evaluate_module), scripts);
   for (bool deferred : {false, true}) {
     for (const auto& job : scripts) {
       if (job.deferred != deferred) continue;
-      if (job.external) {
+      if (job.module) {
+        auto result = evaluate_module(job.source_or_ref, job.external);
+        if (!result.ok) impl_->error = result.error;
+      } else if (job.external) {
         if (auto source = load_external(job.source_or_ref))
           impl_->eval(*source, "<external script>");
       } else {
@@ -176,6 +188,10 @@ void PageScript::run_classic_scripts(const ExternalScriptLoader& load_external) 
     }
   }
   impl_->eval("__msedgePage.ready()", "<DOMContentLoaded>");
+}
+
+void PageScript::run_classic_scripts(const ExternalScriptLoader& load_external) {
+  run_startup_scripts(load_external, {});
 }
 
 void PageScript::run_inline_scripts() { run_classic_scripts({}); }

@@ -1,12 +1,12 @@
 # Maintainer: skid <skid@localhost>
 pkgname=msedge+
 pkgver=1.0.0
-pkgrel=9
+pkgrel=10
 pkgdesc="MSEdge+ - experimental native C++17 browser reconstruction with ChakraCore"
 arch=('x86_64')
 license=('MIT')
 depends=('glibc' 'gcc-libs' 'curl' 'libpng' 'libjpeg-turbo' 'libwebp' 'gtk3'
-         'fontconfig' 'harfbuzz' 'freetype2' 'ttf-dejavu' 'bubblewrap' 'duktape>=2.7')
+         'fontconfig' 'harfbuzz' 'freetype2' 'ttf-dejavu' 'bubblewrap' 'quickjs-ng>=0.18')
 makedepends=('cmake' 'ninja' 'gcc' 'pkgconf')
 _chakraver=1.11.24
 source=(

@@ -212,24 +212,32 @@ int render_brokered(const char* document_url, const char* content_type,
   auto document = parser.parse(edgehtml::decode_text_payload(markup, content_type), parse_options);
   if (!document) return 4;
 #ifdef EDGEHTML_CONTENT_SCRIPT_HELPER
+  unsigned script_requests = 0;
+  auto load_script = [&](std::string_view ref, bool module) -> std::optional<std::string> {
+    if (script_requests >= kScriptRequestMax) return std::nullopt;
+    const auto url = edgehtml::resolve_url(document_url, std::string(ref));
+    if (!edgehtml::is_http_or_https_url(url)) return std::nullopt;
+    ++script_requests;
+    edgehtml::NetResponse response;
+    if (!download(Kind::GetScript, url, response)) return std::nullopt;
+    return edgehtml::utf16_to_utf8(edgehtml::decode_text_payload(response.body,
+        module ? "text/javascript; charset=utf-8" : response.content_type));
+  };
   std::unique_ptr<edgehtml::PageScript> script;
   if (scripts) {
+    edgehtml::PageScript::EvaluateModule evaluate_module;
     try {
-      script = std::make_unique<edgehtml::PageScript>(*document, make_sandbox_script_runtime);
+      script = std::make_unique<edgehtml::PageScript>(*document, [&](edgehtml::JsRuntime::HostCall host) {
+        auto runtime = make_sandbox_script_runtime(std::move(host), document_url,
+            [&](std::string_view ref) { return load_script(ref, true); });
+        evaluate_module = std::move(runtime.evaluate_module);
+        return std::move(runtime.evaluate);
+      });
     } catch (...) {
       return 4;
     }
     if (!script->available()) return 4;
-    unsigned script_requests = 0;
-    script->run_classic_scripts([&](std::string_view ref) -> std::optional<std::string> {
-      if (script_requests >= kScriptRequestMax) return std::nullopt;
-      const auto url = edgehtml::resolve_url(document_url, std::string(ref));
-      if (!edgehtml::is_http_or_https_url(url)) return std::nullopt;
-      ++script_requests;
-      edgehtml::NetResponse response;
-      if (!download(Kind::GetScript, url, response)) return std::nullopt;
-      return edgehtml::utf16_to_utf8(edgehtml::decode_text_payload(response.body, response.content_type));
-    });
+    script->run_startup_scripts([&](std::string_view ref) { return load_script(ref, false); }, evaluate_module);
     script->take_dirty();
   }
 #endif

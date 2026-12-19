@@ -79,7 +79,7 @@ def main(binary, tab_test, script_tests):
                     <script src='data:text/javascript,order%2B%3Dbad'></script>
                     <script async src=must-not-load-async.js></script>
                     <script integrity='sha256-test' src=must-not-load-integrity.js></script>
-                    <script type=module src=must-not-load-module.js></script>
+                    <script type=importmap src=must-not-load-importmap.js></script>
                     <script>
                       order += 'X';
                       document.addEventListener('DOMContentLoaded', function () {{
@@ -99,6 +99,42 @@ def main(binary, tab_test, script_tests):
                 media, payload = "text/plain", b"order += 'wrong-MIME';"
             elif side == "B" and self.path == "/scripts/deferred.js":
                 media, payload = "text/javascript", b"order += 'D';"
+            elif side == "B" and self.path == "/modules/page":
+                html = f"""<title>Modules off</title>
+                    <style>body{{margin:0;background:#003300}} a{{display:block;height:32px}}</style>
+                    <a id=go href=/must-not-navigate>Click</a>
+                    <script>
+                      var order = 'I';
+                      document.addEventListener('DOMContentLoaded', function () {{
+                        document.querySelector('title').textContent = 'Ready ' + order + ' ' + window.answer;
+                      }});
+                    </script>
+                    <script type=module src=entry.js></script>
+                    <script type=module src=entry.js></script>
+                    <script type=module>import {{ theme }} from './parts/theme.js'; order += theme ? 'T' : '!';</script>
+                    <script nomodule src=must-not-fetch-legacy.js></script>
+                    <script type=module>import '{a_url}/must-not-load-module.js';</script>
+                    <script type=module>import './not-js.js';</script>
+                    <script type=module>import 'bare-name';</script>"""
+                media, payload = "text/html; charset=utf-8", html.encode()
+            elif side == "B" and self.path == "/modules/entry.js":
+                media = "text/javascript"
+                payload = b"""import { theme } from './parts/theme.js';
+                    order += 'M';
+                    window.answer = theme?.n ?? 0;
+                    document.getElementById('go').addEventListener('click', event => {
+                      event.preventDefault();
+                      Promise.resolve(theme).then(({color}) => {
+                        document.querySelector('title').textContent = `Promise ${order} ${window.answer}`;
+                        document.body.setAttribute('style', `background:${color};margin:0`);
+                      });
+                    });"""
+            elif side == "B" and self.path == "/modules/parts/theme.js":
+                media, payload = "text/javascript", b"import { n } from '../number.js'; export const theme = {n, color:'#440088'};"
+            elif side == "B" and self.path == "/modules/number.js":
+                media, payload = "text/javascript", b"export const n = 42;"
+            elif side == "B" and self.path == "/modules/not-js.js":
+                media, payload = "text/plain", b"order += '!';"
             elif self.path == "/scripted":
                 media = "text/html; charset=utf-8"
                 payload = b"""<title>Scripts off</title><style>body{margin:0} a{display:block;height:32px}</style>
@@ -202,7 +238,13 @@ def main(binary, tab_test, script_tests):
                                 ("B", "/scripts/first.js"), ("B", "/scripts/wrong-mime.js"),
                                 ("B", "/scripts/redirect.js"), ("B", "/scripts/deferred.js")], seen
                 print("Script broker blocked cross-origin, file/data, and redirected scripts; "
-                      "async, integrity-tagged, and module jobs were not fetched.")
+                      "async, integrity-tagged, and import map jobs were not fetched.", flush=True)
+                seen.clear()
+                subprocess.run([tab_test, b_url + "/modules/page", "--modules"], check=True, timeout=20)
+                assert seen == [("B", "/modules/page"), ("B", "/modules/entry.js"),
+                                ("B", "/modules/parts/theme.js"), ("B", "/modules/number.js"),
+                                ("B", "/modules/not-js.js")], seen
+                print("Module broker denied cross-origin imports and wrong MIME and reused evaluated dependencies.")
         finally:
             for server in (a, b):
                 server.shutdown()

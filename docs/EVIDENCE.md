@@ -897,9 +897,9 @@ painting, but does not reproduce WinRT/COM event machinery, Windows timer
 admission, or CSP. A local diagnostic run of the pinned ChakraCore 1.11.24 Linux
 binary faulted in its no-executable-page interpreter configuration even outside
 Bubblewrap. Instead of relaxing the worker's no-executable-mapping policy,
-`msedge-script-content` uses Duktape behind the shared DOM binding. `readelf`
-confirms it links Duktape and does not link ChakraCore. The static worker still
-links neither interpreter; the trusted local host still uses ChakraCore.
+the initial `msedge-script-content` used Duktape behind the shared DOM binding.
+That interpreter was replaced by QuickJS-NG in §18. The static worker still
+links no interpreter; the trusted local host still uses ChakraCore.
 
 Only an explicit, per-tab, exact HTTP(S) origin opt-in selects the persistent
 script worker; different-origin redirects and new tabs do not inherit it.
@@ -947,3 +947,34 @@ startup execution, deferred work before `DOMContentLoaded`, charset handling,
 and repaint after a click; the server verifies disallowed requests and redirects
 were not followed. Retained static REA evidence:
 `/tmp/opencode/msedge-external-script-evidence.json`.
+
+## 18. Startup modules and promise jobs in isolated tabs
+
+This milestone reuses the script loading and queue evidence from §17. In
+particular, the observed `CScriptElement::GetScriptData_defer` has a separate
+module branch; that is not evidence for QuickJS scheduling or Windows-compatible
+module resolution. No new DLL behavior is claimed here.
+
+The Linux script helper now embeds interpreter-only QuickJS-NG rather than
+Duktape. It links the core `libqjs` library only, not QuickJS's standard
+shell/OS bindings. The same Bubblewrap and seccomp restrictions remain in place,
+including the deny rules for network sockets, path opens and executable-memory
+allocation. A separate helper still serves static tabs; local trusted scripts
+still run in ChakraCore. Remote JavaScript remains opt-in for one starting origin.
+
+The helper evaluates entry modules and their static dependencies through the
+existing startup script broker; duplicate URLs share the runtime's module
+registry. The broker still enforces the final document origin, JavaScript MIME
+and bounded requests, rejects credentials, and does not follow redirects.
+Startup modules run with the deferred queue before `DOMContentLoaded`. The
+helper drains a bounded number of promise jobs after evaluations, clicks and
+timer callbacks while the parent retains its wall-clock deadline. Dynamic
+imports are rejected; top-level await, import maps, and downloaded non-JavaScript
+module types are outside this implementation.
+
+The loopback fixture checks nested relative imports, a module imported by
+multiple jobs, one-time entry evaluation, `nomodule` fallback selection, and
+classic/module ordering. A click schedules a Promise that changes the DOM,
+and the parent must accept a replacement frame with the expected pixels.
+Cross-origin imports and non-JavaScript MIME are denied. This verifies the
+portable implementation, not Windows runtime behavior.

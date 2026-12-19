@@ -90,6 +90,16 @@ pid_t spawn_content(const std::string& helper, int input, int output, int errors
     "--ro-bind", "/usr", "/usr", "--symlink", "usr/lib", "/lib",
     "--symlink", "usr/lib", "/lib64", "--ro-bind", helper, "/content"
   };
+#ifdef EDGEHTML_QUICKJS_BUNDLE_PATH
+  if (frame && frame->scripts) {
+    std::error_code ec;
+    const auto sibling = std::filesystem::path(helper).parent_path() / EDGEHTML_QUICKJS_SONAME;
+    const auto library = std::filesystem::is_regular_file(sibling, ec) ? sibling.string()
+                                                                    : EDGEHTML_QUICKJS_BUNDLE_PATH;
+    command.insert(command.end(), {"--ro-bind", library, "/runtime/" EDGEHTML_QUICKJS_SONAME,
+                                    "--setenv", "LD_LIBRARY_PATH", "/runtime"});
+  }
+#endif
   command.insert(command.end(), {"--remount-ro", "/", "--chdir", "/", "--", "/content"});
   if (document) {
     command.push_back(frame ? (frame->scripts ? "--script-frame" : "--frame") : "--brokered");
@@ -430,7 +440,7 @@ bool RemoteScriptSession::start(const NetResponse& document, int width, int heig
   return impl_->exchange(Kind::Document, document.body, update, error);
 #else
   (void)document; (void)width; (void)height; (void)load_assets; (void)update;
-  error = "Isolated remote scripts require the Linux Duktape content helper.";
+  error = "Isolated remote scripts require the Linux QuickJS-NG content helper.";
   return false;
 #endif
 }
