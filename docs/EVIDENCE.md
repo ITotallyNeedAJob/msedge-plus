@@ -51,7 +51,7 @@ implementation they declare.
 | `lib/css_parser.cpp` | PARTIAL | DLL: attribute-selector value grammar and absence of Selectors 4 case flags from `HandleAttributeSelector` (`0x180437890`, §34); `:nth-*()` grammar from `CNthSelectorPart::LoadParam` (`0x1804695C0`, §35); property-name and `!important` rules from `ParseOneDeclaration`/`ParseOneValueCore` (`0x18036D7A0`/`0x18036E0F0`, §36). Rest: portable selector/declaration/stylesheet parser layered on the RE-VERIFIED tokenizer (§9.4). |
 | `lib/dom.cpp` | SPEC-ONLY | Portable DOM per the HTML specification (§9.5). |
 | `lib/html_parser.cpp` | PARTIAL | DLL: DOCTYPE classification from §33 (`CMarkupVersion` predicates at `0x1804D7E20`/`0x1804D7D98`, quirky IDs from `0x18041C460`); `<a>`/`<form>` start-tag rules from `StartAnchor`/`HandleStartForm` (`0x18018E610`/`0x18018AE60`, §37); adoption-agency inner-loop cap and foster decision from `AdoptionAgencyAlgorithm` (`0x18018E770`, §38); end-tag paths for `</br>`/`</body>`/`</html>` (`0x18031EF60`/`0x1804C66A0`/`0x18031CA90`, §39). Rest: portable HTML5 tree constructor (§9.5). |
-| `lib/style.cpp` | SPEC-ONLY | Portable cascade (§9.6); consumes `CColorValue`, which is RE-VERIFIED. |
+| `lib/style.cpp` | PARTIAL | DLL: `var()` deferred-validation rule and custom-property registration from `ParseOneValueCore`/`ParseOneDeclaration` (`0x18036E0F0`/`0x18036D7A0`, §40). Rest: portable cascade (§9.6); consumes `CColorValue`, which is RE-VERIFIED. |
 | `lib/layout.cpp` | SPEC-ONLY | Portable block/inline/table/flex/positioning layout (§9.7). |
 | `lib/render.cpp` | SPEC-ONLY | Portable software rasterizer, PNG/PPM writers (§9.8). |
 | `lib/page.cpp` | SPEC-ONLY | Portable document pipeline (parse -> style -> layout -> paint). |
@@ -1672,3 +1672,24 @@ Recovered behaviour:
 Ported: the `</br>` parse error, and the unconditional switch to after-body for
 `</body>`/`</html>` (an error is recorded when `body` is out of scope). Tests
 assert the inserted `<br>` and the recorded error.
+
+## 40. CSS custom properties and `var()`
+
+Target: `edgehtml.dll` 11.00.17763.9623 (same SHA-256 as §9). Reused database:
+`../source-material/ida/work/edgehtml.i64`. Pseudocode dump:
+`../source-material/ida/work/edgehtml.css-declarations.pseudocode.txt`.
+
+| Function | Address | Observation |
+|---|---|---|
+| `CssDeclarationParser::ParseOneValueCore` | `0x18036E0F0` | value tokens containing a `var` function set a flag (`v79`); for the style context the property-specific parser is bypassed |
+| `CssDeclarationParser::ParseOneDeclaration` | `0x18036D7A0` | unknown property names are registered as expandos; `--*` names go through `IsCssVariableName` + `CssPropertyRegistry::RegisterProperty` |
+
+Ported: `MSEdge+` now collects `--*` declarations from the cascade (inherited
+by descendants) and substitutes `var(--name[, fallback])` in declaration values
+before applying them. Unresolvable references and reference cycles (depth cap
+8) drop the declaration, matching invalid-at-computed-value-time.
+`ComputedStyle::custom_properties` carries the resolved map. Tests cover
+inline use, inheritance from an ancestor, the fallback form and a cycle.
+
+Not ported: the full typed value parser and the remaining
+property-specific validation details.

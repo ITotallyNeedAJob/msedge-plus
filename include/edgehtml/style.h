@@ -10,6 +10,7 @@
 #include <cstdint>
 #include <string>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 #include "edgehtml/color_value.h"
@@ -197,6 +198,9 @@ struct ComputedStyle {
   int z_index = 0;
   ListStyleType list_style_type = ListStyleType::Disc;
   float border_radius[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+  // CSS custom properties (--*) from the cascade, inherited by descendants.
+  // Later entries win, matching cascade order.
+  std::vector<std::pair<u16string, u16string>> custom_properties;
 
   bool is_bold() const { return font_weight >= 600; }
   bool is_italic() const {

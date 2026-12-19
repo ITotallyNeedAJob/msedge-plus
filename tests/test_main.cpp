@@ -2091,6 +2091,45 @@ void test_style_cascade() {
         near(body->color.g, 0x22 / 255.0f) &&
         near(body->color.b, 0x33 / 255.0f));
 
+  // CSS custom properties and var() substitution (EdgeHTML defers property
+  // validation for values containing var(), ParseOneValueCore 0x18036E0F0).
+  {
+    auto var_doc = parse_html(
+        u"<div id=v style=\"--c: rgb(0, 128, 0); color: var(--c)\"></div>");
+    StyleEngine var_engine(ctx);
+    var_engine.compute(var_doc.get());
+    const ComputedStyle* vs =
+        var_engine.style_for(var_doc->get_element_by_id(u"v"));
+    CHECK(vs != nullptr && near(vs->color.g, 128 / 255.0f));
+  }
+  {
+    auto var_doc = parse_html(
+        u"<div style=\"--c: #0000ff\">"
+        u"<span id=v style=\"color: var(--c)\"></span></div>");
+    StyleEngine var_engine(ctx);
+    var_engine.compute(var_doc.get());
+    const ComputedStyle* vs =
+        var_engine.style_for(var_doc->get_element_by_id(u"v"));
+    CHECK(vs != nullptr && near(vs->color.b, 1.0f));
+  }
+  {
+    auto var_doc = parse_html(
+        u"<div id=v style=\"color: var(--missing, #ff0000)\"></div>");
+    StyleEngine var_engine(ctx);
+    var_engine.compute(var_doc.get());
+    const ComputedStyle* vs =
+        var_engine.style_for(var_doc->get_element_by_id(u"v"));
+    CHECK(vs != nullptr && near(vs->color.r, 1.0f));
+  }
+  {
+    auto var_doc = parse_html(
+        u"<div id=v style=\"--a: var(--b); --b: var(--a); "
+        u"color: var(--a)\"></div>");
+    StyleEngine var_engine(ctx);
+    var_engine.compute(var_doc.get());
+    CHECK(var_engine.style_for(var_doc->get_element_by_id(u"v")) != nullptr);
+  }
+
   // Inline style vs !important vs specificity.
   auto doc2 = parse_html(
       u"<html><head><style>"

@@ -1734,6 +1734,7 @@ ComputedStyle initial_style(const ComputedStyle* parent,
   s.font_size = ctx.root_font_size;
   if (parent != nullptr) {
     s.color = parent->color;
+    s.custom_properties = parent->custom_properties;
     s.font_size = parent->font_size;
     s.font_weight = parent->font_weight;
     s.font_style = parent->font_style;
@@ -1971,6 +1972,72 @@ void collect_rule_candidates(const std::vector<CssStyleRule>& rules, int origin,
   }
 }
 
+const u16string* find_custom_property(
+    const std::vector<std::pair<u16string, u16string>>& props,
+    const u16string& name) {
+  for (auto it = props.rbegin(); it != props.rend(); ++it) {
+    if (it->first == name) return &it->second;
+  }
+  return nullptr;
+}
+
+// Substitutes var(--name[, fallback]) using the element's custom properties.
+// EdgeHTML defers property validation for values containing var()
+// (ParseOneValueCore 0x18036E0F0); an unresolvable reference makes the
+// declaration invalid at computed-value time.
+bool substitute_vars(const std::vector<CssToken>& in,
+                     const std::vector<std::pair<u16string, u16string>>& props,
+                     int depth, std::vector<CssToken>* out) {
+  if (depth > 8) return false;  // also breaks reference cycles
+  for (std::size_t i = 0; i < in.size(); ++i) {
+    const CssToken& token = in[i];
+    if (!token.is_function(u"var")) {
+      out->push_back(token);
+      continue;
+    }
+    std::size_t end = i + 1;
+    int nesting = 1;
+    for (; end < in.size(); ++end) {
+      if (in[end].type == CssTokenType::Function ||
+          in[end].type == CssTokenType::LParen) {
+        ++nesting;
+      } else if (in[end].type == CssTokenType::RParen && --nesting == 0) {
+        break;
+      }
+    }
+    if (end >= in.size()) return false;
+    std::size_t comma = end;
+    int inner = 0;
+    for (std::size_t k = i + 1; k < end; ++k) {
+      if (in[k].type == CssTokenType::Function ||
+          in[k].type == CssTokenType::LParen) {
+        ++inner;
+      } else if (in[k].type == CssTokenType::RParen) {
+        --inner;
+      } else if (inner == 0 && in[k].type == CssTokenType::Comma) {
+        comma = k;
+        break;
+      }
+    }
+    u16string name = css_tokens_text(in, i + 1, comma);
+    while (!name.empty() && name.front() == u' ') name.erase(name.begin());
+    while (!name.empty() && name.back() == u' ') name.pop_back();
+    const u16string* custom = find_custom_property(props, name);
+    if (custom != nullptr) {
+      CssTokenizer tokenizer;
+      std::vector<CssToken> replacement = tokenizer.tokenize(*custom);
+      if (!substitute_vars(replacement, props, depth + 1, out)) return false;
+    } else if (comma < end) {
+      std::vector<CssToken> fallback(in.begin() + comma + 1, in.begin() + end);
+      if (!substitute_vars(fallback, props, depth + 1, out)) return false;
+    } else {
+      return false;
+    }
+    i = end;  // skip the closing ')'
+  }
+  return true;
+}
+
 ComputedStyle compute_element_style(
     const Node& element, const ComputedStyle* parent,
     const std::vector<CssStyleRule>& ua_rules,
@@ -1999,9 +2066,25 @@ ComputedStyle compute_element_style(
     }
   }
   std::stable_sort(candidates.begin(), candidates.end(), candidate_less);
+  // Custom properties first (cascade order; later entries win), then apply the
+  // remaining declarations with var() substitution.
   for (const Candidate& c : candidates) {
-    apply_property(style, c.declaration->property, c.declaration->value,
-                   parent, ctx, root_font_size);
+    const u16string& prop = c.declaration->property;
+    if (prop.size() >= 2 && prop[0] == u'-' && prop[1] == u'-') {
+      style.custom_properties.emplace_back(
+          prop, css_tokens_text(c.declaration->value, 0,
+                                c.declaration->value.size()));
+    }
+  }
+  for (const Candidate& c : candidates) {
+    const u16string& prop = c.declaration->property;
+    if (prop.size() >= 2 && prop[0] == u'-' && prop[1] == u'-') continue;
+    std::vector<CssToken> value;
+    if (!substitute_vars(c.declaration->value, style.custom_properties, 0,
+                         &value)) {
+      continue;  // invalid at computed-value time
+    }
+    apply_property(style, prop, value, parent, ctx, root_font_size);
   }
   finalize_style(style, ctx, root_font_size);
   return style;
