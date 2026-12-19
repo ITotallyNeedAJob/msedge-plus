@@ -772,3 +772,10 @@ the Windows executable. Tests cover redirected links, fragment navigation,
 back/forward, blocked remote-to-file links, click bubbling and cancellation,
 DOM mutation/reflow, timer cancellation, permission changes on navigation,
 and runtime recovery after a script timeout.
+
+The installable desktop app layers multiple independent `BrowserWorker` tabs
+on this portable host. A worker owns its DOM, resource fetcher, and ChakraCore
+context; GTK consumes immutable framebuffer snapshots. Navigation and reload run
+outside the UI thread, and Stop uses libcurl's transfer callback. The launcher,
+file chooser, address normalization, keyboard shortcuts, and window preferences
+are application features, not behaviors attributed to a Windows binary.

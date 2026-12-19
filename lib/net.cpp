@@ -235,6 +235,11 @@ struct CurlWriteCtx {
   bool overflow = false;
 };
 
+int curl_progress_cb(void* data, curl_off_t, curl_off_t, curl_off_t, curl_off_t) {
+  const auto& cancelled = *static_cast<const std::function<bool()>*>(data);
+  return cancelled() ? 1 : 0;
+}
+
 std::size_t curl_write_cb(char* ptr, std::size_t size, std::size_t nmemb,
                           void* userdata) {
   auto* ctx = static_cast<CurlWriteCtx*>(userdata);
@@ -845,6 +850,10 @@ NetResponse ResourceFetcher::fetch_resolved(const std::string& base_url,
 NetResponse ResourceFetcher::fetch(const std::string& raw_url,
                                    const NetRequestOptions& options) {
   NetResponse resp;
+  if (cancelled_ && cancelled_()) {
+    resp.error = "Loading stopped";
+    return resp;
+  }
   std::string url = trim_ascii(raw_url);
   if (url.empty()) {
     resp.error = "empty URL";
@@ -1002,6 +1011,11 @@ NetResponse ResourceFetcher::fetch(const std::string& raw_url,
   curl_easy_setopt(curl, CURLOPT_MAXREDIRS,
                    static_cast<long>(options.max_redirects));
   curl_easy_setopt(curl, CURLOPT_TIMEOUT_MS, options.timeout_ms);
+  if (cancelled_) {
+    curl_easy_setopt(curl, CURLOPT_NOPROGRESS, 0L);
+    curl_easy_setopt(curl, CURLOPT_XFERINFOFUNCTION, curl_progress_cb);
+    curl_easy_setopt(curl, CURLOPT_XFERINFODATA, &cancelled_);
+  }
   curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT_MS,
                    options.connect_timeout_ms);
   curl_easy_setopt(curl, CURLOPT_SSL_VERIFYPEER,
@@ -1061,6 +1075,10 @@ NetResponse ResourceFetcher::fetch(const std::string& raw_url,
 
   if (rc != CURLE_OK) {
     resp.ok = false;
+    if (rc == CURLE_ABORTED_BY_CALLBACK) {
+      resp.error = "Loading stopped";
+      return resp;
+    }
     resp.error = write_ctx.overflow
                      ? "response exceeded max_bytes limit"
                      : std::string(curl_easy_strerror(rc));

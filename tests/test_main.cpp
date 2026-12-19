@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <functional>
+#include <future>
 #include <iostream>
 #include <optional>
 #include <stdexcept>
@@ -15,6 +16,7 @@
 
 #include "edgehtml/activation_args.h"
 #include "edgehtml/browser_tab.h"
+#include "edgehtml/browser_worker.h"
 #include "edgehtml/color_value.h"
 #include "edgehtml/css_parser.h"
 #include "edgehtml/font.h"
@@ -2518,6 +2520,63 @@ void test_browser_navigation() {
   CHECK(tab.url() == "https://example.test/sub/next" && !tab.error().empty());
 }
 
+void test_browser_app_worker() {
+  using namespace std::chrono_literals;
+  CHECK(normalize_browser_address(" example.test/a?b#c ") == "https://example.test/a?b#c");
+  CHECK(normalize_browser_address("example.test:444") == "https://example.test:444");
+  CHECK(normalize_browser_address("example.test:65536").empty());
+  CHECK(normalize_browser_address("search for browsers").empty());
+  CHECK(normalize_browser_address("javascript:alert(1)").empty());
+  CHECK(normalize_browser_address("//example.test").empty());
+  CHECK(normalize_browser_address("http://localhost:8000/") == "http://localhost:8000/");
+
+  std::promise<void> entered;
+  auto running = entered.get_future();
+  std::promise<void> release;
+  auto unblock = release.get_future();
+  BrowserWorker slow({}, [&](const std::string&, const NetRequestOptions&, NetResponse* out) {
+    entered.set_value();
+    unblock.wait_for(5s);  // Test failure must not leave the worker stuck indefinitely.
+    out->error = "cancelled test transfer";
+    return false;
+  });
+  auto blank = slow.take_update(2s);
+  CHECK(blank && blank->title == "New Tab");
+  slow.navigate("slow.test");
+  CHECK(running.wait_for(2s) == std::future_status::ready);
+  CHECK(slow.loading());
+
+  int visits = 0;
+  BrowserWorker fast({}, [&](const std::string&, const NetRequestOptions&, NetResponse* out) {
+    out->ok = true;
+    out->body = "<title>Visit " + std::to_string(++visits) + "</title><p>Rendered</p>";
+    return true;
+  });
+  CHECK(fast.take_update(2s) != nullptr);
+  fast.navigate("fast.test");
+  auto first = fast.take_update(2s);
+  CHECK(first && first->url == "https://fast.test" && first->title == "Visit 1");
+  CHECK(first && first->pixels && !first->pixels->empty());
+  CHECK(first && first->can_back);
+  fast.reload();
+  auto reload = fast.take_update(2s);
+  CHECK(reload && reload->title == "Visit 2" && first && reload->url == first->url);
+  CHECK(reload && first && reload->scroll_revision == first->scroll_revision);
+  CHECK(reload && first && reload->frame_revision > first->frame_revision);
+  fast.back();
+  auto back = fast.take_update(2s);
+  CHECK(back && back->url == "about:blank" && !back->can_back && back->can_forward);
+  slow.stop();
+  release.set_value();
+  auto stopped = slow.take_update(2s);
+  CHECK(stopped && stopped->url == "about:blank" && stopped->status == "Loading stopped");
+  CHECK(!slow.loading());
+
+  ResourceFetcher fetcher;
+  fetcher.set_cancel_check([] { return true; });
+  CHECK(fetcher.fetch("data:,unused").error == "Loading stopped");
+}
+
 void test_page_scripts() {
 #ifdef EDGEHTML_HAVE_CHAKRA
   const std::string trusted = "edgehtml trusted # script test.html";
@@ -2607,6 +2666,7 @@ int main() {
   test_renderer_and_page();
   test_page_resources();
   test_browser_navigation();
+  test_browser_app_worker();
   test_page_scripts();
   test_js_runtime();
 

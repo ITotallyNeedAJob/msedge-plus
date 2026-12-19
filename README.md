@@ -141,6 +141,21 @@ are not browser-isolated; use `--network` only with sources you trust. CSS
 `url()`/`@import`, responsive images, and browser security policies are not
 implemented. Viewports and full-page output are limited to 4096 pixels per axis.
 
+## Install and use the desktop app
+
+On Arch Linux, build and install the package with `makepkg -si`, or install a
+built package with `sudo pacman -U ./msedge+-VERSION-x86_64.pkg.tar.zst`.
+For an install just for your account, build with desktop support and run:
+
+```sh
+bash tools/install-user.sh build
+```
+
+That installs the app under `$XDG_DATA_HOME/msedge+/app` (normally
+`~/.local/share/msedge+/app`), adds an app-menu launcher, and adds a command in
+`~/.local/bin` if one does not already exist. Installation does not change the
+default browser. Open **MSEdge+** from the app menu, or run `msedge+`.
+
 ## Desktop navigation and local scripts
 
 ```sh
@@ -150,11 +165,27 @@ implemented. Viewports and full-page output are limited to 4096 pixels per axis.
 ```
 
 The GTK window displays the native MSEdge+ framebuffer, not WebKit or Chromium.
-It provides an address bar, vertical scrolling, links (including fragments),
-Back/Forward and a **Web assets** toggle for remote images and linked stylesheets.
-`Ctrl+L` focuses the address bar; `Alt+Left`/`Alt+Right` navigate history.
-History reloads documents when leaving the current document; scrolling is
-limited to the first 4096 rendered pixels. Network loads are synchronous.
+It provides up to eight tabs with separate navigation history, vertical
+scrolling, Open File, reload, and a stop button. Type a bare domain to open it
+with HTTPS, or enter an explicit `http://` URL for an HTTP-only site. Arbitrary
+text is not sent to a search engine. The **Web assets** toggle controls remote
+images and linked stylesheets. Only the asset preference and window size are
+saved; visited URLs and script permissions are not persisted.
+
+| Shortcut | Action |
+| --- | --- |
+| `Ctrl+L` | Address bar |
+| `Ctrl+T` / `Ctrl+W` | New / close tab |
+| `Ctrl+Tab` | Next tab |
+| `Ctrl+O` | Open a local file (scripts off) |
+| `Ctrl+R` / `F5` | Reload |
+| `Esc` | Stop loading |
+| `Alt+Left` / `Alt+Right` | Back / forward |
+
+Navigating to a different document from history reloads it. Scrolling is limited
+to the first 4096 rendered pixels. Each tab loads and renders off the GTK UI
+thread. Stop cancels HTTP transfers and skips remaining resource requests; it
+cannot interrupt every stage of parsing or image decoding.
 
 `--trusted-script` enables **only the specified local HTML file**. Choose a file
 whose contents you trust. The ChakraCore host runs classic inline scripts after

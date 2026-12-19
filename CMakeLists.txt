@@ -55,6 +55,7 @@ add_library(edgehtml_recon STATIC
   lib/page.cpp
   lib/page_script.cpp
   lib/browser_tab.cpp
+  lib/browser_worker.cpp
   lib/image.cpp
   lib/net.cpp
 )
@@ -65,12 +66,13 @@ if(EDGEHTML_WITH_RESOURCES)
   target_link_libraries(edgehtml_recon PRIVATE PkgConfig::RESOURCE_CODECS)
 endif()
 target_include_directories(edgehtml_recon PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
+find_package(Threads REQUIRED)
+target_link_libraries(edgehtml_recon PRIVATE Threads::Threads)
 
 if(EDGEHTML_WITH_CHAKRA)
   target_compile_definitions(edgehtml_recon PUBLIC EDGEHTML_HAVE_CHAKRA=1)
   target_include_directories(edgehtml_recon SYSTEM PRIVATE ${EDGEHTML_CHAKRA_INCLUDE_DIR})
-  find_package(Threads REQUIRED)
-  target_link_libraries(edgehtml_recon PUBLIC ${EDGEHTML_CHAKRA_LIBRARY} PRIVATE Threads::Threads)
+  target_link_libraries(edgehtml_recon PUBLIC ${EDGEHTML_CHAKRA_LIBRARY})
 endif()
 
 if(MSVC)
@@ -87,9 +89,14 @@ if(EDGEHTML_WITH_DESKTOP)
   pkg_check_modules(GTK3 REQUIRED IMPORTED_TARGET gtk+-3.0)
   target_compile_definitions(edgehtml-recon PRIVATE EDGEHTML_HAVE_DESKTOP=1)
   target_link_libraries(edgehtml-recon PRIVATE PkgConfig::GTK3)
+  install(FILES data/msedge+.desktop DESTINATION share/applications)
+  install(FILES data/msedge+.svg DESTINATION share/icons/hicolor/scalable/apps)
 endif()
 set_target_properties(edgehtml-recon PROPERTIES OUTPUT_NAME "msedge+")
 install(TARGETS edgehtml-recon RUNTIME DESTINATION bin)
+install(FILES LICENSE DESTINATION share/licenses/msedge+)
+install(FILES README.md docs/EVIDENCE.md DESTINATION share/doc/msedge+)
+install(FILES examples/local-script.html DESTINATION share/doc/msedge+/examples)
 
 enable_testing()
 add_executable(edgehtml_recon_tests tests/test_main.cpp)
@@ -102,4 +109,10 @@ if(EDGEHTML_WITH_CHAKRA)
     BUILD_RPATH "$ORIGIN/../lib/msedge+;${_chakra_lib_dir}")
   set_target_properties(edgehtml-recon PROPERTIES
     INSTALL_RPATH "$ORIGIN/../lib/msedge+")
+  if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    get_filename_component(_chakra_real_library "${EDGEHTML_CHAKRA_LIBRARY}" REALPATH)
+    install(FILES "${_chakra_real_library}" DESTINATION lib/msedge+ RENAME libChakraCore.so)
+    install(FILES "${_chakra_lib_dir}/../LICENSE" DESTINATION share/licenses/msedge+
+      RENAME ChakraCore-LICENSE OPTIONAL)
+  endif()
 endif()

@@ -10,6 +10,10 @@
 
 namespace edgehtml {
 
+// Explicit URLs and existing file paths win; bare domain names use HTTPS.
+// This never silently sends search terms to a remote service.
+std::string normalize_browser_address(const std::string& address);
+
 struct BrowserOptions {
   bool allow_remote_assets = false;
   // A single explicit local file, not a permission carried across navigation.
@@ -23,6 +27,7 @@ class BrowserTab {
   bool navigate(const std::string& address);
   bool back();
   bool forward();
+  bool reload();
   bool can_back() const;
   bool can_forward() const;
   void resize(int width, int height);
@@ -35,6 +40,7 @@ class BrowserTab {
   std::string script_error() const;
   const Node* document() const { return document_.get(); }
   const PageResult& frame() const { return frame_; }
+  std::size_t frame_revision() const { return frame_revision_; }
   float fragment_offset() const;
   ResourceFetcher& fetcher() { return fetcher_; }
 
@@ -53,6 +59,7 @@ class BrowserTab {
   std::unique_ptr<Node> document_;
   std::unique_ptr<PageScript> script_;
   PageResult frame_;
+  std::size_t frame_revision_ = 0;
 };
 
 }  // namespace edgehtml

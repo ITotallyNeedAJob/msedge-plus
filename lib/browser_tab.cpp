@@ -75,7 +75,14 @@ std::string without_fragment(const std::string& url) {
   return url.substr(0, url.find('#'));
 }
 
-std::string address_to_url(const std::string& address) {
+}  // namespace
+
+std::string normalize_browser_address(const std::string& input) {
+  const auto first = input.find_first_not_of(" \t\n\r");
+  if (first == std::string::npos || input.size() > 8192 ||
+      input.find('\0') != std::string::npos) return {};
+  const auto last = input.find_last_not_of(" \t\n\r");
+  const auto address = input.substr(first, last - first + 1);
   if (address == "about:blank") return address;
   auto parsed = parse_url(address);
   if (is_http_or_https_url(address)) return parsed.to_string();
@@ -88,10 +95,32 @@ std::string address_to_url(const std::string& address) {
     if (parsed.has_fragment) canonical += "#" + parsed.fragment;
     return canonical;
   }
-  return local_file_url(address);
+  if (auto local = local_file_url(address); !local.empty()) return local;
+  if (address.find_first_of(" \\\t\r\n") != std::string::npos ||
+      address.find("://") != std::string::npos) return {};
+  auto candidate = parse_url("https://" + address);
+  if (candidate.host.empty() || !candidate.userinfo.empty()) return {};
+  const auto& host = candidate.host;
+  const bool ipv6 = host.front() == '[' && host.back() == ']' && host.find(':') != std::string::npos;
+  if (!ipv6) {
+    if (host != "localhost" && host.find('.') == std::string::npos) return {};
+    if (host.front() == '.' || host.find("..") != std::string::npos) return {};
+    for (unsigned char c : host) {
+      if (!((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ||
+            (c >= '0' && c <= '9') || c == '.' || c == '-')) return {};
+    }
+  }
+  if (!candidate.port.empty()) {
+    unsigned port = 0;
+    for (char c : candidate.port) {
+      if (c < '0' || c > '9') return {};
+      port = port * 10 + static_cast<unsigned>(c - '0');
+      if (port > 65535) return {};
+    }
+    if (!port) return {};
+  }
+  return candidate.to_string();
 }
-
-}  // namespace
 
 BrowserTab::BrowserTab(BrowserOptions options) : options_(std::move(options)) {
   if (!options_.trusted_script_file.empty()) {
@@ -179,7 +208,7 @@ bool BrowserTab::load(const std::string& target) {
 
 bool BrowserTab::navigate(const std::string& address) {
   const auto previous = url_;
-  if (!load(address_to_url(address))) return false;
+  if (!load(normalize_browser_address(address))) return false;
   if (!history_.empty() && previous == url_) return true;
   if (!history_.empty()) history_.resize(history_index_ + 1);
   history_.push_back(url_);
@@ -202,8 +231,15 @@ bool BrowserTab::forward() {
   return true;
 }
 
+bool BrowserTab::reload() {
+  return !url_.empty() && load(url_);
+}
+
 void BrowserTab::repaint() {
-  if (document_) frame_ = paint_document(*document_, view_, fetcher_);
+  if (document_) {
+    frame_ = paint_document(*document_, view_, fetcher_);
+    ++frame_revision_;
+  }
 }
 
 void BrowserTab::resize(int width, int height) {

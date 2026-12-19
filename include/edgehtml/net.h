@@ -131,7 +131,11 @@ class ResourceFetcher {
   // Optional custom HTTP/HTTPS transport hook (primarily for offline tests).
   void set_transport(TransportFn fn) { transport_ = std::move(fn); }
 
+  // A non-throwing predicate, checked before each load and during HTTP transfers.
+  void set_cancel_check(std::function<bool()> check) { cancelled_ = std::move(check); }
+
  private:
+  std::function<bool()> cancelled_;
   bool cache_enabled_ = true;
   std::unordered_map<std::string, NetResponse> cache_;
   TransportFn transport_;

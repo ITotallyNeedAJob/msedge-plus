@@ -567,11 +567,15 @@ int cmd_render(int argc, char** argv) {
 }  // namespace
 
 int main(int argc, char** argv) {
-  if (argc < 2) {
-    std::cerr << "usage: msedge+ <parse-args|parse-protocol|url-kind|theme|"
+#ifdef EDGEHTML_HAVE_DESKTOP
+  if (argc < 2) return cmd_browse(argc, argv);
+#endif
+  if (argc < 2 || std::string(argv[1]) == "--help") {
+    std::ostream& help = argc < 2 ? std::cerr : std::cout;
+    help << "usage: msedge+ <parse-args|parse-protocol|url-kind|theme|"
                  "service-tab-settings|color|tokenize|css-tokenize|"
                  "css-parse|parse-html|render|browse|js> ...\n";
-    return 2;
+    return argc < 2 ? 2 : 0;
   }
   std::string cmd = argv[1];
   if (cmd == "parse-args") return cmd_parse_args(argc, argv);
