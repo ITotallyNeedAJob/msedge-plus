@@ -1870,7 +1870,9 @@ void test_css_parser() {
   auto val_doc = parse_html(
       u"<input id=v1 required><input id=v2 required value=x><input id=v3>"
       u"<input id=v4 type=button required><input id=v5 disabled required>"
-      u"<input id=v6 type=hidden required><div id=v7 required></div>");
+      u"<input id=v6 type=hidden required><div id=v7 required></div>"
+      u"<input type=submit required><input type=reset required>"
+      u"<input type=image required>");
   Node* v1 = val_doc->get_element_by_id(u"v1");
   Node* v2 = val_doc->get_element_by_id(u"v2");
   Node* v3 = val_doc->get_element_by_id(u"v3");
@@ -1884,6 +1886,15 @@ void test_css_parser() {
   CHECK(matches(u":valid", v3));
   CHECK(!matches(u":valid", v4));
   CHECK(!matches(u":invalid", v4));
+  // IsValidationCandidate (0x1802611D0) excludes (type << 4) 0x10/0x40/0x80
+  // = button/hidden/reset; submit and image stay candidates.
+  Node* v8 = val_doc->query_selector(u"input[type=submit]");
+  Node* v9 = val_doc->query_selector(u"input[type=reset]");
+  Node* v10 = val_doc->query_selector(u"input[type=image]");
+  CHECK(matches(u":invalid", v8));
+  CHECK(!matches(u":valid", v9));
+  CHECK(!matches(u":invalid", v9));
+  CHECK(matches(u":invalid", v10));
   CHECK(!matches(u":valid", v5));
   CHECK(!matches(u":invalid", v5));
   CHECK(!matches(u":valid", v6));
@@ -1904,6 +1915,28 @@ void test_css_parser() {
   CHECK(matches(u":valid", w2));
   CHECK(matches(u":invalid", w3));
   CHECK(matches(u":valid", w4));
+  // pattern (DoValidation vtable slot 400): anchored, ignored when invalid,
+  // text-like types only. std::regex approximates Edge's regex engine.
+  auto pat_doc = parse_html(
+      u"<input id=x1 value=abc pattern='[0-9]+'>"
+      u"<input id=x2 value=123 pattern='[0-9]+'>"
+      u"<input id=x3 value=12a pattern='[0-9]+'>"
+      u"<input id=x4 value=abc pattern='['>"
+      u"<input id=x5 type=number value=12 pattern='[a-z]+'>"
+      u"<input id=x6 value=abc pattern='[0-9]+' disabled>");
+  Node* x1 = pat_doc->get_element_by_id(u"x1");
+  Node* x2 = pat_doc->get_element_by_id(u"x2");
+  Node* x3 = pat_doc->get_element_by_id(u"x3");
+  Node* x4 = pat_doc->get_element_by_id(u"x4");
+  Node* x5 = pat_doc->get_element_by_id(u"x5");
+  Node* x6 = pat_doc->get_element_by_id(u"x6");
+  CHECK(matches(u":invalid", x1));
+  CHECK(matches(u":valid", x2));
+  CHECK(matches(u":invalid", x3));
+  CHECK(matches(u":valid", x4));
+  CHECK(matches(u":valid", x5));
+  CHECK(!matches(u":valid", x6));
+  CHECK(!matches(u":invalid", x6));
   // Numeric constraints (ValidateNumericConstraints 0x1800D2900).
   auto num_doc = parse_html(
       u"<input id=n1 type=number min=5 value=3>"

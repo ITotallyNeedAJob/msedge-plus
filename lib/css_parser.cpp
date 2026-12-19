@@ -11,6 +11,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <limits>
+#include <regex>
 #include <utility>
 
 #include "edgehtml/dom.h"
@@ -1605,6 +1606,25 @@ bool matches_pseudo_class_impl(const PseudoClass& p, const Node& el) {
           min_length = min_length * 10 + (ch - u'0');
         }
         if (ok && static_cast<int>(value.size()) < min_length) invalid = true;
+      }
+      // pattern (CSite::DoValidation 0x180086D18, vtable slot 400, error bit
+      // 2). The original compiles the pattern with the markup regex engine
+      // and anchors it implicitly; MSEdge+ approximates it with std::regex
+      // ECMAScript. An invalid pattern is ignored. It applies only to
+      // text-like input types and only to a non-empty value.
+      const u16string* pattern_attr = el.get_attribute(u"pattern");
+      if (!invalid && is_input && pattern_attr != nullptr && !value.empty() &&
+          (type.empty() || type == u"text" || type == u"search" ||
+           type == u"url" || type == u"tel" || type == u"email" ||
+           type == u"password")) {
+        try {
+          const std::regex re(
+              utf16_to_utf8(u"^(?:" + *pattern_attr + u")$"),
+              std::regex::ECMAScript);
+          invalid = !std::regex_match(utf16_to_utf8(value), re);
+        } catch (const std::regex_error&) {
+          // Invalid pattern: the constraint does not apply.
+        }
       }
       // Numeric constraints for number/range inputs (GetMinimumHelper
       // 0x1800D2E5C, GetMaximumHelper 0x1800D2EF4, GetStepHelper 0x1800D2FA0,
