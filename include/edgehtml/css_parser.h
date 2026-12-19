@@ -98,6 +98,8 @@ enum class PseudoClassKind {
   Lang,
   ReadWrite,
   ReadOnly,
+  Required,
+  Optional,
   Unknown,
 };
 

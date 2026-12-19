@@ -210,6 +210,8 @@ PseudoClassKind pseudo_kind_from_name(const u16string& name) {
   if (name == u"lang") return PseudoClassKind::Lang;
   if (name == u"read-write") return PseudoClassKind::ReadWrite;
   if (name == u"read-only") return PseudoClassKind::ReadOnly;
+  if (name == u"required") return PseudoClassKind::Required;
+  if (name == u"optional") return PseudoClassKind::Optional;
   return PseudoClassKind::Unknown;
 }
 
@@ -1392,6 +1394,20 @@ bool matches_pseudo_class_impl(const PseudoClass& p, const Node& el) {
       return is_form_control(el) && el.has_attribute(u"disabled");
     case PseudoClassKind::Enabled:
       return is_form_control(el) && !el.has_attribute(u"disabled");
+    case PseudoClassKind::Required:
+    case PseudoClassKind::Optional: {
+      // CSite::MatchRequiredOrOptionalSelector (0x1808C6030): only the three
+      // form controls participate (tags 61 input, 109 select, 113 textarea);
+      // the required attribute is a VARIANT_BOOL compared to the argument.
+      const bool control =
+          el.ns == Namespace::HTML &&
+          (equals_ci(el.tag_name, u"input") ||
+           equals_ci(el.tag_name, u"select") ||
+           equals_ci(el.tag_name, u"textarea"));
+      if (!control) return false;
+      const bool required = el.has_attribute(u"required");
+      return required == (p.kind == PseudoClassKind::Required);
+    }
     case PseudoClassKind::ReadWrite:
     case PseudoClassKind::ReadOnly: {
       // CWritableSelectorPart::MatchReadWriteOrReadOnlySelector

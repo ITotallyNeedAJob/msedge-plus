@@ -1792,6 +1792,24 @@ void test_css_parser() {
   CHECK(matches(u":read-only", rw4));
   CHECK(matches(u":read-write", rw5));
   CHECK(matches(u":read-only", rw6));
+  // :required / :optional (CSite::MatchRequiredOrOptionalSelector
+  // 0x1808C6030): only input, select and textarea participate.
+  auto req_doc = parse_html(
+      u"<input id=q1 required><input id=q2>"
+      u"<select id=q3 required></select><textarea id=q4></textarea>"
+      u"<div id=q5 required></div>");
+  Node* q1 = req_doc->get_element_by_id(u"q1");
+  Node* q2 = req_doc->get_element_by_id(u"q2");
+  Node* q3 = req_doc->get_element_by_id(u"q3");
+  Node* q4 = req_doc->get_element_by_id(u"q4");
+  Node* q5 = req_doc->get_element_by_id(u"q5");
+  CHECK(matches(u":required", q1));
+  CHECK(!matches(u":optional", q1));
+  CHECK(matches(u":optional", q2));
+  CHECK(matches(u":required", q3));
+  CHECK(matches(u":optional", q4));
+  CHECK(!matches(u":required", q5));
+  CHECK(!matches(u":optional", q5));
   SelectorList lang_list;
   CHECK(!parse_selector_list(u"a:lang(en):lang(fr)", &lang_list));
 
