@@ -16,6 +16,69 @@ Confidence key: **A** = directly reconstructed from decompiled code + resolved
 literals/tables; **B** = behaviour recovered, but an external WinRT/OS component is
 modelled behind an interface (see notes); **C** = observed but not reconstructed.
 
+## Subsystem ledger (module status)
+
+Strict labels for every module in `MSEdge+/`. Headers carry the status of the
+implementation they declare.
+
+* **RE-VERIFIED** - reconstructed from IDA dumps; every listed routine is cited by
+  VA (plus offsets/cold blocks/tables where relevant) in the numbered sections.
+* **PARTIAL** - hybrid. The DLL-derived functions are listed explicitly; everything
+  else is portable C++17.
+* **SPEC-ONLY** - our own implementation with zero EdgeHTML DLL evidence. It may
+  follow the HTML/CSS/URL specifications or use Linux backends, but it is not
+  claimed to match EdgeHTML internals.
+
+| Module | Status | Basis |
+|---|---|---|
+| `lib/activation_args.cpp` | RE-VERIFIED | §1: activation-argument parser, CLI parser and all `Handle*` handlers, each with a VA. |
+| `lib/protocol_args.cpp` | RE-VERIFIED | §2: `ParseProtocolArgs` (`0x14000a258` + cold blocks), `ParseLaunchFlags`, book/path protocol arguments. |
+| `lib/url_utils.cpp` | RE-VERIFIED | §3: `UrlUtils` classification and service-tab endpoints with VAs. |
+| `lib/reader_theme.cpp` | RE-VERIFIED | §5: `ReaderThemeUtils::ThemeToResourceString` (`0x1402bfa54`) and theme keys. |
+| `lib/color_value.cpp`, `lib/color_tables.cpp` | RE-VERIFIED | §9.1: 19 `CColorValue` routines with VAs; CSS and system colour tables extracted verbatim. |
+| `lib/html_tokenizer.cpp` | RE-VERIFIED | §9.2: every tokenizer state handler with a VA. |
+| `lib/css_tokenizer.cpp` | RE-VERIFIED | §9.3: CSS tokenizer and token type mapping with VAs. |
+| `lib/types.cpp` | PARTIAL | DLL: `StartsWithCaseInsensitive` (`0x14000adb0`), `EqualsCaseInsensitive` (`0x14000ac24`), §1. Rest: portable string helpers. |
+| `lib/policy.cpp` | PARTIAL | DLL: `Kiosk::GetKioskMode` (`0x1400104a4`), `InitializeKioskModePolicy` (`0x1400e28e0`) and the §4 helpers; EdgeIso attribute IDs/widths/flag mapping (§12). Modelled: assigned-access settings and policy inputs. |
+| `include/edgehtml/edgeiso_policy.h` | PARTIAL | §12: process-attribute IDs, widths and flag-to-payload mapping taken from `edgeIso.dll`; attribute meanings and Linux application are not reproduced. |
+| `lib/uri.cpp` | PARTIAL | DLL: `CoInternetCombineIUriNoCache` (`0x18000c2e0`), `PrivateCoInternetCombineIUri` (`0x180010330`) and scheme records, §10. Rest: portable URL parsing (not the full COM `IUri` contract). |
+| `lib/net.cpp` | PARTIAL | DLL: urlmon `CheckBinaryImageHeaders` (`0x180018fc8`), `CheckBinaryHeaders` (`0x1800191b0`), `SampleData` (`0x1800189c0`), `FindMimeFromData` (`0x180017920`) and iertutil scheme/FastMime tables, §10. Rest: libcurl HTTP(S)/TLS/redirects. |
+| `lib/image.cpp` | PARTIAL | DLL: WIC BMP `ReadBitmapHeaders`/`FixupHeaders`/`ConvertRLEto32RGBA`, GIF `Expand`, ICO `HrReadHeader`/`CheckAndFixIconDesc`/`CheckPngIcon`/`DecodeDib`/`HrPrepareIcon`, §10. Rest: libpng/libjpeg/libwebp pixel decoding and portable budgets. |
+| `lib/font.cpp` | PARTIAL | DLL: `CDXRenderTarget::SnapGlyphRunBaseline` (`0x1800626a0`) identity-transform case, §13. Rest: portable 5x7 bitmap font and metrics. |
+| `lib/system_fonts.cpp` | SPEC-ONLY | Linux Fontconfig/HarfBuzz/FreeType backends; §13 states no DirectWrite or Uniscribe internals were reconstructed. |
+| `lib/command_line.cpp` | SPEC-ONLY | CLI glue; no EdgeHTML function is mapped to it in this ledger. |
+| `lib/css_parser.cpp` | SPEC-ONLY | Portable selector/declaration/stylesheet parser layered on the RE-VERIFIED tokenizer (§9.4); no EdgeHTML function ported. |
+| `lib/dom.cpp` | SPEC-ONLY | Portable DOM per the HTML specification (§9.5). |
+| `lib/html_parser.cpp` | SPEC-ONLY | Portable HTML5 tree constructor (§9.5). The PDB module name `html5treeconstructor.obj` identifies the subsystem, but no function VAs were ported. |
+| `lib/style.cpp` | SPEC-ONLY | Portable cascade (§9.6); consumes `CColorValue`, which is RE-VERIFIED. |
+| `lib/layout.cpp` | SPEC-ONLY | Portable block/inline/table/flex/positioning layout (§9.7). |
+| `lib/render.cpp` | SPEC-ONLY | Portable software rasterizer, PNG/PPM writers (§9.8). |
+| `lib/page.cpp` | SPEC-ONLY | Portable document pipeline (parse -> style -> layout -> paint). |
+| `lib/form.cpp` | SPEC-ONLY | Portable form submission and encodings (§20, §28). |
+| `lib/csp.cpp` | SPEC-ONLY | Portable CSP parser/enforcer (§30, §32). |
+| `lib/content_process.cpp`, `lib/sandbox_wire.cpp` | SPEC-ONLY | Linux sandbox broker and wire protocol (§12, §15); Bubblewrap/seccomp design choices, not AppContainer emulation. |
+| `lib/browser_tab.cpp`, `lib/browser_worker.cpp` | SPEC-ONLY | Portable tab/worker host (§11, §15). |
+| `lib/page_script.cpp`, `lib/local_page_script.cpp`, `lib/js_runtime.cpp` | SPEC-ONLY | ChakraCore JsRT bindings and MSEdge+ script policy (§11); no EdgeHTML script-engine internals reconstructed. |
+| `tools/browser_window.cpp` | SPEC-ONLY | GTK 3/Cairo presentation layer (§11); no XAML/WinRT hosting reproduced. |
+| `tools/edgehtml_recon.cpp` | SPEC-ONLY | CLI diagnostics for the portable engine. |
+| `tools/sandbox_content.cpp`, `tools/sandbox_script_runtime.cpp` | SPEC-ONLY | Linux content helpers and seccomp policy (§12). |
+
+### Saved analysis databases
+
+Built once with headless IDA Pro 9.5 (`idat -A`) at low priority and kept outside
+the application tree in `../source-material/ida/work/`:
+
+| Database | Size | Companion text indexes |
+|---|---|---|
+| `edgeiso.i64` | 12.6 MB | `.functions.txt`, `.strings.txt`, `.exports.txt` |
+| `urlmon.i64` | 33.2 MB | `.functions.txt`, `.strings.txt`, `.exports.txt` |
+| `iertutil.i64` | 34.4 MB | `.functions.txt`, `.strings.txt`, `.exports.txt` |
+| `edgehtml.i64` | 391.9 MB | not exported yet (index export interrupted to limit CPU/heat) |
+
+Future RE opens these databases instead of re-analyzing a DLL. The export script is
+`../source-material/ida/export_database.py`; the build driver is
+`../source-material/ida/build_databases.sh`.
+
 ## 1. Activation / command-line argument parser
 
 Original source: `d:\os\src\shellcommon\inetcore\spartan\sharedcontrols\activationargsparser.cpp`
