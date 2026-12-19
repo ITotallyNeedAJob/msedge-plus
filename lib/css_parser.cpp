@@ -292,6 +292,13 @@ bool parse_pseudo(TokenCursor& c, CompoundSelector* out) {
     PseudoClass p;
     p.name = name;
     p.kind = pseudo_kind_from_name(name);
+    // HandleLangPseudoSelector (0x1804F39E8) rejects a second :lang() in the
+    // same compound selector (selector flag bit 2).
+    if (p.kind == PseudoClassKind::Lang) {
+      for (const PseudoClass& existing : out->pseudo_classes) {
+        if (existing.kind == PseudoClassKind::Lang) return false;
+      }
+    }
     out->pseudo_classes.push_back(std::move(p));
     return true;
   }
@@ -346,6 +353,11 @@ bool parse_pseudo(TokenCursor& c, CompoundSelector* out) {
       default: {
         p.argument = trim_ws(css_tokens_text(args, 0, args.size()));
         break;
+      }
+    }
+    if (p.kind == PseudoClassKind::Lang) {
+      for (const PseudoClass& existing : out->pseudo_classes) {
+        if (existing.kind == PseudoClassKind::Lang) return false;
       }
     }
     out->pseudo_classes.push_back(std::move(p));
@@ -1246,8 +1258,21 @@ bool matches_pseudo_class_impl(const PseudoClass& p, const Node& el) {
       return is_form_control(el) && el.has_attribute(u"disabled");
     case PseudoClassKind::Enabled:
       return is_form_control(el) && !el.has_attribute(u"disabled");
-    case PseudoClassKind::Lang:
-      return !p.argument.empty() && has_lang(el, p.argument);
+    case PseudoClassKind::Lang: {
+      // EdgeHTML stores a comma-separated list of language ranges
+      // (CMsLangSelectorPart); a match against any range wins.
+      std::size_t start = 0;
+      while (start <= p.argument.size()) {
+        std::size_t comma = p.argument.find(u',', start);
+        if (comma == u16string::npos) comma = p.argument.size();
+        u16string range(trim_ws(u16string_view(p.argument).substr(
+            start, comma - start)));
+        if (!range.empty() && has_lang(el, range)) return true;
+        if (comma == p.argument.size()) break;
+        start = comma + 1;
+      }
+      return false;
+    }
     case PseudoClassKind::Unknown:
       return false;
   }

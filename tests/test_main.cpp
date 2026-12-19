@@ -1734,6 +1734,12 @@ void test_css_parser() {
   CHECK(matches(u"a[DATA]", link_p));
   CHECK(matches(u"a:lang(en)", link_p));
   CHECK(!matches(u"a:lang(fr)", link_p));
+  // EdgeHTML keeps a comma-separated :lang() range list, and rejects a
+  // duplicate :lang() in one compound selector (HandleLangPseudoSelector).
+  CHECK(matches(u"a:lang(fr, en)", link_p));
+  CHECK(!matches(u"a:lang(fr, de)", link_p));
+  SelectorList lang_list;
+  CHECK(!parse_selector_list(u"a:lang(en):lang(fr)", &lang_list));
   CHECK(matches(u"div:has(span)", div_p));
   CHECK(!matches(u"p:has(span)", p2_p));
 
