@@ -1865,3 +1865,27 @@ Ported with documented approximations: eligibility uses the type set
 Not ported: `:required`/`:optional`/`:valid`/`:invalid` - their `Match`
 methods dispatch to `ElementNode` vtable slots `+2872`/`+2880` (validity
 state), which was not resolved.
+
+## 47. `:required`/`:optional`/`:valid`/`:invalid` dispatch (not ported)
+
+Target: `edgehtml.dll` 11.00.17763.9623 (same SHA-256 as §9). Reused
+database: `../source-material/ida/work/edgehtml.i64`. Name index:
+`../source-material/ida/work/edgehtml.names.txt` (249,744 named locations,
+exported by `../source-material/ida/dump_names.py`).
+
+`CValueRequiredSelectorPart::Match` (`0x18084DF30`) and
+`CValueValidSelectorPart::Match` (`0x18084DF50`) call `ElementNode` vtable
+slots `+2872`/`+2880` with a boolean; `CValueOptionalSelectorPart::Match`
+(`0x18084DF10`) and `CValueInvalidSelectorPart::Match` (`0x18084DEF0`) call the
+same slots with the opposite boolean.
+
+Resolved vtable: `??_7ElementNode@Tree@@6B@` at `0x181149078` (288 entries
+matched named `ElementNode` virtual methods). Slots 359 (`+0xB38`) and 360
+(`+0xB40`) both point to `0x180575040`, a shared default implementation (named
+`NeedsLegacyEventObject@DedicatedWorker` in the database). The real validity
+override lives in a derived element vtable whose primary symbol was not
+identified: there is no `??_7CInput@@6B@` entry in the name index.
+
+Not ported: no function implementing the validity state was attributed, so
+`MSEdge+` does not implement these pseudo-classes. The vtable address, slot
+indices and resolved entry are recorded for the next pass.
