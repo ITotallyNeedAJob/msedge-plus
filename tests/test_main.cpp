@@ -1759,10 +1759,22 @@ void test_html_parser() {
                u"<!DOCTYPE foo><html><head></head><body><p>x</p></body></html>");
   auto legacy = parse_html(
       u"<!DOCTYPE HTML PUBLIC \"-//W3C//DTD HTML 4.01 Transitional//EN\">");
-  CHECK(!legacy->quirks_mode);
+  // EdgeHTML: only "DTD HTML 4.0" + http:// counts as almost-standards, so
+  // HTML 4.01 Transitional without a system identifier is quirks.
+  CHECK(legacy->quirks_mode);
   auto legacy_quirks = parse_html(
       u"<!DOCTYPE HTML PUBLIC \"-//W3O//DTD W3 HTML Strict 3.0//EN//\">");
   CHECK(legacy_quirks->quirks_mode);
+  auto almost_standards = parse_html(
+      u"<!DOCTYPE HTML PUBLIC \"-//W3C//DTD HTML 4.0 Transitional//EN\" "
+      u"\"http://www.w3.org/TR/REC-html40/loose.dtd\">");
+  CHECK(!almost_standards->quirks_mode);
+  auto xhtml_almost = parse_html(
+      u"<!DOCTYPE html PUBLIC \"-//W3C//DTD XHTML 1.0 Transitional//EN\">");
+  CHECK(!xhtml_almost->quirks_mode);
+  auto ietf_quirks = parse_html(
+      u"<!DOCTYPE HTML PUBLIC \"-//IETF//DTD HTML 3.2//EN\">");
+  CHECK(ietf_quirks->quirks_mode);
 
   // CMarkupVersion DOCTYPE classification, ported from edgehtml.dll:
   // s_IsStandardsDoctypeDeclaration (0x1804D7E20).

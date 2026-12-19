@@ -10,18 +10,13 @@
 #include <cstdint>
 #include <utility>
 
+#include "edgehtml/markup_version.h"
+
 namespace edgehtml {
 namespace {
 
 char16_t lower_char(char16_t c) {
   return (c >= u'A' && c <= u'Z') ? static_cast<char16_t>(c + 32) : c;
-}
-
-u16string lower_str(u16string_view s) {
-  u16string out;
-  out.reserve(s.size());
-  for (char16_t c : s) out.push_back(lower_char(c));
-  return out;
 }
 
 bool ieq(u16string_view a, u16string_view b) {
@@ -59,28 +54,34 @@ u16string comment_body(u16string_view data) {
   return u16string(data);
 }
 
+// EdgeHTML document-mode classification (docs/EVIDENCE.md §33):
+// CMarkupVersion::SetDoctype (0x1804D7D40) records the standards and
+// almost-standards flags from the serialized DOCTYPE, and
+// CHtml5TreeConstructor::HandleDoctypeToken (0x18041C460) rejects the explicit
+// quirky PUBLIC/SYSTEM identifiers. A doctype that is neither standards nor
+// almost-standards is quirks.
 bool doctype_is_quirks(const HtmlToken& t) {
   if (t.force_quirks || t.data != u"html") return true;
+  // Serialized the way CHtml5TreeConstructor::PushDoctype (0x18041C050)
+  // passes it to CMarkupVersion::SetDoctype.
+  u16string doctype = u"<!DOCTYPE ";
+  doctype += t.data;
   if (t.has_public_id) {
-    u16string pub = lower_str(t.public_id);
-    if (pub == u"-//w3o//dtd w3 html strict 3.0//en//" ||
-        pub == u"-/w3c/dtd html 4.0 transitional/en" || pub == u"html") {
-      return true;
-    }
-    // Limited-quirks public identifiers are treated as no-quirks here.
-    if (pub.rfind(u"-//w3c//dtd html 4.01 frameset//", 0) == 0 ||
-        pub.rfind(u"-//w3c//dtd html 4.01 transitional//", 0) == 0 ||
-        pub.rfind(u"-//w3c//dtd xhtml 1.0 frameset//", 0) == 0 ||
-        pub.rfind(u"-//w3c//dtd xhtml 1.0 transitional//", 0) == 0) {
-      return false;
-    }
+    doctype += u"PUBLIC \"";
+    doctype += t.public_id;
+    doctype += u"\" ";
   }
   if (t.has_system_id) {
-    u16string sys = lower_str(t.system_id);
-    if (sys == u"http://www.ibm.com/data/dtd/v11/ibmxhtml1-transitional.dtd")
-      return true;
+    if (!t.has_public_id) doctype += u"SYSTEM \"";
+    doctype += t.system_id;
+    doctype += u"\"";
   }
-  return false;
+  // Almost-standards is CSS1Compat, so it outranks the quirky-ID list (which
+  // also contains the classic HTML 4.0 Transitional identifier).
+  if (is_almost_standards_doctype(doctype)) return false;
+  if (t.has_public_id && is_quirky_public_id(t.public_id)) return true;
+  if (t.has_system_id && is_quirky_system_id(t.system_id)) return true;
+  return !is_standards_doctype(doctype);
 }
 
 }  // namespace

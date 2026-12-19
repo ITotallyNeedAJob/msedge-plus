@@ -50,7 +50,7 @@ implementation they declare.
 | `lib/command_line.cpp` | SPEC-ONLY | CLI glue; no EdgeHTML function is mapped to it in this ledger. |
 | `lib/css_parser.cpp` | SPEC-ONLY | Portable selector/declaration/stylesheet parser layered on the RE-VERIFIED tokenizer (§9.4); no EdgeHTML function ported. |
 | `lib/dom.cpp` | SPEC-ONLY | Portable DOM per the HTML specification (§9.5). |
-| `lib/html_parser.cpp` | SPEC-ONLY | Portable HTML5 tree constructor (§9.5). The PDB module name `html5treeconstructor.obj` identifies the subsystem, but no function VAs were ported; quirks detection remains the portable WHATWG variant (§33). |
+| `lib/html_parser.cpp` | PARTIAL | DLL: DOCTYPE classification from §33 (`CMarkupVersion` predicates at `0x1804D7E20`/`0x1804D7D98`, quirky IDs from `0x18041C460`). Rest: portable HTML5 tree constructor (§9.5). |
 | `lib/style.cpp` | SPEC-ONLY | Portable cascade (§9.6); consumes `CColorValue`, which is RE-VERIFIED. |
 | `lib/layout.cpp` | SPEC-ONLY | Portable block/inline/table/flex/positioning layout (§9.7). |
 | `lib/render.cpp` | SPEC-ONLY | Portable software rasterizer, PNG/PPM writers (§9.8). |
@@ -1462,11 +1462,18 @@ Recovered behaviour:
   `../source-material/ida/extract_quirky_prefixes.py` (no IDA). The IBM
   `ibmxhtml1-transitional.dtd` system identifier is also quirky.
 
-Not resolved: `_ShouldUseQuirksLayoutEmulation` gates the final quirks flag on
-host behaviour and document mode, so the ported predicates are not yet used to
-*clear* the parser's quirks flag. `MSEdge+`'s tree constructor keeps its
-existing WHATWG-based detection; `lib/markup_version.cpp` exposes the recovered
-EdgeHTML classification for later evidenced wiring.
+Wiring: `lib/html_parser.cpp:doctype_is_quirks` now uses the recovered
+predicates - almost-standards wins (CSS1Compat), then the explicit quirky
+identifiers, then the standards heuristic, otherwise quirks. This changes one
+observable behaviour: `-//W3C//DTD HTML 4.01 Transitional//EN` without a system
+identifier is quirks (EdgeHTML only counts `DTD HTML 4.0` + `http://` as
+almost-standards), where the previous WHATWG port called it limited-quirks.
+`CMarkupVersion`'s vtable was resolved from the image without IDA:
+`PushDoctype` calls slot 2 (`SetDoctype`, `0x1804D7D40`), and `SetQuirksMode`
+calls slot 4 (`SetParserQuirksEmulation`, `0x180570790`) and slot 7
+(`FinalizeQuirksEmulation`, `0x180561960`); vtable RVA `0x12271e0`.
+`_ShouldUseQuirksLayoutEmulation` (`0x18033DD6C`) still gates quirks-layout
+emulation for legacy document modes on host behaviour, which is not modeled.
 
 Tests (`tests/test_main.cpp`) pin the three predicates: standards/non-standards
 doctypes, almost-standards with and without a system identifier, the 54-prefix
