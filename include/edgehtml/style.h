@@ -112,11 +112,14 @@ struct GridTrack {
 
 // A grid-column/grid-row placement. Zero means auto. Positive lines count from
 // the start (1-based), negative lines from the end (-1 is the last line), and
-// `span` counts tracks when an explicit span was given.
+// `span` counts tracks when an explicit span was given. Names refer to lines
+// declared with `[name]` in grid-template-*.
 struct GridPlacement {
   int start = 0;
   int end = 0;
   int span = 0;
+  u16string start_name;
+  u16string end_name;
 };
 
 struct ComputedStyle {
@@ -177,6 +180,13 @@ struct ComputedStyle {
   // placement is not modeled.
   std::vector<GridTrack> grid_template_columns;
   std::vector<GridTrack> grid_template_rows;
+  // Named lines: one entry per line (tracks + 1), each holding the names
+  // declared in `[name ...]` brackets.
+  std::vector<std::vector<u16string>> grid_column_line_names;
+  std::vector<std::vector<u16string>> grid_row_line_names;
+  // grid-template-areas cells; an empty string is a null cell.
+  std::vector<std::vector<u16string>> grid_template_areas;
+  u16string grid_area_name;
   Length grid_auto_rows;
   GridPlacement grid_column;
   GridPlacement grid_row;

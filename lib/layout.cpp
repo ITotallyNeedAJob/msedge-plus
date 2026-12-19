@@ -1377,6 +1377,8 @@ struct LayoutEngine::Impl {
 
     std::size_t template_columns =
         std::max<std::size_t>(1, box->style.grid_template_columns.size());
+    for (const auto& area_row : box->style.grid_template_areas)
+      template_columns = std::max(template_columns, area_row.size());
     const std::size_t template_rows = box->style.grid_template_rows.size();
 
     // Positive lines are 1-based from the start; negative lines count from
@@ -1386,11 +1388,24 @@ struct LayoutEngine::Impl {
       return line > 0 ? static_cast<long>(line) - 1
                       : n + 1 + static_cast<long>(line);
     };
+    auto find_named_line = [](const std::vector<std::vector<u16string>>& names,
+                              const u16string& name) -> long {
+      if (name.empty()) return -1;
+      for (std::size_t i = 0; i < names.size(); ++i)
+        for (const u16string& entry : names[i])
+          if (entry == name) return static_cast<long>(i);
+      return -1;
+    };
     auto resolve_axis = [&](const GridPlacement& placement, std::size_t count,
-                            std::size_t limit, std::size_t* start,
-                            std::size_t* span) {
-      long first = placement.start != 0 ? line_index(placement.start, count) : -1;
-      long second = placement.end != 0 ? line_index(placement.end, count) : -1;
+                            std::size_t limit,
+                            const std::vector<std::vector<u16string>>& line_names,
+                            std::size_t* start, std::size_t* span) {
+      long first = placement.start != 0
+                       ? line_index(placement.start, count)
+                       : find_named_line(line_names, placement.start_name);
+      long second = placement.end != 0
+                        ? line_index(placement.end, count)
+                        : find_named_line(line_names, placement.end_name);
       if (placement.span > 0) {
         if (first >= 0) {
           second = first + placement.span;
@@ -1454,12 +1469,39 @@ struct LayoutEngine::Impl {
     std::size_t max_row = 0;
     for (GridItem& item : items) {
       std::size_t col = 0, row = 0, col_span = 1, row_span = 1;
-      const bool has_col = resolve_axis(item.box->style.grid_column,
-                                        template_columns, kMaxGridColumns,
-                                        &col, &col_span);
-      const bool has_row = resolve_axis(item.box->style.grid_row,
-                                        template_rows, kMaxGridRows, &row,
-                                        &row_span);
+      bool has_col = false;
+      bool has_row = false;
+      // Named areas place the item over the whole area rectangle.
+      if (!item.box->style.grid_area_name.empty()) {
+        std::size_t r0 = kMaxGridRows, r1 = 0, c0 = kMaxGridColumns, c1 = 0;
+        bool found = false;
+        const auto& areas = box->style.grid_template_areas;
+        for (std::size_t r = 0; r < areas.size(); ++r)
+          for (std::size_t c = 0; c < areas[r].size(); ++c)
+            if (areas[r][c] == item.box->style.grid_area_name) {
+              found = true;
+              r0 = std::min(r0, r);
+              r1 = std::max(r1, r);
+              c0 = std::min(c0, c);
+              c1 = std::max(c1, c);
+            }
+        if (found) {
+          row = r0;
+          row_span = r1 - r0 + 1;
+          col = c0;
+          col_span = c1 - c0 + 1;
+          has_row = true;
+          has_col = true;
+        }
+      }
+      if (!has_col)
+        has_col = resolve_axis(item.box->style.grid_column, template_columns,
+                               kMaxGridColumns, box->style.grid_column_line_names,
+                               &col, &col_span);
+      if (!has_row)
+        has_row = resolve_axis(item.box->style.grid_row, template_rows,
+                               kMaxGridRows, box->style.grid_row_line_names,
+                               &row, &row_span);
       if (!has_col || !has_row) {
         std::size_t r = has_row ? row : cursor_row;
         std::size_t c = has_col ? col : cursor_col;

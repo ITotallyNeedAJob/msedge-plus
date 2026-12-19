@@ -2149,6 +2149,43 @@ void test_style_cascade() {
   CHECK(qs->grid_column.start == 2 && qs->grid_column.end == 4);
   CHECK(qs->grid_row.span == 2);
 
+  // Named grid lines and template areas.
+  auto doc8 = parse_html(
+      u"<html><head><style>"
+      u"#n { display: grid;"
+      u"     grid-template-columns: [main-start] 1fr [content-start] 2fr [main-end];"
+      u"     grid-template-rows: [top] 10px [bottom];"
+      u"     grid-template-areas: \"head head\" \"side main\";"
+      u"     grid-column: main-start / main-end;"
+      u"     grid-row: top / bottom; }"
+      u"#m { grid-area: main; }"
+      u"</style></head><body><div id=n></div><div id=m></div></body></html>");
+  StyleEngine named_engine(ctx);
+  named_engine.add_stylesheet_text(doc8->query_selector(u"style")->text_content());
+  named_engine.compute(doc8.get());
+  const ComputedStyle* ns = named_engine.style_for(doc8->get_element_by_id(u"n"));
+  CHECK(ns != nullptr);
+  CHECK(ns->grid_template_columns.size() == 2);
+  CHECK(ns->grid_column_line_names.size() == 3);
+  CHECK(ns->grid_column_line_names[0].size() == 1 &&
+        ns->grid_column_line_names[0][0] == u"main-start");
+  CHECK(ns->grid_column_line_names[1].size() == 1 &&
+        ns->grid_column_line_names[1][0] == u"content-start");
+  CHECK(ns->grid_column_line_names[2].size() == 1 &&
+        ns->grid_column_line_names[2][0] == u"main-end");
+  CHECK(ns->grid_template_areas.size() == 2 &&
+        ns->grid_template_areas[0].size() == 2);
+  CHECK(ns->grid_template_areas[0][0] == u"head" &&
+        ns->grid_template_areas[0][1] == u"head");
+  CHECK(ns->grid_template_areas[1][0] == u"side" &&
+        ns->grid_template_areas[1][1] == u"main");
+  CHECK(ns->grid_column.start_name == u"main-start" &&
+        ns->grid_column.end_name == u"main-end");
+  CHECK(ns->grid_row.start_name == u"top" &&
+        ns->grid_row.end_name == u"bottom");
+  const ComputedStyle* ms = named_engine.style_for(doc8->get_element_by_id(u"m"));
+  CHECK(ms != nullptr && ms->grid_area_name == u"main");
+
   // Font metrics sanity.
   CHECK(near(font_char_advance(u'A', 16.0f), 9.6f));
   CHECK(near(font_text_width(u"abcd", 16.0f), 38.4f));
@@ -2438,6 +2475,35 @@ void test_renderer_and_page() {
   CHECK(placed.pixels[15 * 100 + 25] == 0xFF00FF00u);
   CHECK(placed.pixels[5 * 100 + 5] == 0xFF0000FFu);    // .c explicitly row 1, column 1
   CHECK(placed.pixels[5 * 100 + 45] == 0xFFFFFFFFu);   // untouched third column
+
+  // Named template areas: each item fills its whole area rectangle.
+  auto areas = render_html_to_page(
+      u"<html><head><style>body{margin:0}"
+      u"#g{display:grid;grid-template-columns:30px 30px;"
+      u"grid-template-rows:10px 10px;grid-template-areas:\"head head\" \"side main\"}"
+      u"#g div{height:10px}"
+      u".h{grid-area:head;background:#ff0000}"
+      u".s{grid-area:side;background:#00ff00}"
+      u".m{grid-area:main;background:#0000ff}"
+      u"</style></head><body><div id=g>"
+      u"<div class=m></div><div class=h></div><div class=s></div>"
+      u"</div></body></html>",
+      options);
+  CHECK(areas.pixels[5 * 100 + 5] == 0xFFFF0000u);    // head spans both columns
+  CHECK(areas.pixels[5 * 100 + 35] == 0xFFFF0000u);
+  CHECK(areas.pixels[15 * 100 + 5] == 0xFF00FF00u);   // side
+  CHECK(areas.pixels[15 * 100 + 35] == 0xFF0000FFu);  // main
+
+  // Named lines: grid-column: mid/right selects the second track.
+  auto lines = render_html_to_page(
+      u"<html><head><style>body{margin:0}"
+      u"#g{display:grid;grid-template-columns:[left] 10px [mid] 20px [right];width:30px}"
+      u"#g div{height:10px;background:#ff0000}"
+      u".x{grid-column:mid/right}"
+      u"</style></head><body><div id=g><div class=x></div></div></body></html>",
+      options);
+  CHECK(lines.pixels[5 * 100 + 15] == 0xFFFF0000u);
+  CHECK(lines.pixels[5 * 100 + 5] == 0xFFFFFFFFu);
 
   // Canvas background propagation from body.
   auto bg = render_html_to_page(

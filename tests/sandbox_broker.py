@@ -207,8 +207,8 @@ def main(binary, tab_test, script_tests):
                     <img src=red.ppm><img src=redirect>
                     <img src='{a_url}/must-not-load'>
                     <div style="position:absolute;left:20px;top:20px;width:8px;height:8px;background-image:url(red.ppm)"></div>
-                    <div style="position:absolute;left:40px;top:20px;width:22px;height:10px;display:grid;grid-template-columns:10px 10px;gap:2px;grid-auto-rows:10px">
-                      <div style="background:#00ff00;grid-column:2"></div>
+                    <div style="position:absolute;left:40px;top:20px;width:22px;height:10px;display:grid;grid-template-columns:[one] 10px [two] 10px [three];gap:2px;grid-auto-rows:10px">
+                      <div style="background:#00ff00;grid-column:two"></div>
                       <div style="background:#ff00ff"></div>
                       <div style="background:#ffff00;grid-row:2;grid-column:1/3"></div></div>
                     <script>document.body.textContent='should never run';</script>"""

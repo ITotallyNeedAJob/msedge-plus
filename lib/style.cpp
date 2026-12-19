@@ -689,11 +689,27 @@ constexpr std::size_t kGridTrackMax = 64;
 // Supports lengths/percentages, `fr`, `auto`/content keywords and a bounded
 // one-level `repeat()`; stops at a comma or closing parenthesis.
 void parse_grid_track_list(const SigTokens& toks, std::size_t& i,
-                           std::vector<GridTrack>* out, int depth) {
+                           std::vector<GridTrack>* out, int depth,
+                           std::vector<std::vector<u16string>>* line_names) {
   while (i < toks.size() && out->size() < kGridTrackMax) {
     const CssToken* t = toks[i];
     if (t->type == CssTokenType::Comma || t->type == CssTokenType::RParen)
       break;
+    if (t->type == CssTokenType::LBracket && line_names != nullptr) {
+      ++i;
+      std::vector<u16string> names;
+      while (i < toks.size() && toks[i]->type != CssTokenType::RBracket) {
+        if (toks[i]->type == CssTokenType::Ident && names.size() < 8)
+          names.push_back(lower_u16(toks[i]->string));
+        ++i;
+      }
+      if (i < toks.size()) ++i;  // RBracket
+      if (line_names->size() < out->size() + 1)
+        line_names->resize(out->size() + 1);
+      for (u16string& name : names)
+        (*line_names)[out->size()].push_back(std::move(name));
+      continue;
+    }
     if (t->type == CssTokenType::Ident) {
       // auto | min-content | max-content | subgrid | masonry: content-sized.
       ++i;
@@ -727,7 +743,7 @@ void parse_grid_track_list(const SigTokens& toks, std::size_t& i,
       while (i < toks.size() && toks[i]->type != CssTokenType::RParen &&
              repeated.size() < kGridTrackMax) {
         const std::size_t before = repeated.size();
-        parse_grid_track_list(toks, i, &repeated, depth + 1);
+        parse_grid_track_list(toks, i, &repeated, depth + 1, nullptr);
         if (repeated.size() == before) ++i;  // no progress: skip one token
       }
       if (i < toks.size() && toks[i]->type == CssTokenType::RParen) ++i;
@@ -751,9 +767,10 @@ void parse_grid_track_list(const SigTokens& toks, std::size_t& i,
 }
 
 // Parses one half of a grid placement: `auto`, a line number (optionally
-// signed) or `span <integer>`. Named lines are accepted but not modeled.
+// signed), `span <integer>` or a named line. Line-name occurrence counts
+// (`foo 2`) are not modeled.
 bool parse_grid_line(const SigTokens& toks, std::size_t& i, int* line,
-                     int* span) {
+                     int* span, u16string* name) {
   if (i >= toks.size()) return false;
   if (toks[i]->type == CssTokenType::Ident) {
     const u16string kw = lower_u16(toks[i]->string);
@@ -764,6 +781,8 @@ bool parse_grid_line(const SigTokens& toks, std::size_t& i, int* line,
         ++i;
         if (n > 0) *span = std::min(n, 64);
       }
+    } else if (kw != u"auto") {
+      *name = kw;
     }
     return true;
   }
@@ -784,23 +803,70 @@ GridPlacement parse_grid_placement(const SigTokens& toks) {
   GridPlacement p;
   std::size_t i = 0;
   int first_line = 0, first_span = 0;
-  if (!parse_grid_line(toks, i, &first_line, &first_span)) return p;
+  u16string first_name;
+  if (!parse_grid_line(toks, i, &first_line, &first_span, &first_name)) return p;
   int second_line = 0, second_span = 0;
+  u16string second_name;
   if (i < toks.size() && toks[i]->type == CssTokenType::Slash) {
     ++i;
-    parse_grid_line(toks, i, &second_line, &second_span);
+    parse_grid_line(toks, i, &second_line, &second_span, &second_name);
   }
   if (first_span > 0) {
     p.span = first_span;
     p.end = second_line;
+    p.end_name = second_name;
   } else {
     p.start = first_line;
+    p.start_name = first_name;
     if (second_span > 0)
       p.span = second_span;
-    else
+    else {
       p.end = second_line;
+      p.end_name = second_name;
+    }
   }
   return p;
+}
+
+// grid-area: either one area name or up to four slash-separated line values
+// (row-start / column-start / row-end / column-end).
+void parse_grid_area(const SigTokens& toks, ComputedStyle* s) {
+  GridPlacement row;
+  GridPlacement column;
+  int lines[4] = {0, 0, 0, 0};
+  int spans[4] = {0, 0, 0, 0};
+  u16string names[4];
+  std::size_t count = 0;
+  std::size_t i = 0;
+  while (i < toks.size() && count < 4) {
+    if (!parse_grid_line(toks, i, &lines[count], &spans[count],
+                         &names[count]))
+      break;
+    ++count;
+    if (i < toks.size() && toks[i]->type == CssTokenType::Slash)
+      ++i;
+    else
+      break;
+  }
+  if (count == 1 && !names[0].empty()) {
+    s->grid_area_name = names[0];
+    return;
+  }
+  s->grid_area_name.clear();
+  row.start = lines[0];
+  row.start_name = names[0];
+  if (spans[0] > 0) row.span = spans[0];
+  column.start = lines[1];
+  column.start_name = names[1];
+  if (spans[1] > 0) column.span = spans[1];
+  row.end = lines[2];
+  row.end_name = names[2];
+  if (spans[2] > 0) row.span = spans[2];
+  column.end = lines[3];
+  column.end_name = names[3];
+  if (spans[3] > 0) column.span = spans[3];
+  s->grid_row = row;
+  s->grid_column = column;
 }
 
 void apply_property(ComputedStyle& s, const u16string& prop,
@@ -1446,14 +1512,54 @@ void apply_property(ComputedStyle& s, const u16string& prop,
   if (prop == u"grid-template-columns" || prop == u"grid-template-rows") {
     std::vector<GridTrack> tracks;
     std::size_t i = 0;
+    std::vector<std::vector<u16string>> line_names;
     const bool none = toks.size() == 1 &&
                       toks[0]->type == CssTokenType::Ident &&
                       ieq(toks[0]->string, u"none");
-    if (!none) parse_grid_track_list(toks, i, &tracks, 0);
-    if (prop == u"grid-template-columns")
+    if (!none) parse_grid_track_list(toks, i, &tracks, 0, &line_names);
+    if (line_names.size() < tracks.size() + 1)
+      line_names.resize(tracks.size() + 1);
+    if (prop == u"grid-template-columns") {
       s.grid_template_columns = std::move(tracks);
-    else
+      s.grid_column_line_names = std::move(line_names);
+    } else {
       s.grid_template_rows = std::move(tracks);
+      s.grid_row_line_names = std::move(line_names);
+    }
+    return;
+  }
+  if (prop == u"grid-template-areas") {
+    std::vector<std::vector<u16string>> rows;
+    if (!(toks.size() == 1 && toks[0]->type == CssTokenType::Ident &&
+          ieq(toks[0]->string, u"none"))) {
+      auto is_space_char = [](char16_t c) {
+        return c == u' ' || c == u'\t' || c == u'\r' || c == u'\n' ||
+               c == u'\f';
+      };
+      for (const CssToken* t : toks) {
+        if (t->type != CssTokenType::String || rows.size() >= 64) continue;
+        std::vector<u16string> cells;
+        std::size_t j = 0;
+        while (j < t->string.size() && cells.size() < kGridTrackMax) {
+          while (j < t->string.size() && is_space_char(t->string[j])) ++j;
+          if (j >= t->string.size()) break;
+          const std::size_t begin = j;
+          while (j < t->string.size() && !is_space_char(t->string[j])) ++j;
+          u16string cell = t->string.substr(begin, j - begin);
+          bool null_cell =
+              std::all_of(cell.begin(), cell.end(), [](char16_t c) {
+                return c == u'.';
+              });
+          cells.push_back(null_cell ? u16string{} : std::move(cell));
+        }
+        rows.push_back(std::move(cells));
+      }
+    }
+    s.grid_template_areas = std::move(rows);
+    return;
+  }
+  if (prop == u"grid-area") {
+    parse_grid_area(toks, &s);
     return;
   }
   if (prop == u"grid-auto-rows") {
@@ -1480,15 +1586,18 @@ void apply_property(ComputedStyle& s, const u16string& prop,
       prop == u"grid-row-start" || prop == u"grid-row-end") {
     std::size_t i = 0;
     int line = 0, span = 0;
-    if (!parse_grid_line(toks, i, &line, &span)) return;
+    u16string name;
+    if (!parse_grid_line(toks, i, &line, &span, &name)) return;
     const bool column = prop.find(u"column") != u16string::npos;
     const bool start = prop.find(u"start") != u16string::npos;
     GridPlacement& placement = column ? s.grid_column : s.grid_row;
     if (start) {
       placement.start = line;
+      placement.start_name = name;
       if (span > 0) placement.span = span;
     } else {
       placement.end = line;
+      placement.end_name = name;
       if (span > 0) placement.span = span;
     }
     return;

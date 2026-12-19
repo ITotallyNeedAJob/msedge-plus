@@ -24,7 +24,7 @@ AppX package `Microsoft.MicrosoftEdge_8wekyb3d8bbwe`), with the open-source
 | CSS selector / declaration / stylesheet parser | `cssparser.obj` in `edgehtml.dll` (portable reconstruction) | `css_parser.h`/`css_parser.cpp`: selector lists, combinators, attribute selectors, pseudo-classes (`:not`, `:is`, `:where`, `:has`, `:nth-*`, structural, link/form), pseudo-elements, specificity, `!important`, declaration blocks, `@media`/`@supports`, selector matching on the DOM |
 | HTML5 tree constructor + DOM | `html5treeconstructor.obj` in `edgehtml.dll` (portable reconstruction) | `html_parser.h`/`dom.h`: insertion modes, stack of open elements, active formatting elements + adoption agency, foster parenting, implicit html/head/body, parser-driven tokenizer state switching (RCDATA/RAWTEXT/ScriptData/PLAINTEXT), DOM tree/query/serialization |
 | Style cascade (`StyleEngine`) | EdgeHTML CSS cascade (portable reconstruction) | `style.h`/`style.cpp`: UA stylesheet, author stylesheets, inline styles, specificity, `!important`, inheritance, shorthand expansion (margin/padding/border/background/font/flex/list-style), computed lengths/colors, media/supports filtering |
-| Layout engine | EdgeHTML layout pipeline (portable reconstruction) | `layout.h`/`layout.cpp`: box tree, block formatting, inline formatting with line breaking, inline-block/replaced elements, tables, flex containers, CSS Grid containers (fixed/`fr`/`auto`/percentage tracks, `repeat()`, `gap`, auto-placement, explicit line placement with spans), floats, relative/absolute/fixed positioning |
+| Layout engine | EdgeHTML layout pipeline (portable reconstruction) | `layout.h`/`layout.cpp`: box tree, block formatting, inline formatting with line breaking, inline-block/replaced elements, tables, flex containers, CSS Grid containers (fixed/`fr`/`auto`/percentage tracks, `repeat()`, `gap`, auto-placement, explicit line placement with spans, named lines and template areas), floats, relative/absolute/fixed positioning |
 | Software rasterizer + PNG | portable framebuffer replacing XAML/Direct2D presentation | `render.h`/`render.cpp`: ARGB framebuffer, background colours and tiled/positioned/scaled CSS background images, borders (solid/dashed/dotted/double), FreeType glyph masks with a built-in 5x7 fallback (`font.h`), list markers, replaced-element placeholders, clipping, PNG/PPM writers |
 | Static page pipeline | document loader / parser integration (portable reconstruction) | `page.h`/`page.cpp`: HTML parse -> collect `<style>`, local `<link rel=stylesheet>` with recursive `@import`, and CSS `url()` background images -> cascade -> layout -> rasterize to PNG |
 
@@ -166,9 +166,10 @@ the first layer is modeled, and gradients, `border-image`, `list-style-image`,
 `cursor` and other `url()` resources, responsive images, and browser security
 policies are not implemented. CSS Grid supports row-major auto-placement
 with fixed/`fr`/`auto`/percentage tracks, `repeat()`, `grid-auto-rows` and
-`gap`; `grid-column`/`grid-row` (including negative lines and `span`), but not
-named line/area placement, `minmax()`, subgrid or masonry, and flex/grid
-`row-gap`/`column-gap` share one value.
+`gap`; `grid-column`/`grid-row` (including negative lines, `span`, named lines)
+and `grid-template-areas`/`grid-area`, but not line-name occurrence counts
+(`foo 2`), the `grid-template`/`grid` shorthands, `minmax()`, subgrid or
+masonry, and flex/grid `row-gap`/`column-gap` share one value.
 Viewports and full-page output are limited to 4096 pixels
 per axis.
 

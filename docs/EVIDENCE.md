@@ -1226,3 +1226,22 @@ row-major from the placement cursor; fully auto items wrap at the explicit
 column count, while a span wider than the grid or an explicit line can create
 implicit columns. Spanned cells share the summed track widths and row heights,
 and `align-items` stretch/center/end apply within the spanned row.
+
+## 27. Named CSS Grid lines and areas
+
+No new DLL behavior is claimed for this milestone. Track lists now accept
+`[name ...]` line-name brackets (up to eight names per line), stored per line in
+`grid_column_line_names`/`grid_row_line_names`. `grid-column`/`grid-row` (and
+longhands) accept a named line in either half, resolved to the first matching
+line. `grid-template-areas` parses string rows into a bounded name matrix (64
+rows by 64 cells, `.` runs are null cells), and `grid-area: <name>` places an
+item across the bounding rectangle of that name. `grid-area` also accepts the
+four-value `row-start / column-start / row-end / column-end` form.
+
+Line-name occurrence counts (`foo 2`), repeated names inside `repeat()`, the
+`grid-template`/`grid` shorthands and implicit named lines are not modeled.
+
+Tests cover bracket-name storage, area-matrix parsing, named start/end
+placement, `grid-area` naming, rendered area rectangles spanning multiple
+columns/rows, named-line track selection, and a Bubblewrap broker page that
+places a cell through a named line.
