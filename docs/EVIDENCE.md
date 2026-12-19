@@ -50,7 +50,7 @@ implementation they declare.
 | `lib/command_line.cpp` | SPEC-ONLY | CLI glue; no EdgeHTML function is mapped to it in this ledger. |
 | `lib/css_parser.cpp` | PARTIAL | DLL: attribute-selector value grammar and absence of Selectors 4 case flags from `HandleAttributeSelector` (`0x180437890`, §34); `:nth-*()` grammar from `CNthSelectorPart::LoadParam` (`0x1804695C0`, §35); property-name and `!important` rules from `ParseOneDeclaration`/`ParseOneValueCore` (`0x18036D7A0`/`0x18036E0F0`, §36). Rest: portable selector/declaration/stylesheet parser layered on the RE-VERIFIED tokenizer (§9.4). |
 | `lib/dom.cpp` | SPEC-ONLY | Portable DOM per the HTML specification (§9.5). |
-| `lib/html_parser.cpp` | PARTIAL | DLL: DOCTYPE classification from §33 (`CMarkupVersion` predicates at `0x1804D7E20`/`0x1804D7D98`, quirky IDs from `0x18041C460`). Rest: portable HTML5 tree constructor (§9.5). |
+| `lib/html_parser.cpp` | PARTIAL | DLL: DOCTYPE classification from §33 (`CMarkupVersion` predicates at `0x1804D7E20`/`0x1804D7D98`, quirky IDs from `0x18041C460`); `<a>`/`<form>` start-tag rules from `StartAnchor`/`HandleStartForm` (`0x18018E610`/`0x18018AE60`, §37). Rest: portable HTML5 tree constructor (§9.5). |
 | `lib/style.cpp` | SPEC-ONLY | Portable cascade (§9.6); consumes `CColorValue`, which is RE-VERIFIED. |
 | `lib/layout.cpp` | SPEC-ONLY | Portable block/inline/table/flex/positioning layout (§9.7). |
 | `lib/render.cpp` | SPEC-ONLY | Portable software rasterizer, PNG/PPM writers (§9.8). |
@@ -1568,3 +1568,36 @@ Ported divergences: `co lor: red` previously produced a `color` declaration;
 `color: red !important x` and `color: red !foo` were previously kept as normal
 declarations, while EdgeHTML discards them. Tests cover both rules, the nested
 Bang case (`rgb(1 ! 2)`), and spaced `! important`.
+
+## 37. HTML tree construction: InBody form and anchor start tags
+
+Target: `edgehtml.dll` 11.00.17763.9623 (same SHA-256 as §9). Reused database:
+`../source-material/ida/work/edgehtml.i64`. Pseudocode dump:
+`../source-material/ida/work/edgehtml.treebuilder.pseudocode.txt`.
+
+| Function | Address | Reconstruction |
+|---|---|---|
+| `CInBodyInsertionMode::HandleStartForm` | `0x18018AE60` | `lib/html_parser.cpp` in-body form start tag |
+| `CInBodyInsertionMode::ClosePIfOneIsInButtonScope` | `0x18018D428` | existing `close_p_element` call |
+| `CInBodyInsertionMode::StartAnchor` | `0x18018E610` | in-body `<a>` start tag |
+| `CInBodyInsertionMode::EndFormToken` | `0x18018EF50` | dumped; not ported |
+| `CInBodyInsertionMode::EndBrToken` | `0x18031EF60` | dumped; tail call not recovered |
+
+Recovered behaviour:
+
+* `StartAnchor` reports a parse error when an `<a>` is present in the active
+  formatting list after the last marker, then reconstructs the list, inserts the
+  element and pushes it. It does **not** run the adoption agency algorithm or
+  remove the existing element, so nested `<a>` elements are kept.
+* `HandleStartForm` searches the open-elements stack for `form` (tag `135`).
+  When the form pointer is set but no form is open it reports a parse error,
+  then closes `p` in button scope, inserts the form, and replaces the pointer
+  only when no form was open. Nested `<form>` elements are kept.
+
+Ported: both start-tag rules. `MSEdge+` previously followed the specification
+(removing the prior `<a>` after the adoption agency, and ignoring `<form>` when
+the pointer was set).
+
+Not ported: `EndFormToken` - its template branch and `PopElementUntil` target
+were not fully resolved; `EndBrToken` is a parse-error thunk whose tail call
+Hex-Rays did not recover.

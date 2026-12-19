@@ -1890,6 +1890,17 @@ void test_html_parser() {
   CHECK(nobr->query_selector(u"nobr nobr") == nullptr);
   CHECK(nobr->query_selector_all(u"nobr").size() == 2);
 
+  // EdgeHTML keeps nested <a> and <form> elements (StartAnchor 0x18018E610,
+  // HandleStartForm 0x18018AE60) instead of applying the spec's removal.
+  auto nested_a = parse_html(u"<a href=one><a href=two>x");
+  auto anchors = nested_a->query_selector_all(u"a");
+  CHECK(anchors.size() == 2);
+  CHECK(anchors[1]->parent() == anchors[0]);
+  auto nested_form = parse_html(u"<form id=one><form id=two>");
+  auto forms = nested_form->query_selector_all(u"form");
+  CHECK(forms.size() == 2);
+  CHECK(forms[1]->parent() == forms[0]);
+
   // Rawtext, RCDATA and script data state switching.
   auto raw = parse_html(
       u"<style>a > b { color: red; }</style>"

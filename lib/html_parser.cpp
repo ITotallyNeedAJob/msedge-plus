@@ -1087,10 +1087,20 @@ struct HtmlParser::Impl {
         return false;
       }
       if (tag == u"form") {
-        if (form_ != nullptr && !has_in_scope(u"template")) return false;
+        // EdgeHTML HandleStartForm (0x18018AE60): a nested form is still
+        // inserted; the form pointer is only replaced when no form element is
+        // open (the original checks the open-elements stack, not the pointer).
+        bool form_on_stack = false;
+        for (Node* node : open_elements_) {
+          if (is_html(node, u"form")) {
+            form_on_stack = true;
+            break;
+          }
+        }
+        if (form_ != nullptr && !form_on_stack) error(u"form element pointer");
         if (has_in_button_scope(u"p")) close_p_element();
         Node* el = insert_element_from_token(token);
-        if (!has_in_scope(u"template")) form_ = el;
+        if (!form_on_stack) form_ = el;
         return false;
       }
       if (tag == u"li") {
@@ -1146,22 +1156,16 @@ struct HtmlParser::Impl {
         return false;
       }
       if (tag == u"a") {
+        // EdgeHTML StartAnchor (0x18018E610): report a parse error when an
+        // <a> is already in the active formatting list, but do not run the
+        // adoption agency algorithm or remove it - a nested <a> is inserted.
         for (int i = static_cast<int>(active_formatting_.size()) - 1; i >= 0;
              --i) {
-          FormattingEntry& entry =
+          const FormattingEntry& entry =
               active_formatting_[static_cast<std::size_t>(i)];
           if (entry.marker) break;
           if (entry.tag_name == u"a") {
-            Node* existing = entry.element;
-            adoption_agency(u"a");
-            int idx = active_formatting_index(existing);
-            if (idx >= 0) {
-              active_formatting_.erase(active_formatting_.begin() + idx);
-            }
-            int stack_idx = open_stack_index(existing);
-            if (stack_idx >= 0) {
-              open_elements_.erase(open_elements_.begin() + stack_idx);
-            }
+            error(u"nested a element");
             break;
           }
         }
