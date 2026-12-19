@@ -2305,3 +2305,9 @@ Verification: `msedge+ render wiki.html --full-page --out wiki_full.png
 --width 1024` on a saved copy of Wikipedia Main_Page now produces a
 1024x12890 PNG (39.6 MB) in 0.68 s, where it previously failed with
 `full-page height exceeds 4096 pixels`. The layout content height is 12889.9 px.
+
+Follow-up to §61: the saved HTML rendered locally (without the external
+stylesheets) lays out at 12,889.9 px, while the URL render applies Wikipedia's
+real CSS and collapses to the 768 px viewport. The gap is flex/grid height
+propagation in the portable layout engine, not fetching: the URL-rendered page
+contains the expected Wikipedia navigation text.
