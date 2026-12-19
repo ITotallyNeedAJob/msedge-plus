@@ -19,6 +19,77 @@ char16_t lower_char(char16_t c) {
   return (c >= u'A' && c <= u'Z') ? static_cast<char16_t>(c + 32) : c;
 }
 
+// HTML "adjust foreign attributes": the tokenizer lowercases every attribute
+// name, and foreign content restores the canonical camelCase spelling.
+constexpr const char16_t* kForeignAttributeNames[][2] = {
+    {u"attributename", u"attributeName"},
+    {u"attributetype", u"attributeType"},
+    {u"basefrequency", u"baseFrequency"},
+    {u"baseprofile", u"baseProfile"},
+    {u"calcmode", u"calcMode"},
+    {u"clippathunits", u"clipPathUnits"},
+    {u"definitionurl", u"definitionURL"},
+    {u"diffuseconstant", u"diffuseConstant"},
+    {u"edgemode", u"edgeMode"},
+    {u"filterunits", u"filterUnits"},
+    {u"glyphref", u"glyphRef"},
+    {u"gradienttransform", u"gradientTransform"},
+    {u"gradientunits", u"gradientUnits"},
+    {u"kernelmatrix", u"kernelMatrix"},
+    {u"kernelunitlength", u"kernelUnitLength"},
+    {u"keypoints", u"keyPoints"},
+    {u"keysplines", u"keySplines"},
+    {u"keytimes", u"keyTimes"},
+    {u"lengthadjust", u"lengthAdjust"},
+    {u"limitingconeangle", u"limitingConeAngle"},
+    {u"markerheight", u"markerHeight"},
+    {u"markerunits", u"markerUnits"},
+    {u"markerwidth", u"markerWidth"},
+    {u"maskcontentunits", u"maskContentUnits"},
+    {u"maskunits", u"maskUnits"},
+    {u"numoctaves", u"numOctaves"},
+    {u"pathlength", u"pathLength"},
+    {u"patterncontentunits", u"patternContentUnits"},
+    {u"patterntransform", u"patternTransform"},
+    {u"patternunits", u"patternUnits"},
+    {u"pointsatx", u"pointsAtX"},
+    {u"pointsaty", u"pointsAtY"},
+    {u"pointsatz", u"pointsAtZ"},
+    {u"preservealpha", u"preserveAlpha"},
+    {u"preserveaspectratio", u"preserveAspectRatio"},
+    {u"primitiveunits", u"primitiveUnits"},
+    {u"refx", u"refX"},
+    {u"refy", u"refY"},
+    {u"repeatcount", u"repeatCount"},
+    {u"repeatdur", u"repeatDur"},
+    {u"requiredextensions", u"requiredExtensions"},
+    {u"requiredfeatures", u"requiredFeatures"},
+    {u"specularconstant", u"specularConstant"},
+    {u"specularexponent", u"specularExponent"},
+    {u"spreadmethod", u"spreadMethod"},
+    {u"startoffset", u"startOffset"},
+    {u"stddeviation", u"stdDeviation"},
+    {u"stitchtiles", u"stitchTiles"},
+    {u"surfacescale", u"surfaceScale"},
+    {u"systemlanguage", u"systemLanguage"},
+    {u"tablevalues", u"tableValues"},
+    {u"targetx", u"targetX"},
+    {u"targety", u"targetY"},
+    {u"textlength", u"textLength"},
+    {u"viewbox", u"viewBox"},
+    {u"viewtarget", u"viewTarget"},
+    {u"xchannelselector", u"xChannelSelector"},
+    {u"ychannelselector", u"yChannelSelector"},
+    {u"zoomandpan", u"zoomAndPan"},
+};
+
+u16string adjust_foreign_attribute(const u16string& name) {
+  for (const auto& entry : kForeignAttributeNames) {
+    if (name == entry[0]) return entry[1];
+  }
+  return name;
+}
+
 bool ieq(u16string_view a, u16string_view b) {
   if (a.size() != b.size()) return false;
   for (std::size_t i = 0; i < a.size(); ++i) {
@@ -489,7 +560,8 @@ struct HtmlParser::Impl {
     auto el = Node::make_element(token.data, ns);
     for (const HtmlAttribute& attr : token.attributes) {
       DomAttribute d;
-      d.name = (ns == Namespace::HTML) ? attr.name : attr.name;
+      d.name = (ns == Namespace::HTML) ? attr.name
+                                      : adjust_foreign_attribute(attr.name);
       d.value = attr.value;
       d.has_prefix = attr.qualified_name;
       el->attributes.push_back(std::move(d));

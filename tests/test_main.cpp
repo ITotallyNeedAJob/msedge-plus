@@ -1986,6 +1986,14 @@ void test_html_parser() {
   CHECK(svg_el != nullptr && svg_el->get_attribute(u"DATA-X") == nullptr);
   CHECK(svg_el != nullptr && !svg_el->remove_attribute(u"DATA-X"));
   CHECK(svg_el != nullptr && svg_el->remove_attribute(u"data-x"));
+  // Foreign attribute names are restored to their canonical camelCase form.
+  auto svg_attr_doc = parse_html(
+      u"<svg viewBox='0 0 1 1' preserveAspectRatio='xMidYMid'></svg>");
+  Node* svg_attr = svg_attr_doc->query_selector(u"svg");
+  CHECK(svg_attr != nullptr && svg_attr->get_attribute(u"viewBox") != nullptr);
+  CHECK(svg_attr != nullptr &&
+        svg_attr->get_attribute(u"preserveAspectRatio") != nullptr);
+  CHECK(svg_attr != nullptr && svg_attr->get_attribute(u"viewbox") == nullptr);
   auto cells = doc->query_selector_all(u"table td");
   CHECK(cells.size() == 2);
   CHECK(cells[0]->text_content() == u"1");

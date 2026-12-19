@@ -2372,3 +2372,17 @@ Ported: the legacy comma grammar. `MSEdge+` now rejects space-separated
 components, `/` alpha, angle units (`deg`/`rad`/`grad`/`turn`), a fourth
 `rgb()` component and percentage alpha; it previously accepted all of these
 CSS Color 4 forms. Tests cover accepted and rejected forms.
+
+## 67. Foreign attribute case adjustment (portable parser fix)
+
+No DLL claim. The HTML tokenizer lowercases attribute names, and the HTML5
+parser's "adjust foreign attributes" step restores the canonical spelling for
+SVG/MathML. `MSEdge+` stored the lowercased names, so `viewBox` was
+inaccessible as written.
+
+The adjustment table (SVG camelCase names plus MathML
+`definitionurl` -> `definitionURL`) is now applied when inserting a non-HTML
+element. Tests check `viewBox` and `preserveAspectRatio` on an `<svg>` element
+and that the lowercase forms no longer match.
+
+Not covered: namespaced attributes (`xlink:href`, `xml:lang`, `xmlns`).
