@@ -86,6 +86,7 @@ struct PageScript::Impl {
   Evaluate evaluate;
   std::function<std::string()> cookie_get;
   std::function<void(std::string_view)> cookie_set;
+  ScriptPolicy script_policy;
 
   Impl(Node& doc, const RuntimeFactory& make_runtime)
       : document(doc), nodes{nullptr, &doc},
@@ -134,6 +135,8 @@ struct PageScript::Impl {
     }
     if (op == "error" && args.size() == 2) { error = args[1]; return {}; }
     if (op == "cookie") return cookie_get ? cookie_get() : std::string{};
+    if (op == "inlineAllowed")
+      return script_policy && !script_policy(true, {}) ? std::string{} : "1";
     if (op == "setCookie" && args.size() == 2) {
       if (cookie_set && args[1].size() <= CookieJar::kMaxHeaderBytes)
         cookie_set(args[1]);
@@ -213,6 +216,11 @@ void PageScript::run_startup_scripts(const ExternalScriptLoader& load_external,
   for (bool deferred : {false, true}) {
     for (const auto& job : scripts) {
       if (job.deferred != deferred) continue;
+      if (impl_->script_policy &&
+          !impl_->script_policy(!job.external,
+                                job.external ? job.source_or_ref
+                                              : std::string_view{}))
+        continue;
       if (job.module) {
         auto result = evaluate_module(job.source_or_ref, job.external);
         if (!result.ok) impl_->error = result.error;
@@ -254,6 +262,10 @@ void PageScript::run_due_timers(Clock::time_point now) {
 void PageScript::set_cookie_access(CookieGetter getter, CookieSetter setter) {
   impl_->cookie_get = std::move(getter);
   impl_->cookie_set = std::move(setter);
+}
+
+void PageScript::set_script_policy(ScriptPolicy policy) {
+  impl_->script_policy = std::move(policy);
 }
 
 bool PageScript::take_dirty() {

@@ -48,6 +48,7 @@ add_library(edgehtml_recon STATIC
   lib/css_parser.cpp
   lib/dom.cpp
   lib/form.cpp
+  lib/csp.cpp
   lib/html_parser.cpp
   lib/style.cpp
   lib/font.cpp

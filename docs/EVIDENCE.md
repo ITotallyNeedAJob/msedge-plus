@@ -1292,3 +1292,31 @@ Tests cover HttpOnly hiding and overwrite refusal, script-created cookies,
 path/domain/Secure scoping, file URL refusal, binding round-trips, the
 fail-closed behavior without a jar, and a Bubblewrap scripted page whose
 `document.cookie` assignment is read back and sent on the next HTTP request.
+
+## 30. Content-Security-Policy enforcement and CORS validation
+
+No new DLL behavior is claimed for this milestone. `csp.h`/`csp.cpp` implement a
+bounded policy parser (8 KiB header, 8 policies, 32 directives, 64 sources) and
+matcher for `default-src`, `script-src[-elem]`, `style-src[-elem]`, `img-src`,
+`connect-src`, `font-src`, `media-src`, `object-src` and `frame-src`/`child-src`.
+Sources support `'none'`, `'self'`, `'unsafe-inline'`, `*`, scheme sources and
+host sources with optional scheme, port, path and `*.` wildcard. Every policy in
+a combined header must allow a request; nonces, hashes, `'strict-dynamic'`,
+report-only delivery and inline style attributes are not modeled.
+
+The parent joins the document's CSP headers and passes them to the isolated
+helper as a `csp\0markup` document payload. The helper enforces the policy for
+inline and external scripts (including inline event handlers), inline `<style>`,
+linked stylesheets and `@import`, `<img>`, CSS background images and script
+`fetch`. Script `fetch` may now request cross-origin HTTP(S) URLs: the parent
+sends an `Origin` header, stays credentialless and never follows redirects, and
+only returns the response when `Access-Control-Allow-Origin` is `*` or exactly
+the document origin. Other subresources remain restricted to the document
+origin as a deliberate sandbox policy.
+
+Tests cover directive fallback, `'none'`, `'self'`, wildcard hosts, scheme and
+host/port/path sources, data: images, multiple-policy intersection, CORS header
+matching, a Bubblewrap render where an inline style and cross-origin image are
+blocked while same-origin CSS/image load, an isolated script page where inline
+scripts and `connect-src` fetch are blocked while the external script runs, and
+a cross-origin fetch that succeeds with ACAO and fails without it.

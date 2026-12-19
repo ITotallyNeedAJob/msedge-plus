@@ -24,6 +24,7 @@
 #include <unistd.h>
 
 #include "edgehtml/detail/layout_hit.h"
+#include "edgehtml/csp.h"
 #include "edgehtml/detail/sandbox_wire.h"
 #include "edgehtml/form.h"
 #include "edgehtml/html_parser.h"
@@ -209,9 +210,20 @@ int render_brokered(const char* document_url, const char* content_type,
                     bool as_frame = false, bool allow_assets = true, bool scripts = false) {
   using namespace sandbox_wire;
   Header header{};
-  std::string markup;
+  std::string payload;
   if (!read_header(receive, header) || header.kind != Kind::Document ||
-      !read_payload(receive, header, kDocumentMax, markup)) return 3;
+      !read_payload(receive, header,
+                    kDocumentMax + edgehtml::ContentSecurityPolicy::kMaxHeaderBytes + 1,
+                    payload)) return 3;
+  // The parent prefixes the document with "csp\0markup".
+  std::string csp_text;
+  if (const auto separator = payload.find('\0');
+      separator != std::string::npos) {
+    csp_text = payload.substr(0, separator);
+    payload.erase(0, separator + 1);
+  }
+  const std::string markup = std::move(payload);
+  const edgehtml::ContentSecurityPolicy csp(document_url, csp_text);
 
   edgehtml::ResourceFetcher fetcher;
   unsigned requests = 0;
@@ -264,7 +276,9 @@ int render_brokered(const char* document_url, const char* content_type,
   auto load_script = [&](std::string_view ref, bool module) -> std::optional<std::string> {
     if (script_requests >= kScriptRequestMax) return std::nullopt;
     const auto url = edgehtml::resolve_url(document_url, std::string(ref));
-    if (!edgehtml::is_http_or_https_url(url)) return std::nullopt;
+    if (!edgehtml::is_http_or_https_url(url) ||
+        !csp.allows(edgehtml::CspResource::Script, url))
+      return std::nullopt;
     ++script_requests;
     edgehtml::NetResponse response;
     if (!download(Kind::GetScript, url, response)) return std::nullopt;
@@ -274,7 +288,9 @@ int render_brokered(const char* document_url, const char* content_type,
   auto load_fetch = [&](std::string_view resolved) -> SandboxFetchResult {
     SandboxFetchResult result;
     if (!channel_ok || requests >= kRequestMax || resolved.empty() ||
-        resolved.size() > kUrlMax || !edgehtml::is_http_or_https_url(std::string(resolved))) {
+        resolved.size() > kUrlMax ||
+        !edgehtml::is_http_or_https_url(std::string(resolved)) ||
+        !csp.allows(edgehtml::CspResource::Connect, std::string(resolved))) {
       result.error = "Fetch denied or unavailable";
       return result;
     }
@@ -327,6 +343,12 @@ int render_brokered(const char* document_url, const char* content_type,
         evaluate_module = std::move(runtime.evaluate_module);
         return std::move(runtime.evaluate);
       });
+      script->set_script_policy([&](bool inline_element, std::string_view src) {
+        if (inline_element)
+          return csp.allows_inline(edgehtml::CspResource::Script);
+        return csp.allows(edgehtml::CspResource::Script,
+                          edgehtml::resolve_url(document_url, std::string(src)));
+      });
       // document.cookie is mediated by the parent's origin-scoped jar; the
       // sandbox itself never stores credentials.
       script->set_cookie_access(
@@ -370,6 +392,7 @@ int render_brokered(const char* document_url, const char* content_type,
   options.viewport_width = static_cast<float>(width);
   options.viewport_height = static_cast<float>(viewport_height);
   options.full_page = options.truncate_full_page = as_frame;
+  options.csp = &csp;
   auto page = edgehtml::paint_document(*document, options, fetcher);
   if (!channel_ok || !page.error.empty()) return 4;
   const auto send_frame = [&]() {

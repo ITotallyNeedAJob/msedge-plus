@@ -100,7 +100,8 @@ R"JS(
         try {
           var handler = n['on' + type];
           var inline = n.getAttribute && n.getAttribute('on' + type);
-          if (typeof handler !== 'function' && inline) handler = Function('event', inline);
+          if (typeof handler !== 'function' && inline && native('inlineAllowed'))
+            handler = Function('event', inline);
           if (typeof handler === 'function' && handler.call(n, event) === false)
             event.preventDefault();
         } catch (e) { report(e); }

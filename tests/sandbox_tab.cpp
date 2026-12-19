@@ -71,6 +71,18 @@ void script_tab(const std::string& url, const std::string& other_origin) {
   tab.reload();
   require(update(tab)->title == "Script ready iso=1",
           "reload did not replace the stopped script process or lost the cookie");
+  const auto script_origin = edgehtml::http_origin_key(url);
+  tab.navigate(script_origin + "/csp-script");
+  const auto csp_frame = update(tab);
+  require(csp_frame->title == "external ran fetch blocked",
+          ("CSP did not block inline scripts and connect-src fetch while allowing the "
+           "external script (title=" + csp_frame->title + ")").c_str());
+  tab.navigate(script_origin + "/cors-script");
+  const auto cors_frame = update(tab);
+  require(cors_frame->title == "ok denied",
+          ("CORS did not allow the ACAO response and deny the plain one (title=" +
+           cors_frame->title + " url=" + cors_frame->url +
+           " status=" + cors_frame->status + ")").c_str());
   tab.navigate(other_origin);
   const auto unselected = update(tab);
   require(unselected->title == "Scripts off" && unselected->status == "Isolated static page",

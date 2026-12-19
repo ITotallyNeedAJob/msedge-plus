@@ -343,6 +343,49 @@ def main(binary, tab_test, script_tests):
                       document.body.setAttribute('style', 'background:#880000;margin:0');
                     }});
                     </script>""".encode()
+            elif side == "B" and self.path == "/csp-page":
+                extra_headers = [
+                    ("Content-Security-Policy", "style-src 'self'; img-src 'self'")]
+                media = "text/html; charset=utf-8"
+                payload = f"""<title>CSP page</title>
+                    <style>body{{margin:0;background:#ff0000 !important}}</style>
+                    <link rel=stylesheet href=/csp.css>
+                    <img src=/red.ppm style="position:absolute;left:20px;top:20px;width:8px;height:8px">
+                    <img src='{a_url}/x.ppm' style="position:absolute;left:40px;top:20px;width:8px;height:8px">""".encode()
+            elif side == "B" and self.path == "/csp.css":
+                media, payload = "text/css", b"body{background:#00ff00}"
+            elif side == "B" and self.path == "/csp-script":
+                extra_headers = [
+                    ("Content-Security-Policy", "script-src 'self'; connect-src 'none'")]
+                media = "text/html; charset=utf-8"
+                payload = b"""<title>csp start</title>
+                    <style>body{margin:0;background:#003300}</style>
+                    <script>document.querySelector('title').textContent='inline ran';</script>
+                    <script src=/csp-allowed.js></script>"""
+            elif side == "B" and self.path == "/csp-allowed.js":
+                media, payload = "text/javascript", b"""var t = document.querySelector('title');
+                    t.textContent = t.textContent === 'inline ran' ? 'FAIL inline ran' : 'external ran';
+                    fetch('/red.ppm').then(function () { t.textContent += ' fetch allowed'; })
+                      .catch(function () { t.textContent += ' fetch blocked'; });"""
+            elif side == "B" and self.path == "/cors-script":
+                media = "text/html; charset=utf-8"
+                payload = f"""<title>cors start</title>
+                    <style>body{{margin:0;background:#003300}}</style>
+                    <script>
+                    Promise.all([
+                      fetch('{a_url}/cors-ok').then(function (r) {{ return r.text(); }})
+                        .catch(function () {{ return 'denied'; }}),
+                      fetch('{a_url}/cors-no').then(function (r) {{ return r.text(); }})
+                        .catch(function () {{ return 'denied'; }})
+                    ]).then(function (v) {{
+                      document.querySelector('title').textContent = v[0] + ' ' + v[1];
+                    }});
+                    </script>""".encode()
+            elif side == "A" and self.path == "/cors-ok":
+                extra_headers = [("Access-Control-Allow-Origin", "*")]
+                media, payload = "text/plain; charset=utf-8", b"ok"
+            elif side == "A" and self.path == "/cors-no":
+                media, payload = "text/plain; charset=utf-8", b"no"
             elif side == "B" and self.path == "/sub/tab-next":
                 media, payload = "text/html", b"<title>Isolated next</title><p>Next page</p>"
             elif side == "B" and self.path == "/sub/tab-assets.css":
@@ -423,6 +466,20 @@ def main(binary, tab_test, script_tests):
             print("Sandbox broker used the final document origin, applied same-origin CSS/image, "
                   "and blocked cross-origin URLs, redirects, and a wrong MIME stylesheet.", flush=True)
             seen.clear()
+            csp_path = pathlib.Path(temp) / "csp.png"
+            subprocess.run([binary, "sandbox-render", b_url + "/csp-page", str(csp_path)],
+                           check=True, timeout=20)
+            csp_pixel = pixel_reader(csp_path)
+            assert csp_pixel(100, 100) == (0, 255, 0), \
+                "inline style was not blocked by style-src"
+            assert csp_pixel(22, 22) == (255, 0, 0), \
+                "same-origin image was blocked by img-src"
+            assert csp_pixel(42, 22) != (255, 0, 0), \
+                "cross-origin image was allowed by img-src"
+            assert ("B", "/csp.css") in seen and ("A", "/x.ppm") not in seen, seen
+            print("CSP blocked an inline style and cross-origin image while allowing "
+                  "same-origin CSS/image.", flush=True)
+            seen.clear()
             subprocess.run([tab_test, a_url + "/tabs"], check=True, timeout=30)
             assert seen == [("A", "/tabs"), ("B", "/sub/tab-start"), ("B", "/sub/tab-next"),
                             ("B", "/sub/tab-start"), ("B", "/sub/tab-next"),
@@ -478,7 +535,10 @@ def main(binary, tab_test, script_tests):
                 subprocess.run([tab_test, b_url + "/scripted", "--scripts", a_url + "/scripted"],
                                check=True, timeout=32)
                 assert seen == [("B", "/scripted"), ("B", "/scripted"),
-                                ("B", "/scripted"), ("A", "/scripted")], seen
+                                ("B", "/scripted"), ("B", "/csp-script"),
+                                ("B", "/csp-allowed.js"), ("B", "/cors-script"),
+                                ("A", "/cors-ok"), ("A", "/cors-no"),
+                                ("A", "/scripted")], seen
                 assert any(path == "/scripted" and "iso=1" in value
                            for path, value in cookie_headers), cookie_headers
                 seen.clear()
@@ -502,6 +562,7 @@ def main(binary, tab_test, script_tests):
                 assert seen == [("B", "/sub/fetch-start"), ("B", "/sub/fetch-start"),
                                 ("B", "/sub/fetch-data.json"), ("B", "/sub/fetch-text"),
                                 ("B", "/sub/fetch-missing"), ("B", "/sub/fetch-redirect"),
+                                ("A", "/must-not-fetch"),
                                 ("B", "/sub/fetch-after-click")], seen
                 print("Fetch broker served same-origin JSON/text/404 and denied cross-origin, "
                       "redirect, and POST requests; click-handler fetch repainted.")

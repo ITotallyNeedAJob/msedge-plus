@@ -22,6 +22,8 @@ class PageScript {
   using RuntimeFactory = std::function<Evaluate(JsRuntime::HostCall)>;
   using CookieGetter = std::function<std::string()>;
   using CookieSetter = std::function<void(std::string_view)>;
+  // Returns true when a script may run. `src` is empty for inline elements.
+  using ScriptPolicy = std::function<bool(bool inline_element, std::string_view src)>;
   explicit PageScript(Node& document);  // Trusted local ChakraCore host.
   PageScript(Node& document, const RuntimeFactory& make_runtime);
   ~PageScript();
@@ -39,6 +41,8 @@ class PageScript {
   // document.cookie backing store. Without a getter/setter the bindings
   // return an empty string and ignore assignments (fail closed).
   void set_cookie_access(CookieGetter getter, CookieSetter setter);
+  // Content-Security-Policy gate for script elements and inline handlers.
+  void set_script_policy(ScriptPolicy policy);
   bool available() const;
   std::optional<std::chrono::milliseconds> timer_delay() const;
   const std::string& last_error() const;

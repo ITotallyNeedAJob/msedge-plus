@@ -52,8 +52,9 @@ AppX package `Microsoft.MicrosoftEdge_8wekyb3d8bbwe`), with the open-source
   cookies through `document.cookie`, but there is no disk persistence,
   SameSite model, public-suffix list, or third-party cookie policy, and
   isolated asset/script/fetch broker requests remain credentialless. The resource fetcher has a bounded in-memory GET cache with
-  conditional revalidation; full browser cache policy, CORS/CSP, modern layout
-  features and full bidirectional paragraph layout are not yet implemented.
+  conditional revalidation; full browser cache policy, the complete CORS/CSP
+  surface, modern layout features and full bidirectional paragraph layout are
+  not yet implemented.
 * XAML/WinRT UI orchestration (`ActivationHelper::HandleOnProtocolActivatedInternal`
   `0x14000afdc`, `ActivationManager`, view switching) depends on the XAML view manager
   and is documented in `docs/EVIDENCE.md` but not reconstructed as executable code.
@@ -279,14 +280,16 @@ and repaint the page. This is not parser-blocking execution. External `async`
 and integrity-tagged scripts are skipped.
 
 The same script permission exposes a small Promise-based
-`fetch(input, init)`. Only same-origin HTTP(S) `GET` is accepted; the parent
-brokers it without URL credentials or session cookies and without redirect
-following, with a 2 MiB response cap
+`fetch(input, init)`. HTTP(S) `GET` is accepted for same-origin URLs and for
+cross-origin URLs whose response passes a CORS check (a single
+`Access-Control-Allow-Origin` of `*` or the document origin; an `Origin` header
+is sent cross-origin). The parent brokers it without URL credentials or session
+cookies and without redirect following, with a 2 MiB response cap
 inside the shared 8 MiB/32-request broker budget. Responses provide `ok`,
 `status`, `url`, `text()`, `json()`, and a Content-Type-only
-`headers.get`/`headers.has`; other header methods are not implemented. Cross-origin URLs, redirects, non-GET
-methods, XHR, request bodies, streaming, CORS, storage, and browser-grade CSP
-remain unsupported. `fetch` works during startup scripts, click handlers and
+`headers.get`/`headers.has`; other header methods are not implemented. Redirects, non-GET
+methods, XHR, request bodies, streaming, storage, and the full browser CSP/CORS
+surface remain unsupported. `fetch` works during startup scripts, click handlers and
 timers independently of the CSS/image **Web assets** toggle. Only use
 experimental mode for pages you trust. The local trusted-file runtime remains
 ChakraCore and still runs only inline scripts.
@@ -327,11 +330,16 @@ one local or remote document in a separate restricted process:
 ```
 
 Local files and stdin support inline styles and embedded images. For HTTP(S),
-the parent fetches the document, then brokers same-origin image and CSS
-requests from the isolated renderer. The broker checks the final document
-URL's scheme, host and effective port; it does not follow subresource
-redirects and remains credentialless (no URL credentials or session cookies).
-Requests and responses have size and time
+the parent fetches the document, then brokers image and CSS requests from the
+isolated renderer, restricted to the final document origin; script `fetch` may
+also read cross-origin responses that pass the CORS check above. The broker
+does not follow subresource redirects and remains credentialless (no URL
+credentials or session cookies). A document's `Content-Security-Policy` is
+enforced by the isolated pipeline with a bounded subset: `default-src`,
+`script-src`, `style-src`, `img-src`, `connect-src`, `font-src`, `media-src`,
+`object-src` and `frame-src`, with `'none'`, `'self'`, `'unsafe-inline'`, `*`,
+scheme and host sources. Nonces, hashes, report-only policies and inline
+`style=""` attributes are not gated. Requests and responses have size and time
 limits. The helper has no direct network access or writable paths and cannot
 open local user files. It reads installed system fonts through read-only mounts
 of `/usr`, `/etc/fonts` and the system font cache; seccomp permits only read-only
@@ -348,8 +356,8 @@ system-font outlines; per-user font directories are not exposed to the sandbox. 
 **Web assets** toggle enables brokered remote CSS and images. Local pages and the
 plain `render` command still use the host renderer.
 
-The broker is a limited Linux policy, not an implementation of EdgeHTML's CORS,
-Windows zones, cache, or full cookie/SameSite policy. See `docs/EVIDENCE.md`
+The broker is a limited Linux policy, not an implementation of EdgeHTML's full
+CORS/CSP, Windows zones, cache, or cookie/SameSite policy. See `docs/EVIDENCE.md`
 §§12, 14, 15 and 21 for the
 binary observations and Linux implementation choices. On a host with Bubblewrap
 and Python, use `-DEDGEHTML_TEST_SANDBOX=ON` for the loopback tests.

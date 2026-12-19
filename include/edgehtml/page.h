@@ -18,6 +18,8 @@
 
 namespace edgehtml {
 
+class ContentSecurityPolicy;
+
 struct PageOptions {
   float viewport_width = 1024.0f;
   float viewport_height = 768.0f;
@@ -32,6 +34,9 @@ struct PageOptions {
   bool truncate_full_page = false;  // Interactive view may display the first 4096px.
   std::uint32_t background = 0xFFFFFFFFu;
   bool debug_boxes = false;
+  // Optional policy for subresources and inline styles in the isolated
+  // pipeline. The policy must outlive the paint call.
+  const ContentSecurityPolicy* csp = nullptr;
 };
 
 struct PageResult {

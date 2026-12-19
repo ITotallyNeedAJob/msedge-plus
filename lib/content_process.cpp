@@ -7,6 +7,8 @@
 #include <string>
 
 #include "edgehtml/content_process.h"
+
+#include "edgehtml/csp.h"
 #include "edgehtml/detail/sandbox_wire.h"
 
 #ifdef EDGEHTML_HAVE_CONTENT_SANDBOX
@@ -39,6 +41,40 @@ struct Fd {
   Fd& operator=(const Fd&) = delete;
   int fd;
 };
+
+bool header_name_is(const std::string& name, const char* expected) {
+  std::size_t i = 0;
+  for (; i < name.size() && expected[i]; ++i) {
+    char a = name[i];
+    if (a >= 'A' && a <= 'Z') a = static_cast<char>(a - 'A' + 'a');
+    char b = expected[i];
+    if (b >= 'A' && b <= 'Z') b = static_cast<char>(b - 'A' + 'a');
+    if (a != b) return false;
+  }
+  return i == name.size() && expected[i] == 0;
+}
+
+// The isolated helper receives "csp\0markup" so it can enforce the document's
+// Content-Security-Policy while parsing and running scripts.
+std::string document_payload(const edgehtml::NetResponse& document) {
+  std::string csp;
+  for (const auto& header : document.headers) {
+    if (!header_name_is(header.name, "Content-Security-Policy")) continue;
+    if (!csp.empty()) csp += ", ";
+    const std::size_t room =
+        edgehtml::ContentSecurityPolicy::kMaxHeaderBytes > csp.size()
+            ? edgehtml::ContentSecurityPolicy::kMaxHeaderBytes - csp.size()
+            : 0;
+    csp.append(header.value, 0, std::min(room, header.value.size()));
+    if (csp.size() >= edgehtml::ContentSecurityPolicy::kMaxHeaderBytes) break;
+  }
+  std::string payload;
+  payload.reserve(csp.size() + 1 + document.body.size());
+  payload += csp;
+  payload.push_back('\0');
+  payload += document.body;
+  return payload;
+}
 
 bool copy_input(std::istream& stream, int fd) {
   std::array<char, 16384> buffer;
@@ -248,7 +284,8 @@ bool serve_asset(const Channel& channel, const sandbox_wire::Header& header,
     if (ms <= 0) return false;
     const auto fetch_url = url.substr(0, url.find('#'));
     const auto limit = std::min(budget.bytes, kAssetMax);
-    if (limit && edgehtml::http_origin_key(fetch_url) == origin) {
+    const bool same_origin = edgehtml::http_origin_key(fetch_url) == origin;
+    if (limit && edgehtml::is_http_or_https_url(fetch_url)) {
       edgehtml::NetRequestOptions options;
       options.allow_file = false;
       options.use_cache = false;
@@ -258,14 +295,22 @@ bool serve_asset(const Channel& channel, const sandbox_wire::Header& header,
       options.max_bytes = limit;
       options.timeout_ms = std::min(ms, 2500);
       options.connect_timeout_ms = std::min(ms, 1500);
+      if (!same_origin) options.headers.push_back(edgehtml::HttpHeader{"Origin", origin});
       auto response = fetcher.fetch(fetch_url, options);
       budget.bytes -= std::min(budget.bytes, response.body.size());
       const bool status = (response.status_code >= 200 && response.status_code < 300) ||
                           (response.status_code >= 400 && response.status_code < 600);
+      // Cross-origin reads require a matching CORS response; requests stay
+      // credentialless and never follow redirects.
+      const bool cors_ok = same_origin ||
+          edgehtml::cors_origin_allowed(
+              response.header_value("Access-Control-Allow-Origin"), origin);
       if (status && response.body.size() <= limit &&
           clean_wire_text(response.final_url, kUrlMax) &&
           clean_wire_text(response.content_type, kMimeMax) &&
-          edgehtml::http_origin_key(response.final_url) == origin) {
+          edgehtml::is_http_or_https_url(response.final_url) && cors_ok &&
+          (same_origin ? edgehtml::http_origin_key(response.final_url) == origin
+                       : true)) {
         const auto words = encode_words<1>({static_cast<std::uint32_t>(response.status_code)});
         std::string payload(words.begin(), words.end());
         payload += response.final_url;
@@ -343,7 +388,8 @@ bool run_brokered(const std::string& helper, int errors, const std::string& orig
   const Channel channel{parent.fd, Clock::now() + std::chrono::seconds(12), fetcher};
   auto read = [&](char* data, std::size_t size) { return channel.read(data, size); };
   auto write = [&](const char* data, std::size_t size) { return channel.write(data, size); };
-  if (!write_packet(write, Kind::Document, document.body)) return false;
+  if (!write_packet(write, Kind::Document, document_payload(document)))
+    return false;
   AssetBudget budget;
   for (;;) {
     Header header{};
@@ -396,6 +442,7 @@ bool edgehtml::render_remote_content(const NetResponse& document, ResourceFetche
 }
 
 namespace edgehtml {
+
 struct RemoteScriptSession::Impl {
   ResourceFetcher& broker;
 #ifdef EDGEHTML_HAVE_CONTENT_SANDBOX
@@ -519,7 +566,8 @@ bool RemoteScriptSession::start(const NetResponse& document, int width, int heig
   impl_->process.pid = spawn_content(helper, child.fd, child.fd, errors.fd, &document, &impl_->view);
   close(child.fd);
   child.fd = -1;
-  return impl_->exchange(Kind::Document, document.body, update, error);
+  return impl_->exchange(Kind::Document, document_payload(document), update,
+                         error);
 #else
   (void)document; (void)width; (void)height; (void)load_assets; (void)update;
   error = "Isolated remote scripts require the Linux QuickJS-NG content helper.";

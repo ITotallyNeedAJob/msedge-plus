@@ -8,6 +8,7 @@
 #include <unordered_map>
 #include <unordered_set>
 
+#include "edgehtml/csp.h"
 #include "edgehtml/html_parser.h"
 
 namespace edgehtml {
@@ -167,6 +168,8 @@ struct PageResources {
         continue;
       const std::string url = resolve_url(sheet_url, import.url);
       if (url.empty() || active_stylesheets.count(url) != 0) continue;
+      if (options.csp != nullptr &&
+          !options.csp->allows(CspResource::Style, url)) continue;
       NetResponse response = load(url);
       if (!response.ok) continue;
       const std::string final_url =
@@ -183,22 +186,32 @@ struct PageResources {
     if (node.is_element() && node.ns == Namespace::HTML) {
       if (node.tag_name == u"template") return;
       if (node.tag_name == u"style") {
-        add_stylesheet_text(node.text_content(), base_url, engine);
+        if (options.csp == nullptr ||
+            options.csp->allows_inline(CspResource::Style))
+          add_stylesheet_text(node.text_content(), base_url, engine);
       } else if (node.tag_name == u"link" && options.load_local_stylesheets) {
         const auto* rel = node.get_attribute(u"rel");
         if (rel && contains_word_ci(*rel, u"stylesheet")) {
           const std::string url = resource_url(node.get_attribute(u"href"));
-          auto css = load(url);
-          if (css.ok) {
-            const std::string final_url = css.final_url.empty() ? url : css.final_url;
-            add_stylesheet_text(
-                decode_text_payload(css.body, css.content_type), final_url, engine);
+          if (options.csp == nullptr ||
+              options.csp->allows(CspResource::Style, url)) {
+            auto css = load(url);
+            if (css.ok) {
+              const std::string final_url =
+                  css.final_url.empty() ? url : css.final_url;
+              add_stylesheet_text(
+                  decode_text_payload(css.body, css.content_type), final_url,
+                  engine);
+            }
           }
         }
       } else if (node.tag_name == u"img" && options.load_images) {
         auto url = resource_url(node.get_attribute(u"src"));
-        auto image = load_image(url);
-        if (image) images.emplace(&node, image);
+        if (options.csp == nullptr ||
+            options.csp->allows(CspResource::Image, url)) {
+          auto image = load_image(url);
+          if (image) images.emplace(&node, image);
+        }
       }
     }
     for (const auto& child : node.children()) collect(*child, engine);
@@ -216,8 +229,11 @@ struct PageResources {
           !style->background_image_url.empty()) {
         const std::string url =
             resolve_url(base_url, utf16_to_utf8(style->background_image_url));
-        auto image = load_image(url);
-        if (image) out.emplace(&node, image);
+        if (options.csp == nullptr ||
+            options.csp->allows(CspResource::Image, url)) {
+          auto image = load_image(url);
+          if (image) out.emplace(&node, image);
+        }
       }
     }
     for (const auto& child : node.children())

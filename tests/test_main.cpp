@@ -19,6 +19,7 @@
 #include "edgehtml/browser_worker.h"
 #include "edgehtml/color_value.h"
 #include "edgehtml/css_parser.h"
+#include "edgehtml/csp.h"
 #include "edgehtml/font.h"
 #include "edgehtml/layout.h"
 #include "edgehtml/page.h"
@@ -3883,6 +3884,53 @@ void test_page_scripts() {
 
 }  // namespace
 
+void test_csp() {
+  const std::string document = "https://example.test/app/page";
+  ContentSecurityPolicy empty;
+  CHECK(empty.empty());
+  CHECK(empty.allows(CspResource::Script, "https://other.test/x.js"));
+  CHECK(empty.allows_inline(CspResource::Script));
+
+  ContentSecurityPolicy policy(
+      document,
+      "default-src 'self'; script-src 'self' https://cdn.test; "
+      "img-src * data:; style-src 'unsafe-inline' https://styles.test");
+  CHECK(!policy.empty());
+  CHECK(policy.allows(CspResource::Script, "https://example.test/app.js"));
+  CHECK(policy.allows(CspResource::Script, "https://cdn.test/lib.js"));
+  CHECK(!policy.allows(CspResource::Script, "https://evil.test/x.js"));
+  CHECK(policy.allows(CspResource::Image, "https://any.test/x.png"));
+  CHECK(policy.allows(CspResource::Image, "data:image/png;base64,AAAA"));
+  CHECK(!policy.allows(CspResource::Connect, "https://cdn.test/api"));
+  CHECK(policy.allows(CspResource::Connect, "https://example.test/api"));
+  CHECK(policy.allows_inline(CspResource::Style));
+  CHECK(!policy.allows_inline(CspResource::Script));
+
+  ContentSecurityPolicy hosts(
+      document, "img-src *.cdn.test http://127.0.0.1:8080/assets/");
+  CHECK(hosts.allows(CspResource::Image, "https://a.cdn.test/x.png"));
+  CHECK(!hosts.allows(CspResource::Image, "https://cdn.test/x.png"));
+  CHECK(hosts.allows(CspResource::Image, "http://127.0.0.1:8080/assets/a.png"));
+  CHECK(!hosts.allows(CspResource::Image, "http://127.0.0.1:9090/assets/a.png"));
+  CHECK(!hosts.allows(CspResource::Image, "http://127.0.0.1:8080/other/a.png"));
+
+  // Every policy in a combined header must allow the request.
+  ContentSecurityPolicy both(document, "img-src * , img-src https://only.test");
+  CHECK(both.allows(CspResource::Image, "https://only.test/a.png"));
+  CHECK(!both.allows(CspResource::Image, "https://other.test/a.png"));
+
+  ContentSecurityPolicy none(document, "SCRIPT-SRC 'none'");
+  CHECK(!none.allows(CspResource::Script, "https://example.test/a.js"));
+  CHECK(none.allows(CspResource::Image, "https://example.test/a.png"));
+
+  CHECK(cors_origin_allowed("*", "https://example.test"));
+  CHECK(cors_origin_allowed("https://example.test", "https://example.test"));
+  CHECK(!cors_origin_allowed("https://other.test", "https://example.test"));
+  CHECK(!cors_origin_allowed("https://example.test, https://other.test",
+                             "https://example.test"));
+  CHECK(!cors_origin_allowed("", "https://example.test"));
+}
+
 int main() {
   test_guid_and_strings();
   test_command_line_tokenizer();
@@ -3908,6 +3956,7 @@ int main() {
   test_browser_cache();
   test_form_submission();
   test_cookie_session();
+  test_csp();
   test_resource_cache();
   test_browser_app_worker();
   test_content_frame_validation();
