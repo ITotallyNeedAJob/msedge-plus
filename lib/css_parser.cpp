@@ -212,6 +212,8 @@ PseudoClassKind pseudo_kind_from_name(const u16string& name) {
   if (name == u"read-only") return PseudoClassKind::ReadOnly;
   if (name == u"required") return PseudoClassKind::Required;
   if (name == u"optional") return PseudoClassKind::Optional;
+  if (name == u"valid") return PseudoClassKind::Valid;
+  if (name == u"invalid") return PseudoClassKind::Invalid;
   return PseudoClassKind::Unknown;
 }
 
@@ -1394,6 +1396,34 @@ bool matches_pseudo_class_impl(const PseudoClass& p, const Node& el) {
       return is_form_control(el) && el.has_attribute(u"disabled");
     case PseudoClassKind::Enabled:
       return is_form_control(el) && !el.has_attribute(u"disabled");
+    case PseudoClassKind::Valid:
+    case PseudoClassKind::Invalid: {
+      // CSite::MatchValidOrInvalidSelector (0x1808C6090) matches only for
+      // validation candidates; CInput::IsValidationCandidate (0x1802611D0)
+      // excludes button/reset/hidden types and disabled controls.
+      bool candidate = false;
+      if (el.ns == Namespace::HTML && equals_ci(el.tag_name, u"input")) {
+        const u16string* type = el.get_attribute(u"type");
+        const u16string t = type ? ascii_lower(*type) : u16string();
+        candidate = t != u"button" && t != u"reset" && t != u"hidden" &&
+                    !el.has_attribute(u"disabled");
+      } else if (el.ns == Namespace::HTML &&
+                 (equals_ci(el.tag_name, u"select") ||
+                  equals_ci(el.tag_name, u"textarea"))) {
+        candidate = !el.has_attribute(u"disabled");
+      }
+      if (!candidate) return false;
+      // CSite::DoValidation (0x180086D18): a required control with an empty
+      // value sets the value-missing result. The remaining constraints
+      // (type, pattern, range, minlength) are resolved but not ported.
+      if (!el.has_attribute(u"required"))
+        return p.kind == PseudoClassKind::Valid;
+      const u16string* value = el.get_attribute(u"value");
+      const bool missing =
+          value == nullptr || value->empty();
+      if (p.kind == PseudoClassKind::Invalid) return missing;
+      return !missing;
+    }
     case PseudoClassKind::Required:
     case PseudoClassKind::Optional: {
       // CSite::MatchRequiredOrOptionalSelector (0x1808C6030): only the three

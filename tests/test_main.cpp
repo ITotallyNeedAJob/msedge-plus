@@ -1810,6 +1810,31 @@ void test_css_parser() {
   CHECK(matches(u":optional", q4));
   CHECK(!matches(u":required", q5));
   CHECK(!matches(u":optional", q5));
+  // :valid / :invalid (CSite::MatchValidOrInvalidSelector 0x1808C6090):
+  // only validation candidates match; required+empty is the ported
+  // constraint.
+  auto val_doc = parse_html(
+      u"<input id=v1 required><input id=v2 required value=x><input id=v3>"
+      u"<input id=v4 type=button required><input id=v5 disabled required>"
+      u"<input id=v6 type=hidden required><div id=v7 required></div>");
+  Node* v1 = val_doc->get_element_by_id(u"v1");
+  Node* v2 = val_doc->get_element_by_id(u"v2");
+  Node* v3 = val_doc->get_element_by_id(u"v3");
+  Node* v4 = val_doc->get_element_by_id(u"v4");
+  Node* v5 = val_doc->get_element_by_id(u"v5");
+  Node* v6 = val_doc->get_element_by_id(u"v6");
+  Node* v7 = val_doc->get_element_by_id(u"v7");
+  CHECK(matches(u":invalid", v1));
+  CHECK(!matches(u":valid", v1));
+  CHECK(matches(u":valid", v2));
+  CHECK(matches(u":valid", v3));
+  CHECK(!matches(u":valid", v4));
+  CHECK(!matches(u":invalid", v4));
+  CHECK(!matches(u":valid", v5));
+  CHECK(!matches(u":invalid", v5));
+  CHECK(!matches(u":valid", v6));
+  CHECK(!matches(u":valid", v7));
+  CHECK(!matches(u":invalid", v7));
   SelectorList lang_list;
   CHECK(!parse_selector_list(u"a:lang(en):lang(fr)", &lang_list));
 

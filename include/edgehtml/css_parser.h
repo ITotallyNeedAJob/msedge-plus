@@ -100,6 +100,8 @@ enum class PseudoClassKind {
   ReadOnly,
   Required,
   Optional,
+  Valid,
+  Invalid,
   Unknown,
 };
 
