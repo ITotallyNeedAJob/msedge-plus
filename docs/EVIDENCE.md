@@ -56,7 +56,7 @@ implementation they declare.
 | `lib/render.cpp` | SPEC-ONLY | Portable software rasterizer, PNG/PPM writers (§9.8). |
 | `lib/page.cpp` | SPEC-ONLY | Portable document pipeline (parse -> style -> layout -> paint). |
 | `lib/form.cpp` | SPEC-ONLY | Portable form submission and encodings (§20, §28). |
-| `lib/csp.cpp` | SPEC-ONLY | Portable CSP parser/enforcer (§30, §32). |
+| `lib/csp.cpp` | PARTIAL | DLL: host-source accept/reject rules from `TryAsHostSource` (`0x180058080`, §55). Rest: portable CSP parser/enforcer (§30, §32). |
 | `lib/content_process.cpp`, `lib/sandbox_wire.cpp` | SPEC-ONLY | Linux sandbox broker and wire protocol (§12, §15); Bubblewrap/seccomp design choices, not AppContainer emulation. |
 | `lib/browser_tab.cpp`, `lib/browser_worker.cpp` | SPEC-ONLY | Portable tab/worker host (§11, §15). |
 | `lib/page_script.cpp`, `lib/local_page_script.cpp`, `lib/js_runtime.cpp` | SPEC-ONLY | ChakraCore JsRT bindings and MSEdge+ script policy (§11); no EdgeHTML script-engine internals reconstructed. |
@@ -2121,3 +2121,34 @@ the content height.
 Not ported: `IsQuirksZeroTopBottomChildMargins` (zeroing first/last child
 margins for body and tags 112/115) and `IsQuirksBodyElement`, because their
 consumers were not recovered.
+
+## 55. CSP host-source validation
+
+Target: `edgehtml.dll` 11.00.17763.9623 (same SHA-256 as §9). Reused database:
+`../source-material/ida/work/edgehtml.i64`. Dump:
+`../source-material/ida/work/edgehtml.csp.pseudocode.txt`.
+
+| Function | Address | Reconstruction |
+|---|---|---|
+| `CContentSecurityPolicyParser::NextSource` | `0x180058750` | dispatcher observed |
+| `CContentSecurityPolicyParser::TryAsHostSource` | `0x180058080` | `lib/csp.cpp:edge_valid_host_source` |
+| `CContentSecurityPolicyParser::CreateSourceUri` | `0x1800582F8` | dumped; URI construction not ported |
+
+Recovered from `TryAsHostSource`:
+
+* a scheme is only recognised when the token is longer than 5 characters and
+  `://` follows it;
+* the host must be non-empty; a leading `*` is allowed but must be followed by
+  `.`, the end, a port or a path;
+* host characters are letters, digits and `-`, with `.` handled separately:
+  no leading, repeated or trailing dots;
+* after the host, an optional `:` port of digits (at least one) or `*`; after
+  the port (or host) only end-of-token or `/` is allowed.
+
+Ported into the host-source branch of `add_source`: malformed hosts are
+dropped like in the original. Tests cover `*example.test`, `trailing.test.`,
+`double..test`, `port.test:abc` rejected while `https://good.test` is kept.
+
+Not ported: `CreateSourceUri`'s URI construction, the port wildcard (`*`,
+source type 10), and the mode-1024 path where `NextSource` skips host
+validation.

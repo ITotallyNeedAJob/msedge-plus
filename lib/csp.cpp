@@ -176,6 +176,72 @@ void ContentSecurityPolicy::parse_policy(std::string_view text) {
   if (!policy.directives.empty()) policies_.push_back(std::move(policy));
 }
 
+namespace {
+
+bool is_host_name_char(char c) {
+  return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+         (c >= '0' && c <= '9') || c == '-';
+}
+
+// Ported from CContentSecurityPolicyParser::TryAsHostSource
+// (edgehtml.dll 0x180058080), keeping its accept/reject rules:
+// optional scheme:// (only when the token is longer than 5 characters),
+// non-empty host, a leading '*' that must be its own label, no repeated or
+// trailing dots, and an optional ':' port of digits or '*'.
+bool edge_valid_host_source(std::string_view token) {
+  const std::size_t n = token.size();
+  std::size_t scheme_len = 0;
+  if (n > 5 && ((token[0] >= 'a' && token[0] <= 'z') ||
+                (token[0] >= 'A' && token[0] <= 'Z'))) {
+    std::size_t i = 1;
+    while (i < n) {
+      const char c = token[i];
+      if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+            (c >= '0' && c <= '9') || c == '+' || c == '-' || c == '.'))
+        break;
+      ++i;
+    }
+    if (i + 3 <= n && token.compare(i, 3, "://") == 0) scheme_len = i + 3;
+  }
+  const std::size_t remaining = n - scheme_len;
+  if (remaining == 0) return false;
+  const std::string_view host = token.substr(scheme_len);
+  std::size_t len = host[0] == '*' ? 1 : 0;
+  while (len < remaining) {
+    const char c = host[len];
+    if (is_host_name_char(c)) {
+      if (len != 0 && host[len - 1] == '*') return false;
+      ++len;
+    } else if (c == '.') {
+      if (len == 0 || host[len - 1] == '.') return false;
+      ++len;
+    } else {
+      break;
+    }
+  }
+  if (len == 0 || host[len - 1] == '.') return false;
+  const std::size_t rest = remaining - len;
+  std::size_t port_len = 0;
+  if (rest != 0 && host[len] == ':') {
+    port_len = 1;
+    if (rest <= 1) return false;
+    std::size_t k = len + 1;
+    if (host[k] == '*') {
+      port_len = 2;
+    } else {
+      while (k < remaining && host[k] >= '0' && host[k] <= '9') {
+        ++port_len;
+        ++k;
+      }
+      if (port_len < 2) return false;
+    }
+  }
+  if (rest != port_len && host[len + port_len] != '/') return false;
+  return true;
+}
+
+}  // namespace
+
 void ContentSecurityPolicy::add_source(Directive* directive,
                                        const std::string& token) {
   if (token.empty()) return;
@@ -224,7 +290,10 @@ void ContentSecurityPolicy::add_source(Directive* directive,
     return;
   }
 
-  // Host source: [scheme://]host[:port][/path].
+  // Host source: [scheme://]host[:port][/path]. EdgeHTML's TryAsHostSource
+  // rejects malformed hosts (wildcard not its own label, repeated/trailing
+  // dots, bad port) and silently drops the source.
+  if (!edge_valid_host_source(token)) return;
   Source source;
   std::string rest = token;
   const std::size_t scheme_end = rest.find("://");

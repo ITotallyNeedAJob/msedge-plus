@@ -4324,6 +4324,17 @@ void test_csp() {
   CHECK(hosts.allows(CspResource::Image, "http://127.0.0.1:8080/assets/a.png"));
   CHECK(!hosts.allows(CspResource::Image, "http://127.0.0.1:9090/assets/a.png"));
   CHECK(!hosts.allows(CspResource::Image, "http://127.0.0.1:8080/other/a.png"));
+  // TryAsHostSource (0x180058080): a wildcard must be its own label, dots
+  // cannot repeat or end the host, and a port must be digits or '*'.
+  ContentSecurityPolicy host_quirks(
+      document,
+      "img-src https://good.test *example.test trailing.test. double..test "
+      "port.test:abc");
+  CHECK(host_quirks.allows(CspResource::Image, "https://good.test/x.png"));
+  CHECK(!host_quirks.allows(CspResource::Image, "https://example.test/x.png"));
+  CHECK(!host_quirks.allows(CspResource::Image, "https://trailing.test/x.png"));
+  CHECK(!host_quirks.allows(CspResource::Image, "https://double.test/x.png"));
+  CHECK(!host_quirks.allows(CspResource::Image, "https://port.test/x.png"));
 
   // Every policy in a combined header must allow the request.
   ContentSecurityPolicy both(document, "img-src * , img-src https://only.test");
