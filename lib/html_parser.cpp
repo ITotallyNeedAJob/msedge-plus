@@ -1147,6 +1147,9 @@ struct HtmlParser::Impl {
       const u16string& tag = token.data;
       if (tag == u"html") {
         if (!has_in_scope(u"template")) {
+          // MergeAttrsForHtml (0x180C45650): attributes are merged into the
+          // existing html element and a parse error is reported.
+          error(u"html start tag");
           Node* html = document_ptr_->document_element();
           if (html != nullptr) merge_attributes(html, token);
         }
@@ -1163,6 +1166,8 @@ struct HtmlParser::Impl {
             has_in_scope(u"template")) {
           return false;
         }
+        // MergeAttrsForBody (0x180C45590): merge and report a parse error.
+        error(u"body start tag");
         merge_attributes(open_elements_[1], token);
         frameset_ok_ = false;
         return false;
@@ -1270,6 +1275,8 @@ struct HtmlParser::Impl {
       }
       if (tag == u"button") {
         if (has_in_scope(u"button")) {
+          // StartButton (0x180246EE0): parse error when a button is in scope.
+          error(u"nested button");
           generate_implied_end_tags();
           pop_until(u"button");
         }

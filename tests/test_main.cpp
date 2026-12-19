@@ -2271,6 +2271,33 @@ void test_html_parser() {
     CHECK(form_template_ok.tree_errors().empty());
   }
 
+  // Duplicate <html>/<body> start tags merge only missing attributes and
+  // report errors (MergeAttrsForHtml/MergeAttrsForBody
+  // 0x180C45650/0x180C45590); a nested <button> reports one too
+  // (StartButton 0x180246EE0).
+  {
+    HtmlParser dup_parser;
+    auto dup_doc = dup_parser.parse(
+        u"<html lang=en><body class=a><p>x</p></body></html>"
+        u"<html lang=fr class=b><body class=c id=bb>y");
+    Node* dup_html = dup_doc->document_element();
+    CHECK(dup_html != nullptr);
+    CHECK(dup_html->get_attribute(u"lang") != nullptr &&
+          *dup_html->get_attribute(u"lang") == u"en");
+    CHECK(dup_html->get_attribute(u"class") != nullptr);
+    Node* dup_body = dup_doc->query_selector(u"body");
+    CHECK(dup_body != nullptr);
+    CHECK(dup_body->get_attribute(u"class") != nullptr &&
+          *dup_body->get_attribute(u"class") == u"a");
+    CHECK(dup_body->get_attribute(u"id") != nullptr);
+    CHECK(dup_parser.tree_errors().size() >= 2);
+  }
+  {
+    HtmlParser btn_parser;
+    btn_parser.parse(u"<button><button>x");
+    CHECK(!btn_parser.tree_errors().empty());
+  }
+
   // CloseUpToTargetWithScope (0x1804C13D0) records an error for an
   // out-of-scope block end tag.
   {
