@@ -14,6 +14,7 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 #include "edgehtml/types.h"
@@ -98,7 +99,10 @@ struct NetRequestOptions {
   std::string base_directory;
   bool allow_network = true;
   bool allow_file = true;
-  bool use_cache = true;  // Small in-memory cache for file: GETs only.
+  // Bounded in-memory cache for HTTP(S) GETs and local file GETs.
+  bool use_cache = true;
+  // Reload-style request: revalidate an entry even while it is fresh.
+  bool force_revalidation = false;
   // Bounded in-memory session cookies. Credentialless broker fetches/assets
   // disable both Cookie headers and Set-Cookie ingestion.
   bool allow_cookies = true;
@@ -159,6 +163,11 @@ class ResourceFetcher {
   using TransportFn = std::function<bool(
       const std::string& url, const NetRequestOptions& options, NetResponse* out)>;
 
+  // Bounds for the shared in-memory file/HTTP cache (LRU eviction).
+  static constexpr std::size_t kCacheMaxEntries = 32;
+  static constexpr std::size_t kCacheMaxEntryBytes = 2u * 1024u * 1024u;
+  static constexpr std::size_t kCacheMaxTotalBytes = 8u * 1024u * 1024u;
+
   NetResponse fetch(const std::string& url,
                     const NetRequestOptions& options = NetRequestOptions());
   NetResponse fetch_resolved(
@@ -186,9 +195,27 @@ class ResourceFetcher {
   bool cancelled() const { return cancelled_ && cancelled_(); }
 
  private:
+  struct CacheEntry {
+    NetResponse response;
+    bool file = true;
+    std::chrono::steady_clock::time_point stored_at{};
+    std::chrono::milliseconds freshness{0};
+    bool no_cache = false;
+    bool has_validator = false;
+    std::string etag;
+    std::string last_modified;
+    std::vector<std::pair<std::string, std::string>> vary;
+    std::size_t bytes = 0;
+    std::uint64_t last_used = 0;
+  };
+  NetResponse fetch_uncached(const std::string& url,
+                             const NetRequestOptions& options);
+  void cache_put(std::string key, CacheEntry entry);
+
   std::function<bool()> cancelled_;
   bool cache_enabled_ = true;
-  std::unordered_map<std::string, NetResponse> cache_;
+  std::unordered_map<std::string, CacheEntry> cache_;
+  std::uint64_t cache_sequence_ = 0;
   TransportFn transport_;
   std::shared_ptr<CookieJar> cookies_ = std::make_shared<CookieJar>();
 };

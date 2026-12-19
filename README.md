@@ -26,7 +26,7 @@ AppX package `Microsoft.MicrosoftEdge_8wekyb3d8bbwe`), with the open-source
 | Style cascade (`StyleEngine`) | EdgeHTML CSS cascade (portable reconstruction) | `style.h`/`style.cpp`: UA stylesheet, author stylesheets, inline styles, specificity, `!important`, inheritance, shorthand expansion (margin/padding/border/background/font/flex/list-style), computed lengths/colors, media/supports filtering |
 | Layout engine | EdgeHTML layout pipeline (portable reconstruction) | `layout.h`/`layout.cpp`: box tree, block formatting, inline formatting with line breaking, inline-block/replaced elements, tables, flex containers, floats, relative/absolute/fixed positioning |
 | Software rasterizer + PNG | portable framebuffer replacing XAML/Direct2D presentation | `render.h`/`render.cpp`: ARGB framebuffer, backgrounds, borders (solid/dashed/dotted/double), FreeType glyph masks with a built-in 5x7 fallback (`font.h`), list markers, replaced-element placeholders, clipping, PNG/PPM writers |
-| Static page pipeline | document loader / parser integration (portable reconstruction) | `page.h`/`page.cpp`: HTML parse -> collect `<style>` and local `<link rel=stylesheet>` -> cascade -> layout -> rasterize to PNG |
+| Static page pipeline | document loader / parser integration (portable reconstruction) | `page.h`/`page.cpp`: HTML parse -> collect `<style>` and local `<link rel=stylesheet>` with recursive `@import` -> cascade -> layout -> rasterize to PNG |
 
 ## What is intentionally out of scope
 
@@ -49,8 +49,9 @@ AppX package `Microsoft.MicrosoftEdge_8wekyb3d8bbwe`), with the open-source
   HTTP(S) requests (including per-hop redirects); there is no `document.cookie`
   API, disk persistence, SameSite model, public-suffix list, or third-party
   cookie policy, and isolated asset/script/fetch broker requests remain
-  credentialless. Browser cache, CORS/CSP, modern layout features and full
-  bidirectional paragraph layout are not yet implemented.
+  credentialless. The resource fetcher has a bounded in-memory GET cache with
+  conditional revalidation; full browser cache policy, CORS/CSP, modern layout
+  features and full bidirectional paragraph layout are not yet implemented.
 * XAML/WinRT UI orchestration (`ActivationHelper::HandleOnProtocolActivatedInternal`
   `0x14000afdc`, `ActivationManager`, view switching) depends on the XAML view manager
   and is documented in `docs/EVIDENCE.md` but not reconstructed as executable code.
@@ -157,8 +158,10 @@ against the final URL after redirects. Remote documents cannot load local files,
 and HTTP redirects are limited to HTTP(S). Local HTML can read local image and
 stylesheet paths, so only render trusted local documents. HTTP subresource loads
 are not browser-isolated; use `--network` only with sources you trust. CSS
-`url()`/`@import`, responsive images, and browser security policies are not
-implemented. Viewports and full-page output are limited to 4096 pixels per axis.
+`@import` is loaded recursively with media filtering and cycle/request-budget
+limits. CSS `url()` resources, responsive images, and browser security policies
+are not implemented. Viewports and full-page output are limited to 4096 pixels
+per axis.
 
 ## Install and use the desktop app
 
@@ -188,8 +191,11 @@ It provides up to eight tabs with separate navigation history, vertical
 scrolling, Open File, reload, and a stop button. Type a bare domain to open it
 with HTTPS, or enter an explicit `http://` URL for an HTTP-only site. Arbitrary
 text is not sent to a search engine. The **Web assets** toggle controls remote
-images and linked stylesheets. Only the asset preference and window size are
-saved; visited URLs and script permissions are not persisted.
+images and linked stylesheets. Top-level GET document loads use the bounded
+session-only cache, and **Reload** forces conditional revalidation. Subresource
+loaders that explicitly disable caching remain uncached. Only the asset
+preference and window size are saved; visited URLs, cache entries and script
+permissions are not persisted.
 
 | Shortcut | Action |
 | --- | --- |

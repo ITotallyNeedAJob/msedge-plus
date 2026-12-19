@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cmath>
 #include <unordered_map>
+#include <unordered_set>
 
 #include "edgehtml/html_parser.h"
 
@@ -43,6 +44,50 @@ bool contains_word_ci(u16string_view text, u16string_view word) {
   return false;
 }
 
+struct CssImport {
+  std::string url;
+  std::vector<CssToken> media;
+};
+
+bool parse_css_import(const CssAtRule& rule, CssImport* out) {
+  if (rule.name != u"import") return false;
+  std::size_t i = 0;
+  auto skip_space = [&]() {
+    while (i < rule.prelude.size() &&
+           (rule.prelude[i].type == CssTokenType::Whitespace ||
+            rule.prelude[i].type == CssTokenType::EndOfFile)) {
+      ++i;
+    }
+  };
+  skip_space();
+  if (i >= rule.prelude.size()) return false;
+  const CssToken* token = &rule.prelude[i++];
+  if (token->type == CssTokenType::String ||
+      token->type == CssTokenType::Uri) {
+    out->url = utf16_to_utf8(token->string);
+  } else if (token->is_function(u"url")) {
+    skip_space();
+    if (i >= rule.prelude.size()) return false;
+    const CssToken& value = rule.prelude[i++];
+    if (value.type != CssTokenType::String &&
+        value.type != CssTokenType::Uri &&
+        value.type != CssTokenType::Ident)
+      return false;
+    out->url = utf16_to_utf8(value.string);
+    skip_space();
+    if (i >= rule.prelude.size() ||
+        rule.prelude[i].type != CssTokenType::RParen)
+      return false;
+    ++i;
+  } else {
+    return false;
+  }
+  if (out->url.empty()) return false;
+  out->media.assign(rule.prelude.begin() + static_cast<std::ptrdiff_t>(i),
+                    rule.prelude.end());
+  return true;
+}
+
 struct PageResources {
   ResourceFetcher& fetcher;
   const PageOptions& options;
@@ -50,6 +95,7 @@ struct PageResources {
   NetRequestOptions request;
   LayoutImages images;
   std::unordered_map<std::string, std::shared_ptr<const DecodedImage>> decoded;
+  std::unordered_set<std::string> active_stylesheets;
   std::size_t remaining_loads = 64;
   std::size_t remaining_pixels = 16u * 1024u * 1024u;
 
@@ -78,16 +124,56 @@ struct PageResources {
     return resolve_url(base_url, utf16_to_utf8(*attribute));
   }
 
+  void add_stylesheet_text(const u16string& text, const std::string& sheet_url,
+                           StyleEngine& engine) {
+    const bool track_url = !sheet_url.empty();
+    if (track_url && !active_stylesheets.insert(sheet_url).second) return;
+
+    CssStylesheet sheet = parse_stylesheet(text);
+    CssStylesheet kept;
+    kept.rules = std::move(sheet.rules);
+    MediaContext media;
+    media.width = options.viewport_width;
+    media.height = options.viewport_height;
+    media.print = false;
+    for (auto& at : sheet.at_rules) {
+      if (at.name != u"import") {
+        kept.at_rules.push_back(std::move(at));
+        continue;
+      }
+      CssImport import;
+      if (!parse_css_import(at, &import) ||
+          !media_query_matches(import.media, media))
+        continue;
+      const std::string url = resolve_url(sheet_url, import.url);
+      if (url.empty() || active_stylesheets.count(url) != 0) continue;
+      NetResponse response = load(url);
+      if (!response.ok) continue;
+      const std::string final_url =
+          response.final_url.empty() ? url : response.final_url;
+      add_stylesheet_text(
+          decode_text_payload(response.body, response.content_type), final_url,
+          engine);
+    }
+    engine.add_stylesheet(std::move(kept));
+    if (track_url) active_stylesheets.erase(sheet_url);
+  }
+
   void collect(const Node& node, StyleEngine& engine) {
     if (node.is_element() && node.ns == Namespace::HTML) {
       if (node.tag_name == u"template") return;
       if (node.tag_name == u"style") {
-        engine.add_stylesheet_text(node.text_content());
+        add_stylesheet_text(node.text_content(), base_url, engine);
       } else if (node.tag_name == u"link" && options.load_local_stylesheets) {
         const auto* rel = node.get_attribute(u"rel");
         if (rel && contains_word_ci(*rel, u"stylesheet")) {
-          auto css = load(resource_url(node.get_attribute(u"href")));
-          if (css.ok) engine.add_stylesheet_text(decode_text_payload(css.body, css.content_type));
+          const std::string url = resource_url(node.get_attribute(u"href"));
+          auto css = load(url);
+          if (css.ok) {
+            const std::string final_url = css.final_url.empty() ? url : css.final_url;
+            add_stylesheet_text(
+                decode_text_payload(css.body, css.content_type), final_url, engine);
+          }
         }
       } else if (node.tag_name == u"img" && options.load_images) {
         auto url = resource_url(node.get_attribute(u"src"));

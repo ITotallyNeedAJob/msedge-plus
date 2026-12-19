@@ -61,7 +61,7 @@ class BrowserTab {
 
  private:
   bool load(const std::string& url, const std::string& method = "GET",
-            const std::string& body = {});
+            const std::string& body = {}, bool force_revalidation = false);
   bool submit_form(const FormSubmission& submission);
   void repaint();
   bool render_isolated(const NetResponse& document);

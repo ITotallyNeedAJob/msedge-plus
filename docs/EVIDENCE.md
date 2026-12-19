@@ -739,8 +739,8 @@ particular samples; the observations are static, not runtime equivalence tests.
 | --- | --- | --- |
 | `Windowscodecs.dll` (`5cb1a3901138fc3f4b8a14ef5607b30640ece27b10472500e6406f9b9df175c6`) | `CGpBmpDecoder::ReadBitmapHeaders` `0x1800413b0`, `FixupHeaders` `0x180041114`, `ConvertRLEto32RGBA` `0x1800f9df0` | BMP header normalization, palette/offset handling, and selected compressed runs. Portable bounds checks are deliberate differences. |
 | same | `CLZWExpandGif::Expand` `0x18003daf0` | GIF dictionary reset, code-width growth, and selected out-of-range recovery; the renderer uses one frame only. |
-| same | `CGpIcoDecoder::HrReadHeader` `0x18005c790`, `CheckAndFixIconDesc` `0x18005ccec`, `CheckPngIcon` `0x18005bb00`, `DecodeDib` `0x18005c314`, `HrPrepareIcon` `0x18005bd5c` | Directory and DIB/PNG frame handling, 32-bit alpha detection and AND-mask fallback. Frame selection is an approximation, not WIC's complete `MatchImage` policy. |
-| `urlmon.dll` (`74aa853dc722c818472d1d21217b81348560982c0b574613d1ceeb3e14ba9871`) | `CContentAnalyzer::CheckBinaryImageHeaders` `0x180018fc8`, `CheckBinaryHeaders` `0x1800191b0`, `SampleData` `0x1800189c0`, `FindMimeFromData` `0x180017920` | Selected signatures and byte-sampling heuristics. The portable function uses modern `image/jpeg`/`image/png` names and does not emulate all caller flags, legacy aliases or MIME precedence. Sniffing is diagnostic, not a browser security policy. |
+| same | `CGpIcoDecoder::HrReadHeader` `0x18005c790`, `CheckAndFixIconDesc` `0x18005ccec`, `CheckPngIcon` `0x18005bb00`, `DecodeDib` `0x18005c314`, `HrPrepareIcon` `0x18005bd5c` | Directory and DIB/PNG frame handling, bidirectional directory/DIB reconciliation using the recovered XOR-row/palette size calculation, 32-bit alpha detection and AND-mask fallback. Entry-to-header repair covers inconsistent headers, truecolor ICO palette offsets and native color-count truncation. Malformed size-calculation branches and raw 256px directory-byte semantics remain portable differences; frame selection is an approximation, not WIC's complete `MatchImage` policy. |
+| `urlmon.dll` (`74aa853dc722c818472d1d21217b81348560982c0b574613d1ceeb3e14ba9871`) | `CContentAnalyzer::CheckBinaryImageHeaders` `0x180018fc8`, `CheckBinaryHeaders` `0x1800191b0`, `SampleData` `0x1800189c0`, `FindMimeFromData` `0x180017920` | Selected signatures and byte-sampling heuristics, including WAV/AU, AIFF, AVI, MPEG, Java, ZIP, compress/gzip, MIDI and PDF signatures. Constants and branch order were checked against the DLL disassembly. The portable function uses modern `image/jpeg`/`image/png` names and does not emulate all caller flags, legacy aliases or MIME precedence. Sniffing is diagnostic, not a browser security policy. |
 | `iertutil.dll` (`de92b6a0da048b429c8820dbfb5e24dbfce7eda011b686488a15976aff53d9a2`) | `CoInternetCombineIUriNoCache` `0x18000c2e0`, `PrivateCoInternetCombineIUri` `0x180010330`; scheme records `0x180082630` (24 × 88 bytes), FastMime records `0x180134fe0` (15 × 40 bytes) | Scheme/default port and MIME/extension lookup from table data. URL combination ports common URL components, not the full COM `IUri` contract or Windows path rules. |
 
 HTTP(S), redirects, TLS and content uncompression are **libcurl**, not
@@ -748,12 +748,14 @@ reconstructed WinINet. PNG/JPEG/WebP pixels use **libpng/libjpeg/libwebp**;
 PNM support, `data:` decoding, resource budgets, local-file restrictions and
 nearest-neighbor compositing are portable implementation choices. No equivalence
 is claimed for EdgeHTML's download state machine, Windows zones, browser cookie
-policy, origin policy, cache, or the complete WIC codec set. (The bounded
-session jar in §21 is a portable addition, not DLL-derived behavior.)
+policy, origin policy, Windows cache policy, or the complete WIC codec set. (The
+bounded session jar in §21 and resource cache in §22 are portable additions, not
+DLL-derived behavior.)
 
-Tests exercise table lookups, GIF/BMP/ICO pixels, PNG alpha and truncated-input
-handling, mocked HTTP with redirected relative assets, and rendering to the
-framebuffer. A loopback HTTP run also exercised the libcurl path and verified
+Tests exercise table lookups, GIF/BMP/ICO pixels, PNG alpha, truncated-input
+handling, directory-to-DIB repair for an inconsistent ICO header, truecolor
+ICO `biClrUsed` offset handling, mocked HTTP with redirected relative assets,
+and rendering to the framebuffer. A loopback HTTP run also exercised the libcurl path and verified
 that redirects to `file:` are rejected. These tests run MSEdge+, not the DLLs.
 
 ## 11. Native window and trusted local page script host
@@ -1109,3 +1111,56 @@ per-hop redirect `Set-Cookie`, shared-tab visibility, form POST cookie delivery,
 a login form POST followed by a 303 redirect with a fresh cookie and converted
 GET, and a cross-origin redirect whose host-only cookie is neither sent to the
 other host nor stored there.
+
+## 22. Bounded resource cache and revalidation
+
+No new DLL behavior is claimed for this milestone. `ResourceFetcher` now has a
+portable, session-only cache for successful GET responses from HTTP(S) and local
+files. It holds at most 32 entries, 2 MiB per response body and 8 MiB of cached
+bodies in total, with least-recently-used eviction. `use_cache = false` bypasses
+both lookup and storage; `force_revalidation` bypasses a fresh entry and sends
+available `If-None-Match` and `If-Modified-Since` validators.
+
+HTTP freshness uses `Cache-Control` `max-age`/`s-maxage`, `Expires`, `no-cache`,
+`no-store` and `Vary: *`. A `304 Not Modified` response merges its headers into
+the cached response and returns the cached body with status 200. Cache keys
+include the request URL, method, user agent, referer, request-header/cookie
+state, redirect policy and TLS-verification mode, so credentialed, variant or
+differently verified responses do not share entries accidentally. Responses with
+credentialed `Set-Cookie`, cross-origin final URLs or `Vary: *` are not retained.
+Response headers are capped at 128 KiB and 256 fields, and cached header bytes
+count toward the 8 MiB cache budget, so a hostile server cannot grow memory
+without bound through headers. Conditional
+headers are removed when a redirect changes origin. Page subresource and
+isolated broker loaders that explicitly set `use_cache = false` retain their
+bypass behavior. `BrowserTab` top-level GET document loads use the cache, and
+`reload()` sets `force_revalidation` for conditional revalidation.
+
+The unit suite covers fresh hits, forced and `no-cache` revalidation, `Vary`
+variants, credential separation, TLS-verification separation, cross-origin
+redirect refusal, LRU bounds, and browser-level cache reuse plus reload
+revalidation.
+These are portable Linux caching policies, not a reconstruction of WinINet's
+cache or EdgeHTML's HTTP cache internals.
+
+## 23. Recursive CSS `@import` loading
+
+The CSS tokenizer and stylesheet parser already preserve `@import` at-rules and
+their `String`/`Uri` URL tokens. `PageResources` now loads those imports
+recursively for both `<style>` and linked stylesheets. Each import resolves
+against the importing stylesheet's final URL, including after redirects, and
+uses the existing media-query evaluator for optional import conditions.
+Imported sheets are added before the importing sheet's own rules so the normal
+cascade order is retained.
+
+The active stylesheet stack suppresses direct and indirect cycles. The existing
+64-load resource budget bounds nested imports, failed loads, and repeated
+non-cyclic imports. Remote/local file permissions and response size limits are
+inherited from the containing page; this is not a new CORS or CSS security
+policy. CSS `url()` resources and import `layer`/`supports` modifiers remain
+outside this milestone.
+
+Tests cover local relative imports and a mocked nested HTTP import with
+relative base URLs, a print-only import that is not requested, a cycle back to
+the active parent sheet, and the expected three-request total and rendered
+pixels.

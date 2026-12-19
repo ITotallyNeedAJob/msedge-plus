@@ -236,6 +236,18 @@ struct CurlWriteCtx {
   bool overflow = false;
 };
 
+// A server controls both header size and count; keep them bounded before they
+// reach NetResponse or the resource cache.
+constexpr std::size_t kMaxResponseHeaderBytes = 128u * 1024u;
+constexpr std::size_t kMaxResponseHeaderCount = 256;
+
+struct CurlHeaderCtx {
+  std::vector<HttpHeader>* headers;
+  std::size_t bytes = 0;
+  std::size_t count = 0;
+  bool overflow = false;
+};
+
 int curl_progress_cb(void* data, curl_off_t, curl_off_t, curl_off_t, curl_off_t) {
   const auto& cancelled = *static_cast<const std::function<bool()>*>(data);
   return cancelled() ? 1 : 0;
@@ -256,7 +268,15 @@ std::size_t curl_write_cb(char* ptr, std::size_t size, std::size_t nmemb,
 std::size_t curl_header_cb(char* buffer, std::size_t size, std::size_t nitems,
                            void* userdata) {
   std::size_t total = size * nitems;
-  auto* headers = static_cast<std::vector<HttpHeader>*>(userdata);
+  auto* ctx = static_cast<CurlHeaderCtx*>(userdata);
+  if (ctx->overflow) return 0;
+  if (total > kMaxResponseHeaderBytes ||
+      ctx->bytes > kMaxResponseHeaderBytes - total) {
+    ctx->overflow = true;
+    return 0;
+  }
+  ctx->bytes += total;
+  auto* headers = ctx->headers;
   std::string line(buffer, total);
   while (!line.empty() && (line.back() == '\r' || line.back() == '\n'))
     line.pop_back();
@@ -267,6 +287,11 @@ std::size_t curl_header_cb(char* buffer, std::size_t size, std::size_t nitems,
   }
   auto colon = line.find(':');
   if (colon != std::string::npos) {
+    if (ctx->count >= kMaxResponseHeaderCount) {
+      ctx->overflow = true;
+      return 0;
+    }
+    ++ctx->count;
     headers->push_back(HttpHeader{trim_ascii(line.substr(0, colon)),
                                   trim_ascii(line.substr(colon + 1))});
   }
@@ -565,18 +590,43 @@ std::string sniff_mime_from_data(const std::uint8_t* data, std::size_t size,
         match_be_dword_at(data, size, 8, 0x57415645u)) {
       return "audio/wav";
     }
-    if (match_be_dword_at(data, size, 0, 0x52494646u) &&
-        match_be_dword_at(data, size, 8, 0x41564920u)) {
-      return "video/avi";
+    if (match_be_dword_at(data, size, 0, 0x2E736400u) ||
+        match_be_dword_at(data, size, 0, 0x2E736E64u) ||
+        match_be_dword_at(data, size, 0, 0x64732E00u) ||
+        match_be_dword_at(data, size, 0, 0x646E732Eu)) {
+      return "audio/basic";
     }
     if (starts_with_bytes(data, size, "MZ")) {
       return "application/x-msdownload";
     }
+    if (match_be_dword_at(data, size, 0, 0x4D524F46u) ||
+        (match_be_dword_at(data, size, 0, 0x464F524Du) &&
+         (match_be_dword_at(data, size, 8, 0x41494646u) ||
+          match_be_dword_at(data, size, 8, 0x41494643u)))) {
+      return "audio/x-aiff";
+    }
+    if (match_be_dword_at(data, size, 0, 0x52494646u) &&
+        match_be_dword_at(data, size, 8, 0x41564920u)) {
+      return "video/avi";
+    }
+    if (match_be_dword_at(data, size, 0, 0x000001B3u) ||
+        match_be_dword_at(data, size, 0, 0x000001BAu)) {
+      return "video/mpeg";
+    }
+    if (match_be_dword_at(data, size, 0, 0xCAFEBABEu)) {
+      return "application/java";
+    }
     if (starts_with_bytes(data, size, "PK")) {
       return "application/x-zip-compressed";
     }
+    if (size >= 2 && data[0] == 0x1F && data[1] == 0x9D) {
+      return "application/x-compressed";
+    }
     if (size >= 2 && data[0] == 0x1F && data[1] == 0x8B) {
       return "application/x-gzip-compressed";
+    }
+    if (starts_with_bytes(data, size, "MThd")) {
+      return "audio/mid";
     }
     if (starts_with_bytes(data, size, "%PDF")) {
       return "application/pdf";
@@ -1315,6 +1365,341 @@ std::string http_origin_key(const std::string& url) {
 #endif
 }
 
+namespace {
+
+struct ResourceCachePolicy {
+  bool no_store = false;
+  bool no_cache = false;
+  bool vary_star = false;
+  std::chrono::milliseconds freshness{0};
+};
+
+std::string combined_header_value(const std::vector<HttpHeader>& headers,
+                                  const std::string& name_ci) {
+  std::string value;
+  for (const auto& header : headers) {
+    if (!ieq_ascii(header.name, name_ci)) continue;
+    if (!value.empty()) value += ", ";
+    value += header.value;
+  }
+  return value;
+}
+
+bool has_header_value(const std::vector<HttpHeader>& headers,
+                      const std::string& name_ci) {
+  for (const auto& header : headers)
+    if (ieq_ascii(header.name, name_ci)) return true;
+  return false;
+}
+
+ResourceCachePolicy resource_cache_policy(const NetResponse& response) {
+  ResourceCachePolicy policy;
+  bool has_max_age = false;
+  const std::string directives =
+      combined_header_value(response.headers, "Cache-Control");
+  std::size_t start = 0;
+  while (start <= directives.size()) {
+    std::size_t end = directives.find(',', start);
+    if (end == std::string::npos) end = directives.size();
+    std::string item = lower_ascii_str(trim_ascii(directives.substr(start, end - start)));
+    const auto equals = item.find('=');
+    const std::string name = trim_ascii(item.substr(0, equals));
+    std::string value = equals == std::string::npos
+                            ? std::string{}
+                            : trim_ascii(item.substr(equals + 1));
+    if (value.size() >= 2 && value.front() == '"' && value.back() == '"')
+      value = value.substr(1, value.size() - 2);
+    if (name == "no-store") {
+      policy.no_store = true;
+    } else if (name == "no-cache") {
+      policy.no_cache = true;
+    } else if (name == "max-age" || name == "s-maxage") {
+      std::uint64_t seconds = 0;
+      if (parse_unsigned_text(value, 315360000ULL, seconds)) {
+        policy.freshness = std::chrono::duration_cast<std::chrono::milliseconds>(
+            std::chrono::seconds(static_cast<std::int64_t>(seconds)));
+        has_max_age = true;
+      }
+    }
+    if (end == directives.size()) break;
+    start = end + 1;
+  }
+  if (!has_max_age && !policy.no_cache) {
+    std::int64_t expires_seconds = 0;
+    if (parse_cookie_http_date(response.header_value("Expires"), expires_seconds)) {
+      const auto now_seconds =
+          std::chrono::duration_cast<std::chrono::seconds>(
+              std::chrono::system_clock::now().time_since_epoch())
+              .count();
+      const std::int64_t seconds = std::max<std::int64_t>(0, expires_seconds - now_seconds);
+      policy.freshness = std::chrono::duration_cast<std::chrono::milliseconds>(
+          std::chrono::seconds(seconds));
+    }
+  }
+  if (policy.no_cache) policy.freshness = std::chrono::milliseconds(0);
+  const std::string vary = lower_ascii_str(
+      combined_header_value(response.headers, "Vary"));
+  for (std::size_t pos = 0; pos <= vary.size();) {
+    auto end = vary.find(',', pos);
+    if (end == std::string::npos) end = vary.size();
+    if (trim_ascii(vary.substr(pos, end - pos)) == "*") policy.vary_star = true;
+    if (end == vary.size()) break;
+    pos = end + 1;
+  }
+  return policy;
+}
+
+std::vector<std::pair<std::string, std::string>> resource_cache_vary(
+    const std::vector<HttpHeader>& response_headers,
+    const std::vector<HttpHeader>& request_headers) {
+  std::vector<std::pair<std::string, std::string>> out;
+  const std::string vary = lower_ascii_str(
+      combined_header_value(response_headers, "Vary"));
+  std::size_t start = 0;
+  while (start <= vary.size()) {
+    auto end = vary.find(',', start);
+    if (end == std::string::npos) end = vary.size();
+    const std::string name = trim_ascii(vary.substr(start, end - start));
+    if (!name.empty() && name != "*")
+      out.emplace_back(name, combined_header_value(request_headers, name));
+    if (end == vary.size()) break;
+    start = end + 1;
+  }
+  return out;
+}
+
+void append_resource_cache_key_field(std::string& key, std::string_view value) {
+  key += std::to_string(value.size());
+  key.push_back(':');
+  key.append(value.data(), value.size());
+  key.push_back(';');
+}
+
+std::string make_resource_cache_key(const std::string& url,
+                                    const NetRequestOptions& options,
+                                    const std::vector<HttpHeader>& headers,
+                                    bool file) {
+  std::string key;
+  append_resource_cache_key_field(key, url);
+  append_resource_cache_key_field(key, file ? "file" : "http");
+  if (file) {
+    append_resource_cache_key_field(key, options.base_directory);
+    return key;
+  }
+  append_resource_cache_key_field(key, options.method);
+  append_resource_cache_key_field(key, options.user_agent);
+  append_resource_cache_key_field(key, options.referer);
+  append_resource_cache_key_field(key, options.allow_cookies ? options.cookie_file : "");
+  append_resource_cache_key_field(key, options.allow_cookies ? "cookies" : "anonymous");
+  append_resource_cache_key_field(key, options.follow_redirects ? "redirects" : "no-redirects");
+  append_resource_cache_key_field(key, options.verify_tls ? "verify-tls" : "no-verify-tls");
+  for (const auto& header : headers) {
+    append_resource_cache_key_field(key, lower_ascii_str(header.name));
+    append_resource_cache_key_field(key, header.value);
+  }
+  return key;
+}
+
+std::string resource_origin_key(const std::string& url) {
+  const ParsedUrl parsed = parse_url(url);
+  if ((parsed.scheme != "http" && parsed.scheme != "https") ||
+      !parsed.has_authority || parsed.host.empty() || !parsed.userinfo.empty())
+    return {};
+  const std::string port = parsed.port.empty()
+                               ? (parsed.scheme == "https" ? "443" : "80")
+                               : parsed.port;
+  return parsed.scheme + "://" + lower_ascii_str(parsed.host) + ":" + port;
+}
+
+void set_resource_request_header(std::vector<HttpHeader>& headers,
+                                 const char* name, const std::string& value) {
+  erase_request_header(headers, name);
+  if (!value.empty()) headers.push_back(HttpHeader{name, value});
+}
+
+}  // namespace
+
+void ResourceFetcher::cache_put(std::string key, CacheEntry entry) {
+  std::size_t bytes = entry.response.body.size();
+  for (const auto& header : entry.response.headers) {
+    const std::size_t extra = header.name.size() + header.value.size();
+    if (extra > kCacheMaxEntryBytes || bytes > kCacheMaxEntryBytes - extra) {
+      bytes = kCacheMaxEntryBytes + 1;
+      break;
+    }
+    bytes += extra;
+  }
+  entry.bytes = bytes;
+  if (entry.bytes > kCacheMaxEntryBytes || entry.bytes > kCacheMaxTotalBytes) {
+    cache_.erase(key);
+    return;
+  }
+  entry.last_used = ++cache_sequence_;
+  std::size_t total_bytes = 0;
+  for (const auto& item : cache_) {
+    if (item.first != key) total_bytes += item.second.bytes;
+  }
+  cache_.erase(key);
+  while (!cache_.empty() &&
+         (cache_.size() >= kCacheMaxEntries ||
+          total_bytes + entry.bytes > kCacheMaxTotalBytes)) {
+    auto victim = std::min_element(
+        cache_.begin(), cache_.end(), [](const auto& a, const auto& b) {
+          return a.second.last_used < b.second.last_used;
+        });
+    total_bytes -= victim->second.bytes;
+    cache_.erase(victim);
+  }
+  if (cache_.size() >= kCacheMaxEntries ||
+      total_bytes + entry.bytes > kCacheMaxTotalBytes)
+    return;
+  cache_.emplace(std::move(key), std::move(entry));
+}
+
+NetResponse ResourceFetcher::fetch(const std::string& raw_url,
+                                   const NetRequestOptions& options) {
+  if (cancelled_ && cancelled_()) {
+    NetResponse response;
+    response.error = "Loading stopped";
+    return response;
+  }
+  const std::string url = trim_ascii(raw_url);
+  const ParsedUrl parsed = parse_url(url);
+  const bool is_http = parsed.scheme == "http" || parsed.scheme == "https";
+  const bool is_file = parsed.scheme == "file" || parsed.scheme.empty();
+  bool cacheable = cache_enabled_ && options.use_cache && options.method == "GET" &&
+                   options.body.empty() && (is_http || is_file);
+  if (cacheable) {
+    if (is_http) {
+      if (!options.allow_network || !parsed.has_authority || parsed.host.empty() ||
+          !parsed.userinfo.empty())
+        cacheable = false;
+    } else if (!options.allow_file) {
+      cacheable = false;
+    }
+  }
+
+  std::string cache_key;
+  std::vector<HttpHeader> cache_headers;
+  auto existing = cache_.end();
+  if (cacheable) {
+    cache_headers = options.headers;
+    if (is_http) {
+      if (options.allow_cookies)
+        append_cookie_to_headers(cache_headers, *cookies_, url);
+      else
+        erase_request_header(cache_headers, "Cookie");
+    } else {
+      cache_headers.clear();
+    }
+    cache_key = make_resource_cache_key(url, options, cache_headers, is_file);
+    existing = cache_.find(cache_key);
+    if (existing != cache_.end() && !options.force_revalidation &&
+        existing->second.response.body.size() <= options.max_bytes) {
+      const auto now = std::chrono::steady_clock::now();
+      const bool fresh = existing->second.file ||
+          (!existing->second.no_cache &&
+           now - existing->second.stored_at < existing->second.freshness);
+      if (fresh) {
+        existing->second.last_used = ++cache_sequence_;
+        NetResponse cached = existing->second.response;
+        cached.from_cache = true;
+        return cached;
+      }
+    }
+  }
+
+  NetRequestOptions effective = options;
+  if (cacheable && is_http && existing != cache_.end() &&
+      existing->second.has_validator) {
+    set_resource_request_header(effective.headers, "If-None-Match",
+                                existing->second.etag);
+    set_resource_request_header(effective.headers, "If-Modified-Since",
+                                existing->second.last_modified);
+  }
+  NetResponse response = fetch_uncached(url, effective);
+  if (!cacheable) return response;
+
+  const bool cross_origin_response = is_http &&
+      !resource_origin_key(url).empty() &&
+      resource_origin_key(url) != resource_origin_key(response.final_url);
+  if (cross_origin_response) {
+    cache_.erase(cache_key);
+    return response;
+  }
+  const ResourceCachePolicy policy = resource_cache_policy(response);
+  if (is_http && response.status_code == 304 && existing != cache_.end()) {
+    CacheEntry updated = existing->second;
+    NetResponse merged = updated.response;
+    for (const auto& header : response.headers) {
+      merged.headers.erase(
+          std::remove_if(merged.headers.begin(), merged.headers.end(),
+                         [&](const HttpHeader& old) {
+                           return ieq_ascii(old.name, header.name);
+                         }),
+          merged.headers.end());
+      merged.headers.push_back(header);
+    }
+    if (!response.final_url.empty()) merged.final_url = response.final_url;
+    if (!response.content_type.empty()) merged.content_type = response.content_type;
+    if (!response.charset.empty()) merged.charset = response.charset;
+    merged.status_code = 200;
+    merged.ok = true;
+    merged.error.clear();
+    merged.from_cache = true;
+    if (merged.sniffed_mime.empty())
+      merged.sniffed_mime = sniff_mime_from_data(
+          merged.body, merged.content_type, merged.final_url);
+    const ResourceCachePolicy merged_policy = resource_cache_policy(merged);
+    updated.response = std::move(merged);
+    updated.stored_at = std::chrono::steady_clock::now();
+    updated.no_cache = merged_policy.no_cache;
+    updated.freshness = merged_policy.freshness;
+    updated.etag = updated.response.header_value("ETag");
+    updated.last_modified = updated.response.header_value("Last-Modified");
+    updated.has_validator = !updated.etag.empty() || !updated.last_modified.empty();
+    updated.vary = resource_cache_vary(updated.response.headers, cache_headers);
+    updated.bytes = updated.response.body.size();
+    NetResponse result = updated.response;
+    if (merged_policy.no_store || merged_policy.vary_star)
+      cache_.erase(cache_key);
+    else
+      cache_put(cache_key, std::move(updated));
+    return result;
+  }
+
+  if (policy.no_store || policy.vary_star) {
+    if (is_http) cache_.erase(cache_key);
+    return response;
+  }
+  const bool successful = response.ok &&
+      (response.status_code == 0 ||
+       (response.status_code >= 200 && response.status_code < 300));
+  const bool private_set_cookie = is_http && options.allow_cookies &&
+      has_header_value(response.headers, "Set-Cookie");
+  if (!successful) return response;
+  if (private_set_cookie) {
+    cache_.erase(cache_key);
+    return response;
+  }
+
+  CacheEntry entry;
+  entry.response = response;
+  entry.response.from_cache = false;
+  entry.file = is_file;
+  entry.stored_at = std::chrono::steady_clock::now();
+  entry.freshness = is_file ? std::chrono::milliseconds(0) : policy.freshness;
+  entry.no_cache = !is_file && policy.no_cache;
+  entry.etag = response.header_value("ETag");
+  entry.last_modified = response.header_value("Last-Modified");
+  entry.has_validator = !entry.etag.empty() || !entry.last_modified.empty();
+  entry.vary = is_file ? std::vector<std::pair<std::string, std::string>>{}
+                       : resource_cache_vary(response.headers, cache_headers);
+  entry.bytes = response.body.size();
+  cache_put(std::move(cache_key), std::move(entry));
+  return response;
+}
+
 NetResponse ResourceFetcher::fetch_resolved(const std::string& base_url,
                                             const std::string& ref_url,
                                             const NetRequestOptions& options) {
@@ -1323,8 +1708,8 @@ NetResponse ResourceFetcher::fetch_resolved(const std::string& base_url,
   return fetch(target, options);
 }
 
-NetResponse ResourceFetcher::fetch(const std::string& raw_url,
-                                   const NetRequestOptions& options) {
+NetResponse ResourceFetcher::fetch_uncached(const std::string& raw_url,
+                                            const NetRequestOptions& options) {
   NetResponse resp;
   if (cancelled_ && cancelled_()) {
     resp.error = "Loading stopped";
@@ -1372,19 +1757,6 @@ NetResponse ResourceFetcher::fetch(const std::string& raw_url,
     resp.error = is_file ? "local file access disabled" : "network access disabled";
     return resp;
   }
-  // Only cache context-free absolute file GETs. HTTP cache semantics (Vary,
-  // revalidation, credentials and redirect policies) are not implemented.
-  const bool cacheable = cache_enabled_ && options.use_cache &&
-                         options.method == "GET" && parsed.scheme == "file";
-  if (cacheable) {
-    auto it = cache_.find(url);
-    if (it != cache_.end() && it->second.body.size() <= options.max_bytes) {
-      NetResponse cached = it->second;
-      cached.from_cache = true;
-      return cached;
-    }
-  }
-
   if (is_file) {
     resp.final_url = url;
     if (parsed.has_authority && !parsed.host.empty() && parsed.host != "localhost") {
@@ -1430,9 +1802,6 @@ NetResponse ResourceFetcher::fetch(const std::string& raw_url,
     resp.sniffed_mime =
         sniff_mime_from_data(resp.body, resp.content_type, path);
     if (resp.content_type.empty()) resp.content_type = resp.sniffed_mime;
-    if (cacheable && cache_.size() < 16 && resp.body.size() <= 1024 * 1024) {
-      cache_[url] = resp;
-    }
     return resp;
   }
 
@@ -1514,6 +1883,7 @@ NetResponse ResourceFetcher::fetch(const std::string& raw_url,
     }
     NetResponse hop;
     CurlWriteCtx write_ctx{&hop.body, options.max_bytes, false};
+    CurlHeaderCtx header_ctx{&hop.headers};
     curl_easy_setopt(curl, CURLOPT_URL, current_url.c_str());
     curl_easy_setopt(curl, CURLOPT_PROTOCOLS_STR, "http,https");
     curl_easy_setopt(curl, CURLOPT_REDIR_PROTOCOLS_STR, "http,https");
@@ -1540,7 +1910,7 @@ NetResponse ResourceFetcher::fetch(const std::string& raw_url,
     curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, curl_write_cb);
     curl_easy_setopt(curl, CURLOPT_WRITEDATA, &write_ctx);
     curl_easy_setopt(curl, CURLOPT_HEADERFUNCTION, curl_header_cb);
-    curl_easy_setopt(curl, CURLOPT_HEADERDATA, &hop.headers);
+    curl_easy_setopt(curl, CURLOPT_HEADERDATA, &header_ctx);
     if (!current_referer.empty()) {
       curl_easy_setopt(curl, CURLOPT_REFERER, current_referer.c_str());
     }
@@ -1606,9 +1976,13 @@ NetResponse ResourceFetcher::fetch(const std::string& raw_url,
         resp.error = "Loading stopped";
         return resp;
       }
-      resp.error = write_ctx.overflow
-                       ? "response exceeded max_bytes limit"
-                       : std::string(curl_easy_strerror(rc));
+      if (header_ctx.overflow) {
+        resp.error = "response headers exceeded limit";
+      } else {
+        resp.error = write_ctx.overflow
+                         ? "response exceeded max_bytes limit"
+                         : std::string(curl_easy_strerror(rc));
+      }
       return resp;
     }
 
@@ -1664,6 +2038,8 @@ NetResponse ResourceFetcher::fetch(const std::string& raw_url,
       current_referer.clear();
       erase_request_header(current_headers, "Cookie");
       erase_request_header(current_headers, "Authorization");
+      erase_request_header(current_headers, "If-None-Match");
+      erase_request_header(current_headers, "If-Modified-Since");
     }
     current_url = std::move(next_url);
     ++redirects_followed;

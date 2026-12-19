@@ -69,6 +69,16 @@ inline std::int32_t read_le32s(const std::uint8_t* p) {
   return static_cast<std::int32_t>(read_le32(p));
 }
 
+inline void write_le16(std::uint8_t* p, std::uint16_t value) {
+  p[0] = static_cast<std::uint8_t>(value & 0xFFu);
+  p[1] = static_cast<std::uint8_t>(value >> 8);
+}
+
+inline void write_le32(std::uint8_t* p, std::uint32_t value) {
+  for (int i = 0; i < 4; ++i)
+    p[i] = static_cast<std::uint8_t>((value >> (i * 8)) & 0xFFu);
+}
+
 // ---- PNG (libpng) ----------------------------------------------------------
 
 #ifdef EDGEHTML_HAVE_LIBPNG
@@ -505,7 +515,7 @@ DecodedImage decode_bmp_internal(const std::uint8_t* data, std::size_t size,
       const std::uint8_t* e = data + pal_off + i * entry_size;
       palette[i] = pack_argb(0xFF, e[2], e[1], e[0]);
     }
-  } else if (colors_used > 0 && compression != 3) {
+  } else if (!double_height_ico && colors_used > 0 && compression != 3) {
     std::size_t entry_size = (dib_size == 12) ? 3 : 4;
     std::uint32_t ncolors = std::min<std::uint32_t>(colors_used, 256u);
     pal_bytes = static_cast<std::size_t>(ncolors) * entry_size;
@@ -681,6 +691,37 @@ DecodedImage decode_bmp(const std::uint8_t* data, std::size_t size) {
 
 // ---- ICO / CUR (reconstructed from CGpIcoDecoder in Windowscodecs.dll) -----
 
+// CalculateTotalIconDataSize (0x18005cf30): aligned XOR rows plus palette.
+// The AND mask is handled separately by HrPrepareIcon.
+bool calculate_icon_data_size(std::int32_t width, std::int32_t height,
+                              std::uint16_t bit_count, std::uint16_t planes,
+                              std::uint32_t colors_used,
+                              std::uint32_t compression,
+                              std::uint32_t* out) {
+  if (width <= 0 || height <= 0 || compression == 3 || bit_count == 0 ||
+      planes == 0)
+    return false;
+  const std::uint64_t bpp =
+      static_cast<std::uint64_t>(bit_count) * planes;
+  if (bpp == 0 || bpp > 0xFFFFFFFFu ||
+      static_cast<std::uint64_t>(width) > 0x7FFFFFF8ULL / bpp)
+    return false;
+  const std::uint64_t stride =
+      ((static_cast<std::uint64_t>(width) * bpp + 7) / 8 + 3) & ~3ULL;
+  const std::uint64_t xor_bytes =
+      stride * static_cast<std::uint64_t>(height);
+  if (xor_bytes == 0 || xor_bytes > 0xFFFFFFFFu) return false;
+  std::uint32_t palette = 0;
+  if (bit_count == 1 || bit_count == 4 || bit_count == 8) {
+    const std::uint32_t maximum = 1u << bit_count;
+    palette = colors_used == 0 ? maximum : std::min(colors_used, maximum);
+  }
+  const std::uint64_t total = xor_bytes + static_cast<std::uint64_t>(palette) * 4;
+  if (total > 0xFFFFFFFFu) return false;
+  *out = static_cast<std::uint32_t>(total);
+  return true;
+}
+
 struct IconDirEntry {
   int width = 0;
   int height = 0;
@@ -691,6 +732,9 @@ struct IconDirEntry {
   std::uint32_t image_offset = 0;
   bool is_png = false;
   std::int64_t score = 0;
+  std::uint16_t directory_bit_count = 0;
+  std::uint16_t directory_planes = 0;
+  bool repair_dib_from_directory = false;
 };
 
 // Reconstructs CGpIcoDecoder::HrReadHeader (0x18005c790),
@@ -725,6 +769,8 @@ DecodedImage decode_ico(const std::uint8_t* data, std::size_t size) {
     item.color_count = e[2];
     item.planes = read_le16(e + 4);
     item.bit_count = read_le16(e + 6);
+    item.directory_planes = item.planes;
+    item.directory_bit_count = item.bit_count;
     item.bytes_in_res = read_le32(e + 8);
     item.image_offset = read_le32(e + 12);
     if (item.image_offset >= size ||
@@ -749,13 +795,32 @@ DecodedImage decode_ico(const std::uint8_t* data, std::size_t size) {
     std::int32_t bi_h = read_le32s(res + 8);
     std::uint16_t bi_planes = read_le16(res + 12);
     std::uint16_t bi_bpp = read_le16(res + 14);
-    if (bi_w > 0 && bi_h > 0) {
+    const std::uint32_t bi_compression = read_le32(res + 16);
+    const std::uint32_t bi_clr_used = read_le32(res + 32);
+    std::uint32_t directory_size = 0;
+    std::uint32_t header_size = 0;
+    const bool directory_valid = calculate_icon_data_size(
+        item.width, item.height, item.directory_bit_count, item.directory_planes,
+        item.color_count, bi_compression, &directory_size);
+    const bool header_valid = calculate_icon_data_size(
+        bi_w, bi_h / 2, bi_bpp, bi_planes, bi_clr_used, bi_compression,
+        &header_size);
+    const std::uint32_t available = item.bytes_in_res - 40;
+    if (directory_valid && directory_size <= available) {
+      item.repair_dib_from_directory =
+          !header_valid || header_size > available || directory_size > header_size;
+    }
+    if (directory_valid && header_valid && directory_size > available &&
+        header_size > available)
+      continue;
+    if (!item.repair_dib_from_directory && bi_w > 0 && bi_h > 0) {
       item.width = bi_w;
       item.height = bi_h / 2;
       item.bit_count = bi_bpp;
       item.planes = bi_planes;
+      item.color_count = static_cast<std::uint8_t>(bi_clr_used);
     }
-    if (item.color_count == 16 && item.bit_count == 0) item.bit_count = 4;
+    if (item.color_count == 16) item.bit_count = 4;
     if (item.planes > 4) continue;
     if (item.planes != 0) item.bit_count *= item.planes;
     if (item.bit_count != 1 && item.bit_count != 4 && item.bit_count != 8 &&
@@ -793,7 +858,13 @@ DecodedImage decode_ico(const std::uint8_t* data, std::size_t size) {
 
     // Build a synthetic BMP-without-file-header DIB decode and apply 1bpp AND mask.
     std::vector<std::uint8_t> dib(res, res + best.bytes_in_res);
-    // Ensure biBitCount matches validated descriptor if needed.
+    if (best.repair_dib_from_directory) {
+      write_le32(dib.data() + 4, static_cast<std::uint32_t>(best.width));
+      write_le32(dib.data() + 8, static_cast<std::uint32_t>(best.height * 2));
+      write_le16(dib.data() + 12, best.directory_planes);
+      write_le16(dib.data() + 14, best.directory_bit_count);
+      write_le32(dib.data() + 32, static_cast<std::uint32_t>(best.color_count));
+    }
     DecodedImage dib_img = decode_bmp_internal(
         dib.data(), dib.size(), /*require_file_header=*/false,
         /*double_height_ico=*/true);
@@ -802,7 +873,7 @@ DecodedImage decode_ico(const std::uint8_t* data, std::size_t size) {
     // CGpIcoDecoder::HrPrepareIcon checks whether a 32bpp icon actually uses
     // non-zero alpha (HrCheckAlphaIcon). If not, apply the 1bpp AND mask.
     bool has_nonzero_alpha = false;
-    if (best.bit_count == 32) {
+    if (read_le16(dib.data() + 14) == 32) {
       for (std::uint32_t px : dib_img.pixels) {
         if (((px >> 24) & 0xFFu) != 0) {
           has_nonzero_alpha = true;

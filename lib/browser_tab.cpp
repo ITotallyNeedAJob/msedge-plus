@@ -145,7 +145,7 @@ BrowserTab::BrowserTab(BrowserOptions options) : options_(std::move(options)) {
 }
 
 bool BrowserTab::load(const std::string& target, const std::string& method,
-                      const std::string& body) {
+                      const std::string& body, bool force_revalidation) {
   error_.clear();
   const bool post = method == "POST";
   if (target.empty()) {
@@ -181,7 +181,8 @@ bool BrowserTab::load(const std::string& target, const std::string& method,
                                            "application/x-www-form-urlencoded"});
     request.allow_file = local;
     request.allow_network = remote;
-    request.use_cache = false;
+    request.use_cache = method == "GET";
+    request.force_revalidation = force_revalidation;
     request.max_bytes = 8u * 1024u * 1024u;
     request.connect_timeout_ms = 3000;
     request.timeout_ms = 5000;
@@ -288,7 +289,7 @@ bool BrowserTab::forward() {
 }
 
 bool BrowserTab::reload() {
-  return !url_.empty() && load(url_);
+  return !url_.empty() && load(url_, "GET", {}, true);
 }
 
 bool BrowserTab::render_isolated(const NetResponse& document) {

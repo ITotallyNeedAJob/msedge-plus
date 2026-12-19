@@ -2403,6 +2403,25 @@ void test_renderer_and_page() {
     CHECK(link_result.pixels[0] == 0xFF0000FFu);
     std::remove("/tmp/edgehtml_link_test.css");
   }
+  {
+    std::ofstream child("/tmp/edgehtml_import_child.css", std::ios::binary);
+    child << "body { background: #0000ff; }\n";
+    child.close();
+    std::ofstream main("/tmp/edgehtml_import_main.css", std::ios::binary);
+    main << "@import \"edgehtml_import_child.css\";\n"
+            "body { margin: 0; }\n";
+    main.close();
+    PageOptions imported = options;
+    imported.base_directory = "/tmp";
+    imported.load_local_stylesheets = true;
+    auto import_result = render_html_to_page(
+        u"<html><head><link rel=\"stylesheet\" href=\"edgehtml_import_main.css\">"
+        u"</head><body>hi</body></html>",
+        imported);
+    CHECK(!import_result.pixels.empty() && import_result.pixels[0] == 0xFF0000FFu);
+    std::remove("/tmp/edgehtml_import_main.css");
+    std::remove("/tmp/edgehtml_import_child.css");
+  }
 }
 
 void test_page_resources() {
@@ -2440,6 +2459,18 @@ void test_page_resources() {
   CHECK(bitmap.valid() && bitmap.pixels[0] == 0xFFFF0000u);
   CHECK(sniff_mime_from_data(bmp) == "image/bmp");
 
+  CHECK(sniff_mime_from_data(std::string("RIFF\0\0\0\0WAVE", 12)) == "audio/wav");
+  CHECK(sniff_mime_from_data(std::string(".snd")) == "audio/basic");
+  std::string aiff = "FORM";
+  aiff.append(4, '\0');
+  aiff += "AIFF";
+  CHECK(sniff_mime_from_data(aiff) == "audio/x-aiff");
+  CHECK(sniff_mime_from_data(std::string("\x00\x00\x01\xB3", 4)) == "video/mpeg");
+  CHECK(sniff_mime_from_data(std::string("\xCA\xFE\xBA\xBE", 4)) == "application/java");
+  CHECK(sniff_mime_from_data(std::string("\x1F\x9D", 2)) == "application/x-compressed");
+  CHECK(sniff_mime_from_data(std::string("\x1F\x8B", 2)) == "application/x-gzip-compressed");
+  CHECK(sniff_mime_from_data(std::string("MThd")) == "audio/mid");
+
   std::string icon(70, '\0');
   icon[2] = 1; icon[4] = 1; icon[6] = 1; icon[7] = 1;
   icon[10] = 1; icon[12] = 32; icon[14] = 48; icon[18] = 22;
@@ -2447,9 +2478,50 @@ void test_page_resources() {
   icon[64] = static_cast<char>(255); icon[65] = static_cast<char>(128);
   auto ico = decode_image(icon);
   CHECK(ico.valid() && ico.has_alpha && ico.pixels[0] == 0x80FF0000u);
+  {
+    std::string truecolor = icon;
+    truecolor[54] = 1;  // biClrUsed must not shift a truecolor ICO pixel array.
+    auto decoded = decode_image(truecolor);
+    CHECK(decoded.valid() && !decoded.pixels.empty() &&
+          decoded.pixels[0] == 0x80FF0000u);
+  }
   icon[65] = 0; icon[66] = static_cast<char>(128);
   ico = decode_image(icon);
   CHECK(ico.valid() && ico.has_alpha && (ico.pixels[0] >> 24) == 0u);
+
+  {
+    constexpr std::uint32_t bytes_in_res = 1128;
+    std::string repaired(22 + bytes_in_res, '\0');
+    auto put16 = [&](std::size_t offset, std::uint16_t value) {
+      repaired[offset] = static_cast<char>(value & 0xFFu);
+      repaired[offset + 1] = static_cast<char>(value >> 8);
+    };
+    auto put32 = [&](std::size_t offset, std::uint32_t value) {
+      for (int i = 0; i < 4; ++i)
+        repaired[offset + i] = static_cast<char>((value >> (i * 8)) & 0xFFu);
+    };
+    repaired[2] = 1;
+    put16(4, 1);
+    repaired[6] = 16;
+    repaired[7] = 16;
+    put16(10, 1);
+    put16(12, 32);
+    put32(14, bytes_in_res);
+    put32(18, 22);
+    put32(22, 40);
+    put32(26, 65536);
+    put32(30, 32);
+    put16(34, 1);
+    put16(36, 0);
+    for (int i = 0; i < 16 * 16; ++i) {
+      repaired[62 + i * 4 + 2] = static_cast<char>(255);
+      repaired[62 + i * 4 + 3] = static_cast<char>(255);
+    }
+    auto repaired_image = decode_image(repaired);
+    CHECK(repaired_image.valid());
+    CHECK(repaired_image.width == 16 && repaired_image.height == 16);
+    CHECK(!repaired_image.pixels.empty() && repaired_image.pixels[0] == 0xFFFF0000u);
+  }
 
 #ifdef EDGEHTML_HAVE_LIBPNG
   const std::string rgba_png = base64_decode(
@@ -2512,6 +2584,46 @@ void test_page_resources() {
   CHECK(std::find(online.pixels.begin(), online.pixels.end(), 0xFF00FF00u) != online.pixels.end());
   CHECK(std::find(online.pixels.begin(), online.pixels.end(), 0xFF0000FFu) != online.pixels.end());
   CHECK(online.layout_root && dump_layout(*online.layout_root).find(u"8.00x4.00") != u16string::npos);
+
+  ResourceFetcher import_fetcher;
+  std::vector<std::string> import_requests;
+  import_fetcher.set_transport([&](const std::string& url,
+                                   const NetRequestOptions&,
+                                   NetResponse* out) {
+    import_requests.push_back(url);
+    out->ok = true;
+    out->final_url = url;
+    out->content_type = url == "https://example.test/root/entry"
+                            ? "text/html"
+                            : "text/css";
+    if (url == "https://example.test/root/entry") {
+      out->body = "<html><head><link rel=stylesheet href='css/main.css'></head>"
+                  "<body>imported</body></html>";
+    } else if (url == "https://example.test/root/css/main.css") {
+      out->body = "@import \"nested/child.css\";"
+                  "@import \"print.css\" print;"
+                  "body { margin: 0; }";
+    } else if (url == "https://example.test/root/css/nested/child.css") {
+      out->body = "@import \"../main.css\";"
+                  "body { background: #0000ff; }";
+    } else {
+      out->ok = false;
+    }
+    return true;
+  });
+  PageOptions import_options;
+  import_options.viewport_width = import_options.viewport_height = 16;
+  import_options.allow_network = true;
+  import_options.load_images = false;
+  auto imported = render_url_to_page("https://example.test/root/entry",
+                                     import_fetcher, import_options);
+  CHECK(imported.error.empty());
+  CHECK(import_requests.size() == 3);
+  CHECK(std::find(import_requests.begin(), import_requests.end(),
+                  "https://example.test/root/css/print.css") ==
+        import_requests.end());
+  CHECK(!imported.pixels.empty() && imported.pixels[0] == 0xFF0000FFu);
+
   auto embedded = render_html_to_page(
       u"<style>body{margin:0}</style><img src='data:,P3%201%201%20255%20255%200%200'>",
       options);
@@ -2929,6 +3041,182 @@ void test_cookie_session() {
   CHECK(private_tab.fetcher().cookie_jar() != shared);
 }
 
+void test_resource_cache() {
+  ResourceFetcher fetcher;
+  int requests = 0;
+  bool saw_conditional = false;
+  fetcher.set_transport([&](const std::string& url, const NetRequestOptions& options,
+                            NetResponse* out) {
+    ++requests;
+    out->final_url = url;
+    out->content_type = "text/plain";
+    std::string etag;
+    for (const auto& header : options.headers)
+      if (header.name == "If-None-Match") etag = header.value;
+    out->headers = {{"Cache-Control", "max-age=60"}, {"ETag", "\"v1\""}};
+    if (!etag.empty()) {
+      saw_conditional = true;
+      out->status_code = 304;
+      return true;
+    }
+    out->ok = true;
+    out->status_code = 200;
+    out->body = "cached-body";
+    return true;
+  });
+  const std::string url = "https://cache.test/item";
+  auto first = fetcher.fetch(url);
+  CHECK(first.ok && !first.from_cache && requests == 1);
+  auto second = fetcher.fetch(url);
+  CHECK(second.ok && second.from_cache && second.body == "cached-body" && requests == 1);
+  NetRequestOptions reload;
+  reload.force_revalidation = true;
+  auto third = fetcher.fetch(url, reload);
+  CHECK(third.ok && third.from_cache && third.body == "cached-body" &&
+        requests == 2 && saw_conditional);
+  auto fourth = fetcher.fetch(url);
+  CHECK(fourth.ok && fourth.from_cache && requests == 2);
+
+  ResourceFetcher no_cache_fetcher;
+  int no_cache_requests = 0;
+  no_cache_fetcher.set_transport([&](const std::string& url,
+                                     const NetRequestOptions& options,
+                                     NetResponse* out) {
+    ++no_cache_requests;
+    out->final_url = url;
+    out->headers = {{"Cache-Control", "no-cache"}, {"ETag", "\"v1\""}};
+    bool conditional = false;
+    for (const auto& header : options.headers)
+      if (header.name == "If-None-Match") conditional = true;
+    if (conditional) {
+      out->status_code = 304;
+    } else {
+      out->ok = true;
+      out->status_code = 200;
+      out->body = "revalidated";
+    }
+    return true;
+  });
+  auto no_cache_first = no_cache_fetcher.fetch("https://cache.test/no-cache");
+  auto no_cache_second = no_cache_fetcher.fetch("https://cache.test/no-cache");
+  auto no_cache_third = no_cache_fetcher.fetch("https://cache.test/no-cache");
+  CHECK(no_cache_first.ok && no_cache_second.ok && no_cache_third.ok);
+  CHECK(no_cache_second.from_cache && no_cache_third.from_cache);
+  CHECK(no_cache_requests == 3);
+
+  ResourceFetcher vary_fetcher;
+  int vary_requests = 0;
+  vary_fetcher.set_transport([&](const std::string& url,
+                                 const NetRequestOptions& options,
+                                 NetResponse* out) {
+    ++vary_requests;
+    std::string accept;
+    for (const auto& header : options.headers)
+      if (header.name == "Accept") accept = header.value;
+    out->ok = true;
+    out->status_code = 200;
+    out->final_url = url;
+    out->body = accept;
+    out->headers = {{"Cache-Control", "max-age=60"}, {"Vary", "Accept"}};
+    return true;
+  });
+  NetRequestOptions plain;
+  plain.headers.push_back({"Accept", "text/plain"});
+  NetRequestOptions json;
+  json.headers.push_back({"Accept", "application/json"});
+  auto plain_first = vary_fetcher.fetch("https://cache.test/vary", plain);
+  auto json_first = vary_fetcher.fetch("https://cache.test/vary", json);
+  auto plain_second = vary_fetcher.fetch("https://cache.test/vary", plain);
+  CHECK(plain_first.body == "text/plain" && json_first.body == "application/json");
+  CHECK(plain_second.from_cache && plain_second.body == "text/plain");
+  CHECK(vary_requests == 2);
+
+  ResourceFetcher credential_fetcher;
+  int credential_requests = 0;
+  credential_fetcher.set_transport([&](const std::string& url,
+                                       const NetRequestOptions& options,
+                                       NetResponse* out) {
+    ++credential_requests;
+    std::string cookie;
+    for (const auto& header : options.headers)
+      if (header.name == "Cookie") cookie = header.value;
+    out->ok = true;
+    out->status_code = 200;
+    out->final_url = url;
+    out->body = cookie;
+    out->headers = {{"Cache-Control", "max-age=60"}};
+    return true;
+  });
+  NetRequestOptions cookie_a;
+  cookie_a.headers.push_back({"Cookie", "a=1"});
+  NetRequestOptions cookie_b;
+  cookie_b.headers.push_back({"Cookie", "b=2"});
+  auto credential_a = credential_fetcher.fetch("https://cache.test/private", cookie_a);
+  auto credential_b = credential_fetcher.fetch("https://cache.test/private", cookie_b);
+  auto credential_a_again = credential_fetcher.fetch("https://cache.test/private", cookie_a);
+  CHECK(credential_a.body == "a=1" && credential_b.body == "b=2");
+  CHECK(credential_a_again.from_cache && credential_a_again.body == "a=1");
+  CHECK(credential_requests == 2);
+
+  ResourceFetcher tls_fetcher;
+  int tls_requests = 0;
+  tls_fetcher.set_transport([&](const std::string& url,
+                               const NetRequestOptions& options,
+                               NetResponse* out) {
+    ++tls_requests;
+    out->ok = true;
+    out->status_code = 200;
+    out->final_url = url;
+    out->body = options.verify_tls ? "verified" : "unverified";
+    out->headers = {{"Cache-Control", "max-age=60"}};
+    return true;
+  });
+  NetRequestOptions insecure;
+  insecure.verify_tls = false;
+  CHECK(tls_fetcher.fetch("https://cache.test/tls", insecure).body == "unverified");
+  CHECK(tls_fetcher.fetch("https://cache.test/tls").body == "verified");
+  CHECK(tls_fetcher.fetch("https://cache.test/tls", insecure).body == "unverified");
+  CHECK(tls_requests == 2);
+
+  ResourceFetcher redirect_fetcher;
+  int redirect_requests = 0;
+  redirect_fetcher.set_transport([&](const std::string&,
+                                     const NetRequestOptions&,
+                                     NetResponse* out) {
+    ++redirect_requests;
+    out->ok = true;
+    out->status_code = 200;
+    out->final_url = "https://other.test/final";
+    out->body = "cross-origin";
+    out->headers = {{"Cache-Control", "max-age=60"}};
+    return true;
+  });
+  auto redirect_first = redirect_fetcher.fetch("https://cache.test/redirect");
+  auto redirect_second = redirect_fetcher.fetch("https://cache.test/redirect");
+  CHECK(!redirect_first.from_cache && !redirect_second.from_cache);
+  CHECK(redirect_requests == 2);
+
+  ResourceFetcher bounded_fetcher;
+  int bounded_requests = 0;
+  bounded_fetcher.set_transport([&](const std::string& url,
+                                    const NetRequestOptions&,
+                                    NetResponse* out) {
+    ++bounded_requests;
+    out->ok = true;
+    out->status_code = 200;
+    out->final_url = url;
+    out->body = url;
+    out->headers = {{"Cache-Control", "max-age=60"}};
+    return true;
+  });
+  for (int i = 0; i < 40; ++i)
+    bounded_fetcher.fetch("https://cache.test/bounded/" + std::to_string(i));
+  CHECK(bounded_fetcher.cache_size() == ResourceFetcher::kCacheMaxEntries);
+  const int before_oldest = bounded_requests;
+  bounded_fetcher.fetch("https://cache.test/bounded/0");
+  CHECK(bounded_requests == before_oldest + 1);
+}
+
 void test_browser_navigation() {
   BrowserTab tab;
   tab.resize(300, 150);
@@ -2969,6 +3257,38 @@ void test_browser_navigation() {
   CHECK(tab.forward() && !tab.can_forward());
   CHECK(!tab.navigate("https://example.test/missing"));
   CHECK(tab.url() == "https://example.test/sub/next" && !tab.error().empty());
+}
+
+void test_browser_cache() {
+  BrowserTab tab;
+  int requests = 0;
+  bool saw_conditional = false;
+  const std::string url = "https://cache.test/document";
+  tab.fetcher().set_transport([&](const std::string& request_url,
+                                  const NetRequestOptions& options,
+                                  NetResponse* out) {
+    ++requests;
+    out->final_url = request_url;
+    out->content_type = "text/html";
+    out->headers = {{"Cache-Control", "max-age=60"}, {"ETag", "\"v1\""}};
+    for (const auto& header : options.headers)
+      if (header.name == "If-None-Match") saw_conditional = true;
+    if (saw_conditional) {
+      out->status_code = 304;
+      return true;
+    }
+    out->ok = true;
+    out->status_code = 200;
+    out->body = "<html><body>cached</body></html>";
+    return true;
+  });
+  CHECK(tab.navigate(url));
+  CHECK(tab.navigate(url));
+  CHECK(requests == 1);
+  CHECK(tab.reload());
+  CHECK(requests == 2 && saw_conditional);
+  CHECK(tab.navigate(url));
+  CHECK(requests == 2);
 }
 
 void test_browser_app_worker() {
@@ -3224,8 +3544,10 @@ int main() {
   test_renderer_and_page();
   test_page_resources();
   test_browser_navigation();
+  test_browser_cache();
   test_form_submission();
   test_cookie_session();
+  test_resource_cache();
   test_browser_app_worker();
   test_content_frame_validation();
   test_broker_origin();
