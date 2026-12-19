@@ -1813,6 +1813,17 @@ void test_html_parser() {
         *ps[0]->get_attribute(u"class") == u"x");
   CHECK(ps[0]->text_content() == u"Hello world");
   CHECK(ps[1]->text_content() == u"Second");
+  // Attribute names are case-insensitive on HTML elements but exact on
+  // foreign elements (GetAttributeNode 0x1800D9554 / GetAttributeNodeNSLegacy
+  // 0x1800D95E0).
+  auto attr_doc = parse_html(u"<div ID=main></div><svg data-x=1></svg>");
+  Node* html_el = attr_doc->query_selector(u"div");
+  CHECK(html_el != nullptr && html_el->get_attribute(u"id") != nullptr);
+  Node* svg_el = attr_doc->query_selector(u"svg");
+  CHECK(svg_el != nullptr && svg_el->get_attribute(u"data-x") != nullptr);
+  CHECK(svg_el != nullptr && svg_el->get_attribute(u"DATA-X") == nullptr);
+  CHECK(svg_el != nullptr && !svg_el->remove_attribute(u"DATA-X"));
+  CHECK(svg_el != nullptr && svg_el->remove_attribute(u"data-x"));
   auto cells = doc->query_selector_all(u"table td");
   CHECK(cells.size() == 2);
   CHECK(cells[0]->text_content() == u"1");

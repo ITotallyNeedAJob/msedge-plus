@@ -157,8 +157,13 @@ Node* Node::body_element() const {
 }
 
 const u16string* Node::get_attribute(u16string_view name) const {
+  // EdgeHTML: Tree::Attribute::GetAttributeNode (0x1800D9554) uses the
+  // namespace-aware legacy lookup for non-HTML elements (0x1800D95E0).
+  // HTML attribute names are ASCII case-insensitive; foreign (SVG/MathML)
+  // names are matched exactly.
   for (const DomAttribute& attr : attributes) {
-    if (ieq(attr.name, name)) return &attr.value;
+    if (ns == Namespace::HTML ? ieq(attr.name, name) : attr.name == name)
+      return &attr.value;
   }
   return nullptr;
 }
@@ -170,7 +175,7 @@ bool Node::has_attribute(u16string_view name) const {
 void Node::set_attribute(const u16string& name, const u16string& value) {
   u16string key = (ns == Namespace::HTML) ? lower_str(name) : name;
   for (DomAttribute& attr : attributes) {
-    if (ieq(attr.name, key)) {
+    if (ns == Namespace::HTML ? ieq(attr.name, key) : attr.name == key) {
       attr.value = value;
       return;
     }
@@ -184,7 +189,8 @@ void Node::set_attribute(const u16string& name, const u16string& value) {
 
 bool Node::remove_attribute(u16string_view name) {
   for (std::size_t i = 0; i < attributes.size(); ++i) {
-    if (ieq(attributes[i].name, name)) {
+    if (ns == Namespace::HTML ? ieq(attributes[i].name, name)
+                              : attributes[i].name == name) {
       attributes.erase(attributes.begin() + static_cast<std::ptrdiff_t>(i));
       return true;
     }
