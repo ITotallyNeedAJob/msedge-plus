@@ -223,7 +223,8 @@ bool is_legacy_pseudo_element(const u16string& name) {
          name == u"first-letter";
 }
 
-bool parse_selector_list_cursor(TokenCursor& c, SelectorList* out);
+bool parse_selector_list_cursor(TokenCursor& c, SelectorList* out,
+                                const NamespaceContext* namespaces);
 
 bool parse_attribute_selector(TokenCursor& c, AttributeSelector* out) {
   // Current token is '['.
@@ -342,9 +343,11 @@ bool is_unrecognized_by_edgehtml(u16string_view name) {
          name == u"any-link";
 }
 
-bool parse_compound_cursor(TokenCursor& c, CompoundSelector* out);
+bool parse_compound_cursor(TokenCursor& c, CompoundSelector* out,
+                           const NamespaceContext* namespaces);
 
-bool parse_pseudo(TokenCursor& c, CompoundSelector* out) {
+bool parse_pseudo(TokenCursor& c, CompoundSelector* out,
+                  const NamespaceContext* namespaces) {
   // Current token is ':'.
   ++c.pos;
   if (c.at_end()) return false;
@@ -414,7 +417,7 @@ bool parse_pseudo(TokenCursor& c, CompoundSelector* out) {
           // HandlePseudoSelector (0x18034E2F0) parses exactly one simple
           // selector sequence inside :not(): no comma list, no combinator.
           CompoundSelector compound;
-          if (!parse_compound_cursor(sub, &compound)) return false;
+          if (!parse_compound_cursor(sub, &compound, namespaces)) return false;
           sub.skip_ws();
           if (!sub.at_end()) return false;
           auto list = std::make_shared<SelectorList>();
@@ -425,7 +428,8 @@ bool parse_pseudo(TokenCursor& c, CompoundSelector* out) {
           p.selectors = list;
         } else {
           auto list = std::make_shared<SelectorList>();
-          if (parse_selector_list_cursor(sub, list.get())) p.selectors = list;
+          if (parse_selector_list_cursor(sub, list.get(), namespaces))
+            p.selectors = list;
         }
         break;
       }
@@ -463,47 +467,63 @@ bool parse_pseudo(TokenCursor& c, CompoundSelector* out) {
   return false;
 }
 
-bool parse_compound_cursor(TokenCursor& c, CompoundSelector* out) {
+bool parse_compound_cursor(TokenCursor& c, CompoundSelector* out,
+                           const NamespaceContext* namespaces) {
   *out = CompoundSelector{};
   bool any = false;
   c.skip_ws();
 
   // Optional type selector (with optional namespace prefix: ns|E, *|E, |E).
+  // HandleNamespaceAndElementName (0x1803700D0) resolves the prefix through
+  // the namespace context and applies the default namespace to unprefixed
+  // selectors (universal included).
   if (!c.at_end()) {
     const CssToken& t = c.peek();
+    bool have_name = false;
     if (t.type == CssTokenType::Pipe) {
+      out->namespace_kind = 2;  // |E: no namespace
       ++c.pos;
-      if (!c.at_end() &&
-          (c.peek().type == CssTokenType::Ident ||
-           c.peek().type == CssTokenType::Star)) {
-        if (c.peek().type == CssTokenType::Ident) {
-          out->has_type = true;
-          out->type_name = ascii_lower(c.peek().string);
-        }
-        ++c.pos;
-        any = true;
-      } else {
+      if (c.at_end() || (c.peek().type != CssTokenType::Ident &&
+                         c.peek().type != CssTokenType::Star))
         return false;
-      }
+      have_name = true;
     } else if ((t.type == CssTokenType::Ident ||
                 t.type == CssTokenType::Star) &&
                c.peek(1).type == CssTokenType::Pipe &&
                (c.peek(2).type == CssTokenType::Ident ||
                 c.peek(2).type == CssTokenType::Star)) {
-      if (c.peek(2).type == CssTokenType::Ident) {
-        out->has_type = true;
-        out->type_name = ascii_lower(c.peek(2).string);
+      if (t.type == CssTokenType::Star) {
+        out->namespace_kind = 1;  // *|E
+      } else {
+        out->namespace_kind = 3;  // ns|E
+        out->namespace_prefix = t.string;
       }
-      c.pos += 3;
-      any = true;
-    } else if (t.type == CssTokenType::Ident) {
-      out->has_type = true;
-      out->type_name = ascii_lower(t.string);
+      c.pos += 2;
+      have_name = true;
+    } else if (t.type == CssTokenType::Ident ||
+               t.type == CssTokenType::Star) {
+      have_name = true;
+    }
+    if (have_name) {
+      if (c.peek().type == CssTokenType::Ident) {
+        out->has_type = true;
+        out->type_name = ascii_lower(c.peek().string);
+      }
       ++c.pos;
       any = true;
-    } else if (t.type == CssTokenType::Star) {
-      ++c.pos;  // universal
-      any = true;
+      if (out->namespace_kind == 3) {
+        const u16string* uri =
+            namespaces != nullptr
+                ? namespaces->lookup(out->namespace_prefix)
+                : nullptr;
+        // Undeclared prefix: LookupNamespaceAtomAndURI returns false and the
+        // original parser rejects the selector.
+        if (uri == nullptr) return false;
+        out->namespace_uri = *uri;
+      } else if (out->namespace_kind == 0 && namespaces != nullptr &&
+                 !namespaces->default_uri.empty()) {
+        out->namespace_uri = namespaces->default_uri;
+      }
     }
   }
 
@@ -544,7 +564,7 @@ bool parse_compound_cursor(TokenCursor& c, CompoundSelector* out) {
         any = true;
         continue;
       }
-      if (!parse_pseudo(c, out)) return false;
+      if (!parse_pseudo(c, out, namespaces)) return false;
       any = true;
     } else {
       break;
@@ -553,12 +573,13 @@ bool parse_compound_cursor(TokenCursor& c, CompoundSelector* out) {
   return any;
 }
 
-bool parse_complex_cursor(TokenCursor& c, ComplexSelector* out) {
+bool parse_complex_cursor(TokenCursor& c, ComplexSelector* out,
+                          const NamespaceContext* namespaces) {
   out->parts.clear();
   c.skip_ws();
   if (c.at_end()) return false;
   CompoundSelector first;
-  if (!parse_compound_cursor(c, &first)) return false;
+  if (!parse_compound_cursor(c, &first, namespaces)) return false;
   out->parts.push_back(SelectorPart{std::move(first), SelectorCombinator::None});
 
   while (true) {
@@ -582,19 +603,20 @@ bool parse_complex_cursor(TokenCursor& c, ComplexSelector* out) {
     }
     if (c.at_end() || c.peek().type == CssTokenType::Comma) return false;
     CompoundSelector next;
-    if (!parse_compound_cursor(c, &next)) return false;
+    if (!parse_compound_cursor(c, &next, namespaces)) return false;
     out->parts.push_back(SelectorPart{std::move(next), comb});
   }
   return !out->parts.empty();
 }
 
-bool parse_selector_list_cursor(TokenCursor& c, SelectorList* out) {
+bool parse_selector_list_cursor(TokenCursor& c, SelectorList* out,
+                                const NamespaceContext* namespaces) {
   out->selectors.clear();
   c.skip_ws();
   if (c.at_end()) return false;
   while (true) {
     ComplexSelector sel;
-    if (!parse_complex_cursor(c, &sel)) return false;
+    if (!parse_complex_cursor(c, &sel, namespaces)) return false;
     out->selectors.push_back(std::move(sel));
     c.skip_ws();
     if (!c.at_end() && c.peek().type == CssTokenType::Comma) {
@@ -611,6 +633,12 @@ bool parse_selector_list_cursor(TokenCursor& c, SelectorList* out) {
 // ---- Serialization helpers -------------------------------------------------
 
 void append_compound(const CompoundSelector& c, u16string& out) {
+  if (c.namespace_kind == 1) out += u"*|";
+  else if (c.namespace_kind == 2) out += u"|";
+  else if (c.namespace_kind == 3) {
+    out += c.namespace_prefix;
+    out += u"|";
+  }
   if (c.has_type) {
     out += c.type_name;
   } else if (c.id.empty() && c.classes.empty() && c.attributes.empty() &&
@@ -791,9 +819,43 @@ void parse_keyframes_block(const std::vector<CssToken>& tokens,
   }
 }
 
+void parse_namespace_rule(const std::vector<CssToken>& prelude,
+                          NamespaceContext* out) {
+  std::size_t i = 0;
+  while (i < prelude.size() && prelude[i].type == CssTokenType::Whitespace)
+    ++i;
+  u16string prefix;
+  if (i < prelude.size() && prelude[i].type == CssTokenType::Ident) {
+    prefix = prelude[i].string;
+    ++i;
+    while (i < prelude.size() && prelude[i].type == CssTokenType::Whitespace)
+      ++i;
+  }
+  if (i >= prelude.size()) return;
+  const CssToken& uri = prelude[i];
+  if (uri.type != CssTokenType::Uri && uri.type != CssTokenType::String) return;
+  if (prefix.empty()) {
+    out->default_uri = uri.string;
+    return;
+  }
+  for (auto& entry : out->prefixes) {
+    if (entry.first == prefix) {
+      entry.second = uri.string;
+      return;
+    }
+  }
+  out->prefixes.emplace_back(prefix, uri.string);
+}
+
 void parse_stylesheet_range(const std::vector<CssToken>& tokens,
                             std::size_t begin, std::size_t end,
-                            CssStylesheet* out) {
+                            CssStylesheet* out,
+                            NamespaceContext* inherited = nullptr) {
+  NamespaceContext local;
+  NamespaceContext& namespaces =
+      inherited != nullptr ? *inherited : local;
+  // @namespace is only valid before all other rules except @charset/@import.
+  bool namespace_allowed = inherited == nullptr;
   std::size_t i = begin;
   while (i < end) {
     while (i < end && (tokens[i].type == CssTokenType::Whitespace ||
@@ -852,7 +914,7 @@ void parse_stylesheet_range(const std::vector<CssToken>& tokens,
             rule.name == u"document" || rule.name == u"layer" ||
             rule.name == u"-moz-document") {
           CssStylesheet nested;
-          parse_stylesheet_range(tokens, bstart, bend, &nested);
+          parse_stylesheet_range(tokens, bstart, bend, &nested, &namespaces);
           rule.rules = std::move(nested.rules);
           rule.at_rules = std::move(nested.at_rules);
         } else if (rule.name == u"font-face" || rule.name == u"page" ||
@@ -864,6 +926,11 @@ void parse_stylesheet_range(const std::vector<CssToken>& tokens,
         }
       } else if (i < end && tokens[i].type == CssTokenType::Semicolon) {
         ++i;
+      }
+      if (rule.name == u"namespace") {
+        if (namespace_allowed) parse_namespace_rule(rule.prelude, &namespaces);
+      } else if (rule.name != u"charset" && rule.name != u"import") {
+        namespace_allowed = false;
       }
       out->at_rules.push_back(std::move(rule));
       continue;
@@ -904,7 +971,9 @@ void parse_stylesheet_range(const std::vector<CssToken>& tokens,
       if (i < end && tokens[i].type == CssTokenType::RBrace) ++i;
       SelectorList sels;
       std::vector<CssDeclaration> decls;
-      if (parse_selector_list_tokens(tokens, sstart, send, &sels)) {
+      namespace_allowed = false;
+      if (parse_selector_list_tokens(tokens, sstart, send, &sels,
+                                     &namespaces)) {
         parse_declaration_list(tokens, bstart, bend, &decls);
         CssStyleRule rule;
         rule.selectors = std::move(sels);
@@ -920,6 +989,7 @@ void parse_stylesheet_range(const std::vector<CssToken>& tokens,
       }
     }
   }
+  if (inherited == nullptr) out->namespaces = std::move(local);
 }
 
 // ---- Media query helpers ---------------------------------------------------
@@ -1276,23 +1346,27 @@ u16string SelectorList::to_string() const {
 
 bool parse_selector_list_tokens(const std::vector<CssToken>& tokens,
                                 std::size_t begin, std::size_t end,
-                                SelectorList* out) {
+                                SelectorList* out,
+                                const NamespaceContext* namespaces) {
   if (out == nullptr) return false;
   TokenCursor cursor{tokens, begin, std::min(end, tokens.size())};
-  return parse_selector_list_cursor(cursor, out);
+  return parse_selector_list_cursor(cursor, out, namespaces);
 }
 
-bool parse_selector_list(u16string_view text, SelectorList* out) {
+bool parse_selector_list(u16string_view text, SelectorList* out,
+                         const NamespaceContext* namespaces) {
   if (out == nullptr) return false;
   CssTokenizer tokenizer;
   std::vector<CssToken> tokens = tokenizer.tokenize(text);
-  return parse_selector_list_tokens(tokens, 0, tokens.size(), out);
+  return parse_selector_list_tokens(tokens, 0, tokens.size(), out,
+                                    namespaces);
 }
 
-bool parse_complex_selector(u16string_view text, ComplexSelector* out) {
+bool parse_complex_selector(u16string_view text, ComplexSelector* out,
+                            const NamespaceContext* namespaces) {
   if (out == nullptr) return false;
   SelectorList list;
-  if (!parse_selector_list(text, &list)) return false;
+  if (!parse_selector_list(text, &list, namespaces)) return false;
   if (list.selectors.size() != 1) return false;
   *out = std::move(list.selectors[0]);
   return true;
@@ -1689,9 +1763,24 @@ bool match_complex_from(const ComplexSelector& selector, std::size_t index,
 
 }  // namespace
 
+u16string element_namespace_uri(const Node& element) {
+  switch (element.ns) {
+    case Namespace::SVG: return u"http://www.w3.org/2000/svg";
+    case Namespace::MathML: return u"http://www.w3.org/1998/Math/MathML";
+    default: return u"http://www.w3.org/1999/xhtml";
+  }
+}
+
 bool matches_compound(const CompoundSelector& compound, const Node& element) {
   if (!element.is_element()) return false;
   if (!compound.pseudo_element.empty()) return false;
+  // Namespace component: |E only matches elements in no namespace (none in
+  // an HTML document), and a resolved URI must match the element namespace.
+  if (compound.namespace_kind == 2) return false;
+  if (!compound.namespace_uri.empty() &&
+      element_namespace_uri(element) != compound.namespace_uri) {
+    return false;
+  }
   if (compound.has_type) {
     if (element.ns == Namespace::HTML) {
       if (!equals_ci(element.tag_name, compound.type_name)) return false;

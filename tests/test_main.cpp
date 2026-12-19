@@ -1508,9 +1508,17 @@ void test_css_parser() {
   CHECK(attrs[5].op == AttributeOperator::Suffix);
   CHECK(attrs[6].op == AttributeOperator::Substring);
 
-  CHECK(parse_complex_selector(u"svg|rect", &sel));
+  // A namespace prefix must be declared in the namespace context
+  // (LookupNamespaceAtomAndURI returns false otherwise).
+  NamespaceContext svg_ns;
+  svg_ns.prefixes.emplace_back(u"svg", u"http://www.w3.org/2000/svg");
+  CHECK(!parse_complex_selector(u"svg|rect", &sel));
+  CHECK(parse_complex_selector(u"svg|rect", &sel, &svg_ns));
   CHECK(sel.parts[0].compound.has_type &&
         sel.parts[0].compound.type_name == u"rect");
+  CHECK(sel.parts[0].compound.namespace_kind == 3);
+  CHECK_EQ_U16(sel.parts[0].compound.namespace_uri,
+               u"http://www.w3.org/2000/svg");
   CHECK(parse_complex_selector(u"*|*", &sel));
   CHECK(!sel.parts[0].compound.has_type);
   CHECK(parse_complex_selector(u"*", &sel));
@@ -2463,6 +2471,50 @@ void test_style_cascade() {
   CHECK(near(ds->color.r, 0.50196f) && near(ds->color.b, 0.50196f));  // purple
   // Author !important beats inline normal width.
   CHECK(ds->width.unit == Length::Unit::Px && near(ds->width.value, 100.0f));
+
+  // @namespace: the default namespace applies to unprefixed type selectors,
+  // prefixes resolve through the context, and *| / | select any / no
+  // namespace. A late @namespace is ignored.
+  auto ns_doc = parse_html(
+      u"<html><head><style>"
+      u"@namespace svg url(http://www.w3.org/2000/svg);"
+      u"@namespace url(http://www.w3.org/1999/xhtml);"
+      u"svg|a { color: red; }"
+      u"a { color: green; }"
+      u"*|a { background-color: blue; }"
+      u"|a { padding-left: 7px; }"
+      u"</style></head><body><a id=ha href=x>h</a>"
+      u"<svg><a id=sa></a></svg></body></html>");
+  StyleEngine ns_engine(ctx);
+  ns_engine.add_stylesheet_text(
+      ns_doc->query_selector(u"style")->text_content());
+  ns_engine.compute(ns_doc.get());
+  const ComputedStyle* ha =
+      ns_engine.style_for(ns_doc->get_element_by_id(u"ha"));
+  const ComputedStyle* sa =
+      ns_engine.style_for(ns_doc->get_element_by_id(u"sa"));
+  CHECK(ha != nullptr && sa != nullptr);
+  // HTML <a> takes the default (XHTML) namespace rule, SVG <a> the svg| rule.
+  CHECK(near(ha->color.g, 128 / 255.0f) && near(ha->color.r, 0.0f));
+  CHECK(near(sa->color.r, 1.0f) && near(sa->color.g, 0.0f));
+  // *|a matches both namespaces.
+  CHECK(near(ha->background_color.b, 1.0f));
+  CHECK(near(sa->background_color.b, 1.0f));
+  // |a matches no element in an HTML document.
+  CHECK(near(ha->padding[3].value, 0.0f));
+  // A namespace declaration after a style rule has no effect.
+  auto late_ns_doc = parse_html(
+      u"<html><head><style>p { color: green; }"
+      u"@namespace late url(http://www.w3.org/2000/svg);"
+      u"late|p { color: red; }</style></head><body><p id=lp>x</p></body></html>");
+  StyleEngine late_engine(ctx);
+  late_engine.add_stylesheet_text(
+      late_ns_doc->query_selector(u"style")->text_content());
+  late_engine.compute(late_ns_doc.get());
+  const ComputedStyle* lp =
+      late_engine.style_for(late_ns_doc->get_element_by_id(u"lp"));
+  CHECK(lp != nullptr && near(lp->color.g, 128 / 255.0f) &&
+        near(lp->color.r, 0.0f));
 
   // Shorthands, units, colors and font shorthand.
   auto doc3 = parse_html(

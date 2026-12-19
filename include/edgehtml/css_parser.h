@@ -127,9 +127,28 @@ struct AttributeSelector {
   u16string namespace_prefix;
 };
 
+// Namespace declarations from @namespace rules (CSS Namespaces).
+struct NamespaceContext {
+  u16string default_uri;
+  std::vector<std::pair<u16string, u16string>> prefixes;  // prefix -> URI
+
+  const u16string* lookup(const u16string& prefix) const {
+    for (const auto& entry : prefixes) {
+      if (entry.first == prefix) return &entry.second;
+    }
+    return nullptr;
+  }
+};
+
 struct CompoundSelector {
   bool has_type = false;
   u16string type_name;  // lowercased type selector; empty with has_type=false is universal
+  // Namespace component of the type selector: 0 = none written, 1 = any
+  // (*|), 2 = no namespace (|), 3 = a specific prefix (ns|). namespace_uri
+  // holds the resolved URI (or the default namespace for kind 0).
+  int namespace_kind = 0;
+  u16string namespace_prefix;
+  u16string namespace_uri;
   u16string id;
   std::vector<u16string> classes;
   std::vector<AttributeSelector> attributes;
@@ -166,14 +185,18 @@ struct SelectorList {
 
 // ---- Parsing ---------------------------------------------------------------
 
-// Parses a selector list from CSS text.
-bool parse_selector_list(u16string_view text, SelectorList* out);
-bool parse_complex_selector(u16string_view text, ComplexSelector* out);
+// Parses a selector list from CSS text. When a namespace context is given,
+// @namespace-style prefixes and the default namespace are resolved.
+bool parse_selector_list(u16string_view text, SelectorList* out,
+                         const NamespaceContext* namespaces = nullptr);
+bool parse_complex_selector(u16string_view text, ComplexSelector* out,
+                            const NamespaceContext* namespaces = nullptr);
 
 // Parses a selector list from an existing token slice [begin, end).
 bool parse_selector_list_tokens(const std::vector<CssToken>& tokens,
                                 std::size_t begin, std::size_t end,
-                                SelectorList* out);
+                                SelectorList* out,
+                                const NamespaceContext* namespaces = nullptr);
 
 // Parses `an+b` / `odd` / `even` syntax.
 bool parse_nth_expression(u16string_view text, int* a, int* b);
@@ -234,6 +257,7 @@ struct CssAtRule {
 struct CssStylesheet {
   std::vector<CssStyleRule> rules;
   std::vector<CssAtRule> at_rules;
+  NamespaceContext namespaces;
 };
 
 CssStylesheet parse_stylesheet(u16string_view css);

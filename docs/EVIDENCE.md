@@ -48,7 +48,7 @@ implementation they declare.
 | `lib/font.cpp` | PARTIAL | DLL: `CDXRenderTarget::SnapGlyphRunBaseline` (`0x1800626a0`) identity-transform case, §13. Rest: portable 5x7 bitmap font and metrics. |
 | `lib/system_fonts.cpp` | SPEC-ONLY | Linux Fontconfig/HarfBuzz/FreeType backends; §13 states no DirectWrite or Uniscribe internals were reconstructed. |
 | `lib/command_line.cpp` | SPEC-ONLY | CLI glue; no EdgeHTML function is mapped to it in this ledger. |
-| `lib/css_parser.cpp` | PARTIAL | DLL: attribute-selector value grammar and absence of Selectors 4 case flags from `HandleAttributeSelector` (`0x180437890`, §34); `:nth-*()` grammar from `CNthSelectorPart::LoadParam` (`0x1804695C0`, §35); property-name and `!important` rules from `ParseOneDeclaration`/`ParseOneValueCore` (`0x18036D7A0`/`0x18036E0F0`, §36); `:lang()` duplicate/list rules from `HandleLangPseudoSelector` (`0x1804F39E8`, §41); single-simple-selector `:not()` grammar from `HandlePseudoSelector` (`0x18034E2F0`, §65); `:hover`/`:active`/`:checked`-only rule after pseudo-elements from `HandleSimpleSelectorSequenceAfterPseudoElement` (`0x1804E05B0`, §42); `@keyframes` selector lists from `ParseKeyframeSelector` (`0x18041BDD0`, §43); pseudo-name set from `AddPseudoFromPartMap` (`0x18034E950`, §44); `:read-write`/`:read-only` matching from `CWritableSelectorPart` (`0x18084E30C`, §46); `:required`/`:optional` matching from `CSite::MatchRequiredOrOptionalSelector` (`0x1808C6030`, §48); `:valid`/`:invalid` candidate and value-missing rules from `CSite::DoValidation` (`0x180086D18`, §49); value extraction and minlength from `GetValueForValidation`/`GetMinLength` (`0x180085F00`/`0x180BC1D80`, §50); numeric min/max/step constraints from `ValidateNumericConstraints` (`0x1800D2900`, §51); email type mismatch from `ValidateEmail` (`0x1802E099C`, §52); `contenteditable` inheritance from `ContentEditabilityFromAttribute` (`0x180476AD4`, §53). Rest: portable selector/declaration/stylesheet parser layered on the RE-VERIFIED tokenizer (§9.4). |
+| `lib/css_parser.cpp` | PARTIAL | DLL: attribute-selector value grammar and absence of Selectors 4 case flags from `HandleAttributeSelector` (`0x180437890`, §34); `:nth-*()` grammar from `CNthSelectorPart::LoadParam` (`0x1804695C0`, §35); property-name and `!important` rules from `ParseOneDeclaration`/`ParseOneValueCore` (`0x18036D7A0`/`0x18036E0F0`, §36); `:lang()` duplicate/list rules from `HandleLangPseudoSelector` (`0x1804F39E8`, §41); single-simple-selector `:not()` grammar from `HandlePseudoSelector` (`0x18034E2F0`, §65); `:hover`/`:active`/`:checked`-only rule after pseudo-elements from `HandleSimpleSelectorSequenceAfterPseudoElement` (`0x1804E05B0`, §42); `@keyframes` selector lists from `ParseKeyframeSelector` (`0x18041BDD0`, §43); pseudo-name set from `AddPseudoFromPartMap` (`0x18034E950`, §44); `:read-write`/`:read-only` matching from `CWritableSelectorPart` (`0x18084E30C`, §46); `:required`/`:optional` matching from `CSite::MatchRequiredOrOptionalSelector` (`0x1808C6030`, §48); `:valid`/`:invalid` candidate and value-missing rules from `CSite::DoValidation` (`0x180086D18`, §49); value extraction and minlength from `GetValueForValidation`/`GetMinLength` (`0x180085F00`/`0x180BC1D80`, §50); numeric min/max/step constraints from `ValidateNumericConstraints` (`0x1800D2900`, §51); email type mismatch from `ValidateEmail` (`0x1802E099C`, §52); `contenteditable` inheritance from `ContentEditabilityFromAttribute` (`0x180476AD4`, §53); type-selector namespace resolution from `HandleNamespaceAndElementName`/`LookupNamespaceAtomAndURI` (`0x1803700D0`/`0x180843E80`, §69). Rest: portable selector/declaration/stylesheet parser layered on the RE-VERIFIED tokenizer (§9.4). |
 | `lib/dom.cpp` | PARTIAL | DLL: namespace-aware attribute name matching from `GetAttributeNode`/`GetAttributeNodeNSLegacy` (`0x1800D9554`/`0x1800D95E0`, §45); comment-skipping `textContent` from `GetTextContent` (`0x180140800`, §57) and the non-empty-only setter from `SetTextContent` (`0x180115CB0`, §58). Rest: portable DOM per the HTML specification (§9.5). |
 | `lib/html_parser.cpp` | PARTIAL | DLL: DOCTYPE classification from §33 (`CMarkupVersion` predicates at `0x1804D7E20`/`0x1804D7D98`, quirky IDs from `0x18041C460`); `<a>`/`<form>` start-tag rules from `StartAnchor`/`HandleStartForm` (`0x18018E610`/`0x18018AE60`, §37); adoption-agency inner-loop cap and foster decision from `AdoptionAgencyAlgorithm` (`0x18018E770`, §38); end-tag paths for `</br>`/`</body>`/`</html>` (`0x18031EF60`/`0x1804C66A0`/`0x18031CA90`, §39); form end-tag pop rule from `EndFormToken` (`0x18018EF50`, §60); out-of-scope error from `CloseUpToTargetWithScope` (`0x1804C13D0`, §62). Rest: portable HTML5 tree constructor (§9.5). |
 | `lib/style.cpp` | PARTIAL | DLL: `var()` deferred-validation rule and custom-property registration from `ParseOneValueCore`/`ParseOneDeclaration` (`0x18036E0F0`/`0x18036D7A0`, §40); CSS-wide keyword recognition from `ParseValueFromCharactersNative` (`0x18036BBA0`, §59); legacy comma-only color function grammar from `TryConsumeColorFunction` (`0x18036A3F0`, §66). Rest: portable cascade (§9.6); consumes `CColorValue`, which is RE-VERIFIED. |
@@ -2410,3 +2410,38 @@ forms including a value match.
 
 Not ported: `@namespace` declarations and URI-based prefix resolution
 (prefixes are compared literally).
+
+## 69. `@namespace` and type-selector namespace resolution
+
+Target: `edgehtml.dll` 11.00.17763.9623 (same SHA-256 as §9). Reused database:
+`../source-material/ida/work/edgehtml.i64`. Dump:
+`../source-material/ida/work/edgehtml.namespace.pseudocode.txt`.
+
+| Function | Address | Reconstruction |
+|---|---|---|
+| `CssSelectorParser::HandleNamespaceAndElementName` | `0x1803700D0` | `parse_compound_cursor` namespace component in `lib/css_parser.cpp` |
+| `CssSelectorParser::LookupNamespaceAtomAndURI` | `0x180843E80` | prefix lookup through `NamespaceContext` |
+
+Recovered:
+
+* The type selector accepts `name`, `*`, `ns|name`, `ns|*`, `*|name` and
+  `|name`. The prefix is converted to an atom and resolved with
+  `CStyleSheetNamespaceContext::FindNamespaceFromPrefix`; an undeclared prefix
+  makes the selector invalid.
+* With a namespace context and no prefix, the default namespace is applied
+  (universal selector included): `SetElementNameNS` receives the default
+  namespace. `*|` calls `SetElementNameAllNamespaces`; `|` resolves to the
+  empty prefix.
+* Without any namespace context, unprefixed names are resolved against the
+  known HTML/SVG/MathML tag tables and carry no namespace constraint.
+
+Ported: `NamespaceContext` (default URI + prefix map) is collected from
+`@namespace` rules (optional prefix, `url()` or string URI); prefixes and the
+default namespace are resolved while parsing type selectors and stored on
+`CompoundSelector`; matching compares against the element namespace URI
+(XHTML/SVG/MathML); `@namespace` after any other rule except `@charset`/`@import`
+is ignored; serialization round-trips the prefix. Tests cover prefix/default/
+`*|`/`|` matching in a real stylesheet and the late-`@namespace` case.
+
+Not ported: namespace URI resolution for attribute selectors (their prefix is
+still compared literally), and the full known-tag table.
