@@ -2386,3 +2386,45 @@ element. Tests check `viewBox` and `preserveAspectRatio` on an `<svg>` element
 and that the lowercase forms no longer match.
 
 Not covered: namespaced attributes (`xlink:href`, `xml:lang`, `xmlns`).
+
+## 68. Namespace-qualified attribute selectors
+
+Target: `edgehtml.dll` 11.00.17763.9623 (same SHA-256 as §9). Reused database:
+`../source-material/ida/work/edgehtml.i64`. Dump:
+`../source-material/ida/work/edgehtml.css-selectors.pseudocode.txt`.
+
+| Function | Address | Reconstruction |
+|---|---|---|
+| `CssSelectorParser::HandleAttributeSelector` | `0x180437890` | namespace parsing and matching in `lib/css_parser.cpp` |
+
+Recovered: after `[`, the parser accepts an optional namespace component:
+`|` (no namespace), `*` `|` (any namespace), or an identifier `|` (a prefix
+resolved through `LookupNamespaceAtomAndURI` against the namespace context).
+The element name follows.
+
+Ported: `AttributeSelector` stores `namespace_kind`/`namespace_prefix`;
+matching splits the DOM attribute name on `:` and applies the namespace rule
+(`[attr]` and `[|attr]` require no prefix, `[*|attr]` accepts any, `[ns|attr]`
+compares the prefix); serialization round-trips the prefix. Tests cover all
+forms including a value match.
+
+Not ported: `@namespace` declarations and URI-based prefix resolution
+(prefixes are compared literally).
+
+## 68. Namespace-qualified attribute selectors
+
+Target: `edgehtml.dll` 11.00.17763.9623 (same SHA-256 as §9). Reused database:
+`../source-material/ida/work/edgehtml.i64`. Dump:
+`../source-material/ida/work/edgehtml.css-selectors.pseudocode.txt`.
+
+`HandleAttributeSelector` (`0x180437890`, §34) resolves a namespace prefix
+through `GetNamespaceAndLocalName` / `LookupNamespaceAtomAndURI` before building
+the attribute part.
+
+Ported: `[ns|attr]`, `[*|attr]` and `[|attr]` are now parsed, serialized and
+matched. `[attr]` and `[|attr]` match attributes without a prefix, `[*|attr]`
+matches any namespace, and `[ns|attr]` matches the literal prefix (`MSEdge+` has
+no `@namespace` support, so prefixes are not resolved to URIs). Tests cover
+parsing/serialization and matching against `href` / `xlink:href`.
+
+Not ported: namespace URI resolution from `@namespace` rules.

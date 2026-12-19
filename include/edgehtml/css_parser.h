@@ -121,6 +121,10 @@ struct AttributeSelector {
   AttributeOperator op = AttributeOperator::Exists;
   u16string value;
   bool case_insensitive = false;
+  // Attribute namespace: 0 = none, 1 = any (*|), 2 = no namespace (|),
+  // 3 = a specific prefix (ns|).
+  int namespace_kind = 0;
+  u16string namespace_prefix;
 };
 
 struct CompoundSelector {

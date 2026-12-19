@@ -1464,6 +1464,23 @@ void test_css_parser() {
   SelectorList edge_attrs;
   CHECK(parse_selector_list(u"[a=b]", &edge_attrs));
   CHECK(parse_selector_list(u"[a=\"b\"]", &edge_attrs));
+  // Namespace-qualified attribute selectors.
+  SelectorList ns_attrs;
+  CHECK(parse_selector_list(u"[xlink|href]", &ns_attrs));
+  CHECK(parse_selector_list(u"[*|href]", &ns_attrs));
+  CHECK(parse_selector_list(u"[|href]", &ns_attrs));
+  CHECK_EQ_U16(ns_attrs.selectors[0]
+                   .parts[0]
+                   .compound.attributes[0]
+                   .namespace_prefix,
+               u"");
+  CHECK(parse_selector_list(u"[xlink|href]", &ns_attrs));
+  CHECK_EQ_U16(ns_attrs.selectors[0]
+                   .parts[0]
+                   .compound.attributes[0]
+                   .namespace_prefix,
+               u"xlink");
+  CHECK_EQ_U16(ns_attrs.selectors[0].to_string(), u"[xlink|href]");
   CHECK(!parse_selector_list(u"[a=b i]", &edge_attrs));
   CHECK(!parse_selector_list(u"[a=b s]", &edge_attrs));
   CHECK(!parse_selector_list(u"[a=123]", &edge_attrs));
@@ -1770,6 +1787,16 @@ void test_css_parser() {
   CHECK(!matches(u"a[data=\"FOO BAR\" i]", link_p));
   CHECK(!matches(u"a[data=\"FOO BAR\"]", link_p));
   CHECK(matches(u"a[DATA]", link_p));
+  // Namespace-qualified attribute selectors.
+  auto ns_doc = parse_html(u"<a id=lnk href='/x' xlink:href='/y'></a>");
+  Node* ns_a = ns_doc->get_element_by_id(u"lnk");
+  CHECK(ns_a != nullptr);
+  CHECK(matches(u"a[href]", ns_a));
+  CHECK(matches(u"a[*|href]", ns_a));
+  CHECK(matches(u"a[|href]", ns_a));
+  CHECK(matches(u"a[xlink|href]", ns_a));
+  CHECK(matches(u"a[xlink|href='/y']", ns_a));
+  CHECK(!matches(u"a[other|href]", ns_a));
   CHECK(matches(u"a:lang(en)", link_p));
   CHECK(!matches(u"a:lang(fr)", link_p));
   // EdgeHTML keeps a comma-separated :lang() range list, and rejects a

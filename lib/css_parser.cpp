@@ -229,6 +229,21 @@ bool parse_attribute_selector(TokenCursor& c, AttributeSelector* out) {
   // Current token is '['.
   ++c.pos;
   c.skip_ws();
+  // Optional namespace prefix (HandleAttributeSelector 0x180437890).
+  if (!c.at_end() && c.peek().type == CssTokenType::Pipe) {
+    out->namespace_kind = 2;
+    ++c.pos;
+  } else if (!c.at_end() && c.peek().type == CssTokenType::Star &&
+             c.peek(1).type == CssTokenType::Pipe) {
+    out->namespace_kind = 1;
+    c.pos += 2;
+  } else if (!c.at_end() && c.peek().type == CssTokenType::Ident &&
+             c.peek(1).type == CssTokenType::Pipe) {
+    out->namespace_kind = 3;
+    out->namespace_prefix = ascii_lower(c.peek().string);
+    c.pos += 2;
+  }
+  c.skip_ws();
   if (c.at_end() || c.peek().type != CssTokenType::Ident) return false;
   out->name = ascii_lower(c.peek().string);
   ++c.pos;
@@ -612,6 +627,9 @@ void append_compound(const CompoundSelector& c, u16string& out) {
   }
   for (const AttributeSelector& a : c.attributes) {
     out += u"[";
+    if (a.namespace_kind == 1) out += u"*|";
+    else if (a.namespace_kind == 2) out += u"|";
+    else if (a.namespace_kind == 3) out += a.namespace_prefix + u"|";
     out += a.name;
     switch (a.op) {
       case AttributeOperator::Exists: break;
@@ -1689,7 +1707,22 @@ bool matches_compound(const CompoundSelector& compound, const Node& element) {
     if (!element.has_class(cls)) return false;
   }
   for (const AttributeSelector& attr : compound.attributes) {
-    const u16string* value = element.get_attribute(attr.name);
+    const u16string* value = nullptr;
+    for (const DomAttribute& dom_attr : element.attributes) {
+      u16string prefix, local = dom_attr.name;
+      const std::size_t colon = local.find(u':');
+      if (colon != u16string::npos) {
+        prefix = local.substr(0, colon);
+        local = local.substr(colon + 1);
+      }
+      if (!equals_ci(local, attr.name)) continue;
+      if (attr.namespace_kind == 0 && !prefix.empty()) continue;
+      if (attr.namespace_kind == 2 && !prefix.empty()) continue;
+      if (attr.namespace_kind == 3 && !equals_ci(prefix, attr.namespace_prefix))
+        continue;
+      value = &dom_attr.value;
+      break;
+    }
     if (value == nullptr) return false;
     if (attr.op == AttributeOperator::Exists) continue;
     if (!attribute_value_matches(attr, *value)) return false;
