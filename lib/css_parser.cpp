@@ -592,6 +592,105 @@ bool is_valid_property_name(u16string_view name) {
   return all_ok;
 }
 
+// Ported from CssParser::ParseKeyframeSelector (0x18041BDD0): a comma
+// separated list of `from`, `to` or percentages (plain numbers only when the
+// caller allows them). A leading/trailing/double comma and any other token
+// invalidate the list.
+bool parse_keyframe_selector_list(const std::vector<CssToken>& tokens,
+                                  std::size_t begin, std::size_t end,
+                                  bool allow_numbers,
+                                  std::vector<float>* out) {
+  TokenCursor c{tokens, begin, end};
+  bool negative = false;
+  bool expecting = true;
+  while (true) {
+    c.skip_ws();
+    if (c.at_end()) break;
+    const CssToken& t = c.peek();
+    if (t.type == CssTokenType::Comma) {
+      if (!expecting) {
+        expecting = true;
+        ++c.pos;
+        continue;
+      }
+      break;
+    }
+    if (t.type == CssTokenType::Ident && expecting) {
+      if (negative) return false;
+      const u16string name = ascii_lower(t.string);
+      if (name == u"from") {
+        out->push_back(0.0f);
+      } else if (name == u"to") {
+        out->push_back(1.0f);
+      } else {
+        return false;
+      }
+      negative = false;
+      expecting = false;
+      ++c.pos;
+      continue;
+    }
+    if (allow_numbers && t.type == CssTokenType::Number && expecting) {
+      double v = t.get_numeric_double();
+      if (negative) v = -v;
+      out->push_back(static_cast<float>(v));
+      negative = false;
+      expecting = false;
+      ++c.pos;
+      continue;
+    }
+    if (t.type == CssTokenType::Percentage && expecting) {
+      double v = t.get_numeric_double() / 100.0;
+      if (negative) v = -v;
+      out->push_back(static_cast<float>(v));
+      negative = false;
+      expecting = false;
+      ++c.pos;
+      continue;
+    }
+    if (t.type == CssTokenType::Minus && expecting) {
+      if (negative) return false;
+      negative = true;
+      ++c.pos;
+      continue;
+    }
+    break;
+  }
+  return !expecting;
+}
+
+void parse_keyframes_block(const std::vector<CssToken>& tokens,
+                           std::size_t begin, std::size_t end,
+                           std::vector<CssKeyframeRule>* out) {
+  std::size_t i = begin;
+  while (i < end) {
+    while (i < end && tokens[i].type == CssTokenType::Whitespace) ++i;
+    if (i >= end || tokens[i].type == CssTokenType::EndOfFile) break;
+    std::size_t brace = i;
+    while (brace < end && tokens[brace].type != CssTokenType::LBrace &&
+           tokens[brace].type != CssTokenType::EndOfFile) {
+      ++brace;
+    }
+    if (brace >= end || tokens[brace].type != CssTokenType::LBrace) break;
+    std::size_t block_end = brace + 1;
+    int depth = 1;
+    while (block_end < end && depth > 0) {
+      const CssTokenType type = tokens[block_end].type;
+      if (type == CssTokenType::LBrace) ++depth;
+      else if (type == CssTokenType::RBrace) --depth;
+      ++block_end;
+    }
+    const std::size_t close = depth == 0 ? block_end - 1 : block_end;
+    CssKeyframeRule frame;
+    if (parse_keyframe_selector_list(tokens, i, brace, false,
+                                     &frame.selectors)) {
+      parse_declaration_list(tokens, brace + 1, close, &frame.declarations);
+      out->push_back(std::move(frame));
+    }
+    i = block_end;
+  }
+}
+
 void parse_stylesheet_range(const std::vector<CssToken>& tokens,
                             std::size_t begin, std::size_t end,
                             CssStylesheet* out) {
@@ -659,6 +758,9 @@ void parse_stylesheet_range(const std::vector<CssToken>& tokens,
         } else if (rule.name == u"font-face" || rule.name == u"page" ||
                    rule.name == u"viewport" || rule.name == u"-ms-viewport") {
           parse_declaration_list(tokens, bstart, bend, &rule.declarations);
+        } else if (rule.name == u"keyframes" ||
+                   rule.name == u"-webkit-keyframes") {
+          parse_keyframes_block(tokens, bstart, bend, &rule.keyframes);
         }
       } else if (i < end && tokens[i].type == CssTokenType::Semicolon) {
         ++i;

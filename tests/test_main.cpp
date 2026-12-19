@@ -1609,6 +1609,30 @@ void test_css_parser() {
   auto bang_spaced = parse_declarations(u"color: red ! important");
   CHECK(bang_spaced.size() == 1 && bang_spaced[0].important);
 
+  // @keyframes selector lists, ported from ParseKeyframeSelector
+  // (0x18041BDD0): from/to are case-insensitive, percentages divide by 100,
+  // a minus applies to the next value, commas must separate values.
+  CssStylesheet kf = parse_stylesheet(
+      u"@keyframes fade { from { opacity: 0 } 50%, TO { opacity: .5 } "
+      u"-10% { opacity: 1 } }");
+  CHECK(kf.at_rules.size() == 1);
+  CHECK(kf.at_rules[0].keyframes.size() == 3);
+  CHECK(kf.at_rules[0].keyframes[0].selectors.size() == 1 &&
+        kf.at_rules[0].keyframes[0].selectors[0] == 0.0f);
+  CHECK(kf.at_rules[0].keyframes[1].selectors.size() == 2 &&
+        kf.at_rules[0].keyframes[1].selectors[0] > 0.499f &&
+        kf.at_rules[0].keyframes[1].selectors[0] < 0.501f &&
+        kf.at_rules[0].keyframes[1].selectors[1] == 1.0f);
+  CHECK(kf.at_rules[0].keyframes[2].selectors.size() == 1 &&
+        kf.at_rules[0].keyframes[2].selectors[0] < -0.099f &&
+        kf.at_rules[0].keyframes[2].selectors[0] > -0.101f);
+  CHECK(kf.at_rules[0].keyframes[0].declarations.size() == 1);
+  // Rejected lists: trailing comma, plain number, unknown keyword.
+  CssStylesheet kf_bad = parse_stylesheet(
+      u"@keyframes x { from, { } 50 { } nope { } }");
+  CHECK(kf_bad.at_rules.size() == 1);
+  CHECK(kf_bad.at_rules[0].keyframes.empty());
+
   // ---- Stylesheet / at-rules ----
   CssStylesheet sheet = parse_stylesheet(
       u"body { color: red; } .bad > { color: blue; } "

@@ -204,6 +204,12 @@ struct CssStyleRule {
   std::vector<CssDeclaration> declarations;
 };
 
+struct CssKeyframeRule {
+  // Normalized keyframe selectors: 0.0 = from, 1.0 = to, percentages / 100.
+  std::vector<float> selectors;
+  std::vector<CssDeclaration> declarations;
+};
+
 struct CssAtRule {
   u16string name;  // lowercased, without '@'
   std::vector<CssToken> prelude;
@@ -212,6 +218,7 @@ struct CssAtRule {
   std::vector<CssStyleRule> rules;      // nested rules (@media/@supports/...)
   std::vector<CssAtRule> at_rules;      // nested at-rules
   std::vector<CssDeclaration> declarations;  // @font-face/@page/@viewport
+  std::vector<CssKeyframeRule> keyframes;    // @keyframes
 };
 
 struct CssStylesheet {
