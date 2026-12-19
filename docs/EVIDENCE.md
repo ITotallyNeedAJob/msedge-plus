@@ -49,7 +49,7 @@ implementation they declare.
 | `lib/system_fonts.cpp` | SPEC-ONLY | Linux Fontconfig/HarfBuzz/FreeType backends; §13 states no DirectWrite or Uniscribe internals were reconstructed. |
 | `lib/command_line.cpp` | SPEC-ONLY | CLI glue; no EdgeHTML function is mapped to it in this ledger. |
 | `lib/css_parser.cpp` | PARTIAL | DLL: attribute-selector value grammar and absence of Selectors 4 case flags from `HandleAttributeSelector` (`0x180437890`, §34); `:nth-*()` grammar from `CNthSelectorPart::LoadParam` (`0x1804695C0`, §35); property-name and `!important` rules from `ParseOneDeclaration`/`ParseOneValueCore` (`0x18036D7A0`/`0x18036E0F0`, §36); `:lang()` duplicate/list rules from `HandleLangPseudoSelector` (`0x1804F39E8`, §41); `:hover`/`:active`/`:checked`-only rule after pseudo-elements from `HandleSimpleSelectorSequenceAfterPseudoElement` (`0x1804E05B0`, §42); `@keyframes` selector lists from `ParseKeyframeSelector` (`0x18041BDD0`, §43); pseudo-name set from `AddPseudoFromPartMap` (`0x18034E950`, §44); `:read-write`/`:read-only` matching from `CWritableSelectorPart` (`0x18084E30C`, §46); `:required`/`:optional` matching from `CSite::MatchRequiredOrOptionalSelector` (`0x1808C6030`, §48); `:valid`/`:invalid` candidate and value-missing rules from `CSite::DoValidation` (`0x180086D18`, §49); value extraction and minlength from `GetValueForValidation`/`GetMinLength` (`0x180085F00`/`0x180BC1D80`, §50); numeric min/max/step constraints from `ValidateNumericConstraints` (`0x1800D2900`, §51); email type mismatch from `ValidateEmail` (`0x1802E099C`, §52); `contenteditable` inheritance from `ContentEditabilityFromAttribute` (`0x180476AD4`, §53). Rest: portable selector/declaration/stylesheet parser layered on the RE-VERIFIED tokenizer (§9.4). |
-| `lib/dom.cpp` | PARTIAL | DLL: namespace-aware attribute name matching from `GetAttributeNode`/`GetAttributeNodeNSLegacy` (`0x1800D9554`/`0x1800D95E0`, §45). Rest: portable DOM per the HTML specification (§9.5). |
+| `lib/dom.cpp` | PARTIAL | DLL: namespace-aware attribute name matching from `GetAttributeNode`/`GetAttributeNodeNSLegacy` (`0x1800D9554`/`0x1800D95E0`, §45); comment-skipping `textContent` from `GetTextContent` (`0x180140800`, §57). Rest: portable DOM per the HTML specification (§9.5). |
 | `lib/html_parser.cpp` | PARTIAL | DLL: DOCTYPE classification from §33 (`CMarkupVersion` predicates at `0x1804D7E20`/`0x1804D7D98`, quirky IDs from `0x18041C460`); `<a>`/`<form>` start-tag rules from `StartAnchor`/`HandleStartForm` (`0x18018E610`/`0x18018AE60`, §37); adoption-agency inner-loop cap and foster decision from `AdoptionAgencyAlgorithm` (`0x18018E770`, §38); end-tag paths for `</br>`/`</body>`/`</html>` (`0x18031EF60`/`0x1804C66A0`/`0x18031CA90`, §39). Rest: portable HTML5 tree constructor (§9.5). |
 | `lib/style.cpp` | PARTIAL | DLL: `var()` deferred-validation rule and custom-property registration from `ParseOneValueCore`/`ParseOneDeclaration` (`0x18036E0F0`/`0x18036D7A0`, §40). Rest: portable cascade (§9.6); consumes `CColorValue`, which is RE-VERIFIED. |
 | `lib/layout.cpp` | PARTIAL | DLL: quirks-mode body min-height from `ApplyQuirksBodyMinHeightSizing` (`0x1802E76D8`, §54). Rest: portable block/inline/table/flex/positioning layout (§9.7). |
@@ -2169,3 +2169,26 @@ Recovered: a `:` port of `*` sets the wildcard flag (`v5`) and source type 10
 Ported: `Source::wildcard_port`; matching ignores the effective port for such
 sources while still enforcing scheme, host and path. Tests cover two different
 ports matching and the path still being enforced.
+
+## 57. `textContent` concatenation (`ElementNode::GetTextContent`)
+
+Target: `edgehtml.dll` 11.00.17763.9623 (same SHA-256 as §9). Reused database:
+`../source-material/ida/work/edgehtml.i64`. Dump:
+`../source-material/ida/work/edgehtml.textcontent.pseudocode.txt`.
+
+| Function | Address | Reconstruction |
+|---|---|---|
+| `Tree::ElementNode::GetTextContent` | `0x180140800` | `lib/dom.cpp:Node::text_content` |
+| `Tree::ElementNode::SetTextContent` | `0x180115CB0` | observed; setter not exposed in `MSEdge+` |
+
+Recovered: `GetTextContent` walks preorder **text** nodes (`GetNextPreorderTextNode`)
+and appends each text span. A comment node's own `textContent` is its data, but
+comments are not part of an ancestor's text content.
+
+Ported: `Node::text_content` now skips comment children when concatenating.
+Previously a `<p>a<!--c-->b</p>` returned `acb`; it now returns `ab`, while the
+comment node itself still returns `c`. Tests cover both.
+
+Observed but not ported: `SetTextContent` removes the children and only creates
+a text node when the new text is non-empty (the specification creates an empty
+text node for `""`). `MSEdge+` does not expose a `textContent` setter yet.

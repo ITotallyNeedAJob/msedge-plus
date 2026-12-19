@@ -299,9 +299,15 @@ bool Node::is_empty_element() const {
 }
 
 u16string Node::text_content() const {
+  // Tree::ElementNode::GetTextContent (0x180140800) walks preorder text nodes
+  // only: a comment node's own textContent is its data, but comments are not
+  // included in an ancestor's text content.
   if (is_text() || is_comment()) return data;
   u16string out;
-  for (const auto& child : children_) out += child->text_content();
+  for (const auto& child : children_) {
+    if (child->is_comment()) continue;
+    out += child->text_content();
+  }
   return out;
 }
 

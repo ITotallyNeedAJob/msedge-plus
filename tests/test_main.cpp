@@ -1954,6 +1954,14 @@ void test_html_parser() {
         *ps[0]->get_attribute(u"class") == u"x");
   CHECK(ps[0]->text_content() == u"Hello world");
   CHECK(ps[1]->text_content() == u"Second");
+  // GetTextContent (0x180140800) skips comments when concatenating children,
+  // while a comment node's own textContent is still its data.
+  auto comment_doc = parse_html(u"<p>a<!--c-->b</p>");
+  Node* comment_p = comment_doc->query_selector(u"p");
+  CHECK(comment_p != nullptr && comment_p->text_content() == u"ab");
+  CHECK(comment_p->children().size() == 3);
+  CHECK(comment_p->children()[1]->is_comment() &&
+        comment_p->children()[1]->text_content() == u"c");
   // Attribute names are case-insensitive on HTML elements but exact on
   // foreign elements (GetAttributeNode 0x1800D9554 / GetAttributeNodeNSLegacy
   // 0x1800D95E0).
