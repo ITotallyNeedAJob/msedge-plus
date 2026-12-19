@@ -174,6 +174,12 @@ def main(binary, tab_test, script_tests):
                     <div style='height:600px'></div><div id=target style='height:28px'>Target</div>
                     <a href=tab-next>Next from below</a><div style='height:420px'></div>
                     <script>document.title='remote script ran';</script>"""
+            elif side == "B" and self.path == "/sub/font-start":
+                media = "text/html; charset=utf-8"
+                payload = b"""<title>Outline font</title>
+                    <style>html,body{margin:0;background:#ffffff}
+                    p{margin:8px;font:36px 'DejaVu Sans',sans-serif;color:#112233}</style>
+                    <p>Hello AVAV 0123</p>"""
             elif side == "B" and self.path == "/sub/tab-next":
                 media, payload = "text/html", b"<title>Isolated next</title><p>Next page</p>"
             elif side == "B" and self.path == "/sub/tab-assets.css":
@@ -216,6 +222,9 @@ def main(binary, tab_test, script_tests):
             assert seen == [("A", "/tabs"), ("B", "/sub/tab-start"), ("B", "/sub/tab-next"),
                             ("B", "/sub/tab-start"), ("B", "/sub/tab-next"),
                             ("B", "/sub/tab-start"), ("B", "/sub/tab-assets.css")], seen
+            seen.clear()
+            subprocess.run([tab_test, b_url + "/sub/font-start", "--fonts"], check=True, timeout=20)
+            assert seen == [("B", "/sub/font-start")], seen
             isolated_install = pathlib.Path(temp) / "without-helper" / "bin"
             isolated_install.mkdir(parents=True)
             no_helper = isolated_install / "msedge_sandbox_tab_test"

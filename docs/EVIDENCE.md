@@ -800,8 +800,10 @@ The Linux `sandbox-render` prototype preserves the separation between the host
 that supplies input and the restricted content process that interprets it. On
 Linux x86-64, Bubblewrap establishes namespaces and read-only mounts; the
 `msedge-content` helper installs a syscall allowlist before parsing, denies
-path opens, sockets, spawning and new executable mappings, and receives only
-bounded input/output descriptors. Time, memory and output sizes are bounded.
+writable path opens, sockets, spawning and new executable mappings, and receives
+only bounded input/output descriptors. Read-only opens are allowed inside the
+restricted mount namespace for system font and Fontconfig access (home
+directories are not mounted; §13). Time, memory and output sizes are bounded.
 These controls are **Linux design choices**, not an AppContainer emulation.
 The initial prototype handled a single static document via the CLI (§15 adds
 remote desktop tabs). Remote JavaScript remains disabled, and Windows kernel enforcement and runtime
@@ -825,9 +827,12 @@ The inspected target is `edgehtml.dll` 11.0.17763.9623 (SHA-256
 No DirectWrite or Uniscribe internals were reconstructed. Glyph shaping runs
 within the existing inline formatter, which does not implement a full bidi
 paragraph pass; color glyphs and downloaded font faces are not wired up.
-The restricted helper explicitly disables system font discovery to preserve
-its no-path-open policy. Retained static REA evidence:
-`/tmp/opencode/msedge-font-evidence.json`.
+The restricted helper uses these Linux backends too. Bubblewrap mounts `/usr`,
+`/etc/fonts` and the system font cache read-only, and the seccomp filter permits
+only read-only `openat` calls inside that namespace; per-user font directories
+are not mounted. This keeps the bitmap fallback when no usable face exists while
+allowing installed system outlines in isolated tabs. Retained static REA
+evidence: `/tmp/opencode/msedge-font-evidence.json`.
 
 ## 14. Brokered static remote documents
 
@@ -958,8 +963,8 @@ module resolution. No new DLL behavior is claimed here.
 The Linux script helper now embeds interpreter-only QuickJS-NG rather than
 Duktape. It links the core `libqjs` library only, not QuickJS's standard
 shell/OS bindings. The same Bubblewrap and seccomp restrictions remain in place,
-including the deny rules for network sockets, path opens and executable-memory
-allocation. A separate helper still serves static tabs; local trusted scripts
+including the deny rules for network sockets, writable path opens and
+executable-memory allocation. A separate helper still serves static tabs; local trusted scripts
 still run in ChakraCore. Remote JavaScript remains opt-in for one starting origin.
 
 The helper evaluates entry modules and their static dependencies through the

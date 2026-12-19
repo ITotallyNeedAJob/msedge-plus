@@ -131,11 +131,36 @@ void module_tab(const std::string& url) {
   std::cout << "QuickJS-NG module graph: nested same-origin imports, one-time evaluation, "
                "classic/module startup order, and Promise-driven DOM repaint passed.\n";
 }
+void font_tab(const std::string& url) {
+  edgehtml::BrowserOptions options;
+  options.isolate_remote = true;
+  edgehtml::BrowserWorker tab(options);
+  update(tab);
+  tab.resize(360, 160);
+  update(tab);
+  tab.navigate(url);
+  const auto frame = update(tab);
+  require(frame->status == "Isolated static page" && frame->title == "Outline font" &&
+          frame->pixels && frame->width == 360,
+          "isolated font test frame did not render");
+  // The 5x7 fallback paints only the exact foreground/background colors.
+  // FreeType coverage produces intermediate blends between #112233 and white.
+  unsigned antialiased = 0;
+  for (const auto pixel : *frame->pixels)
+    if (pixel != 0xffffffffu && pixel != 0xff112233u) ++antialiased;
+  require(antialiased > 100,
+          "isolated remote tab fell back to the bitmap font instead of installed fonts");
+  std::cout << "Isolated remote tab rendered installed outline fonts with FreeType coverage.\n";
+}
 }  // namespace
 
 int main(int argc, char** argv) {
   if (argc < 2 || argc > 4) return 2;
   try {
+    if (argc == 3 && std::string_view(argv[2]) == "--fonts") {
+      font_tab(argv[1]);
+      return 0;
+    }
     if (argc == 3 && std::string_view(argv[2]) == "--modules") {
       module_tab(argv[1]);
       return 0;

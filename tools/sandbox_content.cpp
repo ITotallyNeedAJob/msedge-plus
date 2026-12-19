@@ -11,6 +11,7 @@
 #include <string>
 #include <unordered_map>
 
+#include <fcntl.h>
 #include <linux/audit.h>
 #include <linux/filter.h>
 #include <linux/seccomp.h>
@@ -22,7 +23,6 @@
 
 #include "edgehtml/detail/layout_hit.h"
 #include "edgehtml/detail/sandbox_wire.h"
-#include "edgehtml/font.h"
 #include "edgehtml/html_parser.h"
 #include "edgehtml/page.h"
 #ifdef EDGEHTML_CONTENT_SCRIPT_HELPER
@@ -43,8 +43,11 @@ bool restrict_worker(bool scripts) {
   constexpr auto denied = SECCOMP_RET_ERRNO | EPERM;
 #define ALLOW_SYSCALL(name) BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, __NR_##name, 0, 1), \
                            BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW)
-  // Allow memory, stream I/O and basic runtime bookkeeping only. No pathname
-  // opens, process creation, network sockets, new namespaces or executable memory.
+  // Allow memory, stream I/O, read-only system font/config access and basic
+  // runtime bookkeeping only. No pathname writes, process creation, network
+  // sockets, new namespaces or executable memory.
+  constexpr unsigned kOpenWriteFlags =
+      O_WRONLY | O_RDWR | O_CREAT | O_TRUNC | O_APPEND | O_TMPFILE;
   sock_filter rules[] = {
     BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(seccomp_data, arch)),
     BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, AUDIT_ARCH_X86_64, 1, 0),
@@ -56,8 +59,19 @@ bool restrict_worker(bool scripts) {
     BPF_JUMP(BPF_JMP | BPF_JSET | BPF_K, PROT_EXEC, 0, 1),
     BPF_STMT(BPF_RET | BPF_K, denied),
     BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW),
+    BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, __NR_openat, 0, 4),
+    BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(seccomp_data, args[2])),
+    BPF_JUMP(BPF_JMP | BPF_JSET | BPF_K, kOpenWriteFlags, 0, 1),
+    BPF_STMT(BPF_RET | BPF_K, denied),
+    BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW),
     ALLOW_SYSCALL(read), ALLOW_SYSCALL(write), ALLOW_SYSCALL(readv), ALLOW_SYSCALL(writev),
     ALLOW_SYSCALL(close), ALLOW_SYSCALL(lseek), ALLOW_SYSCALL(fstat),
+    ALLOW_SYSCALL(pread64), ALLOW_SYSCALL(newfstatat), ALLOW_SYSCALL(statx),
+    ALLOW_SYSCALL(access), ALLOW_SYSCALL(faccessat), ALLOW_SYSCALL(faccessat2),
+    ALLOW_SYSCALL(readlink), ALLOW_SYSCALL(readlinkat), ALLOW_SYSCALL(getdents64),
+    ALLOW_SYSCALL(fcntl), ALLOW_SYSCALL(getuid), ALLOW_SYSCALL(geteuid),
+    ALLOW_SYSCALL(getgid), ALLOW_SYSCALL(getegid), ALLOW_SYSCALL(getpid),
+    ALLOW_SYSCALL(gettid),
     ALLOW_SYSCALL(brk), ALLOW_SYSCALL(munmap), ALLOW_SYSCALL(mremap), ALLOW_SYSCALL(madvise),
     ALLOW_SYSCALL(futex), ALLOW_SYSCALL(clock_gettime), ALLOW_SYSCALL(getrandom),
     ALLOW_SYSCALL(rt_sigaction), ALLOW_SYSCALL(rt_sigprocmask), ALLOW_SYSCALL(rt_sigreturn),
@@ -326,7 +340,6 @@ int render_brokered(const char* document_url, const char* content_type,
 }  // namespace
 
 int main(int argc, char** argv) {
-  edgehtml::set_system_fonts_enabled_for_thread(false);
   const bool scripts = argc == 7 && std::string_view(argv[1]) == "--script-frame";
 #ifndef EDGEHTML_CONTENT_SCRIPT_HELPER
   if (scripts) return 2;

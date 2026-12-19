@@ -243,13 +243,14 @@ still runs only inline scripts.
 
 ## Fonts
 
-Local desktop tabs and `render` honor CSS family lists, pixel sizes, weights and
-italic faces using installed fonts. Fontconfig selects faces and fallback fonts,
-HarfBuzz shapes words, and FreeType rasterizes antialiased glyphs. Layout uses
-the same advance widths as painting. The identity-transform baseline snapping
-rule comes from decompiled EdgeHTML; font selection, shaping and rasterization
-are Linux backends, not a port of DirectWrite. Complex paragraph bidi, color
-emoji, and loading fonts via `@font-face` are not implemented.
+Local desktop tabs, restricted remote tabs and `render` honor CSS family lists,
+pixel sizes, weights and italic faces using installed system fonts (remote tabs
+do not see per-user font directories). Fontconfig selects faces and fallback
+fonts, HarfBuzz shapes words, and FreeType rasterizes antialiased glyphs. Layout
+uses the same advance widths as painting. The identity-transform baseline
+snapping rule comes from decompiled EdgeHTML; font selection, shaping and
+rasterization are Linux backends, not a port of DirectWrite. Complex paragraph
+bidi, color emoji, and loading fonts via `@font-face` are not implemented.
 
 ## Experimental restricted content process
 
@@ -266,14 +267,19 @@ the parent fetches the document, then brokers same-origin image and CSS
 requests from the isolated renderer. The broker checks the final document
 URL's scheme, host and effective port; it does not follow subresource
 redirects or forward credentials. Requests and responses have size and time
-limits. The helper has no direct network access, cannot open fonts or local
-files, and renders a 1024 × 768 PNG using the bitmap font. JavaScript is disabled
-and a sandbox failure does not fall back to unsandboxed rendering.
+limits. The helper has no direct network access or writable paths and cannot
+open local user files. It reads installed system fonts through read-only mounts
+of `/usr`, `/etc/fonts` and the system font cache; seccomp permits only read-only
+opens inside that mount namespace and still denies sockets, process creation and
+executable mappings. It renders a 1024 × 768 PNG with installed outline fonts,
+falling back to the bitmap font when no usable face is available. JavaScript is
+disabled and a sandbox failure does not fall back to unsandboxed rendering.
 
 Remote desktop tabs use the same boundary by default. The child returns a
 validated frame, HTTP(S) link rectangles and fragment positions; the parent owns
 navigation, current scrolling and per-entry Back/Forward scroll history. Remote
-tabs use the bitmap fallback until a restricted font source is available. The
+tabs use the same installed system-font outlines; per-user font directories are
+not exposed to the sandbox. The
 **Web assets** toggle enables brokered remote CSS and images. Local pages and the
 plain `render` command still use the host renderer.
 

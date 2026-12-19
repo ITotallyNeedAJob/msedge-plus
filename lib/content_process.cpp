@@ -83,12 +83,18 @@ struct FrameRequest {
 pid_t spawn_content(const std::string& helper, int input, int output, int errors,
                     const edgehtml::NetResponse* document = nullptr,
                     const FrameRequest* frame = nullptr) {
+  // Fontconfig and FreeType need read-only access to system font metadata and
+  // face files. The rest of the host filesystem stays absent from this mount
+  // namespace; seccomp permits only read-only opens of what remains.
   std::vector<std::string> command = {
     kBubblewrap, "--unshare-user", "--unshare-pid", "--unshare-net", "--unshare-ipc",
     "--unshare-uts", "--disable-userns", "--assert-userns-disabled", "--die-with-parent",
     "--new-session", "--cap-drop", "ALL", "--clearenv", "--setenv", "LANG", "C",
     "--ro-bind", "/usr", "/usr", "--symlink", "usr/lib", "/lib",
-    "--symlink", "usr/lib", "/lib64", "--ro-bind", helper, "/content"
+    "--symlink", "usr/lib", "/lib64",
+    "--ro-bind-try", "/etc/fonts", "/etc/fonts",
+    "--ro-bind-try", "/var/cache/fontconfig", "/var/cache/fontconfig",
+    "--ro-bind", helper, "/content"
   };
 #ifdef EDGEHTML_QUICKJS_BUNDLE_PATH
   if (frame && frame->scripts) {
