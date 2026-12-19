@@ -1985,6 +1985,17 @@ void test_css_parser() {
   CHECK(matches(u":invalid", y2));
   CHECK(matches(u":valid", y3));
   CHECK(matches(u":valid", y4));
+  // URL type constraint (ValidateTypeConstraint 0x1802E08A0 -> CreateUri):
+  // relative or schemeless values are invalid, absolute URIs are valid.
+  auto url_val = parse_html(
+      u"<input id=u1 type=url value='http://example.com/'>"
+      u"<input id=u2 type=url value='abc'>"
+      u"<input id=u3 type=url value='about:blank'>"
+      u"<input id=u4 type=url value=''>");
+  CHECK(matches(u":valid", url_val->get_element_by_id(u"u1")));
+  CHECK(matches(u":invalid", url_val->get_element_by_id(u"u2")));
+  CHECK(matches(u":valid", url_val->get_element_by_id(u"u3")));
+  CHECK(matches(u":valid", url_val->get_element_by_id(u"u4")));
   // Numeric constraints (ValidateNumericConstraints 0x1800D2900).
   auto num_doc = parse_html(
       u"<input id=n1 type=number min=5 value=3>"

@@ -15,6 +15,7 @@
 #include <utility>
 
 #include "edgehtml/dom.h"
+#include "edgehtml/uri.h"
 
 namespace edgehtml {
 namespace {
@@ -1702,6 +1703,18 @@ bool matches_pseudo_class_impl(const PseudoClass& p, const Node& el) {
                 std::fabs(quotient - std::ceil(quotient)) > tolerance)
               invalid = true;
           }
+        }
+      }
+      // URL type mismatch (ValidateTypeConstraint 0x1802E08A0): CreateUri
+      // must accept the value. The flags (0x3002B80) do not allow relative
+      // URIs. MSEdge+ uses its portable absolute-URI parser; the original also
+      // treats one specific INET_E error as valid.
+      if (is_input && !invalid && type == u"url" && !value.empty()) {
+        try {
+          Uri uri(value);
+          (void)uri;
+        } catch (const Uri::UriFormatError&) {
+          invalid = true;
         }
       }
       // Type mismatch for email inputs (ValidateTypeConstraint
