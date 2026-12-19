@@ -1364,7 +1364,13 @@ struct HtmlParser::Impl {
                              u"figure", u"footer", u"header", u"hgroup",
                              u"listing", u"main", u"menu", u"nav", u"ol",
                              u"pre", u"section", u"summary", u"ul"})) {
-        if (!has_in_scope(tag)) return false;
+        if (!has_in_scope(tag)) {
+          // CloseUpToTargetWithScope (0x1804C13D0): EdgeHTML reports a parse
+          // error and continues popping. MSEdge+ stops here to keep the
+          // stack sane; only the error is ported.
+          error(u"end tag not in scope");
+          return false;
+        }
         generate_implied_end_tags();
         pop_until(tag);
         return false;

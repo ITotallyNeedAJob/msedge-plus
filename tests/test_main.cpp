@@ -2116,6 +2116,15 @@ void test_html_parser() {
       form_pop->serialize_html(),
       u"<html><head></head><body><form><div>x</div>y</form></body></html>");
 
+  // CloseUpToTargetWithScope (0x1804C13D0) records an error for an
+  // out-of-scope block end tag.
+  {
+    HtmlParser scope_parser;
+    auto scope_doc = scope_parser.parse(u"<span>x</div>y");
+    CHECK(scope_doc->query_selector(u"span") != nullptr);
+    CHECK(!scope_parser.tree_errors().empty());
+  }
+
   // EndBrToken (0x18031EF60) records a parse error, then inserts <br>.
   {
     HtmlParser br_parser;
