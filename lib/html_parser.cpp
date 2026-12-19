@@ -83,6 +83,25 @@ constexpr const char16_t* kForeignAttributeNames[][2] = {
     {u"zoomandpan", u"zoomAndPan"},
 };
 
+// HTML "adjust foreign attributes": the namespaced attributes of SVG and
+// MathML content.
+u16string foreign_attribute_namespace(const u16string& name) {
+  static const char16_t* const kXLink =
+      u"http://www.w3.org/1999/xlink";
+  static const char16_t* const kXml =
+      u"http://www.w3.org/XML/1998/namespace";
+  static const char16_t* const kXmlns = u"http://www.w3.org/2000/xmlns/";
+  if (name == u"xlink:actuate" || name == u"xlink:arcrole" ||
+      name == u"xlink:href" || name == u"xlink:role" ||
+      name == u"xlink:show" || name == u"xlink:title" ||
+      name == u"xlink:type") {
+    return kXLink;
+  }
+  if (name == u"xml:lang" || name == u"xml:space") return kXml;
+  if (name == u"xmlns" || name == u"xmlns:xlink") return kXmlns;
+  return u16string();
+}
+
 u16string adjust_foreign_attribute(const u16string& name) {
   for (const auto& entry : kForeignAttributeNames) {
     if (name == entry[0]) return entry[1];
@@ -564,6 +583,7 @@ struct HtmlParser::Impl {
                                       : adjust_foreign_attribute(attr.name);
       d.value = attr.value;
       d.has_prefix = attr.qualified_name;
+      if (ns != Namespace::HTML) d.namespace_uri = foreign_attribute_namespace(d.name);
       el->attributes.push_back(std::move(d));
     }
     return insert_node(std::move(el), push_open);

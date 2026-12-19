@@ -227,7 +227,8 @@ bool is_legacy_pseudo_element(const u16string& name) {
 bool parse_selector_list_cursor(TokenCursor& c, SelectorList* out,
                                 const NamespaceContext* namespaces);
 
-bool parse_attribute_selector(TokenCursor& c, AttributeSelector* out) {
+bool parse_attribute_selector(TokenCursor& c, AttributeSelector* out,
+                               const NamespaceContext* namespaces) {
   // Current token is '['.
   ++c.pos;
   c.skip_ws();
@@ -244,6 +245,10 @@ bool parse_attribute_selector(TokenCursor& c, AttributeSelector* out) {
     out->namespace_kind = 3;
     out->namespace_prefix = c.peek().string;
     c.pos += 2;
+  }
+  if (out->namespace_kind == 3 && namespaces != nullptr) {
+    const u16string* uri = namespaces->lookup(out->namespace_prefix);
+    if (uri != nullptr) out->namespace_uri = *uri;
   }
   c.skip_ws();
   if (c.at_end() || c.peek().type != CssTokenType::Ident) return false;
@@ -544,7 +549,7 @@ bool parse_compound_cursor(TokenCursor& c, CompoundSelector* out,
       any = true;
     } else if (t.type == CssTokenType::LBracket) {
       AttributeSelector attr;
-      if (!parse_attribute_selector(c, &attr)) return false;
+      if (!parse_attribute_selector(c, &attr, namespaces)) return false;
       out->attributes.push_back(std::move(attr));
       any = true;
     } else if (t.type == CssTokenType::Colon) {
@@ -1851,8 +1856,13 @@ bool matches_compound(const CompoundSelector& compound, const Node& element) {
       if (!equals_ci(local, attr.name)) continue;
       if (attr.namespace_kind == 0 && !prefix.empty()) continue;
       if (attr.namespace_kind == 2 && !prefix.empty()) continue;
-      if (attr.namespace_kind == 3 && prefix != attr.namespace_prefix)
-        continue;
+      if (attr.namespace_kind == 3) {
+        if (!attr.namespace_uri.empty()) {
+          if (dom_attr.namespace_uri != attr.namespace_uri) continue;
+        } else if (prefix != attr.namespace_prefix) {
+          continue;
+        }
+      }
       value = &dom_attr.value;
       break;
     }

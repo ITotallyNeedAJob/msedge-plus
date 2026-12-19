@@ -25,6 +25,8 @@ struct DomAttribute {
   u16string name;   // lowercased for HTML elements
   u16string value;
   bool has_prefix = false;  // attribute name contained ':'
+  // Namespace of a foreign-content attribute (xlink:*, xml:*, xmlns*).
+  u16string namespace_uri;
 };
 
 class Node {

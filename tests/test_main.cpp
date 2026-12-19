@@ -1755,6 +1755,12 @@ void test_css_parser() {
     if (!parse_selector_list(text, &sl)) return false;
     return matches_selector_list(sl, *el);
   };
+  auto matches_ns = [&](u16string_view text, Node* el,
+                        const NamespaceContext& ns) {
+    SelectorList sl;
+    if (!parse_selector_list(text, &sl, &ns)) return false;
+    return matches_selector_list(sl, *el);
+  };
   CHECK(matches(u"html", html_p));
   CHECK(matches(u":root", html_p));
   CHECK(!matches(u":root", body_p));
@@ -1807,6 +1813,28 @@ void test_css_parser() {
   CHECK(!matches(u"a[other|href]", ns_a));
   // Namespace prefixes are case-sensitive (atom-table lookup).
   CHECK(!matches(u"a[XLINK|href]", ns_a));
+  // Foreign attributes carry their namespace URI, and [ns|attr] resolves the
+  // prefix through @namespace to compare against it.
+  auto foreign_doc = parse_html(
+      u"<svg><a id=fa xlink:href='/y' xml:lang='en'></a></svg>");
+  Node* fa = foreign_doc->get_element_by_id(u"fa");
+  CHECK(fa != nullptr);
+  const DomAttribute* xlink_attr = nullptr;
+  for (const DomAttribute& da : fa->attributes) {
+    if (da.name == u"xlink:href") xlink_attr = &da;
+  }
+  CHECK(xlink_attr != nullptr &&
+        xlink_attr->namespace_uri == u"http://www.w3.org/1999/xlink");
+  NamespaceContext xlink_ns;
+  xlink_ns.prefixes.emplace_back(u"xlink", u"http://www.w3.org/1999/xlink");
+  xlink_ns.prefixes.emplace_back(u"xml", u"http://www.w3.org/XML/1998/namespace");
+  CHECK(matches_ns(u"a[xlink|href]", fa, xlink_ns));
+  CHECK(matches_ns(u"a[xml|lang]", fa, xlink_ns));
+  NamespaceContext wrong_ns;
+  wrong_ns.prefixes.emplace_back(u"xlink", u"http://example.com/other");
+  CHECK(!matches_ns(u"a[xlink|href]", fa, wrong_ns));
+  // Without a context the prefix is still compared literally.
+  CHECK(matches(u"a[xlink|href]", fa));
   CHECK(matches(u"a:lang(en)", link_p));
   CHECK(!matches(u"a:lang(fr)", link_p));
   // EdgeHTML keeps a comma-separated :lang() range list, and rejects a

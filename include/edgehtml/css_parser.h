@@ -125,6 +125,8 @@ struct AttributeSelector {
   // 3 = a specific prefix (ns|).
   int namespace_kind = 0;
   u16string namespace_prefix;
+  // Resolved namespace URI when a @namespace context declared the prefix.
+  u16string namespace_uri;
 };
 
 // Namespace declarations from @namespace rules (CSS Namespaces).

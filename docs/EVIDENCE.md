@@ -2567,3 +2567,21 @@ the whole list but no token, skipped empty tokens and whitespace trimming.
 
 Not ported: URL validation through `CreateUri`, radio-group traversal in
 `GetValueForValidation`, and the exact JScript regex dialect.
+
+## 74. Foreign attribute namespaces and `[ns|attr]` URI matching
+
+No DLL claim: this follows the HTML5 "adjust foreign attributes" step.
+`MSEdge+` previously restored the camelCase spelling of foreign attributes
+(§67) but discarded their namespaces.
+
+`DomAttribute` now carries `namespace_uri`, assigned for SVG/MathML content:
+`xlink:actuate|arcrole|href|role|show|title|type` →
+`http://www.w3.org/1999/xlink`, `xml:lang|space` →
+`http://www.w3.org/XML/1998/namespace`, `xmlns` and `xmlns:xlink` →
+`http://www.w3.org/2000/xmlns/`.
+
+Attribute selectors resolve `[ns|attr]` prefixes through the `@namespace`
+context (§69/§70) and compare the resolved URI against the attribute's
+namespace; without a context the prefix is still compared literally.
+Tests cover `xlink:href` / `xml:lang` on an SVG element, a mismatching
+namespace URI, and the literal fallback.
