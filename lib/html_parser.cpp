@@ -1467,6 +1467,10 @@ struct HtmlParser::Impl {
           return false;
         }
         generate_implied_end_tags();
+        // EndFormToken (0x18018EF50): parse error unless the current node is
+        // the form element, then pop up to and including it.
+        if (current_node() == nullptr || current_node()->tag_name != u"form")
+          error(u"form end tag");
         pop_until(u"form");
         return false;
       }

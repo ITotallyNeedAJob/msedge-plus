@@ -2165,6 +2165,20 @@ void test_html_parser() {
       form_pop->serialize_html(),
       u"<html><head></head><body><form><div>x</div>y</form></body></html>");
 
+  // EndFormToken (0x18018EF50) template branch: implied end tags, a parse
+  // error when the current node is not the form, then pop until the form.
+  {
+    HtmlParser form_template_parser;
+    auto ft_doc = form_template_parser.parse(
+        u"<template><form><span>x</form></template>");
+    CHECK(ft_doc->query_selector(u"span") != nullptr);
+    CHECK(!form_template_parser.tree_errors().empty());
+
+    HtmlParser form_template_ok;
+    form_template_ok.parse(u"<template><form></form></template>");
+    CHECK(form_template_ok.tree_errors().empty());
+  }
+
   // CloseUpToTargetWithScope (0x1804C13D0) records an error for an
   // out-of-scope block end tag.
   {
