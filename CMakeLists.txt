@@ -53,6 +53,8 @@ add_library(edgehtml_recon STATIC
   lib/layout.cpp
   lib/render.cpp
   lib/page.cpp
+  lib/page_script.cpp
+  lib/browser_tab.cpp
   lib/image.cpp
   lib/net.cpp
 )
@@ -67,7 +69,8 @@ target_include_directories(edgehtml_recon PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/inc
 if(EDGEHTML_WITH_CHAKRA)
   target_compile_definitions(edgehtml_recon PUBLIC EDGEHTML_HAVE_CHAKRA=1)
   target_include_directories(edgehtml_recon SYSTEM PRIVATE ${EDGEHTML_CHAKRA_INCLUDE_DIR})
-  target_link_libraries(edgehtml_recon PUBLIC ${EDGEHTML_CHAKRA_LIBRARY})
+  find_package(Threads REQUIRED)
+  target_link_libraries(edgehtml_recon PUBLIC ${EDGEHTML_CHAKRA_LIBRARY} PRIVATE Threads::Threads)
 endif()
 
 if(MSVC)
@@ -76,8 +79,15 @@ else()
   target_compile_options(edgehtml_recon PRIVATE -Wall -Wextra -Wpedantic)
 endif()
 
-add_executable(edgehtml-recon tools/edgehtml_recon.cpp)
+option(EDGEHTML_WITH_DESKTOP "Build the GTK3 desktop browser window" ${UNIX})
+add_executable(edgehtml-recon tools/edgehtml_recon.cpp tools/browser_window.cpp)
 target_link_libraries(edgehtml-recon PRIVATE edgehtml_recon)
+if(EDGEHTML_WITH_DESKTOP)
+  find_package(PkgConfig REQUIRED)
+  pkg_check_modules(GTK3 REQUIRED IMPORTED_TARGET gtk+-3.0)
+  target_compile_definitions(edgehtml-recon PRIVATE EDGEHTML_HAVE_DESKTOP=1)
+  target_link_libraries(edgehtml-recon PRIVATE PkgConfig::GTK3)
+endif()
 set_target_properties(edgehtml-recon PROPERTIES OUTPUT_NAME "msedge+")
 install(TARGETS edgehtml-recon RUNTIME DESTINATION bin)
 

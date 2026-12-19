@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
+#include <functional>
 #include <memory>
 #include <string>
+#include <vector>
 
 namespace edgehtml {
 
@@ -19,7 +21,8 @@ struct JsEvalResult {
 // per thread.
 class JsRuntime {
  public:
-  JsRuntime();
+  using HostCall = std::function<std::string(const std::vector<std::string>&)>;
+  explicit JsRuntime(HostCall host_call = {});
   ~JsRuntime();
   JsRuntime(const JsRuntime&) = delete;
   JsRuntime& operator=(const JsRuntime&) = delete;

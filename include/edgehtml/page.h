@@ -28,6 +28,7 @@ struct PageOptions {
   bool load_images = true;
   bool allow_network = false;
   bool full_page = false;
+  bool truncate_full_page = false;  // Interactive view may display the first 4096px.
   std::uint32_t background = 0xFFFFFFFFu;
   bool debug_boxes = false;
 };
@@ -44,6 +45,11 @@ struct PageResult {
 
 PageResult render_html_to_page(u16string_view html,
                                const PageOptions& options = PageOptions());
+
+// Reflow and repaint an existing DOM without reparsing or rerunning scripts.
+// The caller retains the document and must keep it alive while using layout_root.
+PageResult paint_document(Node& document, const PageOptions& options,
+                          ResourceFetcher& fetcher);
 
 // Downloads an HTTP(S) document. Subresource HTTP(S) loads remain opt-in
 // through PageOptions::allow_network. Remote documents cannot read local files.

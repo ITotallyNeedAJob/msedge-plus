@@ -8,6 +8,7 @@
 #include <string>
 #include <vector>
 
+#include "browser_window.h"
 #include "edgehtml/activation_args.h"
 #include "edgehtml/color_value.h"
 #include "edgehtml/css_parser.h"
@@ -569,7 +570,7 @@ int main(int argc, char** argv) {
   if (argc < 2) {
     std::cerr << "usage: msedge+ <parse-args|parse-protocol|url-kind|theme|"
                  "service-tab-settings|color|tokenize|css-tokenize|"
-                 "css-parse|parse-html|render|js> ...\n";
+                 "css-parse|parse-html|render|browse|js> ...\n";
     return 2;
   }
   std::string cmd = argv[1];
@@ -584,6 +585,7 @@ int main(int argc, char** argv) {
   if (cmd == "css-parse") return cmd_css_parse(argc, argv);
   if (cmd == "parse-html") return cmd_parse_html(argc, argv);
   if (cmd == "render") return cmd_render(argc, argv);
+  if (cmd == "browse") return cmd_browse(argc, argv);
   if (cmd == "js") return cmd_js(argc, argv);
   std::cerr << "unknown command: " << cmd << "\n";
   return 2;

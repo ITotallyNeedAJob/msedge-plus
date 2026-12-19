@@ -1,0 +1,29 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>MSEdge+ local script demo</title>
+<style>
+  body { font-size: 18px; margin: 24px; color: #1e2c3e; }
+  button { padding: 8px; }
+  .clicked { color: #17683e; }
+  #bottom { margin-top: 700px; }
+</style>
+<h1>MSEdge+ local script demo</h1>
+<p><a href="#bottom">Jump to the bottom</a> to try scrolling and Back.</p>
+<button id="count">Click me</button>
+<p id="result">Scripts are off. Open this file with --trusted-script.</p>
+<p id="timer">Waiting for a timer.</p>
+<p id="bottom"><a href="#count">Back to the button</a></p>
+<script>
+  const result = document.getElementById('result');
+  let clicks = 0;
+  document.addEventListener('DOMContentLoaded', () => {
+    result.textContent = 'Script ready. Try the button.';
+  });
+  document.getElementById('count').addEventListener('click', () => {
+    result.className = 'clicked';
+    result.textContent = 'Button clicks: ' + (++clicks);
+  });
+  setTimeout(() => {
+    document.getElementById('timer').textContent = 'Timer fired.';
+  }, 800);
+</script>

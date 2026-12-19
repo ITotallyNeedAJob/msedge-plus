@@ -754,3 +754,21 @@ Tests exercise table lookups, GIF/BMP/ICO pixels, PNG alpha and truncated-input
 handling, mocked HTTP with redirected relative assets, and rendering to the
 framebuffer. A loopback HTTP run also exercised the libcurl path and verified
 that redirects to `file:` are rejected. These tests run MSEdge+, not the DLLs.
+
+## 11. Native window and trusted local page script host
+
+`tools/browser_window.cpp` is a GTK 3/Cairo presentation layer for MSEdge+'s
+existing software framebuffer. `BrowserTab` adds navigation, history, frame
+hit testing, and event dispatch. Line fragments now retain their source DOM
+node for hit testing, and `paint_document` reruns style/layout/paint on an
+existing tree instead of reparsing it. These are portable integration choices;
+no XAML/WinRT hosting, EdgeHTML browser process, or binary ABI is reproduced.
+
+`PageScript` uses the open-source ChakraCore JsRT context and binds a subset of
+standard DOM, event and timer APIs to MSEdge+'s nodes through a native callback.
+Remote pages are script-free. The trusted-file opt-in, post-parse script timing,
+250 ms watchdog and memory limit are MSEdge+ policies, not observations about
+the Windows executable. Tests cover redirected links, fragment navigation,
+back/forward, blocked remote-to-file links, click bubbling and cancellation,
+DOM mutation/reflow, timer cancellation, permission changes on navigation,
+and runtime recovery after a script timeout.

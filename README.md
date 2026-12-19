@@ -37,10 +37,10 @@ AppX package `Microsoft.MicrosoftEdge_8wekyb3d8bbwe`), with the open-source
   implementations for the CSS parser, tree constructor/DOM, style cascade, layout
   and software rasterizer. Image and URL/MIME handling use selected behavior
   from the supplied Windows DLLs; HTTP(S) and several codecs use Linux libraries.
-  This is a static renderer, not a sandboxed browser. It does not implement
-  browser cookies/cache, CORS/CSP, scripting/DOM bindings, an event loop, CSS
-  grid/animations/transforms, real font shaping, or XAML/WinRT view hosting.
-  ChakraCore supplies JavaScript execution only; it is not wired to the DOM.
+  The GTK window and the limited ChakraCore page bindings are portable additions,
+  not reconstructed XAML/WinRT or EdgeHTML DOM bindings. This is not a sandboxed
+  browser: remote documents never run scripts, and browser cookies/cache,
+  CORS/CSP, modern layout features and real font shaping are not implemented.
 * XAML/WinRT UI orchestration (`ActivationHelper::HandleOnProtocolActivatedInternal`
   `0x14000afdc`, `ActivationManager`, view switching) depends on the XAML view manager
   and is documented in `docs/EVIDENCE.md` but not reconstructed as executable code.
@@ -57,6 +57,8 @@ The default resource build also requires pkg-config, libcurl ≥ 7.85, libpng,
 libjpeg and libwebp (including libwebpdemux). Pass
 `-DEDGEHTML_WITH_RESOURCES=OFF` to omit HTTP(S), PNG/JPEG/WebP decoding and
 those dependencies; built-in BMP/GIF/ICO-DIB/PNM decoding and PNG output remain.
+On Unix, the desktop window builds by default and requires GTK 3. Pass
+`-DEDGEHTML_WITH_DESKTOP=OFF` for a headless build.
 
 ```sh
 # The ChakraCore tarball is kept outside this repository in ../source-material/
@@ -138,6 +140,32 @@ stylesheet paths, so only render trusted local documents. HTTP subresource loads
 are not browser-isolated; use `--network` only with sources you trust. CSS
 `url()`/`@import`, responsive images, and browser security policies are not
 implemented. Viewports and full-page output are limited to 4096 pixels per axis.
+
+## Desktop navigation and local scripts
+
+```sh
+./build/msedge+ browse
+./build/msedge+ browse --network https://example.com/
+./build/msedge+ browse --trusted-script examples/local-script.html
+```
+
+The GTK window displays the native MSEdge+ framebuffer, not WebKit or Chromium.
+It provides an address bar, vertical scrolling, links (including fragments),
+Back/Forward and a **Web assets** toggle for remote images and linked stylesheets.
+`Ctrl+L` focuses the address bar; `Alt+Left`/`Alt+Right` navigate history.
+History reloads documents when leaving the current document; scrolling is
+limited to the first 4096 rendered pixels. Network loads are synchronous.
+
+`--trusted-script` enables **only the specified local HTML file**. Choose a file
+whose contents you trust. The ChakraCore host runs classic inline scripts after
+parsing and exposes `document`, `getElementById`, `querySelector`, attributes,
+`textContent`, click listeners with bubbling and `preventDefault`,
+`DOMContentLoaded`, and `setTimeout`/`setInterval` with cancellation. Mutations
+reflow and repaint the same DOM. Scripts have execution and memory limits, but
+these are not an isolation boundary. Linked scripts, modules, parser-blocking
+execution, form submission, `fetch`/XHR, storage and full DOM event semantics
+are not supported. Switching to a different file or to HTTP(S) does not carry
+over script permission.
 
 ## Repository layout
 

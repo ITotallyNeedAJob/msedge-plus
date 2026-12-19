@@ -5,12 +5,18 @@
 // wraps the stable JsRT C API and exposes print()/console.log() to scripts.
 #include "edgehtml/js_runtime.h"
 
+#include <algorithm>
 #include <cstring>
 #include <stdexcept>
 #include <string>
 #include <utility>
 
 #ifdef EDGEHTML_HAVE_CHAKRA
+#include <chrono>
+#include <condition_variable>
+#include <mutex>
+#include <thread>
+
 #include <ChakraCore.h>
 #endif
 
@@ -63,6 +69,41 @@ bool get_property_int(JsValueRef object, const char* name, int* out) {
   return true;
 }
 
+// A page script runs on the UI thread. Interrupt accidental infinite loops
+// without entering the active JS context from the watchdog thread.
+class ExecutionDeadline {
+ public:
+  ExecutionDeadline(JsRuntimeHandle runtime, bool enabled) : runtime_(runtime) {
+    if (enabled) worker_ = std::thread([this] {
+      std::unique_lock<std::mutex> lock(mutex_);
+      if (ready_.wait_for(lock, std::chrono::milliseconds(250), [this] { return done_; })) return;
+      interrupted_ = JsDisableRuntimeExecution(runtime_) == JsNoError;
+    });
+  }
+
+  ~ExecutionDeadline() { stop(); }
+
+  bool stop() {
+    if (!worker_.joinable()) return interrupted_;
+    {
+      std::lock_guard<std::mutex> lock(mutex_);
+      done_ = true;
+    }
+    ready_.notify_one();
+    worker_.join();
+    if (interrupted_) JsEnableRuntimeExecution(runtime_);
+    return interrupted_;
+  }
+
+ private:
+  JsRuntimeHandle runtime_;
+  std::mutex mutex_;
+  std::condition_variable ready_;
+  bool done_ = false;
+  bool interrupted_ = false;
+  std::thread worker_;
+};
+
 }  // namespace
 
 struct JsRuntime::Impl {
@@ -70,6 +111,28 @@ struct JsRuntime::Impl {
   JsContextRef context = JS_INVALID_REFERENCE;
   JsSourceContext source_context = 0;
   std::string output;
+  HostCall host_call;
+
+  static JsValueRef CHAKRA_CALLBACK host_callback(
+      JsValueRef, bool, JsValueRef* args, unsigned short count, void* state) {
+    auto& self = *static_cast<Impl*>(state);
+    try {
+      if (!self.host_call || count > 8) return undefined_value();
+      std::vector<std::string> arguments(count ? count - 1 : 0);
+      for (unsigned short i = 1; i < count; ++i) {
+        JsValueType type;
+        if (JsGetValueType(args[i], &type) != JsNoError || type != JsString ||
+            !copy_js_string(args[i], &arguments[i - 1])) return undefined_value();
+      }
+      const auto result = self.host_call(arguments);
+      JsValueRef value;
+      if (JsCreateString(result.data(), result.size(), &value) == JsNoError)
+        return value;
+    } catch (...) {
+      // C++ exceptions cannot cross the JsRT callback boundary.
+    }
+    return undefined_value();
+  }
 
   static JsValueRef undefined_value() {
     JsValueRef value = JS_INVALID_REFERENCE;
@@ -83,9 +146,11 @@ struct JsRuntime::Impl {
     auto* self = static_cast<Impl*>(callback_state);
     if (!self) return undefined_value();
     for (unsigned short i = 1; i < argument_count; ++i) {
+      if (self->host_call && self->output.size() >= 64 * 1024) break;
       if (i > 1) self->output.push_back(' ');
       std::string text;
       if (copy_js_string(arguments[i], &text)) {
+        if (self->host_call) text.resize(std::min(text.size(), 64 * 1024 - self->output.size()));
         self->output += text;
       } else {
         self->output += "<unprintable>";
@@ -124,12 +189,21 @@ struct JsRuntime::Impl {
     set_property(console_obj, "error", log_fn);
     set_property(console_obj, "warn", log_fn);
     set_property(global, "console", console_obj);
+    if (host_call) {
+      JsValueRef native;
+      err = JsCreateFunction(&Impl::host_callback, this, &native);
+      if (err != JsNoError) throw std::runtime_error(error_code_string(err));
+      set_property(global, "__msedgeHost", native);
+    }
   }
 
-  Impl() {
-    JsErrorCode err = JsCreateRuntime(JsRuntimeAttributeDisableBackgroundWork,
-                                      nullptr, &runtime);
+  explicit Impl(HostCall bridge) : host_call(std::move(bridge)) {
+    auto attributes = JsRuntimeAttributeDisableBackgroundWork;
+    if (host_call) attributes = static_cast<JsRuntimeAttributes>(
+        attributes | JsRuntimeAttributeAllowScriptInterrupt);
+    JsErrorCode err = JsCreateRuntime(attributes, nullptr, &runtime);
     if (err != JsNoError) throw std::runtime_error(error_code_string(err));
+    if (host_call) JsSetRuntimeMemoryLimit(runtime, 64 * 1024 * 1024);
     err = JsCreateContext(runtime, &context);
     if (err != JsNoError) {
       JsDisposeRuntime(runtime);
@@ -231,26 +305,35 @@ struct JsRuntime::Impl {
       return result;
     }
 
-    JsValueRef value = JS_INVALID_REFERENCE;
-    err = JsRun(script_value, source_context++, source_url,
-                JsParseScriptAttributeNone, &value);
-    if (err != JsNoError) {
+    try {
+      ExecutionDeadline deadline(runtime, static_cast<bool>(host_call));
+      JsValueRef value = JS_INVALID_REFERENCE;
+      err = JsRun(script_value, source_context++, source_url,
+                  JsParseScriptAttributeNone, &value);
+      if (err == JsNoError) {
+        result.ok = true;
+        if (!copy_js_string(value, &result.value)) result.value.clear();
+      } else if (err != JsErrorScriptTerminated) {
+        result.error = describe_exception();
+      }
+      if (deadline.stop() || err == JsErrorScriptTerminated) {
+        JsValueRef exception = JS_INVALID_REFERENCE;
+        JsGetAndClearException(&exception);
+        result.ok = false;
+        result.error = "Page script exceeded the 250 ms execution budget";
+      }
+    } catch (const std::exception& ex) {
       result.ok = false;
-      result.error = describe_exception();
-      result.output = output;
-      JsSetCurrentContext(previous);
-      return result;
+      result.error = ex.what();
     }
-
-    result.ok = true;
-    if (!copy_js_string(value, &result.value)) result.value.clear();
     result.output = output;
     JsSetCurrentContext(previous);
     return result;
   }
 };
 
-JsRuntime::JsRuntime() : impl_(std::make_unique<Impl>()) {}
+JsRuntime::JsRuntime(HostCall host_call)
+    : impl_(std::make_unique<Impl>(std::move(host_call))) {}
 JsRuntime::~JsRuntime() = default;
 
 JsEvalResult JsRuntime::eval(const std::string& script,
@@ -260,9 +343,12 @@ JsEvalResult JsRuntime::eval(const std::string& script,
 
 #else  // !EDGEHTML_HAVE_CHAKRA
 
-struct JsRuntime::Impl {};
+struct JsRuntime::Impl {
+  explicit Impl(HostCall) {}
+};
 
-JsRuntime::JsRuntime() : impl_(std::make_unique<Impl>()) {}
+JsRuntime::JsRuntime(HostCall host_call)
+    : impl_(std::make_unique<Impl>(std::move(host_call))) {}
 JsRuntime::~JsRuntime() = default;
 
 JsEvalResult JsRuntime::eval(const std::string& /*script*/,

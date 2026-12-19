@@ -51,6 +51,7 @@ struct LineFragment {
   float height = 0.0f;
   float baseline = 0.0f;
   u16string text;
+  const Node* node = nullptr;
   const ComputedStyle* style = nullptr;
   LayoutBox* box = nullptr;
 };

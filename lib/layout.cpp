@@ -90,6 +90,7 @@ struct LayoutEngine::Impl {
   struct InlineItem {
     enum class Kind { Word, Space, Break, Box } kind = Kind::Word;
     u16string text;
+    const Node* node = nullptr;
     const ComputedStyle* style = nullptr;
     LayoutBox* box = nullptr;
     float width = 0.0f;
@@ -617,7 +618,9 @@ struct LayoutEngine::Impl {
   void collect_inline_items(LayoutBox* box, std::vector<InlineItem>& out) {
     if (box->style.display == Display::None) return;
     if (box->type == BoxType::Text) {
+      const auto begin = out.size();
       append_text_items(box->text, &box->style, out);
+      for (auto i = begin; i < out.size(); ++i) out[i].node = box->node;
       return;
     }
     if (box->type == BoxType::Inline) {
@@ -816,6 +819,7 @@ struct LayoutEngine::Impl {
         LineFragment f;
         f.kind = LineFragment::Kind::Text;
         f.text = it.text;
+        f.node = it.node;
         f.style = it.style;
         f.width = w;
         f.x = cursor_x;

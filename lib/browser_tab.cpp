@@ -1,0 +1,271 @@
+// SPDX-License-Identifier: MIT
+#include "edgehtml/browser_tab.h"
+
+#include <algorithm>
+#include <cmath>
+#include <filesystem>
+#include <string_view>
+#include <utility>
+
+#include "edgehtml/html_parser.h"
+
+namespace edgehtml {
+namespace {
+
+bool contains(const Rect& box, float x, float y) {
+  return x >= box.x && x < box.right() && y >= box.y && y < box.bottom();
+}
+
+const Node* hit(const LayoutBox& box, float x, float y) {
+  const bool visible = box.style.visibility != Visibility::Hidden;
+  const bool inside = contains(box.border_box, x, y);
+  if (box.style.overflow == Overflow::Visible || inside || box.type == BoxType::Inline) {
+    // Layout's renderer paints ordinary descendants after line fragments.
+    for (auto it = box.children.rbegin(); it != box.children.rend(); ++it) {
+      if (!(*it)->painted_in_line) if (auto* n = hit(**it, x, y)) return n;
+    }
+    if (visible) for (auto line = box.lines.rbegin(); line != box.lines.rend(); ++line) {
+      for (auto f = line->fragments.rbegin(); f != line->fragments.rend(); ++f) {
+        if (f->box) {
+          if (auto* n = hit(*f->box, x, y)) return n;
+        } else if (f->node && (!f->style || f->style->visibility != Visibility::Hidden) &&
+                   contains({f->x, f->y, f->width, f->height}, x, y)) {
+          return f->node;
+        }
+      }
+    }
+  }
+  return visible && inside ? box.node : nullptr;
+}
+
+bool node_offset(const LayoutBox& box, const Node& node, float& y) {
+  if (box.node == &node && box.border_box.h > 0) {
+    y = box.border_box.y;
+    return true;
+  }
+  for (const auto& line : box.lines) for (const auto& f : line.fragments) {
+    for (auto* n = f.node; n && n != box.node; n = n->parent()) {
+      if (n == &node) { y = f.y; return true; }
+    }
+  }
+  for (const auto& child : box.children) if (node_offset(*child, node, y)) return true;
+  return false;
+}
+
+std::string local_file_url(const std::string& path) {
+  if (path.empty() || path.find('\0') != std::string::npos) return {};
+  std::error_code ec;
+  const auto canonical = std::filesystem::canonical(std::filesystem::u8path(path), ec);
+  if (ec || !std::filesystem::is_regular_file(canonical, ec)) return {};
+  auto base = base_directory_to_file_url(canonical.parent_path().u8string());
+  if (base.empty()) return {};
+  constexpr char hex[] = "0123456789ABCDEF";
+  for (unsigned char c : canonical.filename().u8string()) {
+    if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+        (c >= '0' && c <= '9') || c == '_' || c == '-' || c == '.' || c == '~') {
+      base += static_cast<char>(c);
+    } else {
+      base += '%'; base += hex[c >> 4]; base += hex[c & 15];
+    }
+  }
+  return base;
+}
+
+std::string without_fragment(const std::string& url) {
+  return url.substr(0, url.find('#'));
+}
+
+std::string address_to_url(const std::string& address) {
+  if (address == "about:blank") return address;
+  auto parsed = parse_url(address);
+  if (is_http_or_https_url(address)) return parsed.to_string();
+  if (parsed.scheme == "file") {
+    if ((!parsed.host.empty() && parsed.host != "localhost") ||
+        !parsed.userinfo.empty() || !parsed.port.empty()) return {};
+    auto canonical = local_file_url(file_url_to_path(address));
+    if (canonical.empty()) return {};
+    if (parsed.has_query) canonical += "?" + parsed.query;
+    if (parsed.has_fragment) canonical += "#" + parsed.fragment;
+    return canonical;
+  }
+  return local_file_url(address);
+}
+
+}  // namespace
+
+BrowserTab::BrowserTab(BrowserOptions options) : options_(std::move(options)) {
+  if (!options_.trusted_script_file.empty()) {
+    const auto parsed = parse_url(options_.trusted_script_file);
+    if (parsed.scheme == "file" && (parsed.host.empty() || parsed.host == "localhost"))
+      trusted_url_ = local_file_url(file_url_to_path(options_.trusted_script_file));
+    else if (parsed.scheme.empty())
+      trusted_url_ = local_file_url(options_.trusted_script_file);
+  }
+  view_.viewport_width = 900;
+  view_.viewport_height = 600;
+  view_.full_page = view_.truncate_full_page = true;
+  navigate("about:blank");
+}
+
+bool BrowserTab::load(const std::string& target) {
+  error_.clear();
+  if (target.empty()) {
+    error_ = "Enter an HTTP(S) URL or the path to a local HTML file.";
+    return false;
+  }
+  if (!url_.empty() && target != url_ && without_fragment(target) == without_fragment(url_)) {
+    url_ = target;
+    return true;
+  }
+  const bool remote = is_http_or_https_url(target);
+  const bool local = parse_url(target).scheme == "file";
+  if (!remote && !local && target != "about:blank") {
+    error_ = "Unsupported navigation address.";
+    return false;
+  }
+  u16string html;
+  std::string final_url = target;
+  if (target == "about:blank") {
+    html = u"<!doctype html><title>MSEdge+</title><h1>MSEdge+</h1>"
+           u"<p>Enter an HTTP(S) URL or local HTML path in the address bar.</p>";
+  } else {
+    NetRequestOptions request;
+    request.allow_file = local;
+    request.allow_network = remote;
+    request.use_cache = false;
+    request.max_bytes = 8u * 1024u * 1024u;
+    request.connect_timeout_ms = 3000;
+    request.timeout_ms = 5000;
+    auto response = fetcher_.fetch(without_fragment(target), request);
+    if (!response.ok || (remote && !is_http_or_https_url(response.final_url))) {
+      error_ = response.error.empty() ? "Could not load document." : response.error;
+      return false;
+    }
+    final_url = response.final_url;
+    const auto hash = target.find('#');
+    if (hash != std::string::npos && final_url.find('#') == std::string::npos)
+      final_url += target.substr(hash);
+    html = decode_text_payload(response.body, response.content_type);
+  }
+  HtmlParseOptions parse_options;
+#ifdef EDGEHTML_HAVE_CHAKRA
+  parse_options.scripting_enabled = local && !trusted_url_.empty() &&
+                                    without_fragment(final_url) == trusted_url_;
+#else
+  parse_options.scripting_enabled = false;
+  if (local && without_fragment(final_url) == trusted_url_)
+    error_ = "This build does not include ChakraCore.";
+#endif
+  HtmlParser parser;
+  auto doc = parser.parse(html, parse_options);
+  frame_ = {};
+  script_.reset();
+  document_ = std::move(doc);
+  url_ = std::move(final_url);
+  view_.document_url = url_;
+  view_.allow_network = remote && options_.allow_remote_assets;
+  if (parse_options.scripting_enabled) {
+    try {
+      script_ = std::make_unique<PageScript>(*document_);
+      script_->run_inline_scripts();
+      script_->take_dirty();
+    } catch (const std::exception& ex) {
+      error_ = ex.what();
+    }
+  }
+  repaint();
+  return true;
+}
+
+bool BrowserTab::navigate(const std::string& address) {
+  const auto previous = url_;
+  if (!load(address_to_url(address))) return false;
+  if (!history_.empty() && previous == url_) return true;
+  if (!history_.empty()) history_.resize(history_index_ + 1);
+  history_.push_back(url_);
+  history_index_ = history_.size() - 1;
+  return true;
+}
+
+bool BrowserTab::can_back() const { return history_index_ > 0; }
+bool BrowserTab::can_forward() const { return history_index_ + 1 < history_.size(); }
+
+bool BrowserTab::back() {
+  if (!can_back() || !load(history_[history_index_ - 1])) return false;
+  --history_index_;
+  return true;
+}
+
+bool BrowserTab::forward() {
+  if (!can_forward() || !load(history_[history_index_ + 1])) return false;
+  ++history_index_;
+  return true;
+}
+
+void BrowserTab::repaint() {
+  if (document_) frame_ = paint_document(*document_, view_, fetcher_);
+}
+
+void BrowserTab::resize(int width, int height) {
+  width = std::clamp(width, 1, 4096);
+  height = std::clamp(height, 1, 4096);
+  if (width == view_.viewport_width && height == view_.viewport_height) return;
+  view_.viewport_width = static_cast<float>(width);
+  view_.viewport_height = static_cast<float>(height);
+  repaint();
+}
+
+void BrowserTab::set_remote_assets(bool enabled) {
+  options_.allow_remote_assets = enabled;
+  const bool load = enabled && is_http_or_https_url(url_);
+  if (view_.allow_network == load) return;
+  view_.allow_network = load;
+  repaint();
+}
+
+bool BrowserTab::click(float x, float y) {
+  if (!frame_.layout_root) return false;
+  const Node* element = hit(*frame_.layout_root, x, y);
+  while (element && !element->is_element()) element = element->parent();
+  if (!element) return false;
+  const bool prevented = script_ && script_->dispatch_click(*element);
+  const bool dirty = script_ && script_->take_dirty();
+  if (!prevented) for (auto* node = element; node; node = node->parent()) {
+    if (!node->is_element() || node->ns != Namespace::HTML || node->tag_name != u"a") continue;
+    const auto* href = node->get_attribute(u"href");
+    if (!href) continue;
+    const auto destination = resolve_url(url_, utf16_to_utf8(*href));
+    if (is_http_or_https_url(destination) ||
+        (parse_url(url_).scheme == "file" && parse_url(destination).scheme == "file")) {
+      const auto* before = document_.get();
+      const bool navigated = navigate(destination);
+      if (dirty && (!navigated || before == document_.get())) repaint();
+      return true;  // The UI also needs to display a navigation error.
+    }
+    break;
+  }
+  if (dirty) repaint();
+  return dirty;
+}
+
+bool BrowserTab::tick(PageScript::Clock::time_point now) {
+  if (!script_) return false;
+  script_->run_due_timers(now);
+  if (!script_->take_dirty()) return false;
+  repaint();
+  return true;
+}
+
+std::string BrowserTab::script_error() const { return script_ ? script_->last_error() : ""; }
+
+float BrowserTab::fragment_offset() const {
+  const auto fragment = parse_url(url_).fragment;
+  float y = 0;
+  if (!fragment.empty() && document_ && frame_.layout_root) {
+    const auto* n = document_->get_element_by_id(utf8_to_utf16(percent_decode(fragment)));
+    if (n) node_offset(*frame_.layout_root, *n, y);
+  }
+  return y;
+}
+
+}  // namespace edgehtml

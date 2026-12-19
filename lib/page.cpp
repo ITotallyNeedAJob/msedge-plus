@@ -111,8 +111,10 @@ struct PageResources {
   }
 };
 
-PageResult render_page(u16string_view html, const PageOptions& options,
-                       ResourceFetcher& fetcher) {
+}  // namespace
+
+PageResult paint_document(Node& document, const PageOptions& options,
+                          ResourceFetcher& fetcher) {
   PageResult result;
   constexpr float max_dimension = 4096.0f;
   auto valid_dimension = [](float v) { return v >= 1 && v <= max_dimension; };
@@ -120,24 +122,19 @@ PageResult render_page(u16string_view html, const PageOptions& options,
     result.error = "viewport dimensions must be between 1 and 4096";
     return result;
   }
-  HtmlParseOptions parse_options;
-  parse_options.scripting_enabled = options.scripting_enabled;
-  HtmlParser parser;
-  result.document = parser.parse(html, parse_options);
-
   StyleContext style_context;
   style_context.viewport_width = options.viewport_width;
   style_context.viewport_height = options.viewport_height;
   StyleEngine engine(style_context);
   PageResources resources(fetcher, options);
-  if (result.document) resources.collect(*result.document, engine);
-  engine.compute(result.document.get());
+  resources.collect(document, engine);
+  engine.compute(&document);
 
   Viewport viewport;
   viewport.width = options.viewport_width;
   viewport.height = options.viewport_height;
   LayoutEngine layout_engine;
-  LayoutResult layout = layout_engine.layout(result.document.get(), engine,
+  LayoutResult layout = layout_engine.layout(&document, engine,
                                               viewport, resources.images);
   result.content_height = layout.content_height;
   result.layout_root = std::move(layout.root);
@@ -145,11 +142,13 @@ PageResult render_page(u16string_view html, const PageOptions& options,
   int width = static_cast<int>(std::ceil(options.viewport_width));
   int height = static_cast<int>(std::ceil(options.viewport_height));
   if (options.full_page) {
-    if (!std::isfinite(result.content_height) || result.content_height > max_dimension) {
+    if (!std::isfinite(result.content_height) ||
+        (!options.truncate_full_page && result.content_height > max_dimension)) {
       result.error = "full-page height exceeds 4096 pixels";
       return result;
     }
-    int full = static_cast<int>(std::ceil(std::max(0.0f, result.content_height)));
+    int full = static_cast<int>(std::ceil(std::clamp(result.content_height,
+                                                     0.0f, max_dimension)));
     if (full > height) height = full;
   }
   if (width < 1) width = 1;
@@ -168,6 +167,19 @@ PageResult render_page(u16string_view html, const PageOptions& options,
     framebuffer.clear(options.background);
   }
   result.pixels = framebuffer.pixels();
+  return result;
+}
+
+namespace {
+
+PageResult render_page(u16string_view html, const PageOptions& options,
+                       ResourceFetcher& fetcher) {
+  HtmlParseOptions parse_options;
+  parse_options.scripting_enabled = options.scripting_enabled;
+  HtmlParser parser;
+  auto document = parser.parse(html, parse_options);
+  auto result = paint_document(*document, options, fetcher);
+  result.document = std::move(document);
   return result;
 }
 

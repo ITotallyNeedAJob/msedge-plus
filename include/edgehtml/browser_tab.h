@@ -1,0 +1,58 @@
+// SPDX-License-Identifier: MIT
+#pragma once
+
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "edgehtml/page.h"
+#include "edgehtml/page_script.h"
+
+namespace edgehtml {
+
+struct BrowserOptions {
+  bool allow_remote_assets = false;
+  // A single explicit local file, not a permission carried across navigation.
+  std::string trusted_script_file;
+};
+
+class BrowserTab {
+ public:
+  explicit BrowserTab(BrowserOptions options = {});
+
+  bool navigate(const std::string& address);
+  bool back();
+  bool forward();
+  bool can_back() const;
+  bool can_forward() const;
+  void resize(int width, int height);
+  void set_remote_assets(bool enabled);
+  bool click(float x, float y);
+  bool tick(PageScript::Clock::time_point now = PageScript::Clock::now());
+
+  const std::string& url() const { return url_; }
+  const std::string& error() const { return error_; }
+  std::string script_error() const;
+  const Node* document() const { return document_.get(); }
+  const PageResult& frame() const { return frame_; }
+  float fragment_offset() const;
+  ResourceFetcher& fetcher() { return fetcher_; }
+
+ private:
+  bool load(const std::string& url);
+  void repaint();
+
+  BrowserOptions options_;
+  PageOptions view_;
+  ResourceFetcher fetcher_;
+  std::string trusted_url_;
+  std::string url_;
+  std::string error_;
+  std::vector<std::string> history_;
+  std::size_t history_index_ = 0;
+  std::unique_ptr<Node> document_;
+  std::unique_ptr<PageScript> script_;
+  PageResult frame_;
+};
+
+}  // namespace edgehtml

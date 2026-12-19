@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "edgehtml/activation_args.h"
+#include "edgehtml/browser_tab.h"
 #include "edgehtml/color_value.h"
 #include "edgehtml/css_parser.h"
 #include "edgehtml/font.h"
@@ -2458,6 +2459,131 @@ void test_page_resources() {
   CHECK(std::find(embedded.pixels.begin(), embedded.pixels.end(), 0xFFFF0000u) != embedded.pixels.end());
 }
 
+bool click_text(BrowserTab& tab, const LayoutBox& box, u16string_view text) {
+  for (const auto& line : box.lines) for (const auto& f : line.fragments) {
+    if (f.text == text) return tab.click(f.x + f.width / 2, f.y + f.height / 2);
+  }
+  for (const auto& child : box.children) if (click_text(tab, *child, text)) return true;
+  return false;
+}
+
+bool click_box(BrowserTab& tab, const LayoutBox& box, const Node& target) {
+  if (box.node == &target && box.border_box.w > 0 && box.border_box.h > 0) {
+    return tab.click(box.border_box.x + box.border_box.w / 2,
+                     box.border_box.y + box.border_box.h / 2);
+  }
+  for (const auto& child : box.children) if (click_box(tab, *child, target)) return true;
+  return false;
+}
+
+void test_browser_navigation() {
+  BrowserTab tab;
+  tab.resize(300, 150);
+  std::vector<std::string> requests;
+  tab.fetcher().set_transport([&](const std::string& url, const NetRequestOptions& options,
+                                  NetResponse* out) {
+    CHECK(!options.allow_file);
+    requests.push_back(url);
+    out->ok = true;
+    if (url == "https://example.test/start") {
+      out->final_url = "https://example.test/sub/page";
+      out->body = "<a href='next'><span>Next</span></a> <a href='file:///blocked'>Local</a>"
+                  " <a href='#below'>Jump</a><div style='height:210px'></div><p id='below'>Below</p>"
+                  "<noscript id='fallback'>NoJS</noscript>"
+                  "<script>document.body.textContent = 'Should not run';</script>";
+    } else if (url == "https://example.test/sub/next") {
+      out->body = "<h1 id='other'>Next document</h1>";
+    } else if (url == "https://example.test/sub/page") {
+      out->body = "<a href='next'>Next</a><p id='returned'>Returned</p>";
+    } else {
+      out->ok = false;
+      out->error = "not found";
+    }
+    return true;
+  });
+  CHECK(tab.navigate("https://example.test/start"));
+  CHECK(tab.url() == "https://example.test/sub/page");
+  CHECK(tab.document()->get_element_by_id(u"fallback") != nullptr);
+  CHECK(tab.frame().height > 150 && tab.frame().width == 300);
+  CHECK(tab.frame().layout_root && !click_text(tab, *tab.frame().layout_root, u"Local"));
+  CHECK(tab.frame().layout_root && click_text(tab, *tab.frame().layout_root, u"Jump"));
+  CHECK(tab.url() == "https://example.test/sub/page#below" && tab.fragment_offset() >= 210);
+  CHECK(requests.size() == 1);  // fragment navigation didn't reload
+  CHECK(tab.frame().layout_root && click_text(tab, *tab.frame().layout_root, u"Next"));
+  CHECK(tab.document()->get_element_by_id(u"other") != nullptr);
+  CHECK(tab.back() && tab.can_forward());
+  CHECK(tab.document()->get_element_by_id(u"returned") != nullptr);
+  CHECK(tab.forward() && !tab.can_forward());
+  CHECK(!tab.navigate("https://example.test/missing"));
+  CHECK(tab.url() == "https://example.test/sub/next" && !tab.error().empty());
+}
+
+void test_page_scripts() {
+#ifdef EDGEHTML_HAVE_CHAKRA
+  const std::string trusted = "edgehtml trusted # script test.html";
+  const std::string other = "edgehtml untrusted script test.html";
+  auto fixture = R"HTML(<a href="#unused" id="button"><b>Clickme</b></a>
+      <p id="result">initial</p><p id="timer">waiting</p>
+      <button id="replaced" onclick="this.textContent = 'Changed';">Change</button>
+      <a id="stay" href="https://example.test/should-not-load">Stay</a>
+      <script>
+      const result = document.querySelector('#result');
+      const cancelled = setTimeout(() => result.textContent = 'wrong', 10);
+      clearTimeout(cancelled);
+      document.addEventListener('DOMContentLoaded', () => result.textContent = 'ready');
+      document.getElementById('button').addEventListener('click', e => {
+        e.preventDefault();
+        result.textContent = e.target.tagName + ' clicked';
+        result.setAttribute('class', 'clicked');
+        const id = setInterval(() => {
+          document.getElementById('timer').textContent = 'done';
+          clearInterval(id);
+        }, 20);
+      });
+      document.getElementById('stay').onclick = e => { e.preventDefault(); };
+      </script>)HTML";
+  std::ofstream(trusted) << fixture;
+  std::ofstream(other) << fixture;
+  BrowserOptions options;
+  options.trusted_script_file = trusted;
+  BrowserTab tab(options);
+  tab.resize(300, 150);
+  CHECK(tab.navigate(trusted));
+  CHECK(tab.script_error().empty());
+  const auto read = [&](const char16_t* id) {
+    const auto* node = tab.document()->get_element_by_id(id);
+    return node ? node->text_content() : u16string{};
+  };
+  CHECK(read(u"result") == u"ready");
+  CHECK(tab.frame().layout_root && click_text(tab, *tab.frame().layout_root, u"Clickme"));
+  CHECK(read(u"result") == u"B clicked");
+  CHECK(tab.url().find('#') == std::string::npos);
+  CHECK(tab.document()->query_selector(u".clicked") != nullptr);
+  CHECK(tab.frame().layout_root && dump_layout(*tab.frame().layout_root).find(u"clicked") != u16string::npos);
+  CHECK(tab.tick(PageScript::Clock::now() + std::chrono::seconds(1)));
+  CHECK(read(u"timer") == u"done");
+  CHECK(!tab.tick(PageScript::Clock::now() + std::chrono::seconds(2)));
+  const auto* button = tab.document()->get_element_by_id(u"replaced");
+  CHECK(button && tab.frame().layout_root && click_box(tab, *tab.frame().layout_root, *button));
+  CHECK(read(u"replaced") == u"Changed");
+  const auto url = tab.url();
+  click_text(tab, *tab.frame().layout_root, u"Stay");
+  CHECK(tab.url() == url && tab.error().empty());
+  CHECK(tab.navigate(other) && read(u"result") == u"initial");
+  CHECK(tab.navigate(trusted) && read(u"result") == u"ready");
+  std::remove(trusted.c_str());
+  std::remove(other.c_str());
+
+  HtmlParser parser;
+  auto doc = parser.parse(u"<p id=out>old</p><script>while (true) {}</script>"
+                          u"<script>document.getElementById('out').textContent = 'after';</script>");
+  PageScript host(*doc);
+  host.run_inline_scripts();
+  CHECK(host.last_error().find("execution budget") != std::string::npos);
+  CHECK(doc->get_element_by_id(u"out")->text_content() == u"after");
+#endif
+}
+
 }  // namespace
 
 int main() {
@@ -2480,6 +2606,8 @@ int main() {
   test_layout_engine();
   test_renderer_and_page();
   test_page_resources();
+  test_browser_navigation();
+  test_page_scripts();
   test_js_runtime();
 
   std::cout << (g_checks - g_failures) << "/" << g_checks << " checks passed\n";
