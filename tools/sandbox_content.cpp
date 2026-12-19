@@ -9,6 +9,7 @@
 #include <iostream>
 #include <sstream>
 #include <string>
+#include <unordered_map>
 
 #include <linux/audit.h>
 #include <linux/filter.h>
@@ -19,10 +20,14 @@
 #include <sys/syscall.h>
 #include <unistd.h>
 
+#include "edgehtml/detail/layout_hit.h"
 #include "edgehtml/detail/sandbox_wire.h"
 #include "edgehtml/font.h"
 #include "edgehtml/html_parser.h"
 #include "edgehtml/page.h"
+#ifdef EDGEHTML_CONTENT_SCRIPT_HELPER
+#include "sandbox_script_runtime.h"
+#endif
 
 namespace {
 
@@ -31,9 +36,10 @@ bool limit(int resource, rlim_t value) {
   return setrlimit(resource, &pair) == 0;
 }
 
-bool restrict_worker() {
-  if (!limit(RLIMIT_CPU, 4) || !limit(RLIMIT_FSIZE, 4u * 1024u * 1024u) ||
-      !limit(RLIMIT_AS, 512u * 1024u * 1024u) || !limit(RLIMIT_CORE, 0)) return false;
+bool restrict_worker(bool scripts) {
+  if (!limit(RLIMIT_CPU, scripts ? 30 : 4) || !limit(RLIMIT_FSIZE, 4u * 1024u * 1024u) ||
+      !limit(RLIMIT_AS, 512u * 1024u * 1024u) ||
+      !limit(RLIMIT_DATA, 512u * 1024u * 1024u) || !limit(RLIMIT_CORE, 0)) return false;
   constexpr auto denied = SECCOMP_RET_ERRNO | EPERM;
 #define ALLOW_SYSCALL(name) BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, __NR_##name, 0, 1), \
                            BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW)
@@ -152,7 +158,7 @@ struct HitRegions {
 
 int render_brokered(const char* document_url, const char* content_type,
                     int width = 1024, int viewport_height = 768,
-                    bool as_frame = false, bool allow_assets = true) {
+                    bool as_frame = false, bool allow_assets = true, bool scripts = false) {
   using namespace sandbox_wire;
   Header header{};
   std::string markup;
@@ -162,8 +168,16 @@ int render_brokered(const char* document_url, const char* content_type,
   edgehtml::ResourceFetcher fetcher;
   unsigned requests = 0;
   bool channel_ok = true;
+  std::unordered_map<std::string, edgehtml::NetResponse> cached;
+  std::size_t cache_budget = 8u * 1024u * 1024u;
   fetcher.set_transport([&](const std::string& url, const edgehtml::NetRequestOptions&,
                             edgehtml::NetResponse* response) {
+    if (scripts) {
+      if (const auto it = cached.find(url); it != cached.end()) {
+        *response = it->second;
+        return response->ok;
+      }
+    }
     if (!channel_ok || requests >= kRequestMax || url.size() > kUrlMax) return false;
     ++requests;
     std::string payload;
@@ -171,7 +185,10 @@ int render_brokered(const char* document_url, const char* content_type,
     channel_ok = write_packet(transmit, Kind::Get, url) && read_header(receive, reply) &&
                  ((reply.kind == Kind::Denied && reply.size == 0) ||
                   (reply.kind == Kind::Asset && read_payload(receive, reply, kAssetMax + kMimeMax + 1, payload)));
-    if (!channel_ok || reply.kind == Kind::Denied) return false;
+    if (!channel_ok || reply.kind == Kind::Denied) {
+      if (channel_ok && scripts) cached.emplace(url, *response);
+      return false;
+    }
     const auto separator = payload.find('\0');
     if (separator == std::string::npos || separator > kMimeMax || payload.size() - separator - 1 > kAssetMax) {
       channel_ok = false;
@@ -180,24 +197,41 @@ int render_brokered(const char* document_url, const char* content_type,
     response->content_type = payload.substr(0, separator);
     response->body = payload.substr(separator + 1);
     response->ok = true;
+    if (scripts && response->body.size() <= cache_budget) {
+      cache_budget -= response->body.size();
+      cached.emplace(url, *response);
+    }
     return true;
   });
   edgehtml::HtmlParser parser;
   edgehtml::HtmlParseOptions parse_options;
-  parse_options.scripting_enabled = false;
+  parse_options.scripting_enabled = scripts;
   auto document = parser.parse(edgehtml::decode_text_payload(markup, content_type), parse_options);
   if (!document) return 4;
+#ifdef EDGEHTML_CONTENT_SCRIPT_HELPER
+  std::unique_ptr<edgehtml::PageScript> script;
+  if (scripts) {
+    try {
+      script = std::make_unique<edgehtml::PageScript>(*document, make_sandbox_script_runtime);
+    } catch (...) {
+      return 4;
+    }
+    if (!script->available()) return 4;
+    script->run_inline_scripts();
+    script->take_dirty();
+  }
+#endif
   edgehtml::PageOptions options;
   options.document_url = document_url;
-  options.scripting_enabled = false;
+  options.scripting_enabled = scripts;
   options.allow_local_resources = false;
   options.allow_network = allow_assets; // Requests go only to the supplied transport above.
   options.viewport_width = static_cast<float>(width);
   options.viewport_height = static_cast<float>(viewport_height);
   options.full_page = options.truncate_full_page = as_frame;
-  const auto page = edgehtml::paint_document(*document, options, fetcher);
+  auto page = edgehtml::paint_document(*document, options, fetcher);
   if (!channel_ok || !page.error.empty()) return 4;
-  if (as_frame) {
+  const auto send_frame = [&]() {
     HitRegions hits{{}, document_url};
     hits.frame.width = static_cast<std::uint32_t>(page.width);
     hits.frame.height = static_cast<std::uint32_t>(page.height);
@@ -213,8 +247,56 @@ int render_brokered(const char* document_url, const char* content_type,
     const auto metadata = encode_frame(hits.frame);
     const std::string_view pixels(reinterpret_cast<const char*>(page.pixels.data()),
                                   page.pixels.size() * sizeof(std::uint32_t));
-    return write_packet(transmit, Kind::Frame, metadata) &&
-           write_packet(transmit, Kind::Pixels, pixels) ? 0 : 4;
+    return write_packet(transmit, Kind::Frame, metadata) && write_packet(transmit, Kind::Pixels, pixels);
+  };
+  if (as_frame) {
+    if (!send_frame()) return 4;
+#ifndef EDGEHTML_CONTENT_SCRIPT_HELPER
+    return 0;
+#else
+    if (!script) return 0;
+    const auto state = [&](bool prevented) {
+      const auto delay = script->timer_delay();
+      const auto ms = delay ? static_cast<std::uint32_t>(std::min<std::int64_t>(delay->count(), kLongestTimer))
+                            : kNoTimer;
+      const auto words = encode_words<2>({prevented ? 1u : 0u, ms});
+      return write_packet(transmit, Kind::State, {words.data(), words.size()});
+    };
+    if (!state(false)) return 4;
+    for (;;) {
+      std::string payload;
+      if (!read_header(receive, header)) return 0;
+      if (!read_payload(receive, header, 12, payload)) return 3;
+      bool prevented = false;
+      bool reflow = false;
+      if (header.kind == Kind::Click) {
+        std::array<std::uint32_t, 2> point;
+        if (!decode_words(payload, point) || point[0] >= static_cast<unsigned>(page.width) ||
+            point[1] >= static_cast<unsigned>(page.height)) return 3;
+        if (page.layout_root) {
+          const auto* target = edgehtml::detail::hit_element(*page.layout_root, point[0] + 0.5f, point[1] + 0.5f);
+          if (target) prevented = script->dispatch_click(*target);
+        }
+      } else if (header.kind == Kind::Tick && payload.empty()) {
+        script->run_due_timers();
+      } else if (header.kind == Kind::View) {
+        std::array<std::uint32_t, 3> view;
+        if (!decode_words(payload, view) || !view[0] || view[0] > kDimensionMax ||
+            !view[1] || view[1] > kDimensionMax || view[2] > 1) return 3;
+        options.viewport_width = static_cast<float>(view[0]);
+        options.viewport_height = static_cast<float>(view[1]);
+        options.allow_network = view[2] == 1;
+        reflow = true;
+      } else {
+        return 3;
+      }
+      if (script->take_dirty() || reflow) {
+        page = edgehtml::paint_document(*document, options, fetcher);
+        if (!channel_ok || !page.error.empty() || !send_frame()) return 4;
+      }
+      if (!state(prevented)) return 4;
+    }
+#endif
   }
   std::ostringstream png;
   if (!edgehtml::write_png(png, page.width, page.height, page.pixels)) return 4;
@@ -225,10 +307,14 @@ int render_brokered(const char* document_url, const char* content_type,
 
 int main(int argc, char** argv) {
   edgehtml::set_system_fonts_enabled_for_thread(false);
-  if (!restrict_worker()) return 2;
+  const bool scripts = argc == 7 && std::string_view(argv[1]) == "--script-frame";
+#ifndef EDGEHTML_CONTENT_SCRIPT_HELPER
+  if (scripts) return 2;
+#endif
+  if (!restrict_worker(scripts)) return 2;
   if (argc == 4 && std::string_view(argv[1]) == "--brokered")
     return render_brokered(argv[2], argv[3]);
-  if (argc == 7 && std::string_view(argv[1]) == "--frame") {
+  if (scripts || (argc == 7 && std::string_view(argv[1]) == "--frame")) {
     auto dimension = [](std::string_view s) {
       int n = 0;
       const auto parsed = std::from_chars(s.data(), s.data() + s.size(), n);
@@ -239,7 +325,7 @@ int main(int argc, char** argv) {
     const auto height = dimension(argv[5]);
     const std::string_view assets = argv[6];
     if (!width || !height || (assets != "0" && assets != "1")) return 2;
-    return render_brokered(argv[2], argv[3], width, height, true, assets == "1");
+    return render_brokered(argv[2], argv[3], width, height, true, assets == "1", scripts);
   }
   if (argc != 1) return 2;
   std::string markup;

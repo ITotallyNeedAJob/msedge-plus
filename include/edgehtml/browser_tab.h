@@ -21,6 +21,7 @@ struct BrowserOptions {
   // A single explicit local file, not a permission carried across navigation.
   std::string trusted_script_file;
   bool isolate_remote = false;  // Desktop enables this; unavailable isolation fails closed.
+  std::string experimental_script_origin; // Explicit opt-in, bound to this tab's HTTP(S) origin.
 };
 
 class BrowserTab {
@@ -37,12 +38,16 @@ class BrowserTab {
   void set_remote_assets(bool enabled);
   bool click(float x, float y);
   bool tick(PageScript::Clock::time_point now = PageScript::Clock::now());
+  bool remote_timer_ready(PageScript::Clock::time_point now) const {
+    return remote_timer_due_ && now >= *remote_timer_due_;
+  }
 
   const std::string& url() const { return url_; }
   const std::string& error() const { return error_; }
   std::string script_error() const;
   const Node* document() const { return document_.get(); }
   bool isolated() const { return isolated_document_ != nullptr; }
+  bool isolated_scripts() const { return remote_script_ != nullptr; }
   std::string title() const;
   const PageResult& frame() const { return frame_; }
   std::size_t frame_revision() const { return frame_revision_; }
@@ -55,6 +60,8 @@ class BrowserTab {
   bool load(const std::string& url);
   void repaint();
   bool render_isolated(const NetResponse& document);
+  void apply_content_frame(ContentFrame&& frame);
+  void apply_script_update(RemoteScriptUpdate&& update);
 
   struct HistoryEntry {
     std::string url;
@@ -72,6 +79,8 @@ class BrowserTab {
   std::unique_ptr<Node> document_;
   std::unique_ptr<PageScript> script_;
   std::unique_ptr<NetResponse> isolated_document_;
+  std::unique_ptr<RemoteScriptSession> remote_script_;
+  std::optional<PageScript::Clock::time_point> remote_timer_due_;
   ContentFrame isolated_metadata_;
   PageResult frame_;
   std::size_t frame_revision_ = 0;

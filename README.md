@@ -40,9 +40,10 @@ AppX package `Microsoft.MicrosoftEdge_8wekyb3d8bbwe`), with the open-source
   The GTK window and the limited ChakraCore page bindings are portable additions,
   not reconstructed XAML/WinRT or EdgeHTML DOM bindings. Remote desktop tabs
   render static documents in a restricted process; that is not a complete
-  browser security model. Remote scripts, browser cookies/cache, CORS/CSP,
-  modern layout features and full bidirectional paragraph layout are not yet
-  implemented.
+  browser security model. Remote scripts are off by default; a per-origin opt-in
+  can run limited inline scripts in a separate interpreter. Browser cookies/cache,
+  CORS/CSP, modern layout features and full bidirectional paragraph layout are
+  not yet implemented.
 * XAML/WinRT UI orchestration (`ActivationHelper::HandleOnProtocolActivatedInternal`
   `0x14000afdc`, `ActivationManager`, view switching) depends on the XAML view manager
   and is documented in `docs/EVIDENCE.md` but not reconstructed as executable code.
@@ -65,7 +66,8 @@ and user namespaces; without them remote navigation fails closed. Pass
 `-DEDGEHTML_WITH_DESKTOP=OFF` for a headless build. Installed-font support
 requires FreeType, Fontconfig, HarfBuzz and at least one installed outline font
 (the Arch package depends on DejaVu). `-DEDGEHTML_WITH_SYSTEM_FONTS=OFF` keeps
-only the built-in bitmap font.
+only the built-in bitmap font. The opt-in remote interpreter helper requires
+Duktape 2.7 or newer; use `-DEDGEHTML_WITH_REMOTE_INTERPRETER=OFF` to omit it.
 
 ```sh
 # The ChakraCore tarball is kept outside this repository in ../source-material/
@@ -204,6 +206,27 @@ these are not an isolation boundary. Linked scripts, modules, parser-blocking
 execution, form submission, `fetch`/XHR, storage and full DOM event semantics
 are not supported. Switching to a different file or to HTTP(S) does not carry
 over script permission.
+
+### Experimental remote scripts
+
+Remote scripts are **off by default**. To opt in for a single trusted HTTP(S)
+origin in the first tab, start the app explicitly:
+
+```sh
+msedge+ browse --experimental-remote-js http://127.0.0.1:8000/
+```
+
+The permission is not saved or carried to new tabs, other origins, or
+cross-origin redirect destinations. A separate Bubblewrap/seccomp worker runs
+classic inline scripts with Duktape (an ES5-era interpreter), which never needs
+JIT or executable thunks. It retains the DOM across user clicks, timers, and
+resizes. The parent enforces a two-second event deadline, kills an unresponsive
+worker, and leaves the last validated frame visible. Reload starts a fresh worker.
+The parent still controls navigation and honors `preventDefault()`; the worker
+has no direct network or filesystem access. This does not add external scripts,
+modules, modern JavaScript APIs, `fetch`/XHR, storage, or browser-grade CSP.
+Only use this experimental mode for pages you trust. The local trusted-file
+runtime remains ChakraCore.
 
 ## Fonts
 

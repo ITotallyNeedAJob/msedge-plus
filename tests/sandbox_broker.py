@@ -37,7 +37,7 @@ def pixel_reader(path):
     return pixel
 
 
-def main(binary, tab_test):
+def main(binary, tab_test, script_tests):
     seen = []
     pcm = b"P3\n1 1\n255\n255 0 0\n"
 
@@ -59,7 +59,30 @@ def main(binary, tab_test):
                 self.send_header("Location", a_url + "/must-not-follow")
                 self.end_headers()
                 return
-            if side == "B" and self.path == "/sub/page":
+            if self.path == "/scripted":
+                media = "text/html; charset=utf-8"
+                payload = b"""<title>Scripts off</title><style>body{margin:0} a{display:block;height:32px}</style>
+                    <a id=go href=/must-not-navigate>Click</a><a id=busy href=/must-not-navigate>Busy</a>
+                    <script>
+                    var state = 0;
+                    var title = document.querySelector('title');
+                    document.addEventListener('DOMContentLoaded', function () {
+                      title.textContent = 'Script ready';
+                      document.body.setAttribute('style', 'background:#003300;margin:0');
+                    });
+                    document.getElementById('go').addEventListener('click', function (e) {
+                      e.preventDefault();
+                      ++state;
+                      title.textContent = 'Clicked';
+                      document.body.setAttribute('style', 'background:#000088;margin:0');
+                      setTimeout(function () {
+                        title.textContent = state === 1 ? 'Timer after click' : 'Wrong document state';
+                        document.body.setAttribute('style', 'background:#880000;margin:0');
+                      }, 100);
+                    });
+                    document.getElementById('busy').addEventListener('click', function () { while (true) {} });
+                    </script>"""
+            elif side == "B" and self.path == "/sub/page":
                 html = f"""<link rel=stylesheet href=good.css>
                     <link rel=stylesheet href=wrong-type>
                     <img src=red.ppm><img src=redirect>
@@ -125,6 +148,12 @@ def main(binary, tab_test):
             subprocess.run([str(no_helper), a_url + "/tabs", "--expect-no-helper"],
                            check=True, timeout=20)
             assert seen == [("A", "/tabs"), ("B", "/sub/tab-start")], seen
+            if script_tests == "1":
+                seen.clear()
+                subprocess.run([tab_test, b_url + "/scripted", "--scripts", a_url + "/scripted"],
+                               check=True, timeout=32)
+                assert seen == [("B", "/scripted"), ("B", "/scripted"),
+                                ("B", "/scripted"), ("A", "/scripted")], seen
         finally:
             for server in (a, b):
                 server.shutdown()

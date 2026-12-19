@@ -7,36 +7,11 @@
 #include <string_view>
 #include <utility>
 
+#include "edgehtml/detail/layout_hit.h"
 #include "edgehtml/html_parser.h"
 
 namespace edgehtml {
 namespace {
-
-bool contains(const Rect& box, float x, float y) {
-  return x >= box.x && x < box.right() && y >= box.y && y < box.bottom();
-}
-
-const Node* hit(const LayoutBox& box, float x, float y) {
-  const bool visible = box.style.visibility != Visibility::Hidden;
-  const bool inside = contains(box.border_box, x, y);
-  if (box.style.overflow == Overflow::Visible || inside || box.type == BoxType::Inline) {
-    // Layout's renderer paints ordinary descendants after line fragments.
-    for (auto it = box.children.rbegin(); it != box.children.rend(); ++it) {
-      if (!(*it)->painted_in_line) if (auto* n = hit(**it, x, y)) return n;
-    }
-    if (visible) for (auto line = box.lines.rbegin(); line != box.lines.rend(); ++line) {
-      for (auto f = line->fragments.rbegin(); f != line->fragments.rend(); ++f) {
-        if (f->box) {
-          if (auto* n = hit(*f->box, x, y)) return n;
-        } else if (f->node && (!f->style || f->style->visibility != Visibility::Hidden) &&
-                   contains({f->x, f->y, f->width, f->height}, x, y)) {
-          return f->node;
-        }
-      }
-    }
-  }
-  return visible && inside ? box.node : nullptr;
-}
 
 bool node_offset(const LayoutBox& box, const Node& node, float& y) {
   if (box.node == &node && box.border_box.h > 0) {
@@ -176,7 +151,20 @@ bool BrowserTab::load(const std::string& target) {
       final_url += target.substr(hash);
     if (remote && options_.isolate_remote) {
       auto input = std::make_unique<NetResponse>(std::move(response));
-      if (!render_isolated(*input)) return false;
+      if (!options_.experimental_script_origin.empty() &&
+          http_origin_key(input->final_url) == options_.experimental_script_origin) {
+        auto session = std::make_unique<RemoteScriptSession>(fetcher_);
+        RemoteScriptUpdate update;
+        if (!session->start(*input, static_cast<int>(view_.viewport_width),
+                            static_cast<int>(view_.viewport_height), options_.allow_remote_assets,
+                            update, error_)) return false;
+        remote_script_ = std::move(session);
+        apply_script_update(std::move(update));
+      } else {
+        if (!render_isolated(*input)) return false;
+        remote_script_.reset();
+        remote_timer_due_.reset();
+      }
       script_.reset();
       document_.reset();
       isolated_document_ = std::move(input);
@@ -199,6 +187,8 @@ bool BrowserTab::load(const std::string& target) {
   auto doc = parser.parse(html, parse_options);
   frame_ = {};
   isolated_document_.reset();
+  remote_script_.reset();
+  remote_timer_due_.reset();
   isolated_metadata_ = {};
   script_.reset();
   document_ = std::move(doc);
@@ -252,6 +242,11 @@ bool BrowserTab::render_isolated(const NetResponse& document) {
   if (!render_remote_content(document, fetcher_, static_cast<int>(view_.viewport_width),
                              static_cast<int>(view_.viewport_height), options_.allow_remote_assets,
                              snapshot, error_)) return false;
+  apply_content_frame(std::move(snapshot));
+  return true;
+}
+
+void BrowserTab::apply_content_frame(ContentFrame&& snapshot) {
   frame_ = {};
   frame_.width = static_cast<int>(snapshot.width);
   frame_.height = static_cast<int>(snapshot.height);
@@ -259,11 +254,23 @@ bool BrowserTab::render_isolated(const NetResponse& document) {
   frame_.pixels = std::move(snapshot.pixels);
   isolated_metadata_ = std::move(snapshot);
   ++frame_revision_;
-  return true;
+}
+
+void BrowserTab::apply_script_update(RemoteScriptUpdate&& update) {
+  if (update.frame) apply_content_frame(std::move(*update.frame));
+  if (update.next_timer_ms)
+    remote_timer_due_ = PageScript::Clock::now() + std::chrono::milliseconds(*update.next_timer_ms);
+  else
+    remote_timer_due_.reset();
 }
 
 void BrowserTab::repaint() {
-  if (isolated_document_) {
+  if (remote_script_) {
+    RemoteScriptUpdate update;
+    if (remote_script_->resize(static_cast<int>(view_.viewport_width), static_cast<int>(view_.viewport_height),
+                               options_.allow_remote_assets, update, error_)) apply_script_update(std::move(update));
+    else remote_timer_due_.reset();
+  } else if (isolated_document_) {
     render_isolated(*isolated_document_);
   } else if (document_) {
     frame_ = paint_document(*document_, view_, fetcher_);
@@ -290,20 +297,31 @@ void BrowserTab::set_remote_assets(bool enabled) {
 
 bool BrowserTab::click(float x, float y) {
   if (isolated()) {
+    if (!(x >= 0 && x < frame_.width && y >= 0 && y < frame_.height)) return false;
+    std::string destination;
     for (auto it = isolated_metadata_.links.rbegin(); it != isolated_metadata_.links.rend(); ++it) {
       if (x >= it->left && x < it->right && y >= it->top && y < it->bottom) {
-        // Only navigate on a user click, using the HTTP backend's strict parser.
-        if (http_origin_key(it->url).empty()) return false;
-        const auto destination = it->url;
-        navigate(destination);
-        return true;
+        if (!http_origin_key(it->url).empty()) destination = it->url;
+        break;
       }
     }
-    return false;
+    if (remote_script_) {
+      RemoteScriptUpdate update;
+      if (!remote_script_->click(static_cast<std::uint32_t>(x), static_cast<std::uint32_t>(y), update, error_)) {
+        remote_timer_due_.reset();
+        return true;
+      }
+      if (update.default_prevented) destination.clear();
+      apply_script_update(std::move(update));
+      if (destination.empty()) return true;
+    }
+    // Navigation is only a validated link from the clicked frame, never a script IPC command.
+    if (destination.empty()) return false;
+    navigate(destination);
+    return true;
   }
   if (!frame_.layout_root) return false;
-  const Node* element = hit(*frame_.layout_root, x, y);
-  while (element && !element->is_element()) element = element->parent();
+  const Node* element = detail::hit_element(*frame_.layout_root, x, y);
   if (!element) return false;
   const bool prevented = script_ && script_->dispatch_click(*element);
   const bool dirty = script_ && script_->take_dirty();
@@ -326,6 +344,16 @@ bool BrowserTab::click(float x, float y) {
 }
 
 bool BrowserTab::tick(PageScript::Clock::time_point now) {
+  if (remote_script_ && remote_timer_due_ && now >= *remote_timer_due_) {
+    RemoteScriptUpdate update;
+    if (!remote_script_->tick(update, error_)) {
+      remote_timer_due_.reset();
+      return true;
+    }
+    const bool changed = update.frame.has_value();
+    apply_script_update(std::move(update));
+    return changed;
+  }
   if (!script_) return false;
   script_->run_due_timers(now);
   if (!script_->take_dirty()) return false;

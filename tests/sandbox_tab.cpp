@@ -22,11 +22,70 @@ std::shared_ptr<const edgehtml::BrowserPresentation> update(edgehtml::BrowserWor
     std::cerr << "tab status: " << frame->status << '\n';
   return frame;
 }
+void script_tab(const std::string& url, const std::string& other_origin) {
+  // The same page must start with scripts off unless this specific origin is selected.
+  {
+    edgehtml::BrowserOptions options;
+    options.isolate_remote = true;
+    edgehtml::BrowserWorker tab(options);
+    update(tab);
+    tab.navigate(url);
+    const auto frame = update(tab);
+    require(frame->title == "Scripts off" && frame->status == "Isolated static page",
+            "remote scripts ran without opt-in");
+  }
+
+  edgehtml::BrowserOptions options;
+  options.isolate_remote = true;
+  options.experimental_script_origin = edgehtml::http_origin_key(url);
+  require(!options.experimental_script_origin.empty(), "test origin resolution failed");
+  edgehtml::BrowserWorker tab(options);
+  update(tab);
+  tab.resize(320, 200);
+  update(tab);
+  tab.navigate(url);
+  const auto start = update(tab);
+  require(start->status == "Isolated experimental scripts" && start->title == "Script ready",
+          "isolated inline script did not run");
+  require(start->pixels && (*start->pixels)[100 * start->width + 100] == 0xff003300u,
+          "initial isolated script did not write a visible DOM style");
+  tab.click(12, 12, start->frame_revision);
+  const auto clicked = update(tab);
+  require(clicked->url == start->url && clicked->title == "Clicked" &&
+          clicked->frame_revision > start->frame_revision && clicked->pixels &&
+          (*clicked->pixels)[100 * clicked->width + 100] == 0xff000088u,
+          "isolated click did not cancel navigation and repaint");
+  const auto timed = update(tab);
+  require(timed->title == "Timer after click" && timed->frame_revision > clicked->frame_revision &&
+          timed->pixels && (*timed->pixels)[100 * timed->width + 100] == 0xff880000u,
+          "timer did not observe previous click state and repaint the same DOM");
+
+  const auto began = std::chrono::steady_clock::now();
+  tab.click(12, 44, timed->frame_revision);
+  const auto stopped = update(tab);
+  require(stopped->status.find("exceeded its deadline") != std::string::npos &&
+          stopped->url == timed->url && stopped->frame_revision == timed->frame_revision &&
+          std::chrono::steady_clock::now() - began < 5s,
+          "non-responsive isolated script was not stopped while retaining the checked frame");
+  tab.reload();
+  require(update(tab)->title == "Script ready", "reload did not replace the stopped script process");
+  tab.navigate(other_origin);
+  const auto unselected = update(tab);
+  require(unselected->title == "Scripts off" && unselected->status == "Isolated static page",
+          "script opt-in carried over to a different origin");
+  std::cout << "Opt-in isolated scripts: click/timer DOM updates, validated replacement frames, "
+               "deadline termination, reload, and origin-scoped permission passed.\n";
+}
 }  // namespace
 
 int main(int argc, char** argv) {
-  if (argc != 2 && argc != 3) return 2;
+  if (argc < 2 || argc > 4) return 2;
   try {
+    if (argc == 4 && std::string_view(argv[2]) == "--scripts") {
+      script_tab(argv[1], argv[3]);
+      return 0;
+    }
+    if (argc > 3) return 2;
     edgehtml::BrowserOptions options;
     options.isolate_remote = true;
     edgehtml::BrowserWorker tab(options);

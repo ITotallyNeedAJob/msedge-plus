@@ -14,147 +14,9 @@
 namespace edgehtml {
 namespace {
 
-constexpr char kBindings[] = R"JS(
-(function (global, native) {
-  'use strict';
-  delete global.__msedgeHost;
-  const instances = new Map();
-  const listeners = new Map();
-  const timers = new Map();
-  let nextId = 1;
-  function node(id) {
-    id = +id;
-    if (!id) return null;
-    if (instances.has(id)) return instances.get(id);
-    const n = {
-      get textContent() { return native('text', String(id)); },
-      set textContent(v) { native('setText', String(id), v == null ? '' : String(v)); },
-      get id() { return this.getAttribute('id') || ''; },
-      set id(v) { this.setAttribute('id', v); },
-      get className() { return this.getAttribute('class') || ''; },
-      set className(v) { this.setAttribute('class', v); },
-      get tagName() { return native('tag', String(id)); },
-      get parentElement() { return node(native('parentElement', String(id))); },
-      getAttribute(name) {
-        const value = native('attr', String(id), String(name).toLowerCase());
-        return value && value[0] === '+' ? value.slice(1) : null;
-      },
-      setAttribute(name, value) {
-        native('setAttr', String(id), String(name).toLowerCase(), String(value));
-      },
-      removeAttribute(name) { native('removeAttr', String(id), String(name).toLowerCase()); },
-      querySelector(selector) { return node(native('query', String(id), String(selector))); },
-      addEventListener(type, callback) { add(n, type, callback); },
-      removeEventListener(type, callback) { remove(n, type, callback); }
-    };
-    instances.set(id, n);
-    return n;
-  }
-  function add(target, type, callback) {
-    if (typeof callback !== 'function') return;
-    let events = listeners.get(target);
-    if (!events) { events = new Map(); listeners.set(target, events); }
-    type = String(type);
-    let list = events.get(type);
-    if (!list) { list = []; events.set(type, list); }
-    if (list.indexOf(callback) < 0) list.push(callback);
-  }
-  function remove(target, type, callback) {
-    const events = listeners.get(target);
-    const list = events && events.get(String(type));
-    if (!list) return;
-    const i = list.indexOf(callback);
-    if (i >= 0) list.splice(i, 1);
-  }
-  function report(error) { native('error', String(error)); }
-  function dispatch(id, type, bubbles) {
-    const target = node(id);
-    if (!target) return false;
-    const path = [target];
-    if (bubbles) {
-      for (let p = +native('parent', String(id)); p; p = +native('parent', String(p)))
-        path.push(node(p));
-      if (path[path.length - 1] === doc) path.push(global);
-    }
-    let stopped = false, immediate = false, prevented = false;
-    const event = {
-      type, target, currentTarget: null, bubbles, cancelable: type === 'click',
-      get defaultPrevented() { return prevented; },
-      preventDefault() { if (type === 'click') prevented = true; },
-      stopPropagation() { stopped = true; },
-      stopImmediatePropagation() { stopped = immediate = true; }
-    };
-    for (const n of path) {
-      event.currentTarget = n;
-      const events = listeners.get(n);
-      const list = events && events.get(type);
-      if (list) for (const fn of list.slice()) {
-        if (immediate) break;
-        if (list.indexOf(fn) < 0) continue;
-        try { fn.call(n, event); } catch (e) { report(e); }
-      }
-      if (!immediate) {
-        try {
-          let handler = n['on' + type];
-          const inline = n.getAttribute && n.getAttribute('on' + type);
-          if (typeof handler !== 'function' && inline) handler = Function('event', inline);
-          if (typeof handler === 'function' && handler.call(n, event) === false)
-            event.preventDefault();
-        } catch (e) { report(e); }
-      }
-      if (stopped) break;
-    }
-    event.currentTarget = null;
-    return prevented;
-  }
-  const doc = node(1);
-  Object.defineProperties(doc, {
-    body: { get() { return node(native('body')); } },
-    documentElement: { get() { return node(native('root')); } },
-    title: { get() { const n = doc.querySelector('title'); return n ? n.textContent : ''; } }
-  });
-  doc.getElementById = id => node(native('id', String(id)));
-  global.document = doc;
-  global.window = global;
-  global.addEventListener = (type, fn) => add(global, type, fn);
-  global.removeEventListener = (type, fn) => remove(global, type, fn);
-
-  function alertSchedule() {
-    let due = Infinity;
-    timers.forEach(t => { due = Math.min(due, t.due); });
-    native('schedule', Number.isFinite(due) ? String(due) : '');
-  }
-  function timer(fn, delay, repeat, args) {
-    if (typeof fn !== 'function' || timers.size >= 256) return 0;
-    delay = Math.max(16, Math.min(2147483647, Math.floor(Number(delay) || 0)));
-    const id = nextId++;
-    timers.set(id, {fn, repeat, args, delay, due: +native('now') + delay});
-    alertSchedule();
-    return id;
-  }
-  global.setTimeout = (fn, delay, ...args) => timer(fn, delay, false, args);
-  global.setInterval = (fn, delay, ...args) => timer(fn, delay, true, args);
-  global.clearTimeout = global.clearInterval = id => {
-    timers.delete(Number(id)); alertSchedule();
-  };
-  const bridge = {
-    click: id => dispatch(id, 'click', true),
-    ready: () => dispatch(1, 'DOMContentLoaded', true),
-    tick: now => {
-      const ready = Array.from(timers.entries()).filter(pair => pair[1].due <= now);
-      ready.sort((a, b) => a[1].due - b[1].due);
-      for (const [id, t] of ready) {
-        if (!timers.has(id)) continue;
-        if (t.repeat) t.due = now + t.delay;
-        else timers.delete(id);
-        try { t.fn.apply(global, t.args); } catch (e) { report(e); }
-      }
-      alertSchedule();
-    }
-  };
-  Object.defineProperty(global, '__msedgePage', {value: Object.freeze(bridge)});
-})(this, this.__msedgeHost);
-)JS";
+constexpr char kBindings[] =
+#include "page_bindings.inc"
+    ;
 
 std::int64_t number(std::string_view s) {
   std::int64_t n = 0;
@@ -192,16 +54,16 @@ struct PageScript::Impl {
   bool dirty = false;
   bool initialized = false;
   bool ran_scripts = false;
-  JsRuntime js;
+  Evaluate evaluate;
 
-  explicit Impl(Node& doc)
+  Impl(Node& doc, const RuntimeFactory& make_runtime)
       : document(doc), nodes{nullptr, &doc},
-        js([this](const std::vector<std::string>& args) { return call(args); }) {
+        evaluate(make_runtime([this](const std::vector<std::string>& args) { return call(args); })) {
     initialized = eval(kBindings, "<DOM bindings>").ok;
   }
 
   JsEvalResult eval(const std::string& source, const std::string& name) {
-    auto result = js.eval(source, name);
+    auto result = evaluate(source, name);
     if (!result.ok) error = result.error;
     return result;
   }
@@ -270,7 +132,8 @@ struct PageScript::Impl {
   }
 };
 
-PageScript::PageScript(Node& document) : impl_(std::make_unique<Impl>(document)) {}
+PageScript::PageScript(Node& document, const RuntimeFactory& make_runtime)
+    : impl_(std::make_unique<Impl>(document, make_runtime)) {}
 PageScript::~PageScript() = default;
 
 void PageScript::run_inline_scripts() {
@@ -305,6 +168,15 @@ bool PageScript::take_dirty() {
   const bool dirty = impl_->dirty;
   impl_->dirty = false;
   return dirty;
+}
+
+bool PageScript::available() const { return impl_->initialized; }
+
+std::optional<std::chrono::milliseconds> PageScript::timer_delay() const {
+  if (!impl_->initialized || impl_->next_due == std::numeric_limits<std::int64_t>::max())
+    return std::nullopt;
+  const auto now = std::max(impl_->current_time, impl_->milliseconds(Clock::now()));
+  return std::chrono::milliseconds(impl_->next_due <= now ? 0 : impl_->next_due - now);
 }
 
 const std::string& PageScript::last_error() const { return impl_->error; }

@@ -3,25 +3,32 @@
 
 #include <chrono>
 #include <memory>
+#include <optional>
 #include <string>
 
 #include "edgehtml/dom.h"
+#include "edgehtml/js_runtime.h"
 
 namespace edgehtml {
 
-// Minimal, unsandboxed script host for a trusted local document. The document
+// Minimal script host; its caller controls the process security boundary. The document
 // must outlive the host. All calls (including event/timer dispatch) are on the
 // same thread. Destroy the host on navigation to discard callbacks and timers.
 class PageScript {
  public:
   using Clock = std::chrono::steady_clock;
 
-  explicit PageScript(Node& document);
+  using Evaluate = std::function<JsEvalResult(const std::string&, const std::string&)>;
+  using RuntimeFactory = std::function<Evaluate(JsRuntime::HostCall)>;
+  explicit PageScript(Node& document);  // Trusted local ChakraCore host.
+  PageScript(Node& document, const RuntimeFactory& make_runtime);
   ~PageScript();
   void run_inline_scripts();
   bool dispatch_click(const Node& target);  // true if preventDefault() was called
   void run_due_timers(Clock::time_point now = Clock::now());
   bool take_dirty();
+  bool available() const;
+  std::optional<std::chrono::milliseconds> timer_delay() const;
   const std::string& last_error() const;
 
  private:

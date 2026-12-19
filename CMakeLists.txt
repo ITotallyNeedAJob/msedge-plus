@@ -55,6 +55,7 @@ add_library(edgehtml_recon STATIC
   lib/render.cpp
   lib/page.cpp
   lib/page_script.cpp
+  lib/local_page_script.cpp
   lib/browser_tab.cpp
   lib/browser_worker.cpp
   lib/content_process.cpp
@@ -92,6 +93,7 @@ else()
 endif()
 
 option(EDGEHTML_WITH_DESKTOP "Build the GTK3 desktop browser window" ${UNIX})
+option(EDGEHTML_WITH_REMOTE_INTERPRETER "Build the opt-in Duktape content helper" ${EDGEHTML_WITH_DESKTOP})
 add_executable(edgehtml-recon tools/edgehtml_recon.cpp tools/browser_window.cpp)
 target_link_libraries(edgehtml-recon PRIVATE edgehtml_recon)
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64)$")
@@ -103,10 +105,22 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_
     add_executable(msedge-content tools/sandbox_content.cpp)
     target_link_libraries(msedge-content PRIVATE edgehtml_recon)
     add_dependencies(edgehtml-recon msedge-content)
-    # Static content has no JsRT or GTK references. Do not pull those runtimes in.
+    # The default static helper does not link or initialize ChakraCore.
     target_link_options(msedge-content PRIVATE LINKER:--as-needed)
     set_target_properties(msedge-content PROPERTIES SKIP_BUILD_RPATH TRUE)
     install(TARGETS msedge-content RUNTIME DESTINATION lib/msedge+)
+    if(EDGEHTML_WITH_REMOTE_INTERPRETER)
+      find_package(PkgConfig REQUIRED)
+      pkg_check_modules(DUKTAPE REQUIRED IMPORTED_TARGET duktape>=2.7)
+      target_compile_definitions(edgehtml_recon PRIVATE EDGEHTML_HAVE_REMOTE_INTERPRETER=1)
+      add_executable(msedge-script-content tools/sandbox_content.cpp tools/sandbox_script_runtime.cpp)
+      target_compile_definitions(msedge-script-content PRIVATE EDGEHTML_CONTENT_SCRIPT_HELPER=1)
+      target_link_libraries(msedge-script-content PRIVATE edgehtml_recon PkgConfig::DUKTAPE)
+      target_link_options(msedge-script-content PRIVATE LINKER:--as-needed)
+      set_target_properties(msedge-script-content PROPERTIES SKIP_BUILD_RPATH TRUE)
+      add_dependencies(edgehtml-recon msedge-script-content)
+      install(TARGETS msedge-script-content RUNTIME DESTINATION lib/msedge+)
+    endif()
   endif()
 endif()
 if(EDGEHTML_WITH_DESKTOP)
@@ -137,9 +151,13 @@ if(EDGEHTML_TEST_SANDBOX)
   add_executable(msedge_sandbox_tab_test tests/sandbox_tab.cpp)
   target_link_libraries(msedge_sandbox_tab_test PRIVATE edgehtml_recon)
   add_dependencies(msedge_sandbox_tab_test msedge-content)
+  if(TARGET msedge-script-content)
+    add_dependencies(msedge_sandbox_tab_test msedge-script-content)
+  endif()
   add_test(NAME msedge_sandbox_broker
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/sandbox_broker.py
-            $<TARGET_FILE:edgehtml-recon> $<TARGET_FILE:msedge_sandbox_tab_test>)
+            $<TARGET_FILE:edgehtml-recon> $<TARGET_FILE:msedge_sandbox_tab_test>
+            $<TARGET_EXISTS:msedge-script-content>)
   set_tests_properties(msedge_sandbox_broker PROPERTIES TIMEOUT 45
     ENVIRONMENT "NO_PROXY=127.0.0.1;no_proxy=127.0.0.1")
 endif()

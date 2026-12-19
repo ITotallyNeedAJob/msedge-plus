@@ -2635,6 +2635,11 @@ void test_browser_app_worker() {
 
 void test_content_frame_validation() {
   using namespace sandbox_wire;
+  const auto command = encode_words<2>({1, kNoTimer});
+  std::array<std::uint32_t, 2> words{};
+  CHECK(decode_words({command.data(), command.size()}, words));
+  CHECK(words[0] == 1 && words[1] == kNoTimer);
+  CHECK(!decode_words({command.data(), command.size() - 1}, words));
   ContentFrame source;
   source.width = 320;
   source.height = 640;

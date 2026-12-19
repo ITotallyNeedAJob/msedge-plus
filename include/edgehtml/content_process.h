@@ -2,6 +2,8 @@
 #pragma once
 
 #include <cstdint>
+#include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -19,7 +21,7 @@ struct ContentAnchor {
   std::string id;
 };
 
-// A checked, immutable-by-convention snapshot after child exit. No DOM or font
+// A checked snapshot from an isolated renderer. No DOM or font
 // handles cross the process boundary.
 struct ContentFrame {
   std::uint32_t width = 0;
@@ -34,5 +36,32 @@ struct ContentFrame {
 bool render_remote_content(const NetResponse& document, ResourceFetcher& broker,
                            int width, int viewport_height, bool load_assets,
                            ContentFrame& frame, std::string& error);
+
+struct RemoteScriptUpdate {
+  std::optional<ContentFrame> frame;
+  std::optional<unsigned> next_timer_ms;
+  bool default_prevented = false;
+};
+
+// One process/DOM per selected remote document. The caller owns the broker
+// for the entire lifetime and must serialize calls on its tab worker thread.
+class RemoteScriptSession {
+ public:
+  explicit RemoteScriptSession(ResourceFetcher& broker);
+  ~RemoteScriptSession();
+  RemoteScriptSession(const RemoteScriptSession&) = delete;
+  RemoteScriptSession& operator=(const RemoteScriptSession&) = delete;
+
+  bool start(const NetResponse& document, int width, int height, bool load_assets,
+             RemoteScriptUpdate& update, std::string& error);
+  bool click(std::uint32_t x, std::uint32_t y, RemoteScriptUpdate& update, std::string& error);
+  bool tick(RemoteScriptUpdate& update, std::string& error);
+  bool resize(int width, int height, bool load_assets,
+              RemoteScriptUpdate& update, std::string& error);
+
+ private:
+  struct Impl;
+  std::unique_ptr<Impl> impl_;
+};
 
 }  // namespace edgehtml

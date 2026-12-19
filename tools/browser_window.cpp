@@ -137,12 +137,13 @@ struct App {
       gtk_window_set_title(GTK_WINDOW(window), title.c_str());
   }
 
-  void new_tab(const std::string& start = {}, std::string trusted = {}) {
+  void new_tab(const std::string& start = {}, std::string trusted = {}, std::string script_origin = {}) {
     if (tabs.size() >= kMaxTabs) return;
     edgehtml::BrowserOptions options;
     options.allow_remote_assets = new_tab_assets;
     options.isolate_remote = true;
     options.trusted_script_file = std::move(trusted);
+    options.experimental_script_origin = std::move(script_origin);
     auto entry = std::make_unique<Tab>(*this, std::move(options));
     auto* tab = entry.get();
     tab->initialize();
@@ -429,7 +430,7 @@ int run_desktop(const std::string& start, edgehtml::BrowserOptions options) {
   }), &app);
 
   gtk_widget_show_all(app.window);
-  app.new_tab(start, std::move(options.trusted_script_file));
+  app.new_tab(start, std::move(options.trusted_script_file), std::move(options.experimental_script_origin));
   app.clock = g_timeout_add(33, +[](gpointer data) -> gboolean { return static_cast<App*>(data)->poll(); }, &app);
   gtk_main();
   return 0;
@@ -441,6 +442,7 @@ int run_desktop(const std::string& start, edgehtml::BrowserOptions options) {
 int cmd_browse(int argc, char** argv) {
   std::string start;
   bool trust = false;
+  bool experimental_scripts = false;
   bool positional = false;
   edgehtml::BrowserOptions options;
   for (int i = 2; i < argc; ++i) {
@@ -448,8 +450,9 @@ int cmd_browse(int argc, char** argv) {
     if (!positional && arg == "--") positional = true;
     else if (!positional && arg == "--network") options.allow_remote_assets = true;
     else if (!positional && arg == "--trusted-script") trust = true;
+    else if (!positional && arg == "--experimental-remote-js") experimental_scripts = true;
     else if (!positional && arg == "--help") {
-      std::cout << "usage: msedge+ browse [--network] [--trusted-script] [URL|HTML-file]\n";
+      std::cout << "usage: msedge+ browse [--network] [--trusted-script|--experimental-remote-js] [URL|HTML-file]\n";
       return 0;
     } else if (!arg.empty() && (positional || arg[0] != '-') && start.empty()) start = arg;
     else {
@@ -463,6 +466,13 @@ int cmd_browse(int argc, char** argv) {
       return 2;
     }
     options.trusted_script_file = edgehtml::normalize_browser_address(start);
+  }
+  if (experimental_scripts) {
+    options.experimental_script_origin = edgehtml::http_origin_key(edgehtml::normalize_browser_address(start));
+    if (trust || options.experimental_script_origin.empty()) {
+      std::cerr << "--experimental-remote-js requires an HTTP(S) start URL, not --trusted-script.\n";
+      return 2;
+    }
   }
 #ifdef EDGEHTML_HAVE_DESKTOP
   return run_desktop(start, std::move(options));

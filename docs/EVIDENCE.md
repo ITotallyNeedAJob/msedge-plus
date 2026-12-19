@@ -860,7 +860,8 @@ The desktop shell now uses the §12 restricted process and §14 resource broker
 for every remote document. This is Linux integration built on that earlier
 binary evidence, not an assertion about the Windows IPC format or hit-testing
 implementation. Local pages keep their existing renderer and trusted-script
-opt-in; remote JavaScript is still disabled.
+opt-in. Remote JavaScript is disabled by default; §16 describes the later
+opt-in persistent interpreter.
 
 The content helper returns capped, length-prefixed metadata and raw x86-64
 ARGB pixels (no parent-side PNG or HTML decoding for tab frames). The parent
@@ -880,3 +881,36 @@ fragment jumps, stale event rejection, Back/Forward with scroll restoration,
 resize without refetching the document, and fail-closed behavior when the
 helper is missing. The normal suite also exercises malformed metadata and
 out-of-bounds link/anchor records.
+
+## 16. Opt-in isolated click and timer execution
+
+Static IDA evidence from the existing 1809 `edgehtml.dll` sample:
+
+| Routine | Observed behavior |
+| --- | --- |
+| `CFastDOM::CWindow::Trampoline_setTimeout` at `0x180549c78`, `ev_c9bf82f5bfdec676b248b4d06899d84769fe7ff3c762cecb1e3aa7fbe39bb2` | Validates the script call and forwards to `CScriptTimerManager::SetTimeout`, throwing a DOM error on failure. |
+| `CScriptTimerManager::SetTimeout` at `0x1804993bc`, `ev_caa0d5dcabc13eba136f783b9a0f471e8da7e3922a4befdf8f8c0c72978f9d7a` | Converts the delay, checks timer CSP and admission, packages callback arguments, initializes a timer, and delegates registration to `SetTimeoutHelper`. |
+| `CEventMgr::DispatchClickEvent` at `0x18017daa8`, `ev_3dee30945ea22dde530fd51e560475febf53bc182f7eece1c530768635d3f341` | Builds native event parameters from the target and input message before calling `DispatchPointerEvent`; it returns that dispatch result. |
+
+The Linux port follows the separation of input dispatch, callback scheduling and
+painting, but does not reproduce WinRT/COM event machinery, Windows timer
+admission, or CSP. A local diagnostic run of the pinned ChakraCore 1.11.24 Linux
+binary faulted in its no-executable-page interpreter configuration even outside
+Bubblewrap. Instead of relaxing the worker's no-executable-mapping policy,
+`msedge-script-content` uses Duktape behind the shared DOM binding. `readelf`
+confirms it links Duktape and does not link ChakraCore. The static worker still
+links neither interpreter; the trusted local host still uses ChakraCore.
+
+Only an explicit, per-tab, exact HTTP(S) origin opt-in selects the persistent
+script worker; different-origin redirects and new tabs do not inherit it.
+The child keeps its own DOM, hit-tests coordinates and returns validated
+replacement frames plus a bounded timer delay and click-cancellation bit. It
+cannot request navigation via IPC. The parent only follows an already checked
+link from the user-clicked frame and honors cancellation. The child uses the
+existing CSS/image broker when enabled; there is no script fetch API. The
+parent enforces per-event deadlines and discards an unresponsive session,
+retaining its last checked frame. The worker has a 64 MiB interpreter heap cap
+and OS resource limits. These are Linux design choices, not recovered Windows
+policy. Loopback tests check pixel changes from both click and timer, retained
+DOM state, default-off behavior, no permission spillover, and fail-closed timeout
+recovery.

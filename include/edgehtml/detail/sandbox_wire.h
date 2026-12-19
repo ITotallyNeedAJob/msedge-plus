@@ -2,6 +2,7 @@
 // Bounded byte protocol for the one-shot, network-brokered content helper.
 #pragma once
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -24,7 +25,30 @@ constexpr std::size_t kAnchorMax = 1024;
 constexpr std::size_t kTitleMax = 512;
 constexpr std::size_t kAnchorIdMax = 1024;
 
-enum class Kind : unsigned char { Document = 1, Get, Asset, Denied, Png, Frame, Pixels };
+constexpr std::uint32_t kNoTimer = 0xffffffffu;
+constexpr std::uint32_t kLongestTimer = 0x7fffffffu;
+enum class Kind : unsigned char { Document = 1, Get, Asset, Denied, Png, Frame, Pixels,
+                                  Click, Tick, View, State };
+
+template<std::size_t N>
+std::array<char, N * 4> encode_words(const std::array<std::uint32_t, N>& words) {
+  std::array<char, N * 4> bytes{};
+  std::size_t index = 0;
+  for (std::uint32_t value : words) for (int shift = 24; shift >= 0; shift -= 8)
+    bytes[index++] = static_cast<char>((value >> shift) & 0xff);
+  return bytes;
+}
+
+template<std::size_t N>
+bool decode_words(std::string_view bytes, std::array<std::uint32_t, N>& words) {
+  if (bytes.size() != N * 4) return false;
+  std::size_t index = 0;
+  for (auto& value : words) {
+    value = 0;
+    for (unsigned j = 0; j < 4; ++j) value = (value << 8) | static_cast<unsigned char>(bytes[index++]);
+  }
+  return true;
+}
 
 std::string encode_frame(const edgehtml::ContentFrame& frame);
 // On failure, leaves the caller's previous snapshot unchanged.

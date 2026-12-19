@@ -115,7 +115,8 @@ struct BrowserWorker::Impl {
       if (view.status.empty() && !tab.script_error().empty()) view.status = "Script: " + tab.script_error();
       if (view.status.empty() && frame.content_height > frame.height)
         view.status = "Showing the first 4096 pixels.";
-      if (view.status.empty() && tab.isolated()) view.status = "Isolated static page";
+      if (view.status.empty() && tab.isolated())
+        view.status = tab.isolated_scripts() ? "Isolated experimental scripts" : "Isolated static page";
       view.can_back = tab.can_back();
       view.can_forward = tab.can_forward();
       view.scroll_offset = tab.scroll_offset();
@@ -130,6 +131,8 @@ struct BrowserWorker::Impl {
     for (;;) {
       std::optional<Work> work;
       bool report_stop = false;
+      bool timer_rpc = false;
+      PageScript::Clock::time_point now;
       {
         std::unique_lock<std::mutex> lock(mutex);
         changed.wait_for(lock, std::chrono::milliseconds(20), [this] {
@@ -138,16 +141,26 @@ struct BrowserWorker::Impl {
         if (closing) break;
         report_stop = std::exchange(stopped, false);
         cancelled.store(false, std::memory_order_relaxed);
+        now = PageScript::Clock::now();
         if (!queue.empty()) {
           work = std::move(queue.front());
           queue.pop_front();
           working = true;
+        } else if (!report_stop && tab.remote_timer_ready(now)) {
+          timer_rpc = working = true;
         }
       }
       if (!work) {
         if (report_stop) override_status = "Loading stopped";
         const auto last_error = tab.script_error();
-        if (tab.tick() || report_stop || last_error != tab.script_error()) publish();
+        const bool changed_frame = !report_stop && tab.tick(now);
+        if (timer_rpc) {
+          std::lock_guard<std::mutex> lock(mutex);
+          report_stop = std::exchange(stopped, false);
+          working = false;
+          if (report_stop) override_status = "Loading stopped";
+        }
+        if (changed_frame || report_stop || last_error != tab.script_error()) publish();
         continue;
       }
       bool scroll = false;

@@ -7,9 +7,9 @@
 #include <string>
 
 #include "edgehtml/content_process.h"
+#include "edgehtml/detail/sandbox_wire.h"
 
 #ifdef EDGEHTML_HAVE_CONTENT_SANDBOX
-#include "edgehtml/detail/sandbox_wire.h"
 
 #include <algorithm>
 #include <chrono>
@@ -61,13 +61,13 @@ bool copy_input(std::istream& stream, int fd) {
          fcntl(fd, F_ADD_SEALS, F_SEAL_WRITE | F_SEAL_GROW | F_SEAL_SHRINK | F_SEAL_SEAL) == 0;
 }
 
-std::string content_executable() {
+std::string content_executable(bool scripts = false) {
   std::error_code ec;
   auto path = std::filesystem::read_symlink("/proc/self/exe", ec);
   if (ec || !path.is_absolute()) return {};
   const auto dir = path.parent_path();
-  for (const auto& candidate : {dir / "msedge-content",
-                                dir.parent_path() / "lib/msedge+/msedge-content"}) {
+  const auto* name = scripts ? "msedge-script-content" : "msedge-content";
+  for (const auto& candidate : {dir / name, dir.parent_path() / "lib/msedge+" / name}) {
     if (std::filesystem::is_regular_file(candidate, ec)) return candidate.string();
   }
   return {};
@@ -77,6 +77,7 @@ struct FrameRequest {
   int width;
   int viewport_height;
   bool allow_assets;
+  bool scripts = false;
 };
 
 pid_t spawn_content(const std::string& helper, int input, int output, int errors,
@@ -87,11 +88,11 @@ pid_t spawn_content(const std::string& helper, int input, int output, int errors
     "--unshare-uts", "--disable-userns", "--assert-userns-disabled", "--die-with-parent",
     "--new-session", "--cap-drop", "ALL", "--clearenv", "--setenv", "LANG", "C",
     "--ro-bind", "/usr", "/usr", "--symlink", "usr/lib", "/lib",
-    "--symlink", "usr/lib", "/lib64", "--ro-bind", helper, "/content",
-    "--remount-ro", "/", "--chdir", "/", "--", "/content"
+    "--symlink", "usr/lib", "/lib64", "--ro-bind", helper, "/content"
   };
+  command.insert(command.end(), {"--remount-ro", "/", "--chdir", "/", "--", "/content"});
   if (document) {
-    command.push_back(frame ? "--frame" : "--brokered");
+    command.push_back(frame ? (frame->scripts ? "--script-frame" : "--frame") : "--brokered");
     command.push_back(document->final_url);
     command.push_back(document->content_type);
     if (frame) {
@@ -142,7 +143,8 @@ struct ContentProcess {
   explicit ContentProcess(pid_t value) : pid(value) {}
   ContentProcess(const ContentProcess&) = delete;
   ContentProcess& operator=(const ContentProcess&) = delete;
-  ~ContentProcess() {
+  ~ContentProcess() { terminate(); }
+  void terminate() {
     if (pid >= 0) {
       kill(pid, SIGKILL);
       reap();
@@ -202,6 +204,59 @@ bool acceptable_asset_mime(const std::string& content_type) {
   return type == "text/css" || (type.size() > 6 && type.compare(0, 6, "image/") == 0);
 }
 
+struct AssetBudget {
+  std::size_t bytes = 8u * 1024u * 1024u;
+  unsigned requests = 0;
+};
+
+bool serve_asset(const Channel& channel, const sandbox_wire::Header& header,
+                 const std::string& origin, edgehtml::ResourceFetcher& fetcher,
+                 bool enabled, AssetBudget& budget) {
+  using namespace sandbox_wire;
+  auto read = [&](char* data, std::size_t size) { return channel.read(data, size); };
+  auto write = [&](const char* data, std::size_t size) { return channel.write(data, size); };
+  if (header.kind != Kind::Get || ++budget.requests > kRequestMax) return false;
+  std::string url;
+  if (!read_payload(read, header, kUrlMax, url)) return false;
+  const auto ms = remaining_ms(channel.deadline);
+  if (ms <= 0) return false;
+  if (enabled && budget.bytes && edgehtml::http_origin_key(url) == origin) {
+    edgehtml::NetRequestOptions options;
+    options.allow_file = false;
+    options.use_cache = false;
+    options.follow_redirects = false;
+    options.max_bytes = std::min(budget.bytes, kAssetMax);
+    options.timeout_ms = std::min(ms, 2500);
+    options.connect_timeout_ms = std::min(ms, 1500);
+    auto response = fetcher.fetch(url.substr(0, url.find('#')), options);
+    budget.bytes -= std::min(budget.bytes, response.body.size());
+    if (response.ok && acceptable_asset_mime(response.content_type) &&
+        edgehtml::http_origin_key(response.final_url) == origin) {
+      return write_packet(write, Kind::Asset, response.content_type + '\0' + response.body);
+    }
+  }
+  return write_packet(write, Kind::Denied, {});
+}
+
+bool receive_child_frame(const Channel& channel, sandbox_wire::Header header,
+                         const FrameRequest& wanted, edgehtml::ContentFrame& frame) {
+  using namespace sandbox_wire;
+  auto read = [&](char* data, std::size_t size) { return channel.read(data, size); };
+  edgehtml::ContentFrame candidate;
+  std::string metadata;
+  if (!read_payload(read, header, kMetadataMax, metadata) || !decode_frame(metadata, candidate) ||
+      candidate.width != static_cast<unsigned>(wanted.width) ||
+      candidate.height != std::max(static_cast<unsigned>(wanted.viewport_height),
+                                   std::min(candidate.content_height, kDimensionMax))) return false;
+  const std::size_t count = std::size_t{candidate.width} * candidate.height;
+  if (!read_header(read, header) || header.kind != Kind::Pixels ||
+      header.size != count * sizeof(std::uint32_t) || header.size > kPixelsMax) return false;
+  candidate.pixels.resize(count);
+  if (!read(reinterpret_cast<char*>(candidate.pixels.data()), header.size)) return false;
+  frame = std::move(candidate);
+  return true;
+}
+
 bool run_brokered(const std::string& helper, int errors, const std::string& origin,
                   const edgehtml::NetResponse& document, edgehtml::ResourceFetcher& fetcher,
                   std::string* png, const FrameRequest* wanted = nullptr,
@@ -218,52 +273,21 @@ bool run_brokered(const std::string& helper, int errors, const std::string& orig
   auto read = [&](char* data, std::size_t size) { return channel.read(data, size); };
   auto write = [&](const char* data, std::size_t size) { return channel.write(data, size); };
   if (!write_packet(write, Kind::Document, document.body)) return false;
-  std::size_t budget = 8u * 1024u * 1024u;
-  for (unsigned requests = 0;;) {
+  AssetBudget budget;
+  for (;;) {
     Header header{};
     if (!read_header(read, header)) return false;
     if (header.kind == Kind::Png && png && !wanted)
       return read_payload(read, header, kImageMax, *png) && process.wait(channel.deadline, &fetcher);
     if (header.kind == Kind::Frame && frame && wanted) {
       edgehtml::ContentFrame candidate;
-      std::string metadata;
-      if (!read_payload(read, header, kMetadataMax, metadata) || !decode_frame(metadata, candidate) ||
-          candidate.width != static_cast<unsigned>(wanted->width) ||
-          candidate.height != std::max(static_cast<unsigned>(wanted->viewport_height),
-                                      std::min(candidate.content_height, kDimensionMax))) return false;
-      const std::size_t count = std::size_t{candidate.width} * candidate.height;
-      if (!read_header(read, header) || header.kind != Kind::Pixels ||
-          header.size != count * sizeof(std::uint32_t) || header.size > kPixelsMax) return false;
-      candidate.pixels.resize(count); // Raw native-endian ARGB on the x86-64 worker; no decoder in the host.
-      if (!read(reinterpret_cast<char*>(candidate.pixels.data()), header.size) ||
+      if (!receive_child_frame(channel, header, *wanted, candidate) ||
           !process.wait(channel.deadline, &fetcher)) return false;
       *frame = std::move(candidate);
       return true;
     }
-    if (header.kind != Kind::Get || ++requests > kRequestMax) return false;
-    std::string url;
-    if (!read_payload(read, header, kUrlMax, url)) return false;
-    const auto ms = remaining_ms(channel.deadline);
-    if (ms <= 0) return false;
-    if ((!wanted || wanted->allow_assets) && budget && edgehtml::http_origin_key(url) == origin) {
-      edgehtml::NetRequestOptions options;
-      options.allow_file = false;
-      options.use_cache = false;
-      options.follow_redirects = false;
-      options.max_bytes = std::min(budget, kAssetMax);
-      options.timeout_ms = std::min(ms, 2500);
-      options.connect_timeout_ms = std::min(ms, 1500);
-      auto response = fetcher.fetch(url.substr(0, url.find('#')), options);
-      // Charge any bytes returned, even a failed transfer or denied media type.
-      budget -= std::min(budget, response.body.size());
-      if (response.ok && acceptable_asset_mime(response.content_type) &&
-          edgehtml::http_origin_key(response.final_url) == origin) {
-        std::string payload = response.content_type + '\0' + response.body;
-        if (!write_packet(write, Kind::Asset, payload)) return false;
-        continue;
-      }
-    }
-    if (!write_packet(write, Kind::Denied, {})) return false;
+    if (!serve_asset(channel, header, origin, fetcher, !wanted || wanted->allow_assets, budget))
+      return false;
   }
 }
 }  // namespace
@@ -299,6 +323,135 @@ bool edgehtml::render_remote_content(const NetResponse& document, ResourceFetche
   return false;
 #endif
 }
+
+namespace edgehtml {
+struct RemoteScriptSession::Impl {
+  ResourceFetcher& broker;
+#ifdef EDGEHTML_HAVE_CONTENT_SANDBOX
+  Fd channel_fd{-1};
+  ContentProcess process{-1};
+  FrameRequest view{0, 0, false, true};
+  std::string origin;
+  AssetBudget budget;
+#endif
+  explicit Impl(ResourceFetcher& fetcher) : broker(fetcher) {}
+
+  bool exchange(sandbox_wire::Kind command, std::string_view payload,
+                RemoteScriptUpdate& update, std::string& error) {
+#ifdef EDGEHTML_HAVE_CONTENT_SANDBOX
+    using namespace sandbox_wire;
+    const bool initial = command == Kind::Document;
+    const Channel channel{channel_fd.fd, Clock::now() +
+        (initial ? std::chrono::milliseconds(6000) : std::chrono::milliseconds(2000)), broker};
+    auto read = [&](char* data, std::size_t size) { return channel.read(data, size); };
+    auto write = [&](const char* data, std::size_t size) { return channel.write(data, size); };
+    auto operation = [&] {
+      if (process.pid < 0 || !write_packet(write, command, payload)) return false;
+      RemoteScriptUpdate candidate;
+      for (;;) {
+        Header header{};
+        if (!read_header(read, header)) return false;
+        if (header.kind == Kind::Frame && !candidate.frame) {
+          candidate.frame.emplace();
+          if (!receive_child_frame(channel, header, view, *candidate.frame)) return false;
+        } else if (header.kind == Kind::State) {
+          if ((initial || command == Kind::View) && !candidate.frame) return false;
+          std::string body;
+          std::array<std::uint32_t, 2> words;
+          if (!read_payload(read, header, 8, body) || !decode_words(body, words) || words[0] > 1 ||
+              (words[0] && command != Kind::Click) ||
+              (words[1] != kNoTimer && words[1] > kLongestTimer)) return false;
+          candidate.default_prevented = words[0] == 1;
+          if (words[1] != kNoTimer) candidate.next_timer_ms = std::max(16u, words[1]);
+          update = std::move(candidate);
+          return true;
+        } else if (candidate.frame || !serve_asset(channel, header, origin, broker,
+                                                   view.allow_assets, budget)) {
+          return false;
+        }
+      }
+    };
+    if (operation()) { error.clear(); return true; }
+    // Close the only IPC descriptor and kill/reap the worker on every broken,
+    // cancelled or timed-out exchange. Keep the caller's last checked frame.
+    if (channel_fd.fd >= 0) { close(channel_fd.fd); channel_fd.fd = -1; }
+    process.terminate();
+    error = broker.cancelled() ? "Loading stopped" :
+        "Isolated script process failed or exceeded its deadline; reload to restart it.";
+    return false;
+#else
+    (void)command; (void)payload; (void)update;
+    error = "Isolated remote scripts are unavailable in this build.";
+    return false;
+#endif
+  }
+};
+
+RemoteScriptSession::RemoteScriptSession(ResourceFetcher& broker) : impl_(std::make_unique<Impl>(broker)) {}
+RemoteScriptSession::~RemoteScriptSession() = default;
+
+bool RemoteScriptSession::start(const NetResponse& document, int width, int height, bool load_assets,
+                                RemoteScriptUpdate& update, std::string& error) {
+#if defined(EDGEHTML_HAVE_CONTENT_SANDBOX) && defined(EDGEHTML_HAVE_REMOTE_INTERPRETER)
+  using namespace sandbox_wire;
+  if (impl_->process.pid >= 0) { error = "An isolated script process is already running."; return false; }
+  impl_->origin = http_origin_key(document.final_url);
+  if (!document.ok || impl_->origin.empty() || document.body.size() > kDocumentMax ||
+      document.content_type.size() > kMimeMax || document.content_type.find('\0') != std::string::npos ||
+      width < 1 || width > static_cast<int>(kDimensionMax) ||
+      height < 1 || height > static_cast<int>(kDimensionMax)) {
+    error = "Invalid document or viewport for isolated scripts.";
+    return false;
+  }
+  const auto helper = content_executable(true);
+  const Fd errors(open("/dev/null", O_WRONLY | O_CLOEXEC));
+  int pair[2];
+  if (helper.empty() || access(kBubblewrap, X_OK) != 0 || errors.fd < 3 ||
+      socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, pair) != 0) {
+    error = "Isolated scripts need Bubblewrap and the content helper.";
+    return false;
+  }
+  Fd child(pair[1]);
+  impl_->channel_fd.fd = pair[0];
+  impl_->view = {width, height, load_assets, true};
+  impl_->budget = {};
+  impl_->process.pid = spawn_content(helper, child.fd, child.fd, errors.fd, &document, &impl_->view);
+  close(child.fd);
+  child.fd = -1;
+  return impl_->exchange(Kind::Document, document.body, update, error);
+#else
+  (void)document; (void)width; (void)height; (void)load_assets; (void)update;
+  error = "Isolated remote scripts require the Linux Duktape content helper.";
+  return false;
+#endif
+}
+
+bool RemoteScriptSession::click(std::uint32_t x, std::uint32_t y,
+                                RemoteScriptUpdate& update, std::string& error) {
+  const auto packet = sandbox_wire::encode_words<2>({x, y});
+  return impl_->exchange(sandbox_wire::Kind::Click, {packet.data(), packet.size()}, update, error);
+}
+
+bool RemoteScriptSession::tick(RemoteScriptUpdate& update, std::string& error) {
+  return impl_->exchange(sandbox_wire::Kind::Tick, {}, update, error);
+}
+
+bool RemoteScriptSession::resize(int width, int height, bool load_assets,
+                                 RemoteScriptUpdate& update, std::string& error) {
+  using namespace sandbox_wire;
+  if (width < 1 || width > static_cast<int>(kDimensionMax) ||
+      height < 1 || height > static_cast<int>(kDimensionMax)) {
+    error = "Invalid viewport for isolated scripts.";
+    return false;
+  }
+#ifdef EDGEHTML_HAVE_CONTENT_SANDBOX
+  impl_->view = {width, height, load_assets, true};
+#endif
+  const auto packet = encode_words<3>({static_cast<std::uint32_t>(width),
+                                      static_cast<std::uint32_t>(height), load_assets ? 1u : 0u});
+  return impl_->exchange(Kind::View, {packet.data(), packet.size()}, update, error);
+}
+}  // namespace edgehtml
 
 int cmd_sandbox_render(int argc, char** argv) {
   if (argc != 4 || std::string(argv[2]) == "--help") {
