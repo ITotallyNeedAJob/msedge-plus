@@ -1588,6 +1588,20 @@ void test_css_parser() {
   CHECK_EQ_U16(css_tokens_text(decls[4].value, 0, decls[4].value.size()),
                u"url(a.png) no-repeat");
 
+  // EdgeHTML declaration quirks: ParseOneDeclaration (0x18036D7A0) needs a
+  // single identifier property token; ParseOneValueCore (0x18036E0F0) stops
+  // at the first Bang and discards the declaration unless it is exactly a
+  // trailing !important.
+  CHECK(parse_declarations(u"co lor: red").empty());
+  CHECK(parse_declarations(u"color : red").size() == 1);
+  CHECK(parse_declarations(u"color: red !important x").empty());
+  CHECK(parse_declarations(u"color: red !foo").empty());
+  CHECK(parse_declarations(u"color: rgb(1 ! 2)").empty());
+  auto bang_ok = parse_declarations(u"color: red!important");
+  CHECK(bang_ok.size() == 1 && bang_ok[0].important);
+  auto bang_spaced = parse_declarations(u"color: red ! important");
+  CHECK(bang_spaced.size() == 1 && bang_spaced[0].important);
+
   // ---- Stylesheet / at-rules ----
   CssStylesheet sheet = parse_stylesheet(
       u"body { color: red; } .bad > { color: blue; } "

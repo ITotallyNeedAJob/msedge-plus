@@ -1480,17 +1480,12 @@ bool parse_declaration_list(const std::vector<CssToken>& tokens,
              tokens[pend - 1].type == CssTokenType::Whitespace)
         --pend;
       u16string prop;
-      bool ok = pend > pbegin;
-      for (std::size_t k = pbegin; k < pend && ok; ++k) {
-        const CssToken& t = tokens[k];
-        if (t.type == CssTokenType::Ident) {
-          prop += t.string;
-        } else if (t.type == CssTokenType::Whitespace) {
-          continue;
-        } else {
-          ok = false;
-        }
-      }
+      // CssDeclarationParser::ParseOneDeclaration (0x18036D7A0): the property
+      // name is one identifier token; whitespace may surround it but cannot
+      // split it into several identifiers.
+      const bool ok =
+          pend == pbegin + 1 && tokens[pbegin].type == CssTokenType::Ident;
+      if (ok) prop = tokens[pbegin].string;
       if (ok && is_valid_property_name(prop)) {
         std::size_t vbegin = colon + 1, vend = decl_end;
         while (vbegin < vend && tokens[vbegin].type == CssTokenType::Whitespace)
@@ -1498,27 +1493,40 @@ bool parse_declaration_list(const std::vector<CssToken>& tokens,
         while (vend > vbegin &&
                tokens[vend - 1].type == CssTokenType::Whitespace)
           --vend;
+        // CssDeclarationParser::ParseOneValueCore (0x18036E0F0): the value
+        // loop stops at the first Bang. It must then be exactly
+        // "!important" followed by the declaration terminator, otherwise the
+        // whole declaration is discarded.
         bool important = false;
-        if (vend > vbegin) {
-          std::size_t k = vend;
-          while (k > vbegin && tokens[k - 1].type == CssTokenType::Whitespace)
-            --k;
-          if (k > vbegin && tokens[k - 1].type == CssTokenType::Ident &&
-              equals_ci(tokens[k - 1].string, u"important")) {
-            std::size_t j = k - 1;
-            while (j > vbegin &&
-                   tokens[j - 1].type == CssTokenType::Whitespace)
-              --j;
-            if (j > vbegin && tokens[j - 1].type == CssTokenType::Bang) {
+        bool discard = false;
+        std::size_t bang = vend;
+        for (std::size_t k = vbegin; k < vend; ++k) {
+          if (tokens[k].type == CssTokenType::Bang) {
+            bang = k;
+            break;
+          }
+        }
+        if (bang < vend) {
+          std::size_t k = bang + 1;
+          while (k < vend && tokens[k].type == CssTokenType::Whitespace) ++k;
+          if (k < vend && tokens[k].type == CssTokenType::Ident &&
+              equals_ci(tokens[k].string, u"important")) {
+            ++k;
+            while (k < vend && tokens[k].type == CssTokenType::Whitespace) ++k;
+            if (k == vend) {
               important = true;
-              vend = j - 1;
+              vend = bang;
               while (vend > vbegin &&
                      tokens[vend - 1].type == CssTokenType::Whitespace)
                 --vend;
+            } else {
+              discard = true;
             }
+          } else {
+            discard = true;
           }
         }
-        if (vend > vbegin) {
+        if (!discard && vend > vbegin) {
           CssDeclaration decl;
           bool custom = prop.size() >= 2 && prop[0] == u'-' && prop[1] == u'-';
           decl.property = custom ? prop : ascii_lower(prop);

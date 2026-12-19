@@ -48,7 +48,7 @@ implementation they declare.
 | `lib/font.cpp` | PARTIAL | DLL: `CDXRenderTarget::SnapGlyphRunBaseline` (`0x1800626a0`) identity-transform case, §13. Rest: portable 5x7 bitmap font and metrics. |
 | `lib/system_fonts.cpp` | SPEC-ONLY | Linux Fontconfig/HarfBuzz/FreeType backends; §13 states no DirectWrite or Uniscribe internals were reconstructed. |
 | `lib/command_line.cpp` | SPEC-ONLY | CLI glue; no EdgeHTML function is mapped to it in this ledger. |
-| `lib/css_parser.cpp` | PARTIAL | DLL: attribute-selector value grammar and absence of Selectors 4 case flags from `HandleAttributeSelector` (`0x180437890`, §34); `:nth-*()` grammar from `CNthSelectorPart::LoadParam` (`0x1804695C0`, §35). Rest: portable selector/declaration/stylesheet parser layered on the RE-VERIFIED tokenizer (§9.4). |
+| `lib/css_parser.cpp` | PARTIAL | DLL: attribute-selector value grammar and absence of Selectors 4 case flags from `HandleAttributeSelector` (`0x180437890`, §34); `:nth-*()` grammar from `CNthSelectorPart::LoadParam` (`0x1804695C0`, §35); property-name and `!important` rules from `ParseOneDeclaration`/`ParseOneValueCore` (`0x18036D7A0`/`0x18036E0F0`, §36). Rest: portable selector/declaration/stylesheet parser layered on the RE-VERIFIED tokenizer (§9.4). |
 | `lib/dom.cpp` | SPEC-ONLY | Portable DOM per the HTML specification (§9.5). |
 | `lib/html_parser.cpp` | PARTIAL | DLL: DOCTYPE classification from §33 (`CMarkupVersion` predicates at `0x1804D7E20`/`0x1804D7D98`, quirky IDs from `0x18041C460`). Rest: portable HTML5 tree constructor (§9.5). |
 | `lib/style.cpp` | SPEC-ONLY | Portable cascade (§9.6); consumes `CColorValue`, which is RE-VERIFIED. |
@@ -1534,3 +1534,37 @@ rejected integers above `100000000` instead of saturating. The selector call
 site now reproduces the original token accumulation (a leading space is kept,
 the trailing whitespace token is not appended). Tests cover the accepted and
 rejected forms plus the saturation and normalization cases.
+
+## 36. CSS declaration parsing (`CssDeclarationParser`)
+
+Target: `edgehtml.dll` 11.00.17763.9623 (same SHA-256 as §9). Reused database:
+`../source-material/ida/work/edgehtml.i64`. Pseudocode dump:
+`../source-material/ida/work/edgehtml.css-declarations.pseudocode.txt`.
+
+| Function | Address | Reconstruction |
+|---|---|---|
+| `CssDeclarationParser::ParseOneDeclaration` | `0x18036D7A0` | property-token rule in `lib/css_parser.cpp:parse_declaration_list` |
+| `CssDeclarationParser::ParseOneValueCore` | `0x18036E0F0` | Bang / `!important` rule |
+| `CssDeclarationParser::ParseOneValue` | `0x18084EB5C` | dumped; not compared in detail |
+| `CssParser::HandleDeclaration` | `0x18041B9EC` | dumped; not compared in detail |
+| `CssParser::HandleInvalidDeclaration` | `0x18054B114` | dumped; not compared in detail |
+
+Recovered behaviour:
+
+* The property name is exactly one identifier token; whitespace may surround
+  it, but a second identifier before the colon invalidates the declaration.
+  Unknown properties and `--custom` properties are registered (expando /
+  `RegisterProperty`), not rejected.
+* Value collection stops at the first Bang token (regardless of nesting), at a
+  top-level `;` or `}`, or at EOF.
+* After a Bang: optional whitespace, the keyword `important`
+  (case-insensitive), then only `;`, `}` or EOF. Anything else discards the
+  whole declaration; success sets the important bit.
+* `@font-face` / viewport / dialog declaration contexts reject `!important`
+  (context != 0). Not ported: `parse_declaration_list` has no context
+  parameter.
+
+Ported divergences: `co lor: red` previously produced a `color` declaration;
+`color: red !important x` and `color: red !foo` were previously kept as normal
+declarations, while EdgeHTML discards them. Tests cover both rules, the nested
+Bang case (`rgb(1 ! 2)`), and spaced `! important`.
