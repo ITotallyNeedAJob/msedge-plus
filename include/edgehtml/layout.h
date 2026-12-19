@@ -65,6 +65,8 @@ using LayoutImages = std::unordered_map<const Node*, std::shared_ptr<const Decod
 
 struct LayoutBox {
   std::shared_ptr<const DecodedImage> image;
+  // CSS background image for this element (painted behind content).
+  std::shared_ptr<const DecodedImage> background_image;
   const Node* node = nullptr;
   BoxType type = BoxType::Block;
   ComputedStyle style;

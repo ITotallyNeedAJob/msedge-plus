@@ -97,6 +97,7 @@ enum class ClearMode { None, Left, Right, Both };
 enum class ListStyleType { Disc, Circle, Square, Decimal, None };
 enum class FontStyle { Normal, Italic, Oblique };
 enum class VerticalAlign { Baseline, Top, Middle, Bottom };
+enum class BackgroundSize { Auto, Cover, Contain, Explicit };
 
 struct ComputedStyle {
   Display display = Display::Inline;
@@ -118,6 +119,17 @@ struct ComputedStyle {
   Color border_color[4];
   Color color = Color::black();
   Color background_color = Color::transparent();
+  // CSS background image layer (first layer only). The URL is kept as written
+  // and resolved against the document base when resources are collected.
+  u16string background_image_url;
+  bool background_repeat_x = true;
+  bool background_repeat_y = true;
+  // Position offsets: percentages resolve against (area - image) per CSS.
+  Length background_position_x = Length::percent(0.0f);
+  Length background_position_y = Length::percent(0.0f);
+  BackgroundSize background_size = BackgroundSize::Auto;
+  Length background_size_width = Length::auto_length();
+  Length background_size_height = Length::auto_length();
   float font_size = 16.0f;  // computed px
   Length line_height_spec;  // Number = multiplier, otherwise length
   bool line_height_normal = true;

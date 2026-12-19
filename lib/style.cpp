@@ -558,6 +558,131 @@ void apply_font_shorthand(ComputedStyle& s, const SigTokens& toks,
   if (!family.empty()) s.font_family = family;
 }
 
+bool parse_background_position_component(const SigTokens& toks, std::size_t& i,
+                                         Length* out, int* axis) {
+  if (i >= toks.size()) return false;
+  const CssToken* t = toks[i];
+  if (t->type == CssTokenType::Ident) {
+    const u16string kw = lower_u16(t->string);
+    if (kw == u"left") {
+      *out = Length::percent(0.0f);
+      *axis = 0;
+      ++i;
+      return true;
+    }
+    if (kw == u"right") {
+      *out = Length::percent(100.0f);
+      *axis = 0;
+      ++i;
+      return true;
+    }
+    if (kw == u"top") {
+      *out = Length::percent(0.0f);
+      *axis = 1;
+      ++i;
+      return true;
+    }
+    if (kw == u"bottom") {
+      *out = Length::percent(100.0f);
+      *axis = 1;
+      ++i;
+      return true;
+    }
+    if (kw == u"center") {
+      *out = Length::percent(50.0f);
+      *axis = -1;
+      ++i;
+      return true;
+    }
+    return false;
+  }
+  *axis = -1;
+  return parse_length_at(toks, i, out, false, true, true);
+}
+
+// Parses one or two background-position components starting at `start`.
+bool parse_background_position(const SigTokens& toks, std::size_t start,
+                               std::size_t* consumed, Length* x, Length* y) {
+  std::size_t i = start;
+  Length first;
+  int first_axis = -1;
+  if (!parse_background_position_component(toks, i, &first, &first_axis))
+    return false;
+  Length second;
+  int second_axis = -1;
+  if (!parse_background_position_component(toks, i, &second, &second_axis)) {
+    if (first_axis == 1) {
+      *x = Length::percent(50.0f);
+      *y = first;
+    } else {
+      *x = first;
+      *y = Length::percent(50.0f);
+    }
+    *consumed = i - start;
+    return true;
+  }
+  // A vertical first keyword or horizontal second keyword means the pair is
+  // written in the opposite order ("top left", "50% left").
+  if (first_axis == 1 || second_axis == 0) std::swap(first, second);
+  *x = first;
+  *y = second;
+  *consumed = i - start;
+  return true;
+}
+
+// Parses `auto | cover | contain | <length-percentage>{1,2}`.
+bool parse_background_size(const SigTokens& toks, std::size_t start,
+                           std::size_t* consumed, BackgroundSize* size,
+                           Length* width, Length* height) {
+  std::size_t i = start;
+  if (i >= toks.size()) return false;
+  if (toks[i]->type == CssTokenType::Ident) {
+    const u16string kw = lower_u16(toks[i]->string);
+    if (kw == u"cover" || kw == u"contain") {
+      *size = kw == u"cover" ? BackgroundSize::Cover : BackgroundSize::Contain;
+      *consumed = 1;
+      return true;
+    }
+  }
+  Length w = Length::auto_length();
+  if (toks[i]->type == CssTokenType::Ident && ieq(toks[i]->string, u"auto")) {
+    ++i;
+  } else if (!parse_length_at(toks, i, &w, false, true, false)) {
+    return false;
+  }
+  Length h = Length::auto_length();
+  if (i < toks.size() && toks[i]->type != CssTokenType::Comma &&
+      toks[i]->type != CssTokenType::Slash) {
+    if (toks[i]->type == CssTokenType::Ident && ieq(toks[i]->string, u"auto")) {
+      ++i;
+    } else if (!parse_length_at(toks, i, &h, false, true, false)) {
+      return false;
+    }
+  }
+  *size = BackgroundSize::Explicit;
+  *width = w;
+  *height = h;
+  *consumed = i - start;
+  return true;
+}
+
+void apply_background_repeat(ComputedStyle* s, const u16string& first,
+                             const u16string* second) {
+  if (first == u"repeat-x" && second == nullptr) {
+    s->background_repeat_x = true;
+    s->background_repeat_y = false;
+    return;
+  }
+  if (first == u"repeat-y" && second == nullptr) {
+    s->background_repeat_x = false;
+    s->background_repeat_y = true;
+    return;
+  }
+  s->background_repeat_x = first != u"no-repeat";
+  s->background_repeat_y =
+      second != nullptr ? *second != u"no-repeat" : s->background_repeat_x;
+}
+
 void apply_property(ComputedStyle& s, const u16string& prop,
                     const std::vector<CssToken>& value,
                     const ComputedStyle* parent, const StyleContext& ctx,
@@ -792,25 +917,138 @@ void apply_property(ComputedStyle& s, const u16string& prop,
     }
     return;
   }
+  if (prop == u"background-image") {
+    // Only the first layer is modeled.
+    if (toks[0]->type == CssTokenType::Ident) {
+      const u16string kw = lower_u16(toks[0]->string);
+      if (kw == u"none") s.background_image_url.clear();
+      else if (kw == u"inherit" && parent != nullptr)
+        s.background_image_url = parent->background_image_url;
+      return;
+    }
+    if (toks[0]->type == CssTokenType::Uri)
+      s.background_image_url = toks[0]->string;
+    return;
+  }
+  if (prop == u"background-repeat") {
+    std::size_t i = 0;
+    u16string first;
+    if (i < toks.size() && toks[i]->type == CssTokenType::Ident)
+      first = lower_u16(toks[i++]->string);
+    else
+      return;
+    u16string second;
+    if (i < toks.size() && toks[i]->type == CssTokenType::Ident)
+      second = lower_u16(toks[i++]->string);
+    if (i != toks.size()) return;
+    apply_background_repeat(&s, first, second.empty() ? nullptr : &second);
+    return;
+  }
+  if (prop == u"background-position") {
+    Length x, y;
+    std::size_t consumed = 0;
+    if (!parse_background_position(toks, 0, &consumed, &x, &y) ||
+        consumed != toks.size())
+      return;
+    s.background_position_x = x;
+    s.background_position_y = y;
+    return;
+  }
+  if (prop == u"background-size") {
+    std::size_t consumed = 0;
+    if (!parse_background_size(toks, 0, &consumed, &s.background_size,
+                               &s.background_size_width,
+                               &s.background_size_height) ||
+        consumed != toks.size())
+      return;
+    return;
+  }
   if (prop == u"background") {
-    // Extract a colour from the shorthand (first colour token); reset to
-    // transparent when "none" is given without a colour.
-    Color c;
-    bool found = false;
+    // The shorthand resets every background longhand, then applies the first
+    // layer only (matching the single-image model).
+    s.background_color = Color::transparent();
+    s.background_image_url.clear();
+    s.background_repeat_x = true;
+    s.background_repeat_y = true;
+    s.background_position_x = Length::percent(0.0f);
+    s.background_position_y = Length::percent(0.0f);
+    s.background_size = BackgroundSize::Auto;
+    s.background_size_width = Length::auto_length();
+    s.background_size_height = Length::auto_length();
+    bool after_slash = false;
+    bool have_position = false;
+    auto try_position = [&](std::size_t* i) {
+      if (have_position) return false;
+      Length x, y;
+      std::size_t consumed = 0;
+      if (!parse_background_position(toks, *i, &consumed, &x, &y)) return false;
+      s.background_position_x = x;
+      s.background_position_y = y;
+      have_position = true;
+      *i += consumed;
+      return true;
+    };
     for (std::size_t i = 0; i < toks.size();) {
-      if (toks[i]->type == CssTokenType::Ident &&
-          ieq(toks[i]->string, u"none")) {
+      const CssToken* t = toks[i];
+      if (t->type == CssTokenType::Comma) break;
+      if (t->type == CssTokenType::Slash) {
+        after_slash = true;
+        ++i;
+        std::size_t consumed = 0;
+        if (parse_background_size(toks, i, &consumed, &s.background_size,
+                                  &s.background_size_width,
+                                  &s.background_size_height))
+          i += consumed;
+        continue;
+      }
+      if (t->type == CssTokenType::Uri) {
+        s.background_image_url = t->string;
         ++i;
         continue;
       }
-      std::size_t save = i;
-      if (parse_color_at(toks, i, &c, s.color)) {
-        found = true;
-        break;
+      if (t->type == CssTokenType::Ident) {
+        const u16string kw = lower_u16(t->string);
+        if (kw == u"none") {
+          s.background_image_url.clear();
+          ++i;
+          continue;
+        }
+        if (kw == u"repeat" || kw == u"repeat-x" || kw == u"repeat-y" ||
+            kw == u"no-repeat" || kw == u"space" || kw == u"round") {
+          apply_background_repeat(&s, kw, nullptr);
+          ++i;
+          continue;
+        }
+        if (kw == u"left" || kw == u"right" || kw == u"top" ||
+            kw == u"bottom" || kw == u"center") {
+          if (try_position(&i)) continue;
+          ++i;
+          continue;
+        }
+        if (kw == u"scroll" || kw == u"fixed" || kw == u"local" ||
+            kw == u"border-box" || kw == u"padding-box" ||
+            kw == u"content-box") {
+          ++i;  // attachment/clip/origin accepted but not modeled
+          continue;
+        }
       }
-      i = save + 1;
+      if (!after_slash) {
+        std::size_t save = i;
+        Color c;
+        if (parse_color_at(toks, i, &c, s.color)) {
+          s.background_color = c;
+          continue;
+        }
+        i = save;
+        Length l;
+        if (parse_length_at(toks, i, &l, false, true, true)) {
+          i = save;
+          if (try_position(&i)) continue;
+        }
+        i = save;
+      }
+      ++i;
     }
-    s.background_color = found ? c : Color::transparent();
     return;
   }
   if (prop == u"font-size") {

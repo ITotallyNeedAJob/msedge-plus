@@ -2058,6 +2058,49 @@ void test_style_cascade() {
   const ComputedStyle* nb = narrow.style_for(doc4->body_element());
   CHECK(nb != nullptr && near(nb->color.r, 1.0f) && near(nb->color.b, 0.0f));
 
+  // Background image longhands and shorthand.
+  auto doc5 = parse_html(
+      u"<html><head><style>"
+      u"#a { background-image: url(\"a.png\"); background-repeat: no-repeat;"
+      u"     background-position: right bottom; background-size: cover; }"
+      u"#b { background: #123456 url(b.png) repeat-x left center / 50% 20px; }"
+      u"#c { background: none; }"
+      u"</style></head><body><div id=a></div><div id=b></div><div id=c></div>"
+      u"</body></html>");
+  StyleEngine bg_engine(ctx);
+  bg_engine.add_stylesheet_text(doc5->query_selector(u"style")->text_content());
+  bg_engine.compute(doc5.get());
+  const ComputedStyle* abg = bg_engine.style_for(doc5->get_element_by_id(u"a"));
+  CHECK(abg != nullptr);
+  CHECK(abg->background_image_url == u"a.png");
+  CHECK(!abg->background_repeat_x && !abg->background_repeat_y);
+  CHECK(abg->background_position_x.unit == Length::Unit::Percent &&
+        near(abg->background_position_x.value, 100.0f));
+  CHECK(abg->background_position_y.unit == Length::Unit::Percent &&
+        near(abg->background_position_y.value, 100.0f));
+  CHECK(abg->background_size == BackgroundSize::Cover);
+  const ComputedStyle* bbg = bg_engine.style_for(doc5->get_element_by_id(u"b"));
+  CHECK(bbg != nullptr);
+  CHECK(bbg->background_image_url == u"b.png");
+  CHECK(bbg->background_repeat_x && !bbg->background_repeat_y);
+  CHECK(near(bbg->background_color.r, 0x12 / 255.0f) &&
+        near(bbg->background_color.g, 0x34 / 255.0f) &&
+        near(bbg->background_color.b, 0x56 / 255.0f));
+  CHECK(bbg->background_position_x.unit == Length::Unit::Percent &&
+        near(bbg->background_position_x.value, 0.0f));
+  CHECK(bbg->background_position_y.unit == Length::Unit::Percent &&
+        near(bbg->background_position_y.value, 50.0f));
+  CHECK(bbg->background_size == BackgroundSize::Explicit);
+  CHECK(bbg->background_size_width.unit == Length::Unit::Percent &&
+        near(bbg->background_size_width.value, 50.0f));
+  CHECK(bbg->background_size_height.unit == Length::Unit::Px &&
+        near(bbg->background_size_height.value, 20.0f));
+  const ComputedStyle* cbg = bg_engine.style_for(doc5->get_element_by_id(u"c"));
+  CHECK(cbg != nullptr);
+  CHECK(cbg->background_image_url.empty());
+  CHECK(cbg->background_repeat_x && cbg->background_repeat_y);
+  CHECK(near(cbg->background_color.a, 0.0f));
+
   // Font metrics sanity.
   CHECK(near(font_char_advance(u'A', 16.0f), 9.6f));
   CHECK(near(font_text_width(u"abcd", 16.0f), 38.4f));
@@ -2445,6 +2488,58 @@ void test_page_resources() {
     local.load_images = false;
     auto disabled = render_html_to_page(markup, local);
     CHECK(std::count(disabled.pixels.begin(), disabled.pixels.end(), 0xFFFF0000u) == 0);
+    std::remove(path);
+  }
+  // CSS background images: tiling, no-repeat, position, size and the
+  // load_images switch.
+  {
+    const char* path = "edgehtml_bg_test.ppm";
+    std::ofstream file(path, std::ios::binary);
+    file << "P3\n2 1\n255\n255 0 0  0 255 0\n";
+    file.close();
+    PageOptions bg;
+    bg.viewport_width = 8;
+    bg.viewport_height = 4;
+    auto render_bg = [&](const char* css) {
+      return render_html_to_page(
+          u"<html><head><style>body{margin:0}div{width:8px;height:4px;"
+          u"background-color:#0000ff;" +
+              utf8_to_utf16(css) + u"}</style></head><body><div></div></body></html>",
+          bg);
+    };
+    auto repeated = render_bg("background-image:url(edgehtml_bg_test.ppm);");
+    CHECK(repeated.width == 8 && repeated.height == 4);
+    CHECK(repeated.pixels[0] == 0xFFFF0000u);
+    CHECK(repeated.pixels[1] == 0xFF00FF00u);
+    CHECK(repeated.pixels[2] == 0xFFFF0000u);
+    CHECK(repeated.pixels[3] == 0xFF00FF00u);
+
+    auto positioned = render_bg(
+        "background-image:url(edgehtml_bg_test.ppm);background-repeat:no-repeat;"
+        "background-position:right top;");
+    CHECK(positioned.pixels[0] == 0xFF0000FFu);
+    // 2x1 image anchored at the top-right corner.
+    CHECK(positioned.pixels[0 * 8 + 6] == 0xFFFF0000u);
+    CHECK(positioned.pixels[0 * 8 + 7] == 0xFF00FF00u);
+    CHECK(positioned.pixels[1 * 8 + 6] == 0xFF0000FFu);
+
+    auto covered = render_bg(
+        "background-image:url(edgehtml_bg_test.ppm);background-repeat:no-repeat;"
+        "background-size:cover;");
+    // Cover stretches 2x1 to 8x4; last column samples the green half.
+    CHECK(covered.pixels[0] == 0xFFFF0000u);
+    CHECK(covered.pixels[3 * 8 + 7] == 0xFF00FF00u);
+
+    auto explicit_size = render_bg(
+        "background-image:url(edgehtml_bg_test.ppm);background-repeat:no-repeat;"
+        "background-size:4px;");
+    // Width 4px, height keeps the 2:1 aspect (2px), so row 3 is background.
+    CHECK(explicit_size.pixels[0 * 8 + 3] == 0xFF00FF00u);
+    CHECK(explicit_size.pixels[3 * 8 + 0] == 0xFF0000FFu);
+
+    bg.load_images = false;
+    auto disabled_bg = render_bg("background-image:url(edgehtml_bg_test.ppm);");
+    CHECK(disabled_bg.pixels[0] == 0xFF0000FFu);
     std::remove(path);
   }
   auto gif = decode_image(base64_decode("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"));

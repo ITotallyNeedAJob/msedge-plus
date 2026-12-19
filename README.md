@@ -25,8 +25,8 @@ AppX package `Microsoft.MicrosoftEdge_8wekyb3d8bbwe`), with the open-source
 | HTML5 tree constructor + DOM | `html5treeconstructor.obj` in `edgehtml.dll` (portable reconstruction) | `html_parser.h`/`dom.h`: insertion modes, stack of open elements, active formatting elements + adoption agency, foster parenting, implicit html/head/body, parser-driven tokenizer state switching (RCDATA/RAWTEXT/ScriptData/PLAINTEXT), DOM tree/query/serialization |
 | Style cascade (`StyleEngine`) | EdgeHTML CSS cascade (portable reconstruction) | `style.h`/`style.cpp`: UA stylesheet, author stylesheets, inline styles, specificity, `!important`, inheritance, shorthand expansion (margin/padding/border/background/font/flex/list-style), computed lengths/colors, media/supports filtering |
 | Layout engine | EdgeHTML layout pipeline (portable reconstruction) | `layout.h`/`layout.cpp`: box tree, block formatting, inline formatting with line breaking, inline-block/replaced elements, tables, flex containers, floats, relative/absolute/fixed positioning |
-| Software rasterizer + PNG | portable framebuffer replacing XAML/Direct2D presentation | `render.h`/`render.cpp`: ARGB framebuffer, backgrounds, borders (solid/dashed/dotted/double), FreeType glyph masks with a built-in 5x7 fallback (`font.h`), list markers, replaced-element placeholders, clipping, PNG/PPM writers |
-| Static page pipeline | document loader / parser integration (portable reconstruction) | `page.h`/`page.cpp`: HTML parse -> collect `<style>` and local `<link rel=stylesheet>` with recursive `@import` -> cascade -> layout -> rasterize to PNG |
+| Software rasterizer + PNG | portable framebuffer replacing XAML/Direct2D presentation | `render.h`/`render.cpp`: ARGB framebuffer, background colours and tiled/positioned/scaled CSS background images, borders (solid/dashed/dotted/double), FreeType glyph masks with a built-in 5x7 fallback (`font.h`), list markers, replaced-element placeholders, clipping, PNG/PPM writers |
+| Static page pipeline | document loader / parser integration (portable reconstruction) | `page.h`/`page.cpp`: HTML parse -> collect `<style>`, local `<link rel=stylesheet>` with recursive `@import`, and CSS `url()` background images -> cascade -> layout -> rasterize to PNG |
 
 ## What is intentionally out of scope
 
@@ -159,8 +159,12 @@ and HTTP redirects are limited to HTTP(S). Local HTML can read local image and
 stylesheet paths, so only render trusted local documents. HTTP subresource loads
 are not browser-isolated; use `--network` only with sources you trust. CSS
 `@import` is loaded recursively with media filtering and cycle/request-budget
-limits. CSS `url()` resources, responsive images, and browser security policies
-are not implemented. Viewports and full-page output are limited to 4096 pixels
+limits. CSS background images (`background-image`/`background` with
+`url()`) support `background-repeat`, `background-position` and
+`background-size` (`auto`, `cover`, `contain`, lengths and percentages); only
+the first layer is modeled, and gradients, `border-image`, `list-style-image`,
+`cursor` and other `url()` resources, responsive images, and browser security
+policies are not implemented. Viewports and full-page output are limited to 4096 pixels
 per axis.
 
 ## Install and use the desktop app

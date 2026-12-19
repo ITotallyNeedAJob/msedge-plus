@@ -1164,3 +1164,26 @@ Tests cover local relative imports and a mocked nested HTTP import with
 relative base URLs, a print-only import that is not requested, a cycle back to
 the active parent sheet, and the expected three-request total and rendered
 pixels.
+
+## 24. CSS background images
+
+No new DLL behavior is claimed for this milestone. The style engine now keeps
+the first background-image layer from `background-image` and the `background`
+shorthand, together with `background-repeat`, `background-position` and
+`background-size` (`auto`, `cover`, `contain`, or one/two lengths and
+percentages). Only `url()` values are modeled; gradients and multiple layers
+are ignored, and `background-attachment`/`background-clip`/`background-origin`
+are accepted but not applied.
+
+`PageResources` resolves background URLs against the document base URL after
+the cascade has run, shares the `<img>` decode cache, and loads them through the
+same 64-load / 16-MiB-pixel budgets and network/file policy as other page
+resources. The rasterizer paints the image over the background colour, clipped
+to the border box, positioned within the padding box, tiled per
+`background-repeat` with nearest-neighbour scaling (matching the existing
+replaced-image path). `--no-images` disables background images as well.
+
+Tests cover longhand and shorthand parsing, repeat/no-repeat, keyword
+positioning, `cover` and explicit sizes, the load-images switch, and a
+Bubblewrap broker page that paints a same-origin background image while
+cross-origin URLs remain blocked.

@@ -452,6 +452,106 @@ void paint_replaced(const LayoutBox& box, Framebuffer& fb, float opacity) {
   }
 }
 
+// Paints the CSS background image layer of a box: positioned inside the
+// padding box, clipped to the border box, tiled according to
+// background-repeat, and scaled according to background-size.
+void paint_background_image(const LayoutBox& box, Framebuffer& fb,
+                            float opacity) {
+  const auto& image = box.background_image;
+  if (!image || !image->valid() || opacity <= 0.0f) return;
+  const Rect& border = box.border_box;
+  if (!(border.w > 0.0f && border.h > 0.0f) || !std::isfinite(border.x) ||
+      !std::isfinite(border.y) || !std::isfinite(border.w) ||
+      !std::isfinite(border.h))
+    return;
+  const float left = std::max(0.0f, box.border[3]);
+  const float top = std::max(0.0f, box.border[0]);
+  const float right = std::max(0.0f, box.border[1]);
+  const float bottom = std::max(0.0f, box.border[2]);
+  const Rect area{border.x + left, border.y + top,
+                  std::max(0.0f, border.w - left - right),
+                  std::max(0.0f, border.h - top - bottom)};
+  if (!(area.w > 0.0f && area.h > 0.0f)) return;
+
+  const ComputedStyle& s = box.style;
+  const float iw = static_cast<float>(image->width);
+  const float ih = static_cast<float>(image->height);
+  float draw_w = iw;
+  float draw_h = ih;
+  if (s.background_size == BackgroundSize::Cover ||
+      s.background_size == BackgroundSize::Contain) {
+    const float scale_x = area.w / iw;
+    const float scale_y = area.h / ih;
+    const float scale = s.background_size == BackgroundSize::Cover
+                            ? std::max(scale_x, scale_y)
+                            : std::min(scale_x, scale_y);
+    draw_w = iw * scale;
+    draw_h = ih * scale;
+  } else if (s.background_size == BackgroundSize::Explicit) {
+    const bool auto_w = s.background_size_width.is_auto();
+    const bool auto_h = s.background_size_height.is_auto();
+    if (!auto_w)
+      draw_w = s.background_size_width.resolve(area.w, s.font_size,
+                                               s.font_size, area.w, area.h);
+    if (!auto_h)
+      draw_h = s.background_size_height.resolve(area.h, s.font_size,
+                                                s.font_size, area.w, area.h);
+    if (auto_w && auto_h) {
+      draw_w = iw;
+      draw_h = ih;
+    } else if (auto_w) {
+      draw_w = draw_h * iw / ih;
+    } else if (auto_h) {
+      draw_h = draw_w * ih / iw;
+    }
+  }
+  if (!(draw_w > 0.0f && draw_h > 0.0f) || !std::isfinite(draw_w) ||
+      !std::isfinite(draw_h))
+    return;
+
+  const float origin_x =
+      area.x + s.background_position_x.resolve(area.w - draw_w, s.font_size,
+                                               s.font_size, area.w, area.h);
+  const float origin_y =
+      area.y + s.background_position_y.resolve(area.h - draw_h, s.font_size,
+                                               s.font_size, area.w, area.h);
+  if (!std::isfinite(origin_x) || !std::isfinite(origin_y)) return;
+
+  fb.push_clip(border.x, border.y, border.w, border.h);
+  const int x0 = static_cast<int>(std::floor(area.x));
+  const int x1 = static_cast<int>(std::ceil(area.right()));
+  const int y0 = static_cast<int>(std::floor(area.y));
+  const int y1 = static_cast<int>(std::ceil(area.bottom()));
+  for (int y = y0; y < y1; ++y) {
+    float ty = (static_cast<float>(y) + 0.5f) - origin_y;
+    if (s.background_repeat_y) {
+      ty = std::fmod(ty, draw_h);
+      if (ty < 0.0f) ty += draw_h;
+    } else if (ty < 0.0f || ty >= draw_h) {
+      continue;
+    }
+    const int sy = std::clamp(
+        static_cast<int>(ty / draw_h * ih), 0, image->height - 1);
+    for (int x = x0; x < x1; ++x) {
+      float tx = (static_cast<float>(x) + 0.5f) - origin_x;
+      if (s.background_repeat_x) {
+        tx = std::fmod(tx, draw_w);
+        if (tx < 0.0f) tx += draw_w;
+      } else if (tx < 0.0f || tx >= draw_w) {
+        continue;
+      }
+      const int sx = std::clamp(
+          static_cast<int>(tx / draw_w * iw), 0, image->width - 1);
+      const auto pixel =
+          image->pixels[static_cast<std::size_t>(sy) * image->width + sx];
+      fb.blend_pixel(x, y, ((pixel >> 16) & 255) / 255.0f,
+                     ((pixel >> 8) & 255) / 255.0f, (pixel & 255) / 255.0f,
+                     (pixel >> 24) / 255.0f * opacity);
+    }
+  }
+  fb.pop_clip();
+}
+
 void paint_box(const LayoutBox& box, Framebuffer& fb, float parent_opacity,
                const RenderOptions& options) {
   const ComputedStyle& s = box.style;
@@ -465,6 +565,7 @@ void paint_box(const LayoutBox& box, Framebuffer& fb, float parent_opacity,
                    s.background_color.g, s.background_color.b,
                    s.background_color.a * opacity);
     }
+    paint_background_image(box, fb, opacity);
     if (box.type == BoxType::Replaced) {
       paint_replaced(box, fb, opacity);
     }

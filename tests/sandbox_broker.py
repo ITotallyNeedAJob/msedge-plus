@@ -206,6 +206,7 @@ def main(binary, tab_test, script_tests):
                     <link rel=stylesheet href=wrong-type>
                     <img src=red.ppm><img src=redirect>
                     <img src='{a_url}/must-not-load'>
+                    <div style="position:absolute;left:20px;top:20px;width:8px;height:8px;background-image:url(red.ppm)"></div>
                     <script>document.body.textContent='should never run';</script>"""
                 media, payload = "text/html; charset=utf-8", html.encode()
             elif side == "B" and self.path == "/sub/tab-start":
@@ -393,6 +394,7 @@ def main(binary, tab_test, script_tests):
                            check=True, timeout=20)
             pixel = pixel_reader(path)
             assert pixel(0, 0) == (255, 0, 0), "same-origin image did not paint"
+            assert pixel(22, 22) == (255, 0, 0), "CSS background image did not load through the broker"
             assert pixel(100, 100) == (0, 0, 255), "stylesheet missing or wrong MIME stylesheet applied"
             assert seen == [("A", "/start"), ("B", "/sub/page"), ("B", "/sub/good.css"),
                             ("B", "/sub/wrong-type"), ("B", "/sub/red.ppm"),

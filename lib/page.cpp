@@ -118,6 +118,26 @@ struct PageResources {
     return fetcher.fetch(url, request);
   }
 
+  // Shared bounded decode cache for <img> and CSS background images.
+  std::shared_ptr<const DecodedImage> load_image(const std::string& url) {
+    if (url.empty()) return nullptr;
+    auto it = decoded.find(url);
+    if (it != decoded.end()) return it->second;
+    std::shared_ptr<const DecodedImage> image;
+    if (remaining_loads && remaining_pixels) {
+      auto response = load(url);
+      if (response.ok) {
+        auto candidate = decode_image(response.body);
+        if (candidate.valid() && candidate.pixels.size() <= remaining_pixels) {
+          remaining_pixels -= candidate.pixels.size();
+          image = std::make_shared<const DecodedImage>(std::move(candidate));
+        }
+      }
+    }
+    decoded.emplace(url, image);
+    return image;
+  }
+
   std::string resource_url(const u16string* attribute) const {
     if (!attribute || attribute->find_first_not_of(u" \t\r\n\f") == u16string::npos)
       return {};
@@ -177,23 +197,31 @@ struct PageResources {
         }
       } else if (node.tag_name == u"img" && options.load_images) {
         auto url = resource_url(node.get_attribute(u"src"));
-        auto it = decoded.find(url);
-        if (it == decoded.end() && !url.empty() && remaining_loads && remaining_pixels) {
-          std::shared_ptr<const DecodedImage> image;
-          auto response = load(url);
-          if (response.ok) {
-            auto candidate = decode_image(response.body);
-            if (candidate.valid() && candidate.pixels.size() <= remaining_pixels) {
-              remaining_pixels -= candidate.pixels.size();
-              image = std::make_shared<const DecodedImage>(std::move(candidate));
-            }
-          }
-          it = decoded.emplace(std::move(url), std::move(image)).first;
-        }
-        if (it != decoded.end() && it->second) images.emplace(&node, it->second);
+        auto image = load_image(url);
+        if (image) images.emplace(&node, image);
       }
     }
     for (const auto& child : node.children()) collect(*child, engine);
+  }
+
+  // Background-image URLs only exist after the cascade, so this runs after
+  // StyleEngine::compute. The decoded images are attached to layout boxes by
+  // node pointer once layout has produced them.
+  void collect_background_images(const Node& node, StyleEngine& engine,
+                                 LayoutImages& out) {
+    if (!options.load_images) return;
+    if (node.is_element() && node.ns == Namespace::HTML) {
+      const ComputedStyle* style = engine.style_for(&node);
+      if (style != nullptr && style->display != Display::None &&
+          !style->background_image_url.empty()) {
+        const std::string url =
+            resolve_url(base_url, utf16_to_utf8(style->background_image_url));
+        auto image = load_image(url);
+        if (image) out.emplace(&node, image);
+      }
+    }
+    for (const auto& child : node.children())
+      collect_background_images(*child, engine, out);
   }
 };
 
@@ -215,6 +243,8 @@ PageResult paint_document(Node& document, const PageOptions& options,
   PageResources resources(fetcher, options);
   resources.collect(document, engine);
   engine.compute(&document);
+  LayoutImages backgrounds;
+  resources.collect_background_images(document, engine, backgrounds);
 
   Viewport viewport;
   viewport.width = options.viewport_width;
@@ -222,6 +252,14 @@ PageResult paint_document(Node& document, const PageOptions& options,
   LayoutEngine layout_engine;
   LayoutResult layout = layout_engine.layout(&document, engine,
                                               viewport, resources.images);
+  if (layout.root && !backgrounds.empty()) {
+    auto attach = [&](LayoutBox& box, auto&& self) -> void {
+      auto it = backgrounds.find(box.node);
+      if (it != backgrounds.end()) box.background_image = it->second;
+      for (auto& child : box.children) self(*child, self);
+    };
+    attach(*layout.root, attach);
+  }
   result.content_height = layout.content_height;
   result.layout_root = std::move(layout.root);
 
