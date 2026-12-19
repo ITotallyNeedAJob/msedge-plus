@@ -1805,6 +1805,8 @@ void test_css_parser() {
   CHECK(matches(u"a[xlink|href]", ns_a));
   CHECK(matches(u"a[xlink|href='/y']", ns_a));
   CHECK(!matches(u"a[other|href]", ns_a));
+  // Namespace prefixes are case-sensitive (atom-table lookup).
+  CHECK(!matches(u"a[XLINK|href]", ns_a));
   CHECK(matches(u"a:lang(en)", link_p));
   CHECK(!matches(u"a:lang(fr)", link_p));
   // EdgeHTML keeps a comma-separated :lang() range list, and rejects a

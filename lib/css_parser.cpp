@@ -241,7 +241,7 @@ bool parse_attribute_selector(TokenCursor& c, AttributeSelector* out) {
   } else if (!c.at_end() && c.peek().type == CssTokenType::Ident &&
              c.peek(1).type == CssTokenType::Pipe) {
     out->namespace_kind = 3;
-    out->namespace_prefix = ascii_lower(c.peek().string);
+    out->namespace_prefix = c.peek().string;
     c.pos += 2;
   }
   c.skip_ws();
@@ -1807,7 +1807,7 @@ bool matches_compound(const CompoundSelector& compound, const Node& element) {
       if (!equals_ci(local, attr.name)) continue;
       if (attr.namespace_kind == 0 && !prefix.empty()) continue;
       if (attr.namespace_kind == 2 && !prefix.empty()) continue;
-      if (attr.namespace_kind == 3 && !equals_ci(prefix, attr.namespace_prefix))
+      if (attr.namespace_kind == 3 && prefix != attr.namespace_prefix)
         continue;
       value = &dom_attr.value;
       break;
