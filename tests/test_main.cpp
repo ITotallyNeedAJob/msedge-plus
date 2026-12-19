@@ -1515,6 +1515,13 @@ void test_css_parser() {
   CHECK(list.selectors[0].specificity() == (Specificity{1, 3, 1}));
 
   CHECK(parse_selector_list(u"p:before, q::after", &list));
+  // After a pseudo-element only :hover, :active and :checked are allowed
+  // (HandleSimpleSelectorSequenceAfterPseudoElement 0x1804E05B0).
+  SelectorList pe_seq;
+  CHECK(parse_selector_list(u"a::before:hover", &pe_seq));
+  CHECK(parse_selector_list(u"a:before:checked", &pe_seq));
+  CHECK(!parse_selector_list(u"a::before:focus", &pe_seq));
+  CHECK(!parse_selector_list(u"a::before::after", &pe_seq));
   CHECK_EQ_U16(list.selectors[0].parts[0].compound.pseudo_element, u"before");
   CHECK_EQ_U16(list.selectors[1].parts[0].compound.pseudo_element, u"after");
 

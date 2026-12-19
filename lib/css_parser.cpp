@@ -430,6 +430,23 @@ bool parse_compound_cursor(TokenCursor& c, CompoundSelector* out) {
       out->attributes.push_back(std::move(attr));
       any = true;
     } else if (t.type == CssTokenType::Colon) {
+      if (!out->pseudo_element.empty()) {
+        // HandleSimpleSelectorSequenceAfterPseudoElement (0x1804E05B0):
+        // after a pseudo-element only :hover, :active and :checked are
+        // accepted (the per-kind allowance table is not fully resolved).
+        ++c.pos;
+        if (c.at_end() || c.peek().type != CssTokenType::Ident) return false;
+        const u16string name = ascii_lower(c.peek().string);
+        if (name != u"hover" && name != u"active" && name != u"checked")
+          return false;
+        PseudoClass p;
+        p.name = name;
+        p.kind = pseudo_kind_from_name(name);
+        out->pseudo_classes.push_back(std::move(p));
+        ++c.pos;
+        any = true;
+        continue;
+      }
       if (!parse_pseudo(c, out)) return false;
       any = true;
     } else {
