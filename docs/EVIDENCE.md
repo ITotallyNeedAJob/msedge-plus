@@ -2255,3 +2255,19 @@ node. With a `template` on the stack it checks form scope and pops until
 Ported: the non-template branch now pops the current node instead of erasing
 the form from the middle of the stack. Test: `<form><div>x</form>y` produces
 `<form><div>x</div>y</form>`.
+
+## 61. Real-page render check (Wikipedia Main_Page)
+
+Command:
+
+```
+msedge+ render https://en.wikipedia.org/wiki/Main_Page --network \
+  --out wiki.png --width 1024 --height 768
+```
+
+Result: `rendered 1024x768 -> wiki.png (content height 768)`, a 2,360,312-byte
+PNG in 8.1 s (a second run took 7.2 s). A local 2000 px block renders as
+`1024x2016` with `--full-page`, so the flag works; Wikipedia's computed content
+height stays at the viewport height, which indicates that its modern skin's
+flex/grid container heights are not propagated by the portable layout engine.
+This is a layout-fidelity observation, not a DLL-derived claim.
