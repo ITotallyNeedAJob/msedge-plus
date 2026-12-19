@@ -1589,10 +1589,19 @@ Recovered behaviour:
   formatting list after the last marker, then reconstructs the list, inserts the
   element and pushes it. It does **not** run the adoption agency algorithm or
   remove the existing element, so nested `<a>` elements are kept.
-* `HandleStartForm` searches the open-elements stack for `form` (tag `135`).
-  When the form pointer is set but no form is open it reports a parse error,
-  then closes `p` in button scope, inserts the form, and replaces the pointer
-  only when no form was open. Nested `<form>` elements are kept.
+* `HandleStartForm` searches the open-elements stack for `template` (tag
+  `135`). When the form pointer is set but no template is open it reports a
+  parse error, then closes `p` in button scope, inserts the form, and replaces
+  the pointer only when no template was open. Nested `<form>` elements are
+  kept.
+
+Tag-number note: the `ELEMENT_TAG` enum is empty in the saved type library, so
+`135 = template` and `44 = form` are inferred from the spec-shaped branches
+(`HandleStartForm`'s pointer rule uses the template condition, and
+`EndFormToken`'s second branch pops until tag `44`). Confirmed numbers:
+`2 = a`, `18 = body`, `87 = p`. The full enum dump is
+`../source-material/ida/work/edgehtml.enums.txt` (1137 enums, produced from the
+saved database by `../source-material/ida/dump_enums.py`).
 
 Ported: both start-tag rules. `MSEdge+` previously followed the specification
 (removing the prior `<a>` after the adoption agency, and ignoring `<form>` when

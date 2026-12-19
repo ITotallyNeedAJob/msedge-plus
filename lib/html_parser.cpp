@@ -1105,19 +1105,20 @@ struct HtmlParser::Impl {
       }
       if (tag == u"form") {
         // EdgeHTML HandleStartForm (0x18018AE60): a nested form is still
-        // inserted; the form pointer is only replaced when no form element is
-        // open (the original checks the open-elements stack, not the pointer).
-        bool form_on_stack = false;
+        // inserted; the form pointer is only replaced when no template is
+        // open (the original checks the template element on the stack).
+        bool template_on_stack = false;
         for (Node* node : open_elements_) {
-          if (is_html(node, u"form")) {
-            form_on_stack = true;
+          if (is_html(node, u"template")) {
+            template_on_stack = true;
             break;
           }
         }
-        if (form_ != nullptr && !form_on_stack) error(u"form element pointer");
+        if (form_ != nullptr && !template_on_stack)
+          error(u"form element pointer");
         if (has_in_button_scope(u"p")) close_p_element();
         Node* el = insert_element_from_token(token);
-        if (!form_on_stack) form_ = el;
+        if (!template_on_stack) form_ = el;
         return false;
       }
       if (tag == u"li") {
