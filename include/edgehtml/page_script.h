@@ -20,6 +20,8 @@ class PageScript {
 
   using Evaluate = std::function<JsEvalResult(const std::string&, const std::string&)>;
   using RuntimeFactory = std::function<Evaluate(JsRuntime::HostCall)>;
+  using CookieGetter = std::function<std::string()>;
+  using CookieSetter = std::function<void(std::string_view)>;
   explicit PageScript(Node& document);  // Trusted local ChakraCore host.
   PageScript(Node& document, const RuntimeFactory& make_runtime);
   ~PageScript();
@@ -34,6 +36,9 @@ class PageScript {
   bool dispatch_click(const Node& target);  // true if preventDefault() was called
   void run_due_timers(Clock::time_point now = Clock::now());
   bool take_dirty();
+  // document.cookie backing store. Without a getter/setter the bindings
+  // return an empty string and ignore assignments (fail closed).
+  void set_cookie_access(CookieGetter getter, CookieSetter setter);
   bool available() const;
   std::optional<std::chrono::milliseconds> timer_delay() const;
   const std::string& last_error() const;

@@ -124,7 +124,7 @@ struct NetResponse {
 };
 
 // Bounded, in-memory, session-only HTTP cookies. No disk persistence,
-// document.cookie access, public-suffix list or SameSite model is implemented.
+// public-suffix list or SameSite model is implemented.
 class CookieJar {
  public:
   static constexpr std::size_t kMaxCookies = 256;
@@ -132,15 +132,26 @@ class CookieJar {
   static constexpr std::size_t kMaxTotalBytes = 64u * 1024u;
   static constexpr std::size_t kMaxHeaderBytes = 8192;
 
-  // Parses one Set-Cookie value received for an HTTP(S) request URL.
-  void store(const std::string& request_url, const std::string& set_cookie);
+  // Parses one Set-Cookie value received for an HTTP(S) request URL. When
+  // `from_script` is set the HttpOnly attribute is ignored and an existing
+  // HttpOnly cookie with the same name/domain/path is never overwritten.
+  void store(const std::string& request_url, const std::string& set_cookie,
+             bool from_script = false);
   // Builds the Cookie request header value for an HTTP(S) URL (empty if none).
   std::string cookie_header(const std::string& request_url) const;
+  // document.cookie getter: matching cookies excluding HttpOnly ones.
+  std::string script_cookie_header(const std::string& document_url) const;
+  // document.cookie setter: stores one cookie assignment for the document
+  // origin, honoring Domain/Path/Secure/expiry but not HttpOnly.
+  void set_script_cookie(const std::string& document_url,
+                         const std::string& cookie);
   std::size_t size() const;
   std::size_t total_bytes() const;
   void clear();
 
  private:
+  std::string header_for(const std::string& request_url,
+                         bool script_visible) const;
   struct Entry {
     std::string name;
     std::string value;

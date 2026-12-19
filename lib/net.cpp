@@ -1036,7 +1036,7 @@ void erase_request_header(std::vector<HttpHeader>& headers, const char* name) {
 }  // namespace
 
 void CookieJar::store(const std::string& request_url,
-                      const std::string& set_cookie) {
+                      const std::string& set_cookie, bool from_script) {
   if (set_cookie.size() > 8192 || !cookie_printable(set_cookie)) return;
   ParsedUrl url = parse_url(request_url);
   if ((url.scheme != "http" && url.scheme != "https") || !url.has_authority ||
@@ -1100,7 +1100,8 @@ void CookieJar::store(const std::string& request_url,
     } else if (attr_name == "secure") {
       secure = true;
     } else if (attr_name == "httponly") {
-      http_only = true;
+      // document.cookie assignments cannot create HttpOnly cookies.
+      if (!from_script) http_only = true;
     } else if (attr_name == "max-age") {
       std::int64_t parsed = 0;
       if (parse_cookie_max_age(attr_value, parsed)) {
@@ -1167,6 +1168,8 @@ void CookieJar::store(const std::string& request_url,
     return;
   }
   if (existing != entries_.end()) {
+    // A script-created cookie may not replace an HttpOnly one.
+    if (from_script && existing->http_only) return;
     entry.sequence = existing->sequence;
     entries_.erase(existing);
   } else {
@@ -1194,6 +1197,21 @@ void CookieJar::store(const std::string& request_url,
 }
 
 std::string CookieJar::cookie_header(const std::string& request_url) const {
+  return header_for(request_url, false);
+}
+
+std::string CookieJar::script_cookie_header(
+    const std::string& document_url) const {
+  return header_for(document_url, true);
+}
+
+void CookieJar::set_script_cookie(const std::string& document_url,
+                                 const std::string& cookie) {
+  store(document_url, cookie, true);
+}
+
+std::string CookieJar::header_for(const std::string& request_url,
+                                 bool script_visible) const {
   ParsedUrl url = parse_url(request_url);
   if ((url.scheme != "http" && url.scheme != "https") || !url.has_authority ||
       url.host.empty() || !url.userinfo.empty()) return {};
@@ -1205,6 +1223,7 @@ std::string CookieJar::cookie_header(const std::string& request_url) const {
   std::lock_guard<std::mutex> lock(mutex_);
   for (const auto& entry : entries_) {
     if (entry.has_expiry && entry.expires <= now) continue;
+    if (script_visible && entry.http_only) continue;
     if (entry.secure && !secure_channel) continue;
     if (!cookie_domain_match(host, entry.domain, entry.host_only)) continue;
     if (!cookie_path_match(request_path, entry.path)) continue;

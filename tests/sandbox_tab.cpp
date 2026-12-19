@@ -45,8 +45,9 @@ void script_tab(const std::string& url, const std::string& other_origin) {
   update(tab);
   tab.navigate(url);
   const auto start = update(tab);
-  require(start->status == "Isolated experimental scripts" && start->title == "Script ready",
-          "isolated inline script did not run");
+  require(start->status == "Isolated experimental scripts" &&
+          start->title == "Script ready iso=1",
+          "isolated inline script did not run or document.cookie did not round-trip");
   require(start->pixels && (*start->pixels)[100 * start->width + 100] == 0xff003300u,
           "initial isolated script did not write a visible DOM style");
   tab.click(12, 12, start->frame_revision);
@@ -68,7 +69,8 @@ void script_tab(const std::string& url, const std::string& other_origin) {
           std::chrono::steady_clock::now() - began < 5s,
           "non-responsive isolated script was not stopped while retaining the checked frame");
   tab.reload();
-  require(update(tab)->title == "Script ready", "reload did not replace the stopped script process");
+  require(update(tab)->title == "Script ready iso=1",
+          "reload did not replace the stopped script process or lost the cookie");
   tab.navigate(other_origin);
   const auto unselected = update(tab);
   require(unselected->title == "Scripts off" && unselected->status == "Isolated static page",

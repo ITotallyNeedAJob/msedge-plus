@@ -436,6 +436,24 @@ struct RemoteScriptSession::Impl {
           // submission may ever cause a navigation in the tab worker.
           if (edgehtml::validate_form_submission(parsed, document_url))
             candidate.form_submission = std::move(parsed);
+        } else if (header.kind == Kind::CookieRequest) {
+          if (command != Kind::Document && command != Kind::Click &&
+              command != Kind::Tick) return false;
+          std::string payload;
+          if (!read_payload(read, header, kUrlMax + 8, payload)) return false;
+          std::string reply;
+          const auto separator = payload.find('\0');
+          const std::string op = payload.substr(0, separator);
+          if (auto jar = broker.cookie_jar();
+              jar && !origin.empty() && edgehtml::http_origin_key(document_url) == origin) {
+            if (op == "get") {
+              reply = jar->script_cookie_header(document_url);
+            } else if (op == "set" && separator != std::string::npos) {
+              jar->set_script_cookie(document_url,
+                                     payload.substr(separator + 1));
+            }
+          }
+          if (!write_packet(write, Kind::CookieReply, reply)) return false;
         } else if (header.kind == Kind::State) {
           if ((initial || command == Kind::View) && !candidate.frame) return false;
           std::string body;

@@ -1269,3 +1269,26 @@ Tests cover longhand/shorthand enctype handling, multipart boundary and part
 structure, text/plain serialization, GET forcing URL encoding, wire
 round-trips, rejection of mismatched boundaries and header-injection content
 types, and a Bubblewrap broker page that receives a multipart POST body.
+
+## 29. document.cookie
+
+No new DLL behavior is claimed for this milestone. The shared ES5 bindings
+expose `document.cookie` through two host operations (`cookie`, `setCookie`).
+`CookieJar` gained a script-facing view: the getter returns matching non-
+HttpOnly cookies for the document URL, and the setter parses one assignment
+with the existing bounded cookie parser while ignoring `HttpOnly` and refusing
+to overwrite an HttpOnly cookie with the same name/domain/path. `Secure`,
+`Domain`, `Path` and expiry handling are shared with `Set-Cookie`, and file
+documents get no cookies.
+
+Trusted local pages back the binding directly with the tab's shared jar. In the
+sandbox, the helper has no jar: it sends a bounded `CookieRequest` over the
+existing synchronous child/parent channel and the parent answers from the jar
+for the isolated document's origin only (during document startup, clicks and
+timers). The helper holds no cookie state, and asset/script/fetch broker
+requests remain credentialless.
+
+Tests cover HttpOnly hiding and overwrite refusal, script-created cookies,
+path/domain/Secure scoping, file URL refusal, binding round-trips, the
+fail-closed behavior without a jar, and a Bubblewrap scripted page whose
+`document.cookie` assignment is read back and sent on the next HTTP request.

@@ -41,6 +41,7 @@ def pixel_reader(path):
 def main(binary, tab_test, script_tests):
     seen = []
     posts = []
+    cookie_headers = []
     pcm = b"P3\n1 1\n255\n255 0 0\n"
 
     class Handler(http.server.BaseHTTPRequestHandler):
@@ -66,6 +67,9 @@ def main(binary, tab_test, script_tests):
         def _serve(self, request_body=b""):
             side = self.server.side
             seen.append((side, self.path))
+            cookie = self.headers.get("Cookie")
+            if cookie:
+                cookie_headers.append((self.path, cookie))
             status = 200
             extra_headers = []
             if side == "A" and self.path in ("/start", "/tabs"):
@@ -186,7 +190,8 @@ def main(binary, tab_test, script_tests):
                     var state = 0;
                     var title = document.querySelector('title');
                     document.addEventListener('DOMContentLoaded', function () {
-                      title.textContent = 'Script ready';
+                      document.cookie = 'iso=1; path=/';
+                      title.textContent = 'Script ready ' + document.cookie;
                       document.body.setAttribute('style', 'background:#003300;margin:0');
                     });
                     document.getElementById('go').addEventListener('click', function (e) {
@@ -469,10 +474,13 @@ def main(binary, tab_test, script_tests):
                   flush=True)
             if script_tests == "1":
                 seen.clear()
+                cookie_headers.clear()
                 subprocess.run([tab_test, b_url + "/scripted", "--scripts", a_url + "/scripted"],
                                check=True, timeout=32)
                 assert seen == [("B", "/scripted"), ("B", "/scripted"),
                                 ("B", "/scripted"), ("A", "/scripted")], seen
+                assert any(path == "/scripted" and "iso=1" in value
+                           for path, value in cookie_headers), cookie_headers
                 seen.clear()
                 subprocess.run([tab_test, b_url + "/external-start", "--external-scripts"],
                                check=True, timeout=20)

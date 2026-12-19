@@ -114,7 +114,11 @@ R"JS(
   Object.defineProperties(doc, {
     body: { get: function () { return node(native('body')); } },
     documentElement: { get: function () { return node(native('root')); } },
-    title: { get: function () { var n = doc.querySelector('title'); return n ? n.textContent : ''; } }
+    title: { get: function () { var n = doc.querySelector('title'); return n ? n.textContent : ''; } },
+    cookie: {
+      get: function () { return native('cookie'); },
+      set: function (value) { native('setCookie', String(value)); }
+    }
   });
   doc.getElementById = function (id) { return node(native('id', String(id))); };
   global.document = doc;

@@ -247,6 +247,15 @@ bool BrowserTab::load(const std::string& target, const std::string& method,
   if (parse_options.scripting_enabled) {
     try {
       script_ = std::make_unique<PageScript>(*document_);
+      if (options_.cookie_jar) {
+        auto jar = options_.cookie_jar;
+        const std::string document_url = url_;
+        script_->set_cookie_access(
+            [jar, document_url] { return jar->script_cookie_header(document_url); },
+            [jar, document_url](std::string_view value) {
+              jar->set_script_cookie(document_url, std::string(value));
+            });
+      }
       script_->run_inline_scripts();
       script_->take_dirty();
     } catch (const std::exception& ex) {

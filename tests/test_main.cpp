@@ -3157,6 +3157,33 @@ void test_cookie_session() {
   CHECK(jar.size() == 0);
   CHECK(jar.cookie_header("https://example.test/").empty());
 
+  // document.cookie: HttpOnly cookies are hidden and cannot be created or
+  // overwritten from script; path/domain/secure scoping matches the jar.
+  {
+    CookieJar script_jar;
+    script_jar.store("https://example.test/app/page", "srv=1; Path=/; HttpOnly");
+    script_jar.set_script_cookie("https://example.test/app/page", "js=2; Path=/app");
+    CHECK(script_jar.script_cookie_header("https://example.test/app/page") == "js=2");
+    CHECK(script_jar.cookie_header("https://example.test/app/page") == "js=2; srv=1");
+    CHECK(script_jar.script_cookie_header("https://example.test/other").empty());
+    script_jar.set_script_cookie("https://example.test/app/page",
+                                 "srv=evil; Path=/; HttpOnly");
+    CHECK(script_jar.cookie_header("https://example.test/").find("srv=1") !=
+          std::string::npos);
+    script_jar.set_script_cookie("https://example.test/app/page",
+                                 "x=1; Domain=other.test");
+    CHECK(script_jar.script_cookie_header("https://example.test/app/page").find("x=1") ==
+          std::string::npos);
+    script_jar.set_script_cookie("https://example.test/app/page",
+                                 "sec=1; Secure; Path=/");
+    CHECK(script_jar.script_cookie_header("https://example.test/app/page").find("sec=1") !=
+          std::string::npos);
+    CHECK(script_jar.script_cookie_header("http://example.test/app/page").find("sec=1") ==
+          std::string::npos);
+    script_jar.set_script_cookie("file:///tmp/page.html", "file=1");
+    CHECK(script_jar.script_cookie_header("file:///tmp/page.html").empty());
+  }
+
   jar.store("https://example.test/a/b/page",
             "session=abc; Path=/; HttpOnly; Secure");
   CHECK(jar.size() == 1);
@@ -3806,6 +3833,43 @@ void test_page_scripts() {
   CHECK(tab.navigate(trusted) && read(u"result") == u"ready");
   std::remove(trusted.c_str());
   std::remove(other.c_str());
+
+  // document.cookie uses the supplied jar access; without it the bindings
+  // fail closed (empty read, ignored write).
+  {
+    HtmlParser cookie_parser;
+    auto cookie_doc = cookie_parser.parse(
+        u"<p id=out>old</p><p id=second>x</p><script>"
+        u"document.cookie = 'alpha=1; path=/';"
+        u"document.getElementById('out').textContent = document.cookie;"
+        u"</script><script>"
+        u"document.cookie = 'beta=2';"
+        u"document.getElementById('second').textContent = document.cookie;"
+        u"</script>");
+    PageScript cookie_host(*cookie_doc);
+    CookieJar script_jar;
+    script_jar.store("https://example.test/dir/page", "http=only; Path=/; HttpOnly");
+    const std::string cookie_url = "https://example.test/dir/page";
+    cookie_host.set_cookie_access(
+        [&] { return script_jar.script_cookie_header(cookie_url); },
+        [&](std::string_view value) {
+          script_jar.set_script_cookie(cookie_url, std::string(value));
+        });
+    cookie_host.run_inline_scripts();
+    CHECK(cookie_doc->get_element_by_id(u"out")->text_content() == u"alpha=1");
+    CHECK(cookie_doc->get_element_by_id(u"second")->text_content() ==
+          u"beta=2; alpha=1");
+    CHECK(script_jar.cookie_header(cookie_url) ==
+          "beta=2; http=only; alpha=1");
+    auto closed_doc = cookie_parser.parse(
+        u"<p id=closed>old</p><script>"
+        u"document.cookie = 'ignored=1';"
+        u"document.getElementById('closed').textContent = '[' + document.cookie + ']';"
+        u"</script>");
+    PageScript closed_host(*closed_doc);
+    closed_host.run_inline_scripts();
+    CHECK(closed_doc->get_element_by_id(u"closed")->text_content() == u"[]");
+  }
 
   HtmlParser parser;
   auto doc = parser.parse(u"<p id=out>old</p><script>while (true) {}</script>"

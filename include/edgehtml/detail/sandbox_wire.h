@@ -33,7 +33,8 @@ constexpr std::uint32_t kNoTimer = 0xffffffffu;
 constexpr std::uint32_t kLongestTimer = 0x7fffffffu;
 enum class Kind : unsigned char { Document = 1, Get, Asset, Denied, Png, Frame, Pixels,
                                   Click, Tick, View, State, GetScript, GetFetch,
-                                  FetchResponse, FormRequest };
+                                  FetchResponse, FormRequest, CookieRequest,
+                                  CookieReply };
 
 template<std::size_t N>
 std::array<char, N * 4> encode_words(const std::array<std::uint32_t, N>& words) {

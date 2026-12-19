@@ -327,6 +327,33 @@ int render_brokered(const char* document_url, const char* content_type,
         evaluate_module = std::move(runtime.evaluate_module);
         return std::move(runtime.evaluate);
       });
+      // document.cookie is mediated by the parent's origin-scoped jar; the
+      // sandbox itself never stores credentials.
+      script->set_cookie_access(
+          [&]() -> std::string {
+            if (!channel_ok) return {};
+            Header reply{};
+            std::string payload;
+            if (!write_packet(transmit, Kind::CookieRequest, "get") ||
+                !read_header(receive, reply) || reply.kind != Kind::CookieReply ||
+                !read_payload(receive, reply, kUrlMax, payload)) {
+              channel_ok = false;
+              return {};
+            }
+            return payload;
+          },
+          [&](std::string_view value) {
+            if (!channel_ok || value.size() > kUrlMax) return;
+            std::string payload = "set";
+            payload.push_back('\0');
+            payload.append(value);
+            Header reply{};
+            std::string ignored;
+            if (!write_packet(transmit, Kind::CookieRequest, payload) ||
+                !read_header(receive, reply) || reply.kind != Kind::CookieReply ||
+                !read_payload(receive, reply, 0, ignored))
+              channel_ok = false;
+          });
     } catch (...) {
       return 4;
     }

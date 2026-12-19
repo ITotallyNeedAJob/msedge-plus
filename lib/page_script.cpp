@@ -84,6 +84,8 @@ struct PageScript::Impl {
   bool initialized = false;
   bool ran_scripts = false;
   Evaluate evaluate;
+  std::function<std::string()> cookie_get;
+  std::function<void(std::string_view)> cookie_set;
 
   Impl(Node& doc, const RuntimeFactory& make_runtime)
       : document(doc), nodes{nullptr, &doc},
@@ -131,6 +133,12 @@ struct PageScript::Impl {
       return {};
     }
     if (op == "error" && args.size() == 2) { error = args[1]; return {}; }
+    if (op == "cookie") return cookie_get ? cookie_get() : std::string{};
+    if (op == "setCookie" && args.size() == 2) {
+      if (cookie_set && args[1].size() <= CookieJar::kMaxHeaderBytes)
+        cookie_set(args[1]);
+      return {};
+    }
     if (op == "body") return handle(document.body_element());
     if (op == "root") return handle(document.document_element());
     if (op == "id" && args.size() == 2) return handle(document.get_element_by_id(utf8_to_utf16(args[1])));
@@ -241,6 +249,11 @@ void PageScript::run_due_timers(Clock::time_point now) {
   if (impl_->current_time < impl_->next_due) return;
   impl_->next_due = std::numeric_limits<std::int64_t>::max();
   impl_->eval("__msedgePage.tick(" + std::to_string(impl_->current_time) + ")", "<timer>");
+}
+
+void PageScript::set_cookie_access(CookieGetter getter, CookieSetter setter) {
+  impl_->cookie_get = std::move(getter);
+  impl_->cookie_set = std::move(setter);
 }
 
 bool PageScript::take_dirty() {

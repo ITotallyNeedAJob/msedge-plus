@@ -48,10 +48,10 @@ AppX package `Microsoft.MicrosoftEdge_8wekyb3d8bbwe`), with the open-source
   (GET always uses URL encoding), but not file uploads or programmatic
   submission. Browser session cookies are
   bounded and in memory, shared by desktop tabs, and sent on top-level/form
-  HTTP(S) requests (including per-hop redirects); there is no `document.cookie`
-  API, disk persistence, SameSite model, public-suffix list, or third-party
-  cookie policy, and isolated asset/script/fetch broker requests remain
-  credentialless. The resource fetcher has a bounded in-memory GET cache with
+  HTTP(S) requests (including per-hop redirects); scripts see non-HttpOnly
+  cookies through `document.cookie`, but there is no disk persistence,
+  SameSite model, public-suffix list, or third-party cookie policy, and
+  isolated asset/script/fetch broker requests remain credentialless. The resource fetcher has a bounded in-memory GET cache with
   conditional revalidation; full browser cache policy, CORS/CSP, modern layout
   features and full bidirectional paragraph layout are not yet implemented.
 * XAML/WinRT UI orchestration (`ActivationHelper::HandleOnProtocolActivatedInternal`
@@ -230,7 +230,9 @@ navigations, form GET/POST submissions and redirect hops apply `Set-Cookie` and
 rules. Cookies are capped by count, per-cookie size, total bytes and outgoing
 header bytes; malformed names, control/non-ASCII bytes and invalid domains are
 rejected. Closing the app discards the session; local file pages do not use
-cookies. There is no `document.cookie`, SameSite enforcement, public-suffix
+cookies. Scripts read and write non-HttpOnly cookies through `document.cookie`
+scoped to the document URL; HttpOnly cookies stay hidden and cannot be created
+or overwritten from script. There is no SameSite enforcement, public-suffix
 list, or third-party cookie policy. The isolated content broker's asset, script
 and `fetch` requests remain credentialless, so they neither send nor store
 session cookies.
@@ -295,7 +297,10 @@ submission after click handlers run, so scripted control changes are included
 and `preventDefault()` cancels submission. The parent accepts a fresh bounded
 form record only during that click exchange, validates the final same-origin
 GET/POST URL, content type and body, and navigates through the same document
-loader as the address bar. Cross-origin targets, credentials, file uploads,
+loader as the address bar. Opted-in isolated scripts also see `document.cookie`:
+reads and writes are exchanged with the parent's origin-scoped jar over the
+sandbox channel (HttpOnly cookies excluded), so the helper holds no cookie
+state itself. Cross-origin targets, credentials, file uploads,
 oversized forms and `dialog` methods are rejected; `fetch` remains GET-only and
 does not gain POST support. Static isolated pages use the same validated form
 rectangles without scripts.
