@@ -2326,3 +2326,21 @@ Verification: `msedge+ render https://en.wikipedia.org/wiki/Main_Page
 --network --full-page --width 1024` produces a 1024x21818 PNG. A unit test
 places an absolutely positioned 400 px box at `top:500px` and asserts
 `content_height >= 900`.
+
+## 65. `:not()` argument grammar (`HandlePseudoSelector`)
+
+Target: `edgehtml.dll` 11.00.17763.9623 (same SHA-256 as §9). Reused database:
+`../source-material/ida/work/edgehtml.i64`. Dump:
+`../source-material/ida/work/edgehtml.css-selectors.pseudocode.txt`.
+
+| Function | Address | Reconstruction |
+|---|---|---|
+| `CssSelectorParser::HandlePseudoSelector` | `0x18034E2F0` | `:not()` argument parsing in `lib/css_parser.cpp` |
+
+Recovered: for `:not(...)` the original calls `CreateSimpleSelector` with the
+"inside :not" flag and then requires the closing `)`. That is exactly one
+simple selector sequence: no comma-separated list and no combinator.
+
+Ported: `:not()` now parses one compound selector and rejects trailing tokens.
+Tests: `:not(.a)` accepted; `:not(a, b)` and `:not(a b)` rejected. Previously
+MSEdge+ accepted a full selector list there.

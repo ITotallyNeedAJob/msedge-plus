@@ -1540,6 +1540,10 @@ void test_css_parser() {
   CHECK(!parse_selector_list(u"a:nth-child(2 n)", &list));
   CHECK(!parse_selector_list(u"a:nth-child( 2n)", &list));
   CHECK(parse_selector_list(u"a:nth-child(odd )", &list));
+  // :not() takes one simple selector in EdgeHTML (HandlePseudoSelector).
+  CHECK(parse_selector_list(u":not(.a)", &list));
+  CHECK(!parse_selector_list(u":not(a, b)", &list));
+  CHECK(!parse_selector_list(u":not(a b)", &list));
 
   // nth expressions.
   int a = 0, b = 0;

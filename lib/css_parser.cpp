@@ -327,6 +327,8 @@ bool is_unrecognized_by_edgehtml(u16string_view name) {
          name == u"any-link";
 }
 
+bool parse_compound_cursor(TokenCursor& c, CompoundSelector* out);
+
 bool parse_pseudo(TokenCursor& c, CompoundSelector* out) {
   // Current token is ':'.
   ++c.pos;
@@ -393,11 +395,22 @@ bool parse_pseudo(TokenCursor& c, CompoundSelector* out) {
           ++sub.pos;
           sub.skip_ws();
         }
-        auto list = std::make_shared<SelectorList>();
-        if (parse_selector_list_cursor(sub, list.get())) {
+        if (p.kind == PseudoClassKind::Not) {
+          // HandlePseudoSelector (0x18034E2F0) parses exactly one simple
+          // selector sequence inside :not(): no comma list, no combinator.
+          CompoundSelector compound;
+          if (!parse_compound_cursor(sub, &compound)) return false;
+          sub.skip_ws();
+          if (!sub.at_end()) return false;
+          auto list = std::make_shared<SelectorList>();
+          ComplexSelector complex;
+          complex.parts.push_back(
+              SelectorPart{std::move(compound), SelectorCombinator::None});
+          list->selectors.push_back(std::move(complex));
           p.selectors = list;
-        } else if (p.kind == PseudoClassKind::Not) {
-          return false;
+        } else {
+          auto list = std::make_shared<SelectorList>();
+          if (parse_selector_list_cursor(sub, list.get())) p.selectors = list;
         }
         break;
       }
