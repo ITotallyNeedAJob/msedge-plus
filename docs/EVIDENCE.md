@@ -51,7 +51,7 @@ implementation they declare.
 | `lib/css_parser.cpp` | PARTIAL | DLL: attribute-selector value grammar and absence of Selectors 4 case flags from `HandleAttributeSelector` (`0x180437890`, §34); `:nth-*()` grammar from `CNthSelectorPart::LoadParam` (`0x1804695C0`, §35); property-name and `!important` rules from `ParseOneDeclaration`/`ParseOneValueCore` (`0x18036D7A0`/`0x18036E0F0`, §36); `:lang()` duplicate/list rules from `HandleLangPseudoSelector` (`0x1804F39E8`, §41); `:hover`/`:active`/`:checked`-only rule after pseudo-elements from `HandleSimpleSelectorSequenceAfterPseudoElement` (`0x1804E05B0`, §42); `@keyframes` selector lists from `ParseKeyframeSelector` (`0x18041BDD0`, §43); pseudo-name set from `AddPseudoFromPartMap` (`0x18034E950`, §44); `:read-write`/`:read-only` matching from `CWritableSelectorPart` (`0x18084E30C`, §46); `:required`/`:optional` matching from `CSite::MatchRequiredOrOptionalSelector` (`0x1808C6030`, §48); `:valid`/`:invalid` candidate and value-missing rules from `CSite::DoValidation` (`0x180086D18`, §49); value extraction and minlength from `GetValueForValidation`/`GetMinLength` (`0x180085F00`/`0x180BC1D80`, §50); numeric min/max/step constraints from `ValidateNumericConstraints` (`0x1800D2900`, §51); email type mismatch from `ValidateEmail` (`0x1802E099C`, §52); `contenteditable` inheritance from `ContentEditabilityFromAttribute` (`0x180476AD4`, §53). Rest: portable selector/declaration/stylesheet parser layered on the RE-VERIFIED tokenizer (§9.4). |
 | `lib/dom.cpp` | PARTIAL | DLL: namespace-aware attribute name matching from `GetAttributeNode`/`GetAttributeNodeNSLegacy` (`0x1800D9554`/`0x1800D95E0`, §45); comment-skipping `textContent` from `GetTextContent` (`0x180140800`, §57) and the non-empty-only setter from `SetTextContent` (`0x180115CB0`, §58). Rest: portable DOM per the HTML specification (§9.5). |
 | `lib/html_parser.cpp` | PARTIAL | DLL: DOCTYPE classification from §33 (`CMarkupVersion` predicates at `0x1804D7E20`/`0x1804D7D98`, quirky IDs from `0x18041C460`); `<a>`/`<form>` start-tag rules from `StartAnchor`/`HandleStartForm` (`0x18018E610`/`0x18018AE60`, §37); adoption-agency inner-loop cap and foster decision from `AdoptionAgencyAlgorithm` (`0x18018E770`, §38); end-tag paths for `</br>`/`</body>`/`</html>` (`0x18031EF60`/`0x1804C66A0`/`0x18031CA90`, §39). Rest: portable HTML5 tree constructor (§9.5). |
-| `lib/style.cpp` | PARTIAL | DLL: `var()` deferred-validation rule and custom-property registration from `ParseOneValueCore`/`ParseOneDeclaration` (`0x18036E0F0`/`0x18036D7A0`, §40). Rest: portable cascade (§9.6); consumes `CColorValue`, which is RE-VERIFIED. |
+| `lib/style.cpp` | PARTIAL | DLL: `var()` deferred-validation rule and custom-property registration from `ParseOneValueCore`/`ParseOneDeclaration` (`0x18036E0F0`/`0x18036D7A0`, §40); CSS-wide keyword recognition from `ParseValueFromCharactersNative` (`0x18036BBA0`, §59). Rest: portable cascade (§9.6); consumes `CColorValue`, which is RE-VERIFIED. |
 | `lib/layout.cpp` | PARTIAL | DLL: quirks-mode body min-height from `ApplyQuirksBodyMinHeightSizing` (`0x1802E76D8`, §54). Rest: portable block/inline/table/flex/positioning layout (§9.7). |
 | `lib/render.cpp` | SPEC-ONLY | Portable software rasterizer, PNG/PPM writers (§9.8). |
 | `lib/page.cpp` | SPEC-ONLY | Portable document pipeline (parse -> style -> layout -> paint). |
@@ -2210,3 +2210,28 @@ one text node, even for `""`.
 Ported: `Node::set_text_content` with the EdgeHTML behavior. Tests cover
 replacing children with `hello` and setting `""` (zero children, not one empty
 text node).
+
+## 59. CSS-wide keywords (`ParseValueFromCharactersNative`)
+
+Target: `edgehtml.dll` 11.00.17763.9623 (same SHA-256 as §9). Reused database:
+`../source-material/ida/work/edgehtml.i64`. Dump:
+`../source-material/ida/work/edgehtml.valueparsers.pseudocode.txt`.
+
+| Function | Address | Reconstruction |
+|---|---|---|
+| `CssValueParser::ParseValueFromCharactersNative` | `0x18036BBA0` | CSS-wide keyword handling in `lib/style.cpp` |
+| `CssValueParser::ParseValueFromTokenStreamNative` | `0x18043BE90` | dumped; not compared in detail |
+
+Recovered: the value parser first matches `inherit` (7 characters),
+`initial` (7) and `unset` (5) case-insensitively. `inherit` and `unset` set a
+keyword enum stored through `ExpandAndStoreCssKeyword`; `initial` is stored
+immediately as keyword 2.
+
+Ported: `inherit`, `initial` and `unset` are now handled uniformly for the
+inherited properties the cascade models plus `display` (`unset` means inherit
+for inherited properties and initial otherwise). Tests cover `unset`
+inheriting `color`, `initial` resetting `color`, and `unset` resetting
+`display`.
+
+Not ported: `ExpandAndStoreCssKeyword`'s full property coverage (its enum
+storage was not dumped) and per-property initial values outside the table.

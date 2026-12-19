@@ -2337,6 +2337,28 @@ void test_style_cascade() {
     var_engine.compute(var_doc.get());
     CHECK(var_engine.style_for(var_doc->get_element_by_id(u"v")) != nullptr);
   }
+  // CSS-wide keywords: unset inherits for inherited properties and resets
+  // non-inherited ones; initial always resets
+  // (ParseValueFromCharactersNative 0x18036BBA0).
+  {
+    auto kw_doc = parse_html(
+        u"<div style='color:#123456'>"
+        u"<span id=k1 style='color:blue;color:unset'></span>"
+        u"<span id=k2 style='color:blue;color:initial'></span>"
+        u"<span id=k3 style='display:block;display:unset'></span></div>");
+    StyleEngine kw_engine(ctx);
+    kw_engine.compute(kw_doc.get());
+    const ComputedStyle* k1 =
+        kw_engine.style_for(kw_doc->get_element_by_id(u"k1"));
+    const ComputedStyle* k2 =
+        kw_engine.style_for(kw_doc->get_element_by_id(u"k2"));
+    const ComputedStyle* k3 =
+        kw_engine.style_for(kw_doc->get_element_by_id(u"k3"));
+    CHECK(k1 != nullptr && near(k1->color.r, 0x12 / 255.0f));
+    CHECK(k2 != nullptr && near(k2->color.r, 0.0f) &&
+          near(k2->color.g, 0.0f));
+    CHECK(k3 != nullptr && k3->display == Display::Inline);
+  }
 
   // Inline style vs !important vs specificity.
   auto doc2 = parse_html(

@@ -871,6 +871,9 @@ void parse_grid_area(const SigTokens& toks, ComputedStyle* s) {
   s->grid_column = column;
 }
 
+ComputedStyle initial_style(const ComputedStyle* parent,
+                            const StyleContext& ctx);
+
 void apply_property(ComputedStyle& s, const u16string& prop,
                     const std::vector<CssToken>& value,
                     const ComputedStyle* parent, const StyleContext& ctx,
@@ -880,26 +883,46 @@ void apply_property(ComputedStyle& s, const u16string& prop,
   float parent_font_size =
       parent != nullptr ? parent->font_size : ctx.root_font_size;
 
-  // "inherit" keyword handling for common inherited properties.
-  if (toks.size() == 1 && toks[0]->type == CssTokenType::Ident &&
-      ieq(toks[0]->string, u"inherit") && parent != nullptr) {
-    if (prop == u"color") s.color = parent->color;
-    else if (prop == u"font-size") s.font_size = parent->font_size;
-    else if (prop == u"font-weight") s.font_weight = parent->font_weight;
-    else if (prop == u"font-style") s.font_style = parent->font_style;
-    else if (prop == u"font-family") s.font_family = parent->font_family;
-    else if (prop == u"line-height") {
-      s.line_height_normal = parent->line_height_normal;
-      s.line_height_spec = parent->line_height_normal
-                               ? Length::auto_length()
-                               : Length::px(parent->line_height);
-    } else if (prop == u"text-align") s.text_align = parent->text_align;
-    else if (prop == u"white-space") s.white_space = parent->white_space;
-    else if (prop == u"visibility") s.visibility = parent->visibility;
-    else if (prop == u"list-style-type")
-      s.list_style_type = parent->list_style_type;
-    else if (prop == u"text-indent") s.text_indent = parent->text_indent;
-    return;
+  // CSS-wide keywords, matched case-insensitively by exact text
+  // (CssValueParser::ParseValueFromCharactersNative 0x18036BBA0):
+  // inherit, initial and unset. `unset` is inherit for inherited properties
+  // and initial otherwise.
+  if (toks.size() == 1 && toks[0]->type == CssTokenType::Ident) {
+    u16string keyword = lower_u16(toks[0]->string);
+    auto is_inherited = [](const u16string& name) {
+      return name == u"color" || name == u"font-size" ||
+             name == u"font-weight" || name == u"font-style" ||
+             name == u"font-family" || name == u"line-height" ||
+             name == u"text-align" || name == u"white-space" ||
+             name == u"visibility" || name == u"list-style-type" ||
+             name == u"text-indent";
+    };
+    if (keyword == u"unset")
+      keyword = is_inherited(prop) ? u"inherit" : u"initial";
+    if (keyword == u"inherit" || keyword == u"initial") {
+      const ComputedStyle from =
+          keyword == u"inherit" && parent != nullptr
+              ? *parent
+              : initial_style(nullptr, ctx);
+      if (prop == u"color") s.color = from.color;
+      else if (prop == u"font-size") s.font_size = from.font_size;
+      else if (prop == u"font-weight") s.font_weight = from.font_weight;
+      else if (prop == u"font-style") s.font_style = from.font_style;
+      else if (prop == u"font-family") s.font_family = from.font_family;
+      else if (prop == u"line-height") {
+        s.line_height_normal = from.line_height_normal;
+        s.line_height_spec = from.line_height_normal
+                                 ? Length::auto_length()
+                                 : Length::px(from.line_height);
+      } else if (prop == u"text-align") s.text_align = from.text_align;
+      else if (prop == u"white-space") s.white_space = from.white_space;
+      else if (prop == u"visibility") s.visibility = from.visibility;
+      else if (prop == u"list-style-type")
+        s.list_style_type = from.list_style_type;
+      else if (prop == u"text-indent") s.text_indent = from.text_indent;
+      else if (prop == u"display") s.display = from.display;
+      return;
+    }
   }
 
   if (prop == u"display") {
