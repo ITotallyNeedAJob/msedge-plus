@@ -1413,16 +1413,46 @@ bool matches_pseudo_class_impl(const PseudoClass& p, const Node& el) {
         candidate = !el.has_attribute(u"disabled");
       }
       if (!candidate) return false;
-      // CSite::DoValidation (0x180086D18): a required control with an empty
-      // value sets the value-missing result. The remaining constraints
-      // (type, pattern, range, minlength) are resolved but not ported.
-      if (!el.has_attribute(u"required"))
-        return p.kind == PseudoClassKind::Valid;
-      const u16string* value = el.get_attribute(u"value");
-      const bool missing =
-          value == nullptr || value->empty();
-      if (p.kind == PseudoClassKind::Invalid) return missing;
-      return !missing;
+      // CInput::GetValueForValidation (0x180085F00): checkbox/radio report
+      // "Checked" when checked; textarea uses its text; others their value.
+      u16string value;
+      const u16string* type_attr = el.get_attribute(u"type");
+      const u16string type =
+          type_attr ? ascii_lower(*type_attr) : u16string();
+      const bool is_input =
+          el.ns == Namespace::HTML && equals_ci(el.tag_name, u"input");
+      if (is_input && (type == u"checkbox" || type == u"radio")) {
+        if (el.has_attribute(u"checked")) value = u"Checked";
+      } else if (el.ns == Namespace::HTML &&
+                 equals_ci(el.tag_name, u"textarea")) {
+        value = el.text_content();
+      } else {
+        const u16string* value_attr = el.get_attribute(u"value");
+        if (value_attr != nullptr) value = *value_attr;
+      }
+      bool invalid = false;
+      // CSite::DoValidation (0x180086D18): value-missing.
+      if (el.has_attribute(u"required") && value.empty()) invalid = true;
+      // too-short, from CInput::GetMinLength (0x180BC1D80); the original
+      // applies it only when the type supports it.
+      const u16string* min_attr = el.get_attribute(u"minlength");
+      if (!invalid && min_attr != nullptr && !value.empty() &&
+          (equals_ci(el.tag_name, u"textarea") || type.empty() ||
+           type == u"text" || type == u"search" || type == u"url" ||
+           type == u"tel" || type == u"email" || type == u"password")) {
+        int min_length = 0;
+        bool ok = !min_attr->empty();
+        for (char16_t ch : *min_attr) {
+          if (ch < u'0' || ch > u'9') {
+            ok = false;
+            break;
+          }
+          min_length = min_length * 10 + (ch - u'0');
+        }
+        if (ok && static_cast<int>(value.size()) < min_length) invalid = true;
+      }
+      if (p.kind == PseudoClassKind::Invalid) return invalid;
+      return !invalid;
     }
     case PseudoClassKind::Required:
     case PseudoClassKind::Optional: {

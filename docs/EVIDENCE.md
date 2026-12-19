@@ -48,7 +48,7 @@ implementation they declare.
 | `lib/font.cpp` | PARTIAL | DLL: `CDXRenderTarget::SnapGlyphRunBaseline` (`0x1800626a0`) identity-transform case, §13. Rest: portable 5x7 bitmap font and metrics. |
 | `lib/system_fonts.cpp` | SPEC-ONLY | Linux Fontconfig/HarfBuzz/FreeType backends; §13 states no DirectWrite or Uniscribe internals were reconstructed. |
 | `lib/command_line.cpp` | SPEC-ONLY | CLI glue; no EdgeHTML function is mapped to it in this ledger. |
-| `lib/css_parser.cpp` | PARTIAL | DLL: attribute-selector value grammar and absence of Selectors 4 case flags from `HandleAttributeSelector` (`0x180437890`, §34); `:nth-*()` grammar from `CNthSelectorPart::LoadParam` (`0x1804695C0`, §35); property-name and `!important` rules from `ParseOneDeclaration`/`ParseOneValueCore` (`0x18036D7A0`/`0x18036E0F0`, §36); `:lang()` duplicate/list rules from `HandleLangPseudoSelector` (`0x1804F39E8`, §41); `:hover`/`:active`/`:checked`-only rule after pseudo-elements from `HandleSimpleSelectorSequenceAfterPseudoElement` (`0x1804E05B0`, §42); `@keyframes` selector lists from `ParseKeyframeSelector` (`0x18041BDD0`, §43); pseudo-name set from `AddPseudoFromPartMap` (`0x18034E950`, §44); `:read-write`/`:read-only` matching from `CWritableSelectorPart` (`0x18084E30C`, §46); `:required`/`:optional` matching from `CSite::MatchRequiredOrOptionalSelector` (`0x1808C6030`, §48); `:valid`/`:invalid` candidate and value-missing rules from `CSite::DoValidation` (`0x180086D18`, §49). Rest: portable selector/declaration/stylesheet parser layered on the RE-VERIFIED tokenizer (§9.4). |
+| `lib/css_parser.cpp` | PARTIAL | DLL: attribute-selector value grammar and absence of Selectors 4 case flags from `HandleAttributeSelector` (`0x180437890`, §34); `:nth-*()` grammar from `CNthSelectorPart::LoadParam` (`0x1804695C0`, §35); property-name and `!important` rules from `ParseOneDeclaration`/`ParseOneValueCore` (`0x18036D7A0`/`0x18036E0F0`, §36); `:lang()` duplicate/list rules from `HandleLangPseudoSelector` (`0x1804F39E8`, §41); `:hover`/`:active`/`:checked`-only rule after pseudo-elements from `HandleSimpleSelectorSequenceAfterPseudoElement` (`0x1804E05B0`, §42); `@keyframes` selector lists from `ParseKeyframeSelector` (`0x18041BDD0`, §43); pseudo-name set from `AddPseudoFromPartMap` (`0x18034E950`, §44); `:read-write`/`:read-only` matching from `CWritableSelectorPart` (`0x18084E30C`, §46); `:required`/`:optional` matching from `CSite::MatchRequiredOrOptionalSelector` (`0x1808C6030`, §48); `:valid`/`:invalid` candidate and value-missing rules from `CSite::DoValidation` (`0x180086D18`, §49); value extraction and minlength from `GetValueForValidation`/`GetMinLength` (`0x180085F00`/`0x180BC1D80`, §50). Rest: portable selector/declaration/stylesheet parser layered on the RE-VERIFIED tokenizer (§9.4). |
 | `lib/dom.cpp` | PARTIAL | DLL: namespace-aware attribute name matching from `GetAttributeNode`/`GetAttributeNodeNSLegacy` (`0x1800D9554`/`0x1800D95E0`, §45). Rest: portable DOM per the HTML specification (§9.5). |
 | `lib/html_parser.cpp` | PARTIAL | DLL: DOCTYPE classification from §33 (`CMarkupVersion` predicates at `0x1804D7E20`/`0x1804D7D98`, quirky IDs from `0x18041C460`); `<a>`/`<form>` start-tag rules from `StartAnchor`/`HandleStartForm` (`0x18018E610`/`0x18018AE60`, §37); adoption-agency inner-loop cap and foster decision from `AdoptionAgencyAlgorithm` (`0x18018E770`, §38); end-tag paths for `</br>`/`</body>`/`</html>` (`0x18031EF60`/`0x1804C66A0`/`0x18031CA90`, §39). Rest: portable HTML5 tree constructor (§9.5). |
 | `lib/style.cpp` | PARTIAL | DLL: `var()` deferred-validation rule and custom-property registration from `ParseOneValueCore`/`ParseOneDeclaration` (`0x18036E0F0`/`0x18036D7A0`, §40). Rest: portable cascade (§9.6); consumes `CColorValue`, which is RE-VERIFIED. |
@@ -1966,3 +1966,40 @@ disabled, and a non-control.
 
 Not ported: the type, pattern, numeric range and minlength constraints (the
 six resolved methods above), which need their own dumps and value semantics.
+
+## 50. Input constraint validation helpers
+
+Target: `edgehtml.dll` 11.00.17763.9623 (same SHA-256 as §9). Reused database:
+`../source-material/ida/work/edgehtml.i64`. Dump:
+`../source-material/ida/work/edgehtml.constraints.pseudocode.txt`.
+
+| Function | Address | Reconstruction |
+|---|---|---|
+| `CInput::ValidatePatternConstraint` | `0x180085E40` | dumped; not ported |
+| `CInput::ValidateTypeConstraint` | `0x1802E08A0` | dumped; not ported |
+| `CInput::ValidateNumericConstraints` | `0x1800D2900` | dumped; not ported |
+| `CInput::GetMinLength` | `0x180BC1D80` | minlength rule |
+| `CInput::GetValueForValidation` | `0x180085F00` | value extraction for checkbox/radio |
+
+Recovered:
+
+* `GetValueForValidation`: checkbox (type 2) and radio (type 7) yield
+  `"Checked"` when checked (state bit `0x8000`); other types use
+  `GetValueHelper`.
+* `GetMinLength`: reads the `minLength` attribute; negative values become `-1`.
+* `ValidatePatternConstraint`: splits multiple values on commas, strips
+  whitespace and calls `ValidatePatternHelper` per item.
+* `ValidateTypeConstraint`: URL types go through `CreateUri` (`0x3002B80`);
+  email types through `ValidateEmail`, with the same multiple-value split.
+* `ValidateNumericConstraints`: for range/date-time controls compares the
+  numeric value with min/max/step and raises range-underflow (`0x10`),
+  range-overflow (`0x20`), step-mismatch (`0x40`) or bad-input (`0x100`).
+
+Ported: value extraction for checkbox/radio and the minlength too-short rule.
+The type gating for minlength approximates `GetSupportedValidationContraints`,
+which is not dumped.
+
+Not ported: pattern, type (email/url) and numeric range/step constraints.
+`ValidatePatternHelper`, `ValidateEmail`, `GetMinimumHelper`,
+`GetMaximumHelper`, `GetStepHelper` and `GetSupportedValidationContraints`
+still need dumps.

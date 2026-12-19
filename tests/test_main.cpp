@@ -1835,6 +1835,21 @@ void test_css_parser() {
   CHECK(!matches(u":valid", v6));
   CHECK(!matches(u":valid", v7));
   CHECK(!matches(u":invalid", v7));
+  // GetValueForValidation (0x180085F00) reports "Checked" for checked
+  // checkbox/radio, and GetMinLength (0x180BC1D80) drives the too-short bit.
+  auto more_val = parse_html(
+      u"<input id=w1 type=checkbox required>"
+      u"<input id=w2 type=checkbox required checked>"
+      u"<input id=w3 minlength=3 value=ab>"
+      u"<input id=w4 minlength=3 value=abc>");
+  Node* w1 = more_val->get_element_by_id(u"w1");
+  Node* w2 = more_val->get_element_by_id(u"w2");
+  Node* w3 = more_val->get_element_by_id(u"w3");
+  Node* w4 = more_val->get_element_by_id(u"w4");
+  CHECK(matches(u":invalid", w1));
+  CHECK(matches(u":valid", w2));
+  CHECK(matches(u":invalid", w3));
+  CHECK(matches(u":valid", w4));
   SelectorList lang_list;
   CHECK(!parse_selector_list(u"a:lang(en):lang(fr)", &lang_list));
 
