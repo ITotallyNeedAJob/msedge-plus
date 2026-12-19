@@ -1,0 +1,108 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+"""Opt-in integration test: requires Bubblewrap and unprivileged user namespaces."""
+import http.server
+import pathlib
+import struct
+import subprocess
+import sys
+import tempfile
+import threading
+import zlib
+
+
+def pixel_reader(path):
+    png = path.read_bytes()
+    assert png[:8] == b"\x89PNG\r\n\x1a\n"
+    pos = 8
+    compressed = bytearray()
+    while pos < len(png):
+        length, kind = struct.unpack_from(">I4s", png, pos)
+        if kind == b"IHDR":
+            width, height = struct.unpack_from(">II", png, pos + 8)
+            assert png[pos + 16:pos + 21] == bytes((8, 2, 0, 0, 0))
+        elif kind == b"IDAT":
+            compressed.extend(png[pos + 8:pos + 8 + length])
+        pos += 12 + length
+    pixels = zlib.decompress(compressed)
+    assert len(pixels) == (width * 3 + 1) * height
+
+    def pixel(x, y):
+        row = y * (width * 3 + 1)
+        assert pixels[row] == 0
+        start = row + 1 + 3 * x
+        return tuple(pixels[start:start + 3])
+
+    return pixel
+
+
+def main(binary):
+    seen = []
+    pcm = b"P3\n1 1\n255\n255 0 0\n"
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *_):
+            pass
+
+        def do_GET(self):
+            side = self.server.side
+            seen.append((side, self.path))
+            if side == "A" and self.path == "/start":
+                self.send_response(302)
+                self.send_header("Location", b_url + "/sub/page")
+                self.end_headers()
+                return
+            if side == "B" and self.path == "/sub/redirect":
+                self.send_response(302)
+                self.send_header("Location", a_url + "/must-not-follow")
+                self.end_headers()
+                return
+            if side == "B" and self.path == "/sub/page":
+                html = f"""<link rel=stylesheet href=good.css>
+                    <link rel=stylesheet href=wrong-type>
+                    <img src=red.ppm><img src=redirect>
+                    <img src='{a_url}/must-not-load'>
+                    <script>document.body.textContent='should never run';</script>"""
+                media, payload = "text/html; charset=utf-8", html.encode()
+            elif side == "B" and self.path == "/sub/good.css":
+                media, payload = "text/css", b"body{margin:0;background:#0000ff} img{width:4px;height:4px}"
+            elif side == "B" and self.path == "/sub/wrong-type":
+                media, payload = "text/plain", b"body{background:#00ff00}"
+            else:
+                media, payload = "image/x-portable-pixmap", pcm
+            self.send_response(200)
+            self.send_header("Content-Type", media)
+            self.send_header("Content-Length", str(len(payload)))
+            self.end_headers()
+            self.wfile.write(payload)
+
+    with http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler) as a, \
+         http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler) as b, \
+         tempfile.TemporaryDirectory() as temp:
+        a.side, b.side = "A", "B"
+        a_url = f"http://127.0.0.1:{a.server_port}"
+        b_url = f"http://127.0.0.1:{b.server_port}"
+        threads = [threading.Thread(target=s.serve_forever) for s in (a, b)]
+        for thread in threads:
+            thread.start()
+        try:
+            path = pathlib.Path(temp) / "page.png"
+            subprocess.run([binary, "sandbox-render", a_url + "/start", str(path)],
+                           check=True, timeout=20)
+            pixel = pixel_reader(path)
+            assert pixel(0, 0) == (255, 0, 0), "same-origin image did not paint"
+            assert pixel(100, 100) == (0, 0, 255), "stylesheet missing or wrong MIME stylesheet applied"
+            assert seen == [("A", "/start"), ("B", "/sub/page"), ("B", "/sub/good.css"),
+                            ("B", "/sub/wrong-type"), ("B", "/sub/red.ppm"),
+                            ("B", "/sub/redirect")], seen
+            print("Sandbox broker used the final document origin, applied same-origin CSS/image, "
+                  "and blocked cross-origin URLs, redirects, and a wrong MIME stylesheet.")
+        finally:
+            for server in (a, b):
+                server.shutdown()
+            for thread in threads:
+                thread.join()
+
+
+if __name__ == "__main__":
+    main(sys.argv[1])

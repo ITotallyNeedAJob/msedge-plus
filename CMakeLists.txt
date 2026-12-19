@@ -125,6 +125,19 @@ add_executable(edgehtml_recon_tests tests/test_main.cpp)
 target_link_libraries(edgehtml_recon_tests PRIVATE edgehtml_recon)
 add_test(NAME edgehtml_recon_tests COMMAND edgehtml_recon_tests)
 
+option(EDGEHTML_TEST_SANDBOX "Test the HTTP resource broker with Bubblewrap and loopback" OFF)
+if(EDGEHTML_TEST_SANDBOX)
+  if(NOT TARGET msedge-content OR NOT EDGEHTML_WITH_RESOURCES)
+    message(FATAL_ERROR "Sandbox integration tests need the content helper and HTTP backends")
+  endif()
+  find_package(Python3 REQUIRED COMPONENTS Interpreter)
+  add_test(NAME msedge_sandbox_broker
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/sandbox_broker.py
+            $<TARGET_FILE:edgehtml-recon>)
+  set_tests_properties(msedge_sandbox_broker PROPERTIES TIMEOUT 30
+    ENVIRONMENT "NO_PROXY=127.0.0.1;no_proxy=127.0.0.1")
+endif()
+
 if(EDGEHTML_WITH_CHAKRA)
   get_filename_component(_chakra_lib_dir "${EDGEHTML_CHAKRA_LIBRARY}" DIRECTORY)
   set_target_properties(edgehtml-recon edgehtml_recon_tests PROPERTIES

@@ -828,3 +828,28 @@ paragraph pass; color glyphs and downloaded font faces are not wired up.
 The restricted helper explicitly disables system font discovery to preserve
 its no-path-open policy. Retained static REA evidence:
 `/tmp/opencode/msedge-font-evidence.json`.
+
+## 14. Brokered static remote documents
+
+Static analysis of the same x64 `edgehtml.dll` (11.0.17763.9623) establishes
+where EdgeHTML delegated downloading, not that its policy was same-origin-only:
+
+| Routine | Observed behavior |
+| --- | --- |
+| `CDwnBindData::CommonBindSetup` at `0x1803d1e64`, `ev_68ac367d6f7ad74c324f5eb6e6c00774d283b5ee126a29c9d6ec9eb8a67e0cb6` | Calls `AllowResource` during bind setup. |
+| `CDwnBindData::AllowResource` at `0x1803d2010`, `ev_eb68e9518ef24e258ea723be04101581abcf7f30494b0ecb5d7d665131ee210b` | The recovered routine checks a scheme-specific Windows floppy/file case and returns an HRESULT. It is not a generic origin policy. |
+| `CDwnBindData::CompleteMonikerBind` at `0x180c22f1c`, `ev_3d248ac1467d3be9562f3e3506604c52789672d46b3133e6a8b7e656f18d5cfd` | Creates a URL moniker (`CreateURLMonikerEx2`) and a bind context, then delegates through `CTridentFilterHost::BindToMoniker`. |
+
+The new Linux broker follows the separation between content and downloading,
+not the Windows implementation or its origin rules. The privileged command
+fetches the user-selected document with libcurl; the static worker runs the
+HTML/CSS and image pipeline behind the existing Bubblewrap and seccomp boundary.
+The worker requests URLs over a bounded inherited socket, never by opening a
+network socket itself. The parent uses libcurl's URL parser for same-origin
+comparison against the final document URL, rejects credentials and redirects
+for subresources, accepts only CSS/image media types, and applies request,
+byte, and wall-clock limits. This comparison is a scheme/host/port test, not
+DNS rebinding protection or a complete web security policy. Desktop tabs and
+remote JavaScript are not wired to the broker. The opt-in loopback integration
+test verifies allowed CSS/image pixels and denied network requests independently
+of Windows. Retained static evidence: `/tmp/opencode/msedge-download-binding-evidence.json`.

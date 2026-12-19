@@ -151,4 +151,8 @@ u16string decode_text_payload(const std::string& bytes,
 
 bool is_http_or_https_url(const std::string& url);
 
+// Canonical scheme/host/effective-port tuple from the HTTP backend's parser.
+// Empty for credentials, invalid URLs, unsupported schemes or no HTTP backend.
+std::string http_origin_key(const std::string& url);
+
 }  // namespace edgehtml

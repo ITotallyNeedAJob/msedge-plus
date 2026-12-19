@@ -214,20 +214,28 @@ emoji, and loading fonts via `@font-face` are not implemented.
 
 ## Experimental restricted content process
 
-On Linux x86-64 with Bubblewrap and user namespaces, a single local HTML file
-can be rendered by a separate restricted process:
+On Linux x86-64 with Bubblewrap and user namespaces, `sandbox-render` paints
+one local or remote document in a separate restricted process:
 
 ```sh
 ./build/msedge+ sandbox-render examples/local-script.html /tmp/local-demo.png
+./build/msedge+ sandbox-render https://example.com/ /tmp/remote-demo.png
 ```
 
-This command accepts a file or stdin, supports inline styles and embedded
-images, and produces a 1024 × 768 PNG. It uses the bitmap font because it
-cannot open installed fonts. It does not run JavaScript, fetch
-external resources, or fall back to unsandboxed rendering. It is a standalone
-prototype; normal desktop tabs and `render` do **not** use this boundary yet.
-See `docs/EVIDENCE.md` §12 for which branch was recovered from `edgeIso.dll`
-and which protections are Linux implementation choices.
+Local files and stdin support inline styles and embedded images. For HTTP(S),
+the parent fetches the document, then brokers same-origin image and CSS
+requests from the isolated renderer. The broker checks the final document
+URL's scheme, host and effective port; it does not follow subresource
+redirects or forward credentials. Requests and responses have size and time
+limits. The helper has no direct network access, cannot open fonts or local
+files, and renders a 1024 × 768 PNG using the bitmap font. JavaScript is disabled
+and a sandbox failure does not fall back to unsandboxed rendering.
+
+Normal desktop tabs and `render` do **not** use this boundary yet. The broker
+is a limited Linux policy, not an implementation of EdgeHTML's CORS, Windows
+zones, cache, or cookies. See `docs/EVIDENCE.md` §§12 and 14 for the binary
+observations and Linux implementation choices. On a host with Bubblewrap and
+Python, use `-DEDGEHTML_TEST_SANDBOX=ON` to enable the loopback broker test.
 
 ## Repository layout
 

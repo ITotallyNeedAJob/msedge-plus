@@ -11,6 +11,7 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <memory>
 #include <mutex>
 #include <sstream>
 
@@ -837,6 +838,34 @@ u16string decode_text_payload(const std::string& bytes,
 bool is_http_or_https_url(const std::string& url) {
   ParsedUrl u = parse_url(url);
   return u.scheme == "http" || u.scheme == "https";
+}
+
+std::string http_origin_key(const std::string& url) {
+#ifdef EDGEHTML_HAVE_LIBCURL
+  if (url.empty() || url.size() > 8192 || std::any_of(url.begin(), url.end(), [](unsigned char c) {
+        return c <= 0x20 || c == 0x7f || c == '\\';
+      })) return {};
+  ensure_curl_init();
+  std::unique_ptr<CURLU, decltype(&curl_url_cleanup)> parsed(curl_url(), curl_url_cleanup);
+  if (!parsed || curl_url_set(parsed.get(), CURLUPART_URL, url.c_str(), CURLU_DISALLOW_USER) != CURLUE_OK)
+    return {};
+  auto part = [&](CURLUPart field, unsigned flags = 0) {
+    char* value = nullptr;
+    if (curl_url_get(parsed.get(), field, &value, flags) != CURLUE_OK) return std::string{};
+    std::unique_ptr<char, decltype(&curl_free)> owned(value, curl_free);
+    return std::string(value);
+  };
+  auto scheme = lower_ascii_str(part(CURLUPART_SCHEME));
+  if (scheme != "http" && scheme != "https") return {};
+  if (!part(CURLUPART_ZONEID).empty()) return {};
+  auto host = lower_ascii_str(part(CURLUPART_HOST));
+  auto port = part(CURLUPART_PORT, CURLU_DEFAULT_PORT);
+  if (host.empty() || port.empty()) return {};
+  return scheme + "://" + host + ":" + port;
+#else
+  (void)url;
+  return {};
+#endif
 }
 
 NetResponse ResourceFetcher::fetch_resolved(const std::string& base_url,

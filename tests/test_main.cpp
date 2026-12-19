@@ -2632,6 +2632,26 @@ void test_browser_app_worker() {
   CHECK(fetcher.fetch("data:,unused").error == "Loading stopped");
 }
 
+void test_broker_origin() {
+#ifdef EDGEHTML_HAVE_LIBCURL
+  const auto origin = http_origin_key("https://EXAMPLE.test/path");
+  CHECK(origin == "https://example.test:443");
+  CHECK(http_origin_key("https://example.test:443/css?x=1#fragment") == origin);
+  CHECK(http_origin_key("https://example.test:444/") != origin);
+  CHECK(http_origin_key("http://example.test:443/") != origin);
+  CHECK(http_origin_key("https://example.test.other.test/") != origin);
+  CHECK(http_origin_key("https://example.test@other.test/").empty());
+  CHECK(http_origin_key("https://@example.test/").empty());
+  CHECK(http_origin_key("https://example.test\\@other.test/").empty());
+  CHECK(http_origin_key("https://example.test/\nnot-a-url").empty());
+  CHECK(http_origin_key(std::string("https://example.test/\0x", 23)).empty());
+  CHECK(http_origin_key("file:///etc/passwd").empty());
+  CHECK(http_origin_key("https://[::1]:8443/a") == "https://[::1]:8443");
+#else
+  CHECK(http_origin_key("https://example.test/").empty());
+#endif
+}
+
 void test_edgeiso_policy() {
   CHECK(edgeiso_process_attributes(0).count == 0);
   CHECK(edgeiso_process_attributes(0, 1, 0).count == 0);
@@ -2736,6 +2756,7 @@ int main() {
   test_page_resources();
   test_browser_navigation();
   test_browser_app_worker();
+  test_broker_origin();
   test_edgeiso_policy();
   test_page_scripts();
   test_js_runtime();
