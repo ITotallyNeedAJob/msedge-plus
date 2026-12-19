@@ -5,6 +5,8 @@
 // length/color value resolution.
 #include "edgehtml/style.h"
 
+#include "edgehtml/csp.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -1982,7 +1984,9 @@ ComputedStyle compute_element_style(
   // Inline style attribute.
   std::vector<CssDeclaration> inline_decls;
   const u16string* style_attr = element.get_attribute(u"style");
-  if (style_attr != nullptr) {
+  if (style_attr != nullptr &&
+      (ctx.csp == nullptr ||
+       ctx.csp->allows_style_attribute(utf16_to_utf8(*style_attr)))) {
     inline_decls = parse_declarations(*style_attr);
     for (const CssDeclaration& decl : inline_decls) {
       Candidate c;

@@ -37,6 +37,7 @@ struct ScriptJob {
   bool external;
   bool deferred;
   bool module;
+  u16string nonce;
 };
 
 void collect_scripts(const Node& node, bool allow_external, bool allow_modules,
@@ -45,6 +46,8 @@ void collect_scripts(const Node& node, bool allow_external, bool allow_modules,
   if (node.is_element() && node.ns == Namespace::HTML) {
     if (node.tag_name == u"template" || node.tag_name == u"noscript") return;
     if (node.tag_name == u"script") {
+      const auto* nonce_attr = node.get_attribute(u"nonce");
+      const u16string nonce = nonce_attr ? *nonce_attr : u16string{};
       const auto* type = node.get_attribute(u"type");
       const auto essence = type ? trim_html_space(*type) : u16string_view{};
       const bool module = equals_case_insensitive(essence, u"module");
@@ -60,9 +63,12 @@ void collect_scripts(const Node& node, bool allow_external, bool allow_modules,
             node.has_attribute(u"integrity")) return;
         const auto ref = trim_html_space(*src);
         if (!ref.empty() && ref.size() <= 8192)
-          scripts.push_back({utf16_to_utf8(ref), true, module || node.has_attribute(u"defer"), module});
+          scripts.push_back({utf16_to_utf8(ref), true,
+                             module || node.has_attribute(u"defer"), module,
+                             nonce});
       } else {
-        scripts.push_back({utf16_to_utf8(node.text_content()), false, module, module});
+        scripts.push_back({utf16_to_utf8(node.text_content()), false, module,
+                           module, nonce});
       }
       return;
     }
@@ -231,7 +237,7 @@ struct PageScript::Impl {
     }
     if (op == "cookie") return cookie_get ? cookie_get() : std::string{};
     if (op == "inlineAllowed")
-      return script_policy && !script_policy(true, {}) ? std::string{} : "1";
+      return script_policy && !script_policy(true, {}, {}) ? std::string{} : "1";
     if (op == "setCookie" && args.size() == 2) {
       if (cookie_set && args[1].size() <= CookieJar::kMaxHeaderBytes)
         cookie_set(args[1]);
@@ -332,7 +338,8 @@ void PageScript::run_startup_scripts(const ExternalScriptLoader& load_external,
       if (impl_->script_policy &&
           !impl_->script_policy(!job.external,
                                 job.external ? job.source_or_ref
-                                              : std::string_view{}))
+                                             : std::string_view(job.source_or_ref),
+                                utf16_to_utf8(job.nonce)))
         continue;
       if (job.module) {
         auto result = evaluate_module(job.source_or_ref, job.external);

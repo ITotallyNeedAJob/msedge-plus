@@ -186,8 +186,12 @@ struct PageResources {
     if (node.is_element() && node.ns == Namespace::HTML) {
       if (node.tag_name == u"template") return;
       if (node.tag_name == u"style") {
+        const u16string* nonce_attr = node.get_attribute(u"nonce");
+        const std::string nonce =
+            nonce_attr ? utf16_to_utf8(*nonce_attr) : std::string{};
         if (options.csp == nullptr ||
-            options.csp->allows_inline(CspResource::Style))
+            options.csp->allows_inline(CspResource::Style,
+                                      utf16_to_utf8(node.text_content()), nonce))
           add_stylesheet_text(node.text_content(), base_url, engine);
       } else if (node.tag_name == u"link" && options.load_local_stylesheets) {
         const auto* rel = node.get_attribute(u"rel");
@@ -255,6 +259,7 @@ PageResult paint_document(Node& document, const PageOptions& options,
   StyleContext style_context;
   style_context.viewport_width = options.viewport_width;
   style_context.viewport_height = options.viewport_height;
+  style_context.csp = options.csp;
   StyleEngine engine(style_context);
   PageResources resources(fetcher, options);
   resources.collect(document, engine);

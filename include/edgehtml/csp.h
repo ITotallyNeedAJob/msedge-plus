@@ -42,7 +42,12 @@ class ContentSecurityPolicy {
 
   bool empty() const { return policies_.empty(); }
   bool allows(CspResource type, const std::string& url) const;
-  bool allows_inline(CspResource type) const;
+  // Inline element check. A nonce or a matching sha256 hash authorizes the
+  // content; 'unsafe-inline' only counts when no nonce/hash source is present.
+  bool allows_inline(CspResource type, std::string_view content = {},
+                     std::string_view nonce = {}) const;
+  // Inline style="" attribute (style-src-attr -> style-src -> default-src).
+  bool allows_style_attribute(std::string_view content) const;
 
  private:
   struct Source {
@@ -59,6 +64,8 @@ class ContentSecurityPolicy {
     bool unsafe_inline = false;
     std::vector<Source> sources;
     std::vector<std::string> schemes;  // lower-case with trailing ':'
+    std::vector<std::string> nonces;
+    std::vector<std::string> hashes;  // base64 sha256 digests
   };
   struct Policy {
     std::vector<std::pair<std::string, Directive>> directives;
@@ -66,9 +73,13 @@ class ContentSecurityPolicy {
 
   void parse_policy(std::string_view text);
   static void add_source(Directive* directive, const std::string& token);
-  const Directive* find(const Policy& policy, CspResource type) const;
+  const Directive* find(const Policy& policy, CspResource type,
+                        bool attribute = false) const;
   bool directive_allows(const Directive& directive,
                         const std::string& url) const;
+  static bool directive_allows_inline(const Directive& directive,
+                                     std::string_view content,
+                                     std::string_view nonce);
 
   std::vector<Policy> policies_;
   std::string document_origin_;

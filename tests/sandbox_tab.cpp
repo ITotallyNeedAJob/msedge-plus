@@ -75,7 +75,7 @@ void script_tab(const std::string& url, const std::string& other_origin) {
   const auto script_origin = edgehtml::http_origin_key(url);
   tab.navigate(script_origin + "/csp-script");
   const auto csp_frame = update(tab);
-  require(csp_frame->title == "external ran fetch blocked",
+  require(csp_frame->title == "nonce ran external fetch blocked",
           ("CSP did not block inline scripts and connect-src fetch while allowing the "
            "external script (title=" + csp_frame->title + ")").c_str());
   tab.navigate(script_origin + "/cors-script");

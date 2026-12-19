@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
 """Opt-in integration test: requires Bubblewrap and unprivileged user namespaces."""
+import base64
+import hashlib
 import html as html_lib
 import http.server
 import pathlib
@@ -353,21 +355,32 @@ def main(binary, tab_test, script_tests):
                 payload = f"""<title>CSP page</title>
                     <style>body{{margin:0;background:#ff0000 !important}}</style>
                     <link rel=stylesheet href=/csp.css>
-                    <img src=/red.ppm style="position:absolute;left:20px;top:20px;width:8px;height:8px">
-                    <img src='{a_url}/x.ppm' style="position:absolute;left:40px;top:20px;width:8px;height:8px">""".encode()
+                    <img class=same src=/red.ppm>
+                    <img class=cross src='{a_url}/x.ppm'>
+                    <div style="position:absolute;left:60px;top:20px;width:8px;height:8px;background:#ff00ff"></div>""".encode()
             elif side == "B" and self.path == "/csp.css":
-                media, payload = "text/css", b"body{background:#00ff00}"
+                media, payload = "text/css", b"""body{background:#00ff00}
+                    img.same{position:absolute;left:20px;top:20px;width:8px;height:8px}
+                    img.cross{position:absolute;left:40px;top:20px;width:8px;height:8px}"""
             elif side == "B" and self.path == "/csp-script":
+                hash_script = "window.__hash_ok = 1;"
+                digest = base64.b64encode(
+                    hashlib.sha256(hash_script.encode()).digest()).decode()
                 extra_headers = [
-                    ("Content-Security-Policy", "script-src 'self'; connect-src 'none'")]
+                    ("Content-Security-Policy",
+                     f"script-src 'self' 'nonce-good' 'sha256-{digest}'; "
+                     "connect-src 'none'")]
                 media = "text/html; charset=utf-8"
-                payload = b"""<title>csp start</title>
-                    <style>body{margin:0;background:#003300}</style>
-                    <script>document.querySelector('title').textContent='inline ran';</script>
-                    <script src=/csp-allowed.js></script>"""
+                payload = f"""<title>csp start</title>
+                    <style>body{{margin:0;background:#003300}}</style>
+                    <script nonce=good>document.querySelector('title').textContent='nonce ran';</script>
+                    <script>{hash_script}</script>
+                    <script>document.querySelector('title').textContent += ' hash=' + window.__hash_ok;</script>
+                    <script src=/csp-allowed.js></script>
+                    <script>document.querySelector('title').textContent += ' FAIL';</script>""".encode()
             elif side == "B" and self.path == "/csp-allowed.js":
                 media, payload = "text/javascript", b"""var t = document.querySelector('title');
-                    t.textContent = t.textContent === 'inline ran' ? 'FAIL inline ran' : 'external ran';
+                    t.textContent += ' external';
                     fetch('/red.ppm').then(function () { t.textContent += ' fetch allowed'; })
                       .catch(function () { t.textContent += ' fetch blocked'; });"""
             elif side == "B" and self.path == "/cors-script":
@@ -479,6 +492,8 @@ def main(binary, tab_test, script_tests):
                 "same-origin image was blocked by img-src"
             assert csp_pixel(42, 22) != (255, 0, 0), \
                 "cross-origin image was allowed by img-src"
+            assert csp_pixel(62, 22) != (255, 0, 255), \
+                "inline style attribute was not blocked by style-src"
             assert ("B", "/csp.css") in seen and ("A", "/x.ppm") not in seen, seen
             print("CSP blocked an inline style and cross-origin image while allowing "
                   "same-origin CSS/image.", flush=True)

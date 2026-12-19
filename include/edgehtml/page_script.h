@@ -22,8 +22,11 @@ class PageScript {
   using RuntimeFactory = std::function<Evaluate(JsRuntime::HostCall)>;
   using CookieGetter = std::function<std::string()>;
   using CookieSetter = std::function<void(std::string_view)>;
-  // Returns true when a script may run. `src` is empty for inline elements.
-  using ScriptPolicy = std::function<bool(bool inline_element, std::string_view src)>;
+  // Returns true when a script may run. `src` is the code for inline elements
+  // (or the URL for external ones) and `nonce` is the element's nonce attribute.
+  using ScriptPolicy =
+      std::function<bool(bool inline_element, std::string_view src,
+                         std::string_view nonce)>;
   explicit PageScript(Node& document);  // Trusted local ChakraCore host.
   PageScript(Node& document, const RuntimeFactory& make_runtime);
   ~PageScript();

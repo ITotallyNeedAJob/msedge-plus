@@ -1342,3 +1342,23 @@ Tests cover title setting, element creation with attributes/text/classes,
 insertion order, child enumeration, selector lists, custom event dispatch,
 removal with handle retention, cycle rejection, and a Bubblewrap scripted page
 whose appended element paints at the expected pixel.
+
+## 32. CSP nonces, sha256 hashes and style attributes
+
+No new DLL behavior is claimed. Directive sources now retain `'nonce-...'` and
+`'sha256-...'` values. Inline elements are authorized by a matching nonce or by
+the base64 SHA-256 of their exact UTF-8 text (a bounded in-tree SHA-256
+implementation); per CSP, the presence of a nonce or hash source disables
+`'unsafe-inline'` for that directive. `sha384`/`sha512`, `'unsafe-hashes'` and
+report-only delivery remain unmodeled.
+
+`<script>` elements pass their nonce through `PageScript`'s script policy, and
+`<style>` elements are checked with their text and nonce. `style=""` attributes
+are gated through `style-src-attr` -> `style-src` -> `default-src`; a blocked
+attribute is ignored by the cascade while stylesheet rules still apply. Inline
+event handlers continue to require `'unsafe-inline'` (nonces do not apply).
+
+Tests cover nonce and hash authorization, wrong nonce/content rejection,
+`'unsafe-inline'` suppression, attribute-chain fallback, a render where a style
+attribute is blocked but an external stylesheet still applies, and a Bubblewrap
+page where nonce and hash scripts run while unmarked inline scripts do not.

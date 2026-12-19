@@ -215,11 +215,15 @@ struct ComputedStyle {
   }
 };
 
+class ContentSecurityPolicy;
+
 struct StyleContext {
   float viewport_width = 1024.0f;
   float viewport_height = 768.0f;
   bool print = false;
   float root_font_size = 16.0f;
+  // Optional policy gating inline style="" attributes.
+  const ContentSecurityPolicy* csp = nullptr;
 };
 
 class StyleEngine {

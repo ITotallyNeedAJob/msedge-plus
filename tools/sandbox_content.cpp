@@ -343,11 +343,13 @@ int render_brokered(const char* document_url, const char* content_type,
         evaluate_module = std::move(runtime.evaluate_module);
         return std::move(runtime.evaluate);
       });
-      script->set_script_policy([&](bool inline_element, std::string_view src) {
+      script->set_script_policy([&](bool inline_element, std::string_view src,
+                                    std::string_view nonce) {
         if (inline_element)
-          return csp.allows_inline(edgehtml::CspResource::Script);
+          return csp.allows_inline(edgehtml::CspResource::Script, src, nonce);
         return csp.allows(edgehtml::CspResource::Script,
-                          edgehtml::resolve_url(document_url, std::string(src)));
+                          edgehtml::resolve_url(document_url, std::string(src))) ||
+               csp.allows_inline(edgehtml::CspResource::Script, {}, nonce);
       });
       // document.cookie is mediated by the parent's origin-scoped jar; the
       // sandbox itself never stores credentials.

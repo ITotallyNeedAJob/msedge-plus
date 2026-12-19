@@ -344,8 +344,9 @@ credentials or session cookies). A document's `Content-Security-Policy` is
 enforced by the isolated pipeline with a bounded subset: `default-src`,
 `script-src`, `style-src`, `img-src`, `connect-src`, `font-src`, `media-src`,
 `object-src` and `frame-src`, with `'none'`, `'self'`, `'unsafe-inline'`, `*`,
-scheme and host sources. Nonces, hashes, report-only policies and inline
-`style=""` attributes are not gated. Requests and responses have size and time
+scheme and host sources, nonces and `sha256` hashes. Inline `style=""`
+attributes are gated too. `sha384`/`sha512` hashes, `'unsafe-hashes'` and
+report-only policies are not modeled. Requests and responses have size and time
 limits. The helper has no direct network access or writable paths and cannot
 open local user files. It reads installed system fonts through read-only mounts
 of `/usr`, `/etc/fonts` and the system font cache; seccomp permits only read-only

@@ -3964,6 +3964,31 @@ void test_csp() {
   CHECK(!none.allows(CspResource::Script, "https://example.test/a.js"));
   CHECK(none.allows(CspResource::Image, "https://example.test/a.png"));
 
+  // Nonces and sha256 hashes authorize inline content; 'unsafe-inline' is
+  // ignored once a nonce/hash source exists.
+  ContentSecurityPolicy nonce_policy(
+      document,
+      "script-src 'nonce-abc' 'sha256-ungWv48Bz+pBQUDeXa4iI7ADYaOWF3qctBD/YfIAFa0='");
+  CHECK(nonce_policy.allows_inline(CspResource::Script, "abcd", "abc"));
+  CHECK(nonce_policy.allows_inline(CspResource::Script, "abc"));
+  CHECK(!nonce_policy.allows_inline(CspResource::Script, "abd"));
+  CHECK(nonce_policy.allows_inline(CspResource::Script, "abc", "wrong"));
+  CHECK(!nonce_policy.allows_inline(CspResource::Script, "zzz", "wrong"));
+  ContentSecurityPolicy mixed(document, "script-src 'unsafe-inline' 'nonce-x'");
+  CHECK(!mixed.allows_inline(CspResource::Script, "anything"));
+  CHECK(mixed.allows_inline(CspResource::Script, "anything", "x"));
+  ContentSecurityPolicy unsafe(document, "script-src 'unsafe-inline'");
+  CHECK(unsafe.allows_inline(CspResource::Script, "anything"));
+
+  // style="" attributes follow style-src-attr -> style-src -> default-src.
+  ContentSecurityPolicy attr_allowed(document, "style-src 'unsafe-inline'");
+  CHECK(attr_allowed.allows_style_attribute("color:red"));
+  ContentSecurityPolicy attr_blocked(document, "style-src 'nonce-x'");
+  CHECK(!attr_blocked.allows_style_attribute("color:red"));
+  ContentSecurityPolicy attr_chain(
+      document, "style-src-attr 'unsafe-inline'; style-src 'none'");
+  CHECK(attr_chain.allows_style_attribute("color:red"));
+
   CHECK(cors_origin_allowed("*", "https://example.test"));
   CHECK(cors_origin_allowed("https://example.test", "https://example.test"));
   CHECK(!cors_origin_allowed("https://other.test", "https://example.test"));
