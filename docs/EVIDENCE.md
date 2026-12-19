@@ -52,7 +52,7 @@ implementation they declare.
 | `lib/dom.cpp` | PARTIAL | DLL: namespace-aware attribute name matching from `GetAttributeNode`/`GetAttributeNodeNSLegacy` (`0x1800D9554`/`0x1800D95E0`, §45). Rest: portable DOM per the HTML specification (§9.5). |
 | `lib/html_parser.cpp` | PARTIAL | DLL: DOCTYPE classification from §33 (`CMarkupVersion` predicates at `0x1804D7E20`/`0x1804D7D98`, quirky IDs from `0x18041C460`); `<a>`/`<form>` start-tag rules from `StartAnchor`/`HandleStartForm` (`0x18018E610`/`0x18018AE60`, §37); adoption-agency inner-loop cap and foster decision from `AdoptionAgencyAlgorithm` (`0x18018E770`, §38); end-tag paths for `</br>`/`</body>`/`</html>` (`0x18031EF60`/`0x1804C66A0`/`0x18031CA90`, §39). Rest: portable HTML5 tree constructor (§9.5). |
 | `lib/style.cpp` | PARTIAL | DLL: `var()` deferred-validation rule and custom-property registration from `ParseOneValueCore`/`ParseOneDeclaration` (`0x18036E0F0`/`0x18036D7A0`, §40). Rest: portable cascade (§9.6); consumes `CColorValue`, which is RE-VERIFIED. |
-| `lib/layout.cpp` | SPEC-ONLY | Portable block/inline/table/flex/positioning layout (§9.7). |
+| `lib/layout.cpp` | PARTIAL | DLL: quirks-mode body min-height from `ApplyQuirksBodyMinHeightSizing` (`0x1802E76D8`, §54). Rest: portable block/inline/table/flex/positioning layout (§9.7). |
 | `lib/render.cpp` | SPEC-ONLY | Portable software rasterizer, PNG/PPM writers (§9.8). |
 | `lib/page.cpp` | SPEC-ONLY | Portable document pipeline (parse -> style -> layout -> paint). |
 | `lib/form.cpp` | SPEC-ONLY | Portable form submission and encodings (§20, §28). |
@@ -2095,3 +2095,29 @@ Not ported: the exact eligible-type mask. `0x1F1100` sets bit 8 (`reset` in the
 saved `_htmlInput` enum) and clears bit 6 (`password`), which does not match the
 readonly-eligible set implied by the specification. The enum mapping is
 unresolved, so the existing text-like list is kept.
+
+## 54. Quirks-mode body min-height (`ApplyQuirksBodyMinHeightSizing`)
+
+Target: `edgehtml.dll` 11.00.17763.9623 (same SHA-256 as §9). Reused database:
+`../source-material/ida/work/edgehtml.i64`. Dump:
+`../source-material/ida/work/edgehtml.quirkslayout.pseudocode.txt`.
+
+| Function | Address | Reconstruction |
+|---|---|---|
+| `Layout::SBoxModel::ApplyQuirksBodyMinHeightSizing` | `0x1802E76D8` | `lib/layout.cpp` body block sizing |
+| `Tree::ElementNode::IsQuirksZeroTopBottomChildMargins` | `0x1804536F0` | dumped; not ported |
+| `Tree::ElementNode::IsQuirksBodyElement` | `0x180450150` | dumped; not ported |
+
+Recovered: when the measure is not `0x3FFFFFFF`, the box's height field is
+raised to `max(current, measure - vertical box edges - two extra arguments)`.
+The function is called for the body element in quirks mode.
+
+Ported: `Viewport` carries the document's quirks flag; for the HTML `body`
+element the content height is raised to the viewport height minus the body's
+vertical margins, borders and padding. Tests assert `600 - 16` for an
+`800x600` viewport (default 8 px body margins) and that standards mode keeps
+the content height.
+
+Not ported: `IsQuirksZeroTopBottomChildMargins` (zeroing first/last child
+margins for body and tags 112/115) and `IsQuirksBodyElement`, because their
+consumers were not recovered.

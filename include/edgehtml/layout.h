@@ -96,6 +96,8 @@ struct LayoutBox {
 struct Viewport {
   float width = 1024.0f;
   float height = 768.0f;
+  // Quirks-mode documents get EdgeHTML's body min-height sizing.
+  bool quirks = false;
 };
 
 struct LayoutResult {

@@ -112,6 +112,7 @@ struct LayoutEngine::Impl {
   const LayoutImages* images_ = nullptr;
   float vp_w_ = 1024.0f;
   float vp_h_ = 768.0f;
+  bool quirks_ = false;
   float root_font_size_ = 16.0f;
   LayoutBox* current_positioned_ = nullptr;
   std::vector<AbsItem> abs_items_;
@@ -1830,6 +1831,18 @@ struct LayoutEngine::Impl {
       if (content_h < minh) content_h = minh;
       if (content_h > maxh) content_h = maxh;
     }
+    // ApplyQuirksBodyMinHeightSizing (0x1802E76D8): in quirks mode the body
+    // content box is at least the viewport height minus its vertical margins,
+    // borders and padding.
+    if (quirks_ && box->node != nullptr && box->node->is_element() &&
+        box->node->ns == Namespace::HTML &&
+        box->node->tag_name == u"body") {
+      const float edges = box->margin[0] + box->margin[2] +
+                          box->border[0] + box->border[2] +
+                          box->padding[0] + box->padding[2];
+      const float wanted = vp_h_ - edges;
+      if (wanted > 0.0f && content_h < wanted) content_h = wanted;
+    }
     box->content_box.h = content_h;
     box->border_box.h = content_h + pad_v + bor_v;
   }
@@ -1910,6 +1923,7 @@ struct LayoutEngine::Impl {
     styles_ = &styles;
     vp_w_ = viewport.width;
     vp_h_ = viewport.height;
+    quirks_ = viewport.quirks;
     root_font_size_ = 16.0f;
     current_positioned_ = nullptr;
     abs_items_.clear();

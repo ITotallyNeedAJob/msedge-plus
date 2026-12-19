@@ -270,6 +270,7 @@ PageResult paint_document(Node& document, const PageOptions& options,
   Viewport viewport;
   viewport.width = options.viewport_width;
   viewport.height = options.viewport_height;
+  viewport.quirks = document.quirks_mode;
   LayoutEngine layout_engine;
   LayoutResult layout = layout_engine.layout(&document, engine,
                                               viewport, resources.images);

@@ -2635,6 +2635,25 @@ void test_layout_engine() {
   const LayoutBox* ab = find_box(lr.root.get(), a);
   CHECK(ab != nullptr);
   CHECK(near(ab->border_box.x, 10.0f) && near(ab->border_box.y, 10.0f));
+
+  // ApplyQuirksBodyMinHeightSizing (0x1802E76D8): in quirks mode the body
+  // content box fills the viewport minus its vertical margins.
+  auto quirks_doc = parse_html(u"<body><p>x</p></body>");
+  CHECK(quirks_doc->quirks_mode);
+  StyleEngine qengine(sctx);
+  qengine.compute(quirks_doc.get());
+  LayoutEngine qle;
+  Viewport qvp{800, 600, true};
+  LayoutResult qlr = qle.layout(quirks_doc.get(), qengine, qvp);
+  const LayoutBox* qbody =
+      find_box(qlr.root.get(), quirks_doc->body_element());
+  CHECK(qbody != nullptr);
+  CHECK(near(qbody->content_box.h, 600.0f - 16.0f));
+  Viewport svp{800, 600, false};
+  LayoutResult slr = qle.layout(quirks_doc.get(), qengine, svp);
+  const LayoutBox* sbody =
+      find_box(slr.root.get(), quirks_doc->body_element());
+  CHECK(sbody != nullptr && sbody->content_box.h < 100.0f);
   CHECK(near(ab->border_box.w, 114.0f) && near(ab->border_box.h, 64.0f));
   CHECK(near(ab->content_box.x, 17.0f) && near(ab->content_box.y, 17.0f));
   CHECK(near(ab->content_box.w, 100.0f) && near(ab->content_box.h, 50.0f));
