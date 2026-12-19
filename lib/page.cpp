@@ -250,8 +250,13 @@ struct PageResources {
 PageResult paint_document(Node& document, const PageOptions& options,
                           ResourceFetcher& fetcher) {
   PageResult result;
-  constexpr float max_dimension = 4096.0f;
-  auto valid_dimension = [](float v) { return v >= 1 && v <= max_dimension; };
+  constexpr float max_viewport_dimension = 4096.0f;
+  // Full-page rendering may exceed the viewport cap; the framebuffer is
+  // width x height x 4 bytes, so 16384 px at 1024 wide is 64 MiB.
+  constexpr float max_full_page_height = 16384.0f;
+  auto valid_dimension = [](float v) {
+    return v >= 1 && v <= max_viewport_dimension;
+  };
   if (!valid_dimension(options.viewport_width) || !valid_dimension(options.viewport_height)) {
     result.error = "viewport dimensions must be between 1 and 4096";
     return result;
@@ -289,12 +294,13 @@ PageResult paint_document(Node& document, const PageOptions& options,
   int height = static_cast<int>(std::ceil(options.viewport_height));
   if (options.full_page) {
     if (!std::isfinite(result.content_height) ||
-        (!options.truncate_full_page && result.content_height > max_dimension)) {
-      result.error = "full-page height exceeds 4096 pixels";
+        (!options.truncate_full_page &&
+         result.content_height > max_full_page_height)) {
+      result.error = "full-page height exceeds 16384 pixels";
       return result;
     }
-    int full = static_cast<int>(std::ceil(std::clamp(result.content_height,
-                                                     0.0f, max_dimension)));
+    int full = static_cast<int>(std::ceil(std::clamp(
+        result.content_height, 0.0f, max_full_page_height)));
     if (full > height) height = full;
   }
   if (width < 1) width = 1;

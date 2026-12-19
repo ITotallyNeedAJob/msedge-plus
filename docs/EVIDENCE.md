@@ -2294,3 +2294,14 @@ Ported: the parse error, recorded in the tree-error list. Tests parse
 Not ported: the continued popping. It can dismantle the open-elements stack
 when the tag is absent, and `PopElement`'s failure behaviour at the root was not
 resolved, so `MSEdge+` keeps the safe early return.
+
+## 63. Full-page render cap (portable renderer)
+
+No DLL claim. `lib/page.cpp` previously clamped both viewport dimensions and
+the full-page height to 4096 px. The viewport cap stays at 4096; full-page
+expansion now allows up to 16384 px (64 MiB framebuffer at 1024 wide).
+
+Verification: `msedge+ render wiki.html --full-page --out wiki_full.png
+--width 1024` on a saved copy of Wikipedia Main_Page now produces a
+1024x12890 PNG (39.6 MB) in 0.68 s, where it previously failed with
+`full-page height exceeds 4096 pixels`. The layout content height is 12889.9 px.
