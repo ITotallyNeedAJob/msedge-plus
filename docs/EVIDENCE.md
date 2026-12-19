@@ -51,7 +51,7 @@ implementation they declare.
 | `lib/css_parser.cpp` | PARTIAL | DLL: attribute-selector value grammar and absence of Selectors 4 case flags from `HandleAttributeSelector` (`0x180437890`, §34); `:nth-*()` grammar from `CNthSelectorPart::LoadParam` (`0x1804695C0`, §35); property-name and `!important` rules from `ParseOneDeclaration`/`ParseOneValueCore` (`0x18036D7A0`/`0x18036E0F0`, §36); `:lang()` duplicate/list rules from `HandleLangPseudoSelector` (`0x1804F39E8`, §41); single-simple-selector `:not()` grammar from `HandlePseudoSelector` (`0x18034E2F0`, §65); `:hover`/`:active`/`:checked`-only rule after pseudo-elements from `HandleSimpleSelectorSequenceAfterPseudoElement` (`0x1804E05B0`, §42); `@keyframes` selector lists from `ParseKeyframeSelector` (`0x18041BDD0`, §43); pseudo-name set from `AddPseudoFromPartMap` (`0x18034E950`, §44); `:read-write`/`:read-only` matching from `CWritableSelectorPart` (`0x18084E30C`, §46); `:required`/`:optional` matching from `CSite::MatchRequiredOrOptionalSelector` (`0x1808C6030`, §48); `:valid`/`:invalid` candidate and value-missing rules from `CSite::DoValidation` (`0x180086D18`, §49); value extraction and minlength from `GetValueForValidation`/`GetMinLength` (`0x180085F00`/`0x180BC1D80`, §50); numeric min/max/step constraints from `ValidateNumericConstraints` (`0x1800D2900`, §51); email type mismatch from `ValidateEmail` (`0x1802E099C`, §52); `contenteditable` inheritance from `ContentEditabilityFromAttribute` (`0x180476AD4`, §53). Rest: portable selector/declaration/stylesheet parser layered on the RE-VERIFIED tokenizer (§9.4). |
 | `lib/dom.cpp` | PARTIAL | DLL: namespace-aware attribute name matching from `GetAttributeNode`/`GetAttributeNodeNSLegacy` (`0x1800D9554`/`0x1800D95E0`, §45); comment-skipping `textContent` from `GetTextContent` (`0x180140800`, §57) and the non-empty-only setter from `SetTextContent` (`0x180115CB0`, §58). Rest: portable DOM per the HTML specification (§9.5). |
 | `lib/html_parser.cpp` | PARTIAL | DLL: DOCTYPE classification from §33 (`CMarkupVersion` predicates at `0x1804D7E20`/`0x1804D7D98`, quirky IDs from `0x18041C460`); `<a>`/`<form>` start-tag rules from `StartAnchor`/`HandleStartForm` (`0x18018E610`/`0x18018AE60`, §37); adoption-agency inner-loop cap and foster decision from `AdoptionAgencyAlgorithm` (`0x18018E770`, §38); end-tag paths for `</br>`/`</body>`/`</html>` (`0x18031EF60`/`0x1804C66A0`/`0x18031CA90`, §39); form end-tag pop rule from `EndFormToken` (`0x18018EF50`, §60); out-of-scope error from `CloseUpToTargetWithScope` (`0x1804C13D0`, §62). Rest: portable HTML5 tree constructor (§9.5). |
-| `lib/style.cpp` | PARTIAL | DLL: `var()` deferred-validation rule and custom-property registration from `ParseOneValueCore`/`ParseOneDeclaration` (`0x18036E0F0`/`0x18036D7A0`, §40); CSS-wide keyword recognition from `ParseValueFromCharactersNative` (`0x18036BBA0`, §59). Rest: portable cascade (§9.6); consumes `CColorValue`, which is RE-VERIFIED. |
+| `lib/style.cpp` | PARTIAL | DLL: `var()` deferred-validation rule and custom-property registration from `ParseOneValueCore`/`ParseOneDeclaration` (`0x18036E0F0`/`0x18036D7A0`, §40); CSS-wide keyword recognition from `ParseValueFromCharactersNative` (`0x18036BBA0`, §59); legacy comma-only color function grammar from `TryConsumeColorFunction` (`0x18036A3F0`, §66). Rest: portable cascade (§9.6); consumes `CColorValue`, which is RE-VERIFIED. |
 | `lib/layout.cpp` | PARTIAL | DLL: quirks-mode body min-height from `ApplyQuirksBodyMinHeightSizing` (`0x1802E76D8`, §54). Rest: portable block/inline/table/flex/positioning layout (§9.7). |
 | `lib/render.cpp` | SPEC-ONLY | Portable software rasterizer, PNG/PPM writers (§9.8). |
 | `lib/page.cpp` | SPEC-ONLY | Portable document pipeline (parse -> style -> layout -> paint). |
@@ -74,7 +74,7 @@ the application tree in `../source-material/ida/work/`:
 | `edgeiso.i64` | 12.6 MB | `.functions.txt`, `.strings.txt`, `.exports.txt` |
 | `urlmon.i64` | 33.2 MB | `.functions.txt`, `.strings.txt`, `.exports.txt` |
 | `iertutil.i64` | 34.4 MB | `.functions.txt`, `.strings.txt`, `.exports.txt` |
-| `edgehtml.i64` | 391.9 MB | not exported yet (index export interrupted to limit CPU/heat) |
+| `edgehtml.i64` | 563.5 MB | `.functions.txt`, `.strings.txt`, `.exports.txt`, `.names.txt`, `.enums.txt` (rebuilt 2026-12-20 after the previous database became corrupt) |
 
 Future RE opens these databases instead of re-analyzing a DLL. The export script is
 `../source-material/ida/export_database.py`; the build driver is
@@ -2344,3 +2344,31 @@ simple selector sequence: no comma-separated list and no combinator.
 Ported: `:not()` now parses one compound selector and rejects trailing tokens.
 Tests: `:not(.a)` accepted; `:not(a, b)` and `:not(a b)` rejected. Previously
 MSEdge+ accepted a full selector list there.
+
+## 66. Color function grammar (`TryConsumeColorFunction`)
+
+Target: `edgehtml.dll` 11.00.17763.9623 (same SHA-256 as §9). Rebuilt database:
+`../source-material/ida/work/edgehtml.i64`. Dump:
+`../source-material/ida/work/edgehtml.colortext.pseudocode.txt`.
+
+| Function | Address | Reconstruction |
+|---|---|---|
+| `CssValueParsingHelpers::TryConsumeColorFunction` | `0x18036A3F0` | `lib/style.cpp` `rgb()`/`hsl()` parsing |
+| `CssValueParsingHelpers::TryConsumeColorText` | `0x18043D860` | observed (hash prefix, `NoTrim`) |
+
+Recovered:
+
+* `rgb`, `rgba`, `hsl` and `hsla` only; components are comma separated
+  (`TryConsumeCommaSeparator` after each).
+* `hsl` hue is a number taken modulo 360 with negative wrap; saturation and
+  lightness are percentages.
+* `rgb` components accept numbers or percentages.
+* alpha is parsed only for `rgba`/`hsla`, as a plain number, clamped to
+  `[0, 1]` (NaN preserved).
+* hex/hash tokens get a `#` prefix before `CColorValue::FromHtmlString` with
+  `NoTrim` and optional `HexFallback`.
+
+Ported: the legacy comma grammar. `MSEdge+` now rejects space-separated
+components, `/` alpha, angle units (`deg`/`rad`/`grad`/`turn`), a fourth
+`rgb()` component and percentage alpha; it previously accepted all of these
+CSS Color 4 forms. Tests cover accepted and rejected forms.

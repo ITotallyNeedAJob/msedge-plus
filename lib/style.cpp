@@ -256,46 +256,39 @@ bool parse_color_at(const SigTokens& toks, std::size_t& i, Color* out,
       double value;
       bool percent;
     };
+    // CssValueParsingHelpers::TryConsumeColorFunction (0x18036A3F0): the
+    // legacy comma syntax only - no slash or space separated components, no
+    // angle units, and alpha only for the "a" forms as a plain number.
+    const bool allows_alpha = fn == u"rgba" || fn == u"hsla";
     std::vector<Comp> comps;
-    std::vector<Comp> alphas;
-    bool after_slash = false;
+    bool expect_component = true;
     for (const CssToken* a : args) {
-      if (a->type == CssTokenType::Comma) continue;
-      if (a->type == CssTokenType::Slash) {
-        after_slash = true;
+      if (a->type == CssTokenType::Whitespace) continue;
+      if (a->type == CssTokenType::Comma) {
+        if (expect_component) return false;
+        expect_component = true;
         continue;
       }
-      if (a->type == CssTokenType::Number) {
-        (after_slash ? alphas : comps)
-            .push_back({a->get_numeric_double(), false});
-      } else if (a->type == CssTokenType::Percentage) {
-        (after_slash ? alphas : comps)
-            .push_back({a->get_numeric_double(), true});
-      } else if (a->type == CssTokenType::Dimension) {
-        u16string unit = lower_u16(a->string);
-        double v = a->get_numeric_double();
-        if (unit == u"deg") {
-        } else if (unit == u"rad") {
-          v = v * 180.0 / kPi;
-        } else if (unit == u"grad") {
-          v = v * 0.9;
-        } else if (unit == u"turn") {
-          v = v * 360.0;
-        } else {
-          return false;
-        }
-        comps.push_back({v, false});
-      } else {
+      if (!expect_component) return false;
+      if (a->type != CssTokenType::Number &&
+          a->type != CssTokenType::Percentage) {
         return false;
       }
+      comps.push_back({a->get_numeric_double(),
+                       a->type == CssTokenType::Percentage});
+      expect_component = false;
     }
-    if (comps.size() < 3) return false;
-    double alpha = 1.0;
-    if (!alphas.empty()) {
-      alpha = alphas[0].percent ? alphas[0].value / 100.0 : alphas[0].value;
-    } else if (comps.size() >= 4) {
-      alpha = comps[3].percent ? comps[3].value / 100.0 : comps[3].value;
+    if (expect_component) return false;
+    if (comps.size() != 3 && !(allows_alpha && comps.size() == 4))
+      return false;
+    if (is_rgb) {
+      if (comps.size() == 4 && comps[3].percent) return false;
+    } else {
+      if (comps[0].percent) return false;
+      if (!comps[1].percent || !comps[2].percent) return false;
+      if (comps.size() == 4 && comps[3].percent) return false;
     }
+    double alpha = comps.size() == 4 ? comps[3].value : 1.0;
     alpha = clampf(static_cast<float>(alpha), 0.0f, 1.0f);
     if (is_rgb) {
       auto chan = [](const Comp& c) {

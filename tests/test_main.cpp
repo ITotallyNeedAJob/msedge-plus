@@ -2379,6 +2379,37 @@ void test_style_cascade() {
           near(k2->color.g, 0.0f));
     CHECK(k3 != nullptr && k3->display == Display::Inline);
   }
+  // TryConsumeColorFunction (0x18036A3F0): legacy comma syntax only.
+  {
+    auto color_doc = parse_html(
+        u"<div id=c1 style='color: rgb(10, 20, 30)'></div>"
+        u"<div id=c2 style='color: rgb(10 20 30)'></div>"
+        u"<div id=c3 style='color: rgb(10, 20, 30 / 50%)'></div>"
+        u"<div id=c4 style='color: hsl(120deg, 100%, 50%)'></div>"
+        u"<div id=c5 style='color: rgb(10, 20, 30, 0.5)'></div>"
+        u"<div id=c6 style='color: rgba(10, 20, 30, 0.5)'></div>");
+    StyleEngine color_engine(ctx);
+    color_engine.compute(color_doc.get());
+    const ComputedStyle* c1 =
+        color_engine.style_for(color_doc->get_element_by_id(u"c1"));
+    const ComputedStyle* c2 =
+        color_engine.style_for(color_doc->get_element_by_id(u"c2"));
+    const ComputedStyle* c3 =
+        color_engine.style_for(color_doc->get_element_by_id(u"c3"));
+    const ComputedStyle* c4 =
+        color_engine.style_for(color_doc->get_element_by_id(u"c4"));
+    const ComputedStyle* c5 =
+        color_engine.style_for(color_doc->get_element_by_id(u"c5"));
+    const ComputedStyle* c6 =
+        color_engine.style_for(color_doc->get_element_by_id(u"c6"));
+    CHECK(c1 != nullptr && near(c1->color.g, 20 / 255.0f));
+    CHECK(c2 != nullptr && near(c2->color.g, 0.0f));
+    CHECK(c3 != nullptr && near(c3->color.g, 0.0f));
+    CHECK(c4 != nullptr && near(c4->color.g, 0.0f));
+    CHECK(c5 != nullptr && near(c5->color.g, 0.0f));
+    CHECK(c6 != nullptr && near(c6->color.g, 20 / 255.0f) &&
+          near(c6->color.a, 0.5f));
+  }
 
   // Inline style vs !important vs specificity.
   auto doc2 = parse_html(
