@@ -42,10 +42,57 @@ R"JS(
       removeAttribute: function (name) { native('removeAttr', String(id), String(name).toLowerCase()); },
       querySelector: function (selector) { return node(native('query', String(id), String(selector))); },
       addEventListener: function (type, callback) { add(n, type, callback); },
-      removeEventListener: function (type, callback) { remove(n, type, callback); }
+      removeEventListener: function (type, callback) { remove(n, type, callback); },
+      toString: function () { return String(id); },
+      get children() { return list(native('children', String(id))); },
+      get firstElementChild() { var kids = this.children; return kids.length ? kids[0] : null; },
+      get classList() { return class_list(n); },
+      appendChild: function (child) {
+        return native('append', String(id), String(child)) === '1' ? child : null;
+      },
+      insertBefore: function (child, reference) {
+        return native('insertBefore', String(id), String(child), String(reference)) === '1'
+          ? child : null;
+      },
+      removeChild: function (child) {
+        return native('remove', String(id), String(child)) === '1' ? child : null;
+      },
+      click: function () { dispatch(id, 'click', true); },
+      dispatchEvent: function (event) {
+        var type = event && event.type !== undefined ? String(event.type) : String(event);
+        return !dispatch(id, type, true);
+      }
     };
     instances[id] = n;
     return n;
+  }
+  function list(text) {
+    if (!text) return [];
+    return text.split(',').map(function (value) { return node(value); });
+  }
+  function class_list(target) {
+    function classes() {
+      var value = target.getAttribute('class');
+      return value ? value.split(/\s+/).filter(Boolean) : [];
+    }
+    function write(items) { target.setAttribute('class', items.join(' ')); }
+    return {
+      contains: function (name) { return classes().indexOf(String(name)) >= 0; },
+      add: function (name) {
+        name = String(name);
+        var items = classes();
+        if (items.indexOf(name) < 0) { items.push(name); write(items); }
+      },
+      remove: function (name) {
+        name = String(name);
+        write(classes().filter(function (item) { return item !== name; }));
+      },
+      toggle: function (name) {
+        if (this.contains(name)) { this.remove(name); return false; }
+        this.add(name);
+        return true;
+      }
+    };
   }
   function add(target, type, callback) {
     if (typeof callback !== 'function') return;
@@ -115,13 +162,20 @@ R"JS(
   Object.defineProperties(doc, {
     body: { get: function () { return node(native('body')); } },
     documentElement: { get: function () { return node(native('root')); } },
-    title: { get: function () { var n = doc.querySelector('title'); return n ? n.textContent : ''; } },
+    title: {
+      get: function () { var n = doc.querySelector('title'); return n ? n.textContent : ''; },
+      set: function (value) { native('setTitle', value == null ? '' : String(value)); }
+    },
     cookie: {
       get: function () { return native('cookie'); },
       set: function (value) { native('setCookie', String(value)); }
     }
   });
   doc.getElementById = function (id) { return node(native('id', String(id))); };
+  doc.createElement = function (tag) { return node(native('create', String(tag))); };
+  doc.querySelectorAll = function (selector) {
+    return list(native('queryAll', '1', String(selector)));
+  };
   global.document = doc;
   global.window = global;
   global.addEventListener = function (type, fn) { add(global, type, fn); };

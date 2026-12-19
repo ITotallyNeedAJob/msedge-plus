@@ -48,8 +48,9 @@ void script_tab(const std::string& url, const std::string& other_origin) {
   require(start->status == "Isolated experimental scripts" &&
           start->title == "Script ready iso=1",
           "isolated inline script did not run or document.cookie did not round-trip");
-  require(start->pixels && (*start->pixels)[100 * start->width + 100] == 0xff003300u,
-          "initial isolated script did not write a visible DOM style");
+  require(start->pixels && (*start->pixels)[100 * start->width + 100] == 0xff003300u &&
+          (*start->pixels)[124 * start->width + 124] == 0xff0000aa,
+          "initial isolated script did not write a visible DOM style or appended element");
   tab.click(12, 12, start->frame_revision);
   const auto clicked = update(tab);
   require(clicked->url == start->url && clicked->title == "Clicked" &&

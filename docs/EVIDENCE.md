@@ -1320,3 +1320,25 @@ matching, a Bubblewrap render where an inline style and cross-origin image are
 blocked while same-origin CSS/image load, an isolated script page where inline
 scripts and `connect-src` fetch are blocked while the external script runs, and
 a cross-origin fetch that succeeds with ACAO and fails without it.
+
+## 31. DOM mutation and event bindings
+
+No new DLL behavior is claimed for this milestone; the bindings remain a
+portable subset, not the EdgeHTML DOM ABI. The shared ES5 bootstrap now supports
+`document.title` assignment (creating a title element when absent),
+`document.createElement`, `document.querySelectorAll`, and on nodes
+`appendChild`, `insertBefore`, `removeChild`, `children`, `firstElementChild`,
+`classList` (`add`/`remove`/`toggle`/`contains`), `dispatchEvent(type)` and
+`click()`.
+
+The host implements these against the existing DOM: created and removed nodes
+are retained in a bounded ownership pool (4096 entries, shared with detached
+subtrees) so JavaScript handles stay valid, insertion rejects self/ancestor
+cycles and non-container parents, and the handle table keeps its 4096-entry
+cap. Event dispatch reuses the existing bubbling machinery, so listeners and
+inline handlers work for arbitrary event types.
+
+Tests cover title setting, element creation with attributes/text/classes,
+insertion order, child enumeration, selector lists, custom event dispatch,
+removal with handle retention, cycle rejection, and a Bubblewrap scripted page
+whose appended element paints at the expected pixel.

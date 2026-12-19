@@ -75,7 +75,10 @@ void collect_scripts(const Node& node, bool allow_external, bool allow_modules,
 struct PageScript::Impl {
   Node& document;
   std::vector<const Node*> nodes;
+  // Retained nodes that are not in the document tree: removed subtrees and
+  // script-created elements. Bounded like the handle table.
   std::vector<std::unique_ptr<Node>> detached;
+  std::vector<std::unique_ptr<Node>> created;
   std::string error;
   Clock::time_point epoch = Clock::now();
   std::int64_t current_time = 0;
@@ -109,6 +112,43 @@ struct PageScript::Impl {
     return std::to_string(nodes.size() - 1);
   }
 
+  Node* lookup(std::string_view id_text) {
+    const auto id = number(id_text);
+    if (id <= 0 || static_cast<std::size_t>(id) >= nodes.size()) return nullptr;
+    return const_cast<Node*>(nodes[static_cast<std::size_t>(id)]);
+  }
+
+  std::unique_ptr<Node> take_node(Node* node) {
+    auto take_from = [&](std::vector<std::unique_ptr<Node>>& pool)
+        -> std::unique_ptr<Node> {
+      for (auto it = pool.begin(); it != pool.end(); ++it) {
+        if (it->get() == node) {
+          auto owned = std::move(*it);
+          pool.erase(it);
+          return owned;
+        }
+      }
+      return nullptr;
+    };
+    if (auto owned = take_from(created)) return owned;
+    if (auto owned = take_from(detached)) return owned;
+    if (node->parent() != nullptr) return node->parent()->remove_child(node);
+    return nullptr;
+  }
+
+  // Rejects cycles and parents that cannot contain children.
+  static bool can_contain(const Node* parent, const Node* child) {
+    if (parent == nullptr || child == nullptr) return false;
+    if (child->is_document()) return false;
+    if (parent->type() == NodeType::Text ||
+        parent->type() == NodeType::Comment ||
+        parent->type() == NodeType::DocumentType)
+      return false;
+    for (const Node* n = parent; n != nullptr; n = n->parent())
+      if (n == child) return false;
+    return true;
+  }
+
   bool replace_text(Node& n, const u16string& text) {
     // Retain detached element subtrees while JavaScript wrappers can exist.
     if (detached.size() + n.children().size() > 4096) return false;
@@ -134,6 +174,61 @@ struct PageScript::Impl {
       return {};
     }
     if (op == "error" && args.size() == 2) { error = args[1]; return {}; }
+    if (op == "setTitle" && args.size() == 2) {
+      Node* title = document.query_selector(u"title");
+      if (title == nullptr) {
+        Node* root = document.head_element();
+        if (root == nullptr) root = document.document_element();
+        if (root == nullptr) return {};
+        title = root->append_child(Node::make_element(u"title"));
+      }
+      if (title != nullptr) {
+        replace_text(*title, utf8_to_utf16(args[1]));
+        dirty = true;
+      }
+      return {};
+    }
+    if (op == "create" && args.size() == 2) {
+      if (created.size() >= 4096) return "0";
+      const u16string tag = utf8_to_utf16(args[1]);
+      if (tag.empty() || tag.size() > 64) return "0";
+      for (char16_t c : tag) {
+        const bool ok = (c >= u'a' && c <= u'z') || (c >= u'A' && c <= u'Z') ||
+                        (c >= u'0' && c <= u'9') || c == u'-' || c == u'_';
+        if (!ok) return "0";
+      }
+      auto element = Node::make_element(tag);
+      Node* raw = element.get();
+      created.push_back(std::move(element));
+      return handle(raw);
+    }
+    if (op == "append" || op == "insertBefore" || op == "remove") {
+      if (args.size() < 3) return "0";
+      Node* parent = lookup(args[1]);
+      Node* child = lookup(args[2]);
+      if (parent == nullptr || child == nullptr) return "0";
+      if (op == "remove") {
+        if (created.size() >= 4096) return "0";
+        auto owned = parent->remove_child(child);
+        if (!owned) return "0";
+        created.push_back(std::move(owned));
+        dirty = true;
+        return "1";
+      }
+      if (!can_contain(parent, child)) return "0";
+      auto owned = take_node(child);
+      if (!owned) return "0";
+      Node* result = nullptr;
+      if (op == "append") {
+        result = parent->append_child(std::move(owned));
+      } else {
+        Node* reference = args.size() >= 4 ? lookup(args[3]) : nullptr;
+        result = parent->insert_before(std::move(owned), reference);
+      }
+      if (result == nullptr) return "0";
+      dirty = true;
+      return "1";
+    }
     if (op == "cookie") return cookie_get ? cookie_get() : std::string{};
     if (op == "inlineAllowed")
       return script_policy && !script_policy(true, {}) ? std::string{} : "1";
@@ -150,6 +245,24 @@ struct PageScript::Impl {
     if (id <= 0 || static_cast<std::size_t>(id) >= nodes.size()) return {};
     Node& n = *const_cast<Node*>(nodes[static_cast<std::size_t>(id)]);
     if (op == "parent") return handle(n.parent());
+    if (op == "children") {
+      std::string out;
+      for (Node* child : n.element_children()) {
+        if (!out.empty()) out.push_back(',');
+        out += handle(child);
+      }
+      return out;
+    }
+    if (op == "queryAll" && args.size() == 3 && args[2].size() <= 256 * 1024) {
+      std::string out;
+      std::size_t count = 0;
+      for (Node* match : n.query_selector_all(utf8_to_utf16(args[2]))) {
+        if (count++ >= 256) break;
+        if (!out.empty()) out.push_back(',');
+        out += handle(match);
+      }
+      return out;
+    }
     if (op == "parentElement") return handle(n.parent() && n.parent()->is_element() ? n.parent() : nullptr);
     if (op == "text") return utf16_to_utf8(n.text_content());
     if (op == "formValue")

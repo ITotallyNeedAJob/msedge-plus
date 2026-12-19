@@ -277,7 +277,13 @@ and external scripts run in document order after parsing; supported external
 and same-origin HTTP(S) static module imports use that same startup broker. Promise
 jobs run after scripts, clicks and timer callbacks, so settled promises can update
 and repaint the page. This is not parser-blocking execution. External `async`
-and integrity-tagged scripts are skipped.
+and integrity-tagged scripts are skipped. The shared ES5 bindings expose a
+bounded DOM subset: `document.title` (get/set), `createElement`,
+`appendChild`/`insertBefore`/`removeChild`, `children`/`firstElementChild`,
+`classList`, `querySelectorAll`, `textContent`, attributes, form values,
+`addEventListener`/`dispatchEvent`, `element.click()` and `document.cookie`.
+Insertion rejects ancestor cycles, and removed or created nodes are retained
+in a bounded pool so handles stay valid.
 
 The same script permission exposes a small Promise-based
 `fetch(input, init)`. HTTP(S) `GET` is accepted for same-origin URLs and for

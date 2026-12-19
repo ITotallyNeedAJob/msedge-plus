@@ -3872,6 +3872,47 @@ void test_page_scripts() {
     CHECK(closed_doc->get_element_by_id(u"closed")->text_content() == u"[]");
   }
 
+  // DOM mutation bindings: title setter, createElement, insertion/removal,
+  // classList, querySelectorAll and custom event dispatch.
+  {
+    HtmlParser dom_parser;
+    auto dom_doc = dom_parser.parse(
+        u"<title>old</title><p id=out>start</p><div id=box></div>"
+        u"<script>"
+        u"document.title = 'new title';"
+        u"var span = document.createElement('span');"
+        u"span.setAttribute('id', 'made');"
+        u"span.textContent = 'hello';"
+        u"span.classList.add('a');"
+        u"span.classList.add('b');"
+        u"span.classList.toggle('a');"
+        u"document.getElementById('box').appendChild(span);"
+        u"var first = document.createElement('i');"
+        u"document.getElementById('box').insertBefore(first, span);"
+        u"var all = document.querySelectorAll('i, span');"
+        u"var fired = 0;"
+        u"span.addEventListener('custom', function () { fired = 1; });"
+        u"span.dispatchEvent('custom');"
+        u"document.getElementById('box').removeChild(first);"
+        u"first.textContent = 'detached';"
+        u"var cycle = document.getElementById('box').appendChild(document.getElementById('box'));"
+        u"document.getElementById('out').textContent ="
+        u"  document.title + '|' + all.length + '|' + fired + '|' +"
+        u"  span.classList.contains('b') + '|' + (cycle === null) + '|' + first.textContent;"
+        u"</script>");
+    PageScript dom_host(*dom_doc);
+    dom_host.run_inline_scripts();
+    CHECK(dom_doc->query_selector(u"title")->text_content() == u"new title");
+    const Node* made = dom_doc->get_element_by_id(u"made");
+    CHECK(made != nullptr && made->text_content() == u"hello");
+    CHECK(dom_doc->get_element_by_id(u"out")->text_content() ==
+          u"new title|2|1|true|true|detached");
+    const Node* dom_box = dom_doc->get_element_by_id(u"box");
+    CHECK(dom_box != nullptr && dom_box->element_children().size() == 1 &&
+          dom_box->element_children()[0] == made);
+    CHECK(dom_doc->query_selector(u"i") == nullptr);
+  }
+
   HtmlParser parser;
   auto doc = parser.parse(u"<p id=out>old</p><script>while (true) {}</script>"
                           u"<script>document.getElementById('out').textContent = 'after';</script>");

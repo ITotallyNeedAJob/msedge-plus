@@ -191,7 +191,10 @@ def main(binary, tab_test, script_tests):
                     var title = document.querySelector('title');
                     document.addEventListener('DOMContentLoaded', function () {
                       document.cookie = 'iso=1; path=/';
-                      title.textContent = 'Script ready ' + document.cookie;
+                      document.title = 'Script ready ' + document.cookie;
+                      var added = document.createElement('div');
+                      added.setAttribute('style', 'position:absolute;left:120px;top:120px;width:8px;height:8px;background:#0000aa');
+                      document.body.appendChild(added);
                       document.body.setAttribute('style', 'background:#003300;margin:0');
                     });
                     document.getElementById('go').addEventListener('click', function (e) {
