@@ -1099,6 +1099,10 @@ struct HtmlParser::Impl {
 
   bool handle_in_body(HtmlToken& token) {
     if (token.type == HtmlTokenType::Character) {
+      // HandleCharacterToken (0x1804FB550): a character token starting with
+      // U+0000 is a parse error; the NUL itself is not inserted.
+      if (!token.data.empty() && token.data[0] == 0)
+        error(u"null character");
       u16string filtered;
       filtered.reserve(token.data.size());
       for (char16_t c : token.data) {

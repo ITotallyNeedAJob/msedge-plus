@@ -2298,6 +2298,19 @@ void test_html_parser() {
     CHECK(!btn_parser.tree_errors().empty());
   }
 
+  // HandleCharacterToken (0x1804FB550) reports a leading NUL and drops it.
+  {
+    HtmlParser nul_parser;
+    u16string nul_input = u"<p>a";
+    nul_input.push_back(0);
+    nul_input += u"b";
+    auto nul_doc = nul_parser.parse(nul_input);
+    CHECK(!nul_parser.tree_errors().empty());
+    Node* nul_p = nul_doc->query_selector(u"p");
+    CHECK(nul_p != nullptr);
+    CHECK_EQ_U16(nul_p != nullptr ? nul_p->text_content() : u16string(), u"ab");
+  }
+
   // CloseUpToTargetWithScope (0x1804C13D0) records an error for an
   // out-of-scope block end tag.
   {

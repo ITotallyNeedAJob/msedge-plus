@@ -50,7 +50,7 @@ implementation they declare.
 | `lib/command_line.cpp` | SPEC-ONLY | CLI glue; no EdgeHTML function is mapped to it in this ledger. |
 | `lib/css_parser.cpp` | PARTIAL | DLL: attribute-selector value grammar and absence of Selectors 4 case flags from `HandleAttributeSelector` (`0x180437890`, §34); `:nth-*()` grammar from `CNthSelectorPart::LoadParam` (`0x1804695C0`, §35); property-name and `!important` rules from `ParseOneDeclaration`/`ParseOneValueCore` (`0x18036D7A0`/`0x18036E0F0`, §36); `:lang()` duplicate/list rules from `HandleLangPseudoSelector` (`0x1804F39E8`, §41); single-simple-selector `:not()` grammar from `HandlePseudoSelector` (`0x18034E2F0`, §65); `:hover`/`:active`/`:checked`-only rule after pseudo-elements from `HandleSimpleSelectorSequenceAfterPseudoElement` (`0x1804E05B0`, §42); `@keyframes` selector lists from `ParseKeyframeSelector` (`0x18041BDD0`, §43); pseudo-name set from `AddPseudoFromPartMap` (`0x18034E950`, §44); `:read-write`/`:read-only` matching from `CWritableSelectorPart` (`0x18084E30C`, §46); `:required`/`:optional` matching from `CSite::MatchRequiredOrOptionalSelector` (`0x1808C6030`, §48); `:valid`/`:invalid` candidate and value-missing rules from `CSite::DoValidation` (`0x180086D18`, §49) and the `pattern` constraint (§72) including its multiple-value split from `ValidatePatternConstraint` (`0x180085E40`, §73) and URL type mismatch from `ValidateTypeConstraint` (`0x1802E08A0`, §75); value extraction and minlength from `GetValueForValidation`/`GetMinLength` (`0x180085F00`/`0x180BC1D80`, §50); numeric min/max/step constraints from `ValidateNumericConstraints` (`0x1800D2900`, §51); email type mismatch from `ValidateEmail` (`0x1802E099C`, §52); `contenteditable` inheritance from `ContentEditabilityFromAttribute` (`0x180476AD4`, §53); type-selector namespace resolution from `HandleNamespaceAndElementName`/`LookupNamespaceAtomAndURI` (`0x1803700D0`/`0x180843E80`, §69); namespace-context lookup from `FindNamespaceFromPrefix` (`0x18084FD1C`, §70). Rest: portable selector/declaration/stylesheet parser layered on the RE-VERIFIED tokenizer (§9.4). |
 | `lib/dom.cpp` | PARTIAL | DLL: namespace-aware attribute name matching from `GetAttributeNode`/`GetAttributeNodeNSLegacy` (`0x1800D9554`/`0x1800D95E0`, §45); comment-skipping `textContent` from `GetTextContent` (`0x180140800`, §57) and the non-empty-only setter from `SetTextContent` (`0x180115CB0`, §58). Rest: portable DOM per the HTML specification (§9.5). |
-| `lib/html_parser.cpp` | PARTIAL | DLL: DOCTYPE classification from §33 (`CMarkupVersion` predicates at `0x1804D7E20`/`0x1804D7D98`, quirky IDs from `0x18041C460`); `<a>`/`<form>` start-tag rules from `StartAnchor`/`HandleStartForm` (`0x18018E610`/`0x18018AE60`, §37); adoption-agency inner-loop cap and foster decision from `AdoptionAgencyAlgorithm` (`0x18018E770`, §38); end-tag paths for `</br>`/`</body>`/`</html>` (`0x18031EF60`/`0x1804C66A0`/`0x18031CA90`, §39); form end-tag pop rule from `EndFormToken` (`0x18018EF50`, §60) and its template-branch parse error (§71); duplicate `html`/`body` merge errors and the nested `button` error from `MergeAttrsForHtml`/`MergeAttrsForBody`/`StartButton` (`0x180C45650`/`0x180C45590`/`0x180246EE0`, §76); out-of-scope error from `CloseUpToTargetWithScope` (`0x1804C13D0`, §62). Rest: portable HTML5 tree constructor (§9.5). |
+| `lib/html_parser.cpp` | PARTIAL | DLL: DOCTYPE classification from §33 (`CMarkupVersion` predicates at `0x1804D7E20`/`0x1804D7D98`, quirky IDs from `0x18041C460`); `<a>`/`<form>` start-tag rules from `StartAnchor`/`HandleStartForm` (`0x18018E610`/`0x18018AE60`, §37); adoption-agency inner-loop cap and foster decision from `AdoptionAgencyAlgorithm` (`0x18018E770`, §38); end-tag paths for `</br>`/`</body>`/`</html>` (`0x18031EF60`/`0x1804C66A0`/`0x18031CA90`, §39); form end-tag pop rule from `EndFormToken` (`0x18018EF50`, §60) and its template-branch parse error (§71); character-token NUL error from `HandleCharacterToken` (`0x1804FB550`, §77); duplicate `html`/`body` merge errors and the nested `button` error from `MergeAttrsForHtml`/`MergeAttrsForBody`/`StartButton` (`0x180C45650`/`0x180C45590`/`0x180246EE0`, §76); out-of-scope error from `CloseUpToTargetWithScope` (`0x1804C13D0`, §62). Rest: portable HTML5 tree constructor (§9.5). |
 | `lib/style.cpp` | PARTIAL | DLL: `var()` deferred-validation rule and custom-property registration from `ParseOneValueCore`/`ParseOneDeclaration` (`0x18036E0F0`/`0x18036D7A0`, §40); CSS-wide keyword recognition from `ParseValueFromCharactersNative` (`0x18036BBA0`, §59); legacy comma-only color function grammar from `TryConsumeColorFunction` (`0x18036A3F0`, §66). Rest: portable cascade (§9.6); consumes `CColorValue`, which is RE-VERIFIED. |
 | `lib/layout.cpp` | PARTIAL | DLL: quirks-mode body min-height from `ApplyQuirksBodyMinHeightSizing` (`0x1802E76D8`, §54). Rest: portable block/inline/table/flex/positioning layout (§9.7). |
 | `lib/render.cpp` | SPEC-ONLY | Portable software rasterizer, PNG/PPM writers (§9.8). |
@@ -2634,3 +2634,33 @@ Ported: the three missing parse errors (the merge-only-missing behavior and
 frameset-ok clearing were already implemented). Tests check that existing
 attributes win over the duplicate tag's attributes, that new ones are added,
 and that the errors are recorded.
+
+## 77. Character tokens in body (`HandleCharacterToken`)
+
+Target: `edgehtml.dll` 11.00.17763.9623 (same SHA-256 as §9). Reused database:
+`../source-material/ida/work/edgehtml.i64`. Dump:
+`../source-material/ida/work/edgehtml.chars.pseudocode.txt`.
+
+| Function | Address | Reconstruction |
+|---|---|---|
+| `CInBodyInsertionMode::HandleCharacterToken` | `0x1804FB550` | `lib/html_parser.cpp` `handle_in_body` |
+| `CAfterHeadInsertionMode::HandleCharacterToken` | `0x18052C550` | after-head whitespace handling |
+| `CBeforeHtmlInsertionMode::HandleCharacterToken` | `0x180570F70` | before-html reprocessing |
+| `CAfterBodyInsertionMode::AnythingElse` | `0x18031215C` | error after body |
+
+Recovered from the in-body handler:
+
+* A character token whose first code unit is U+0000 is a parse error (1507);
+  the NUL is not inserted.
+* Reconstruct the active formatting elements, then insert the characters.
+* The "ignore next line feed" flag drops one leading `\n` and is cleared by
+  the first character token.
+* Characters use foster parenting when the current node is table-like.
+* A non-whitespace token clears frameset-ok.
+
+Ported: the missing leading-NUL parse error (NULs were already dropped from
+the inserted text). Tests feed an explicit `u16string` containing a NUL and
+check the error and the resulting text.
+
+Not changed: the line-feed flag, foster parenting and frameset-ok already
+matched.
