@@ -1615,9 +1615,20 @@ bool matches_pseudo_class_impl(const PseudoClass& p, const Node& el) {
         writable = !el.has_attribute(u"readonly") &&
                    !el.has_attribute(u"disabled");
       } else {
-        const u16string* editable = el.get_attribute(u"contenteditable");
-        writable = editable != nullptr &&
-                   (editable->empty() || equals_ci(*editable, u"true"));
+        // ContentEditabilityFromAttribute (0x180476AD4): contenteditable is
+        // inherited from ancestors; the nearest value wins.
+        for (const Node* cur = &el; cur != nullptr; cur = cur->parent()) {
+          if (!cur->is_element()) continue;
+          const u16string* editable = cur->get_attribute(u"contenteditable");
+          if (editable == nullptr) continue;
+          if (editable->empty() || equals_ci(*editable, u"true"))
+            writable = true;
+          else if (equals_ci(*editable, u"false"))
+            writable = false;
+          else
+            continue;  // invalid value inherits
+          break;
+        }
       }
       return want_writable ? writable : !writable;
     }

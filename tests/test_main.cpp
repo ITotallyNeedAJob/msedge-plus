@@ -1792,6 +1792,19 @@ void test_css_parser() {
   CHECK(matches(u":read-only", rw4));
   CHECK(matches(u":read-write", rw5));
   CHECK(matches(u":read-only", rw6));
+  // contenteditable is inherited from ancestors
+  // (ContentEditabilityFromAttribute 0x180476AD4).
+  auto ce_doc = parse_html(
+      u"<div contenteditable=true><span id=ce1></span></div>"
+      u"<div contenteditable=false><span id=ce2></span></div>"
+      u"<div contenteditable=true>"
+      u"<span id=ce3 contenteditable=false></span></div>");
+  Node* ce1 = ce_doc->get_element_by_id(u"ce1");
+  Node* ce2 = ce_doc->get_element_by_id(u"ce2");
+  Node* ce3 = ce_doc->get_element_by_id(u"ce3");
+  CHECK(matches(u":read-write", ce1));
+  CHECK(matches(u":read-only", ce2));
+  CHECK(matches(u":read-only", ce3));
   // :required / :optional (CSite::MatchRequiredOrOptionalSelector
   // 0x1808C6030): only input, select and textarea participate.
   auto req_doc = parse_html(
