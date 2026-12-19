@@ -62,7 +62,7 @@ FormSubmission form_submission_from_action(const ContentFormAction& action) {
   submission.method = action.method;
   submission.url = action.url;
   submission.body = action.body;
-  submission.content_type = "application/x-www-form-urlencoded";
+  submission.content_type = action.content_type;
   return submission;
 }
 
@@ -145,7 +145,8 @@ BrowserTab::BrowserTab(BrowserOptions options) : options_(std::move(options)) {
 }
 
 bool BrowserTab::load(const std::string& target, const std::string& method,
-                      const std::string& body, bool force_revalidation) {
+                      const std::string& body, bool force_revalidation,
+                      const std::string& content_type) {
   error_.clear();
   const bool post = method == "POST";
   if (target.empty()) {
@@ -177,8 +178,10 @@ bool BrowserTab::load(const std::string& target, const std::string& method,
     request.method = method;
     request.body = body;
     if (post)
-      request.headers.push_back(HttpHeader{"Content-Type",
-                                           "application/x-www-form-urlencoded"});
+      request.headers.push_back(HttpHeader{
+          "Content-Type", content_type.empty()
+                              ? "application/x-www-form-urlencoded"
+                              : content_type});
     request.allow_file = local;
     request.allow_network = remote;
     request.use_cache = method == "GET";
@@ -256,7 +259,9 @@ bool BrowserTab::load(const std::string& target, const std::string& method,
 
 bool BrowserTab::submit_form(const FormSubmission& submission) {
   if (!validate_form_submission(submission, url_, &error_)) return false;
-  if (!load(submission.url, submission.method, submission.body)) return false;
+  if (!load(submission.url, submission.method, submission.body, false,
+            submission.content_type))
+    return false;
   if (!history_.empty()) history_.resize(history_index_ + 1);
   history_.push_back({url_, std::nullopt});
   history_index_ = history_.size() - 1;

@@ -21,7 +21,8 @@ struct ContentFormAction {
   std::uint32_t left, top, right, bottom;  // submit control, document pixels
   std::string method;  // uppercase GET or POST
   std::string url;     // final GET URL or POST action URL
-  std::string body;    // URL-encoded body for POST; empty for GET
+  std::string body;    // encoded body for POST; empty for GET
+  std::string content_type = "application/x-www-form-urlencoded";
 };
 
 struct ContentAnchor {

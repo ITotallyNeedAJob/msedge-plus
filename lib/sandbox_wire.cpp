@@ -61,6 +61,16 @@ struct Reader {
     remaining.remove_prefix(size);
     return true;
   }
+
+  // Request bodies may legitimately contain CR/LF (multipart, text/plain);
+  // callers validate them structurally with valid_form_content_type.
+  bool raw_string(std::string& result, std::size_t limit) {
+    std::uint32_t size;
+    if (!u32(size) || size > limit || size > remaining.size()) return false;
+    result.assign(remaining.substr(0, size));
+    remaining.remove_prefix(size);
+    return true;
+  }
 };
 
 }  // namespace
@@ -68,16 +78,21 @@ struct Reader {
 std::string encode_form_submission(const edgehtml::FormSubmission& submission) {
   if (!submission.valid ||
       (submission.method != "GET" && submission.method != "POST") ||
-      submission.content_type != "application/x-www-form-urlencoded" ||
       submission.url.empty() || submission.url.size() > kUrlMax ||
+      submission.content_type.empty() || submission.content_type.size() > 128 ||
       submission.body.size() > edgehtml::kFormBodyMax ||
-      !clean_utf8(submission.url) || !clean_utf8(submission.body) ||
-      (submission.method == "GET" && !submission.body.empty()) ||
-      (submission.method == "POST" && !edgehtml::valid_form_urlencoded(submission.body)))
+      !clean_utf8(submission.url) ||
+      !clean_utf8(submission.content_type) ||
+      (submission.method == "GET" &&
+       (!submission.body.empty() ||
+        submission.content_type != "application/x-www-form-urlencoded")) ||
+      !edgehtml::valid_form_content_type(submission.content_type,
+                                         submission.body))
     return {};
   std::string out;
   put_string(out, submission.method);
   put_string(out, submission.url);
+  put_string(out, submission.content_type);
   put_string(out, submission.body);
   return out.size() <= kMetadataMax ? out : std::string{};
 }
@@ -87,13 +102,17 @@ bool decode_form_submission(std::string_view bytes, edgehtml::FormSubmission& su
   Reader r{bytes};
   edgehtml::FormSubmission decoded;
   if (!r.string(decoded.method, 16) || !r.string(decoded.url, kUrlMax) ||
-      !r.string(decoded.body, edgehtml::kFormBodyMax) || !r.remaining.empty()) return false;
+      !r.string(decoded.content_type, 128) ||
+      !r.raw_string(decoded.body, edgehtml::kFormBodyMax) ||
+      !r.remaining.empty()) return false;
   if ((decoded.method != "GET" && decoded.method != "POST") || decoded.url.empty() ||
-      (decoded.method == "GET" && !decoded.body.empty()) ||
-      (decoded.method == "POST" && !edgehtml::valid_form_urlencoded(decoded.body))) return false;
+      !clean_utf8(decoded.content_type) ||
+      (decoded.method == "GET" &&
+       (!decoded.body.empty() ||
+        decoded.content_type != "application/x-www-form-urlencoded")) ||
+      !edgehtml::valid_form_content_type(decoded.content_type, decoded.body)) return false;
   for (unsigned char c : decoded.url)
     if (c <= 0x20 || c == 0x7f || c == '\\') return false;
-  decoded.content_type = "application/x-www-form-urlencoded";
   decoded.valid = true;
   submission = std::move(decoded);
   return true;
@@ -119,21 +138,29 @@ std::string encode_frame(const edgehtml::ContentFrame& frame) {
   for (const auto& form : frame.forms) {
     if (form_count >= kFormActionMax ||
         out.size() + links.size() + forms.size() + 32 + form.method.size() +
-            form.url.size() + form.body.size() > kMetadataMax) break;
+            form.url.size() + form.body.size() + form.content_type.size() >
+            kMetadataMax) break;
     if ((form.method != "GET" && form.method != "POST") || form.url.empty() ||
         form.url.size() > kUrlMax || form.body.size() > edgehtml::kFormBodyMax ||
-        !clean_utf8(form.url) || !clean_utf8(form.body) ||
+        form.content_type.empty() || form.content_type.size() > 128 ||
+        !clean_utf8(form.url) ||
+        !clean_utf8(form.content_type) ||
         form.left >= form.right || form.top >= form.bottom ||
         form.right > frame.width || form.bottom > frame.height) continue;
     bool clean_url = true;
     for (unsigned char c : form.url)
       if (c <= 0x20 || c == 0x7f || c == '\\') { clean_url = false; break; }
-    if (!clean_url || (form.method == "GET" && !form.body.empty()) ||
-        (form.method == "POST" && !edgehtml::valid_form_urlencoded(form.body))) continue;
+    if (!clean_url ||
+        (form.method == "GET" &&
+         (!form.body.empty() ||
+          form.content_type != "application/x-www-form-urlencoded")) ||
+        !edgehtml::valid_form_content_type(form.content_type, form.body))
+      continue;
     ++form_count;
     put_u32(forms, form.left); put_u32(forms, form.top);
     put_u32(forms, form.right); put_u32(forms, form.bottom);
-    put_string(forms, form.method); put_string(forms, form.url); put_string(forms, form.body);
+    put_string(forms, form.method); put_string(forms, form.url);
+    put_string(forms, form.content_type); put_string(forms, form.body);
   }
   for (const auto& anchor : frame.anchors) {
     if (anchor_count >= kAnchorMax || out.size() + links.size() + forms.size() + anchors.size() +
@@ -175,10 +202,14 @@ bool decode_frame(std::string_view bytes, edgehtml::ContentFrame& frame) {
     if (!r.u32(form.left) || !r.u32(form.top) || !r.u32(form.right) || !r.u32(form.bottom) ||
         form.left >= form.right || form.top >= form.bottom || form.right > decoded.width ||
         form.bottom > decoded.height || !r.string(form.method, 16) ||
-        !r.string(form.url, kUrlMax) || !r.string(form.body, edgehtml::kFormBodyMax)) return false;
+        !r.string(form.url, kUrlMax) || !r.string(form.content_type, 128) ||
+        !r.raw_string(form.body, edgehtml::kFormBodyMax)) return false;
     if ((form.method != "GET" && form.method != "POST") || form.url.empty() ||
-        (form.method == "GET" && !form.body.empty()) ||
-        (form.method == "POST" && !edgehtml::valid_form_urlencoded(form.body))) return false;
+        !clean_utf8(form.content_type) ||
+        (form.method == "GET" &&
+         (!form.body.empty() ||
+          form.content_type != "application/x-www-form-urlencoded")) ||
+        !edgehtml::valid_form_content_type(form.content_type, form.body)) return false;
     bool clean_url = true;
     for (unsigned char c : form.url)
       if (c <= 0x20 || c == 0x7f || c == '\\') { clean_url = false; break; }

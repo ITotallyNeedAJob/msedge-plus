@@ -143,7 +143,8 @@ struct HitRegions {
         std::ceil(box.bottom()), 0.0f, static_cast<float>(frame.height)));
     if (left >= right || top >= bottom) return;
     frame.forms.push_back({left, top, right, bottom, submission.method,
-                           submission.url, submission.body});
+                           submission.url, submission.body,
+                           submission.content_type});
   }
 
   void collect_node(const edgehtml::Node* node, const edgehtml::Rect& bounds,

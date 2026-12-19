@@ -43,8 +43,10 @@ AppX package `Microsoft.MicrosoftEdge_8wekyb3d8bbwe`), with the open-source
   browser security model. Remote scripts are off by default; a per-origin opt-in
   can run limited scripts/modules, a bounded same-origin GET `fetch` subset,
   and form-submission clicks in a separate interpreter. HTML forms support
-  bounded same-origin URL-encoded GET/POST navigation, but not multipart/text
-  bodies, file uploads, or programmatic submission. Browser session cookies are
+  bounded same-origin GET/POST navigation encoded as
+  `application/x-www-form-urlencoded`, `multipart/form-data` or `text/plain`
+  (GET always uses URL encoding), but not file uploads or programmatic
+  submission. Browser session cookies are
   bounded and in memory, shared by desktop tabs, and sent on top-level/form
   HTTP(S) requests (including per-hop redirects); there is no `document.cookie`
   API, disk persistence, SameSite model, public-suffix list, or third-party
@@ -288,15 +290,15 @@ experimental mode for pages you trust. The local trusted-file runtime remains
 ChakraCore and still runs only inline scripts.
 
 Clicking a submit button in an opted-in isolated page also submits its form
-through native browser navigation. The helper recomputes the URL-encoded
+through native browser navigation. The helper recomputes the encoded
 submission after click handlers run, so scripted control changes are included
 and `preventDefault()` cancels submission. The parent accepts a fresh bounded
 form record only during that click exchange, validates the final same-origin
-GET/POST URL and body, and navigates through the same document loader as the
-address bar. Cross-origin targets, credentials, multipart/text bodies, file
-uploads, oversized forms and `dialog` methods are rejected; `fetch` remains
-GET-only and does not gain POST support. Static isolated pages use the same
-validated form rectangles without scripts.
+GET/POST URL, content type and body, and navigates through the same document
+loader as the address bar. Cross-origin targets, credentials, file uploads,
+oversized forms and `dialog` methods are rejected; `fetch` remains GET-only and
+does not gain POST support. Static isolated pages use the same validated form
+rectangles without scripts.
 
 ## Fonts
 

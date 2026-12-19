@@ -179,15 +179,23 @@ void form_static_tab(const std::string& url) {
           start->height >= 128,
           "isolated static form page did not render");
   tab.click(10, 16, start->frame_revision);
+  const auto multi = update(tab);
+  require(multi->title == "Multipart OK" &&
+          multi->url.find("/sub/form-multipart") != std::string::npos,
+          ("static isolated multipart form did not submit a valid body (title=" +
+           multi->title + " url=" + multi->url + " status=" + multi->status + ")").c_str());
+  tab.back();
+  const auto back0 = update(tab);
+  require(back0->title == "Form isolated", "Back from multipart result failed");
+  tab.click(10, 48, back0->frame_revision);
   const auto got = update(tab);
   require(got->title == "Form got" &&
-          got->url.find("/sub/form-result?q=hello+world&c=1") != std::string::npos &&
-          got->url.find("hello+world&c=1") != std::string::npos,
+          got->url.find("/sub/form-result?q=hello+world&c=1") != std::string::npos,
           "static isolated GET form did not navigate with encoded controls");
   tab.back();
   const auto back1 = update(tab);
   require(back1->title == "Form isolated", "Back from GET form result failed");
-  tab.click(10, 48, back1->frame_revision);
+  tab.click(10, 80, back1->frame_revision);
   const auto posted = update(tab);
   require(posted->title == "Form posted" &&
           posted->url.find("/sub/form-post") != std::string::npos,
@@ -195,16 +203,12 @@ void form_static_tab(const std::string& url) {
   tab.back();
   const auto back2 = update(tab);
   require(back2->title == "Form isolated", "Back from POST form result failed");
-  tab.click(10, 80, back2->frame_revision);
+  tab.click(10, 112, back2->frame_revision);
   const auto bad = update(tab);
   require(bad->url == back2->url && bad->status.find("Cross-origin") != std::string::npos,
           "static isolated cross-origin form was not rejected");
-  tab.click(10, 112, back2->frame_revision);
-  const auto multi = update(tab);
-  require(multi->url == back2->url,
-          "static isolated multipart form unexpectedly navigated");
-  std::cout << "Static isolated forms: same-origin GET/POST encoding, Back navigation, "
-               "and cross-origin/multipart rejection passed.\n";
+  std::cout << "Static isolated forms: same-origin multipart/GET/POST encoding, Back "
+               "navigation, and cross-origin rejection passed.\n";
 }
 
 void form_script_tab(const std::string& url) {

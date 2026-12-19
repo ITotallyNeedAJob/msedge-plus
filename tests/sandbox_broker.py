@@ -284,6 +284,9 @@ def main(binary, tab_test, script_tests):
                     form{{margin:0;padding:0}}
                     button{{display:block;height:32px;width:160px;margin:0;padding:0;border:0}}
                     input{{display:none}}</style>
+                    <form action=/sub/form-multipart method=post enctype='multipart/form-data'>
+                      <input type=hidden name=m value=1>
+                      <button>MultiForm</button></form>
                     <form action=/sub/form-result method=get>
                       <input type=hidden name=q value='hello world'>
                       <input type=hidden name=c value=1>
@@ -294,16 +297,21 @@ def main(binary, tab_test, script_tests):
                       <button>PostForm</button></form>
                     <form action='{a_url}/steal' method=post>
                       <input type=hidden name=secret value=1>
-                      <button>BadForm</button></form>
-                    <form action=/sub/form-post method=post enctype='multipart/form-data'>
-                      <input type=hidden name=m value=1>
-                      <button>MultiForm</button></form>""".encode()
+                      <button>BadForm</button></form>""".encode()
             elif side == "B" and self.path.startswith("/sub/form-result"):
                 media = "text/html; charset=utf-8"
                 payload = b"<title>Form got</title><p id=done>Got</p>"
             elif side == "B" and self.path == "/sub/form-post":
                 media = "text/html; charset=utf-8"
                 payload = b"<title>Form posted</title><p id=done>Posted</p>"
+            elif side == "B" and self.path == "/sub/form-multipart":
+                ctype = self.headers.get("Content-Type", "")
+                text = request_body.decode("utf-8", "replace")
+                good = (ctype.startswith("multipart/form-data; boundary=") and
+                        'Content-Disposition: form-data; name="m"' in text and
+                        "\r\n\r\n1\r\n" in text)
+                media = "text/html; charset=utf-8"
+                payload = f"<title>{'Multipart OK' if good else 'Multipart BAD'}</title>".encode()
             elif side == "B" and self.path == "/sub/form-script":
                 media = "text/html; charset=utf-8"
                 payload = f"""<title>Form script</title>
@@ -430,12 +438,17 @@ def main(binary, tab_test, script_tests):
             subprocess.run([tab_test, b_url + "/sub/form-start", "--forms-static"],
                            check=True, timeout=20)
             assert seen == [("B", "/sub/form-start"),
+                            ("B", "/sub/form-multipart"),
+                            ("B", "/sub/form-start"),
                             ("B", "/sub/form-result?q=hello+world&c=1"),
                             ("B", "/sub/form-start"), ("B", "/sub/form-post"),
                             ("B", "/sub/form-start")], seen
-            assert posts == [("/sub/form-post", "n=one&u=caf%C3%A9")], posts
-            print("Static isolated forms submitted bounded same-origin GET/POST data and "
-                  "rejected cross-origin and multipart submissions.", flush=True)
+            assert [path for path, _ in posts] == ["/sub/form-multipart",
+                                                   "/sub/form-post"], posts
+            assert posts[0][1].startswith("--") and 'name="m"' in posts[0][1]
+            assert posts[1][1] == "n=one&u=caf%C3%A9", posts[1]
+            print("Static isolated forms submitted bounded same-origin multipart/GET/POST "
+                  "data and rejected cross-origin submissions.", flush=True)
             seen.clear()
             posts.clear()
             subprocess.run([tab_test, b_url, "--cookies", a_url], check=True, timeout=30)

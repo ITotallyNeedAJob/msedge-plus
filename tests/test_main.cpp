@@ -2970,15 +2970,66 @@ void test_form_submission() {
         error.find("Cross-origin") != std::string::npos);
   Node* multipart = doc->get_element_by_id(u"multipart");
   auto multi = build_form_submission(*doc, *multipart, nullptr, document_url);
-  CHECK(!multi.valid && multi.error.find("Unsupported form enctype") != std::string::npos);
+  CHECK(multi.valid && multi.method == "POST" &&
+        multi.url == "https://example.test/upload");
+  const std::string multipart_prefix = "multipart/form-data; boundary=";
+  CHECK(multi.content_type.rfind(multipart_prefix, 0) == 0);
+  const std::string boundary = multi.content_type.substr(multipart_prefix.size());
+  CHECK(!boundary.empty());
+  CHECK(multi.body.find("--" + boundary +
+                        "\r\nContent-Disposition: form-data; name=\"x\"\r\n\r\n1\r\n") !=
+        std::string::npos);
+  const std::string closing = "--" + boundary + "--\r\n";
+  CHECK(multi.body.size() >= closing.size() &&
+        multi.body.compare(multi.body.size() - closing.size(), closing.size(),
+                           closing) == 0);
+  CHECK(validate_form_submission(multi, document_url));
+  const std::string multipart_wire = sandbox_wire::encode_form_submission(multi);
+  CHECK(!multipart_wire.empty());
+  FormSubmission multipart_decoded;
+  CHECK(sandbox_wire::decode_form_submission(multipart_wire, multipart_decoded));
+  CHECK(multipart_decoded.content_type == multi.content_type &&
+        multipart_decoded.body == multi.body);
+  {
+    // Full isolated-helper chain for a multipart form on a loopback origin.
+    auto loop_doc = parser.parse(
+        u"<form id=f action=/sub/form-multipart method=post enctype=multipart/form-data>"
+        u"<input name=m value=1><button id=mb>Go</button></form>");
+    const std::string loop_url = "http://127.0.0.1:8080/sub/form-start";
+    auto loop_sub = build_form_submission(
+        *loop_doc, *loop_doc->get_element_by_id(u"f"),
+        loop_doc->get_element_by_id(u"mb"), loop_url);
+    CHECK(loop_sub.valid);
+    CHECK(validate_form_submission(loop_sub, loop_url, &error));
+    const std::string packet = sandbox_wire::encode_form_submission(loop_sub);
+    CHECK(!packet.empty());
+    FormSubmission round_trip;
+    CHECK(sandbox_wire::decode_form_submission(packet, round_trip));
+    CHECK(validate_form_submission(round_trip, loop_url, &error));
+  }
   multipart->set_attribute(u"enctype", u"text/plain");
-  CHECK(!build_form_submission(*doc, *multipart, nullptr, document_url).valid);
+  auto plain = build_form_submission(*doc, *multipart, nullptr, document_url);
+  CHECK(plain.valid && plain.content_type == "text/plain" &&
+        plain.body == "x=1\r\n");
+  CHECK(validate_form_submission(plain, document_url));
+  // GET always serializes URL-encoded entries, whatever the enctype.
+  multipart->set_attribute(u"method", u"get");
+  auto multi_get = build_form_submission(*doc, *multipart, nullptr, document_url);
+  CHECK(multi_get.valid &&
+        multi_get.url == "https://example.test/upload?x=1" &&
+        multi_get.content_type == "application/x-www-form-urlencoded");
   multipart->set_attribute(u"method", u"dialog");
   multipart->set_attribute(u"enctype", u"application/x-www-form-urlencoded");
   CHECK(!build_form_submission(*doc, *multipart, nullptr, document_url).valid);
 
   FormSubmission invalid = post;
-  invalid.content_type = "text/plain";
+  invalid.content_type = "application/json";
+  CHECK(!validate_form_submission(invalid, document_url, &error));
+  invalid = multi;
+  invalid.content_type = "multipart/form-data; boundary=wrong";
+  CHECK(!validate_form_submission(invalid, document_url, &error));
+  invalid = plain;
+  invalid.content_type = "text/plain\r\nX-Evil: 1";
   CHECK(!validate_form_submission(invalid, document_url, &error));
   invalid = post;
   invalid.url = "https://user@example.test/submit";
@@ -3068,7 +3119,10 @@ void test_form_submission() {
   CHECK(tab.error().find("Cross-origin") != std::string::npos);
   auto* multi_button = tab.document()->get_element_by_id(u"multi");
   CHECK(multi_button && tab.frame().layout_root && click_box(tab, *tab.frame().layout_root, *multi_button));
-  CHECK(seen.size() == requests_before_bad && tab.error().find("enctype") != std::string::npos);
+  CHECK(seen.size() == requests_before_bad + 1);
+  CHECK(seen.back().method == "POST" &&
+        seen.back().content_type.rfind("multipart/form-data; boundary=", 0) == 0);
+  CHECK(!seen.back().body.empty() && seen.back().body.rfind("--", 0) == 0);
 
 #ifdef EDGEHTML_HAVE_CHAKRA
   auto script_doc = parser.parse(

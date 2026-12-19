@@ -64,4 +64,10 @@ bool validate_form_submission(const FormSubmission& submission,
 
 bool valid_form_urlencoded(std::string_view body);
 
+// Checks a Content-Type header value against its bounded form body:
+// application/x-www-form-urlencoded (strict), text/plain (bounded), or
+// multipart/form-data with a valid boundary and delimiter structure.
+bool valid_form_content_type(std::string_view content_type,
+                             std::string_view body);
+
 }  // namespace edgehtml

@@ -1245,3 +1245,27 @@ Tests cover bracket-name storage, area-matrix parsing, named start/end
 placement, `grid-area` naming, rendered area rectangles spanning multiple
 columns/rows, named-line track selection, and a Bubblewrap broker page that
 places a cell through a named line.
+
+## 28. Multipart/form-data and text/plain form encodings
+
+No new DLL behavior is claimed for this milestone. Successful controls are now
+collected first and serialized per enctype: URL-encoded (as before),
+`multipart/form-data` with a deterministic, collision-checked boundary and
+CR/LF/quote-escaped field names, or `text/plain` (`name=value\r\n`). GET
+submissions always use URL encoding. The collected UTF-8 payload is bounded
+before serialization, and the final body by the existing 128 KiB limit.
+
+Untrusted submissions from isolated helpers are validated before navigation:
+the content type must be exactly `application/x-www-form-urlencoded`,
+`text/plain`, or `multipart/form-data` with a 1-70 character RFC 2046 boundary;
+multipart bodies must start and end with the declared delimiters and contain
+bounded, header-terminated parts. CR/LF are no longer rejected inside request
+bodies on the sandbox wire (they are required by multipart), while URLs and
+content types keep the strict control-byte check. `ContentFormAction` now
+carries the content type so static isolated form rectangles preserve it, and
+`BrowserTab::load` sends it as the POST `Content-Type`.
+
+Tests cover longhand/shorthand enctype handling, multipart boundary and part
+structure, text/plain serialization, GET forcing URL encoding, wire
+round-trips, rejection of mismatched boundaries and header-injection content
+types, and a Bubblewrap broker page that receives a multipart POST body.
