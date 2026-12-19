@@ -48,7 +48,7 @@ implementation they declare.
 | `lib/font.cpp` | PARTIAL | DLL: `CDXRenderTarget::SnapGlyphRunBaseline` (`0x1800626a0`) identity-transform case, §13. Rest: portable 5x7 bitmap font and metrics. |
 | `lib/system_fonts.cpp` | SPEC-ONLY | Linux Fontconfig/HarfBuzz/FreeType backends; §13 states no DirectWrite or Uniscribe internals were reconstructed. |
 | `lib/command_line.cpp` | SPEC-ONLY | CLI glue; no EdgeHTML function is mapped to it in this ledger. |
-| `lib/css_parser.cpp` | SPEC-ONLY | Portable selector/declaration/stylesheet parser layered on the RE-VERIFIED tokenizer (§9.4); no EdgeHTML function ported. |
+| `lib/css_parser.cpp` | PARTIAL | DLL: attribute-selector value grammar and absence of Selectors 4 case flags from `HandleAttributeSelector` (`0x180437890`, §34). Rest: portable selector/declaration/stylesheet parser layered on the RE-VERIFIED tokenizer (§9.4). |
 | `lib/dom.cpp` | SPEC-ONLY | Portable DOM per the HTML specification (§9.5). |
 | `lib/html_parser.cpp` | PARTIAL | DLL: DOCTYPE classification from §33 (`CMarkupVersion` predicates at `0x1804D7E20`/`0x1804D7D98`, quirky IDs from `0x18041C460`). Rest: portable HTML5 tree constructor (§9.5). |
 | `lib/style.cpp` | SPEC-ONLY | Portable cascade (§9.6); consumes `CColorValue`, which is RE-VERIFIED. |
@@ -1480,3 +1480,27 @@ doctypes, almost-standards with and without a system identifier, the 54-prefix
 list, the 19-character minimum, the equality list, the IBM system identifier,
 and the divergence where EdgeHTML accepts arbitrary text containing
 `DTD HTML 4.` as standards.
+
+## 34. CSS selector parsing constraints (`CssSelectorParser`)
+
+Target: `edgehtml.dll` 11.00.17763.9623 (same SHA-256 as §9). Reused database:
+`../source-material/ida/work/edgehtml.i64`. Pseudocode dump:
+`../source-material/ida/work/edgehtml.css-selectors.pseudocode.txt`.
+
+| Function | Address | Observation |
+|---|---|---|
+| `CssSelectorParser::HandleAttributeSelector` | `0x180437890` | after the attribute name and operator, the value token must be a string (`23`) or identifier (`1`); after the value only whitespace may precede `]`. There is no `i`/`s` case flag. Namespace prefixes go through `GetNamespaceAndLocalName` / `LookupNamespaceAtomAndURI`. `[id=value]` is folded into the selector id via `SetIdOnSelector`. |
+| `CssSelectorParser::HandlePseudoSelector` | `0x18034E2F0` | dumped for reference; not yet compared in detail. |
+| `CssSelectorParser::HandleNthPseudoSelector` | `0x180469468` | accumulates only number, identifier (only directly after a number), `+`/`-`, dimension and whitespace tokens, then calls `CNthSelectorPart::LoadParam` on the text; `of S` cannot be expressed. |
+| `CssSelectorParser::HandleLangPseudoSelector` | `0x1804F39E8` | dumped for reference; not yet compared in detail. |
+| `CssSelectorParser::HandleSimpleSelectorSequenceAfterPseudoElement` | `0x1804E05B0` | dumped for reference; not yet compared in detail. |
+| `CssParser::ParseKeyframeSelector` | `0x18041BDD0` | dumped for reference; not yet compared in detail. |
+
+Ported this pass: `lib/css_parser.cpp:parse_attribute_selector` now accepts only a
+string or identifier value and rejects `[attr=value i]` / `[attr=value s]`.
+`MSEdge+` previously accepted numbers, dimensions, percentages and hashes as
+values and the Selectors 4 case flags, none of which EdgeHTML 1809 parses.
+
+Not yet ported: namespace-qualified attribute selectors (`[ns|attr]`,
+`[*|attr]`, `[|attr]`) are handled by EdgeHTML but `AttributeSelector` has no
+namespace field in `MSEdge+`.

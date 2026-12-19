@@ -1428,7 +1428,7 @@ void test_css_parser() {
   // ---- Selector parsing ----
   SelectorList list;
   CHECK(parse_selector_list(
-      u"div > p.note#intro[data-x^=\"foo\" i]:not(.hidden)::before, a:hover",
+      u"div > p.note#intro[data-x^=\"foo\"]:not(.hidden)::before, a:hover",
       &list));
   CHECK(list.selectors.size() == 2);
   const ComplexSelector& first = list.selectors[0];
@@ -1445,7 +1445,7 @@ void test_css_parser() {
   CHECK_EQ_U16(comp.attributes[0].name, u"data-x");
   CHECK(comp.attributes[0].op == AttributeOperator::Prefix);
   CHECK_EQ_U16(comp.attributes[0].value, u"foo");
-  CHECK(comp.attributes[0].case_insensitive);
+  CHECK(!comp.attributes[0].case_insensitive);
   CHECK(comp.pseudo_classes.size() == 1);
   CHECK(comp.pseudo_classes[0].kind == PseudoClassKind::Not);
   CHECK(comp.pseudo_classes[0].selectors &&
@@ -1454,10 +1454,21 @@ void test_css_parser() {
   CHECK(first.has_pseudo_element());
   CHECK(first.specificity() == (Specificity{1, 3, 3}));
   CHECK_EQ_U16(first.to_string(),
-               u"div > p#intro.note[data-x^=\"foo\" i]:not(.hidden)::before");
+               u"div > p#intro.note[data-x^=\"foo\"]:not(.hidden)::before");
   CHECK(list.selectors[1].specificity() == (Specificity{0, 1, 1}));
   CHECK(list.selectors[1].parts[0].compound.pseudo_classes[0].kind ==
         PseudoClassKind::Hover);
+
+  // EdgeHTML attribute-value grammar (HandleAttributeSelector 0x180437890):
+  // only a string or identifier, and no i/s case flag.
+  SelectorList edge_attrs;
+  CHECK(parse_selector_list(u"[a=b]", &edge_attrs));
+  CHECK(parse_selector_list(u"[a=\"b\"]", &edge_attrs));
+  CHECK(!parse_selector_list(u"[a=b i]", &edge_attrs));
+  CHECK(!parse_selector_list(u"[a=b s]", &edge_attrs));
+  CHECK(!parse_selector_list(u"[a=123]", &edge_attrs));
+  CHECK(!parse_selector_list(u"[a=#x]", &edge_attrs));
+  CHECK(!parse_selector_list(u"[a=1px]", &edge_attrs));
 
   // Combinators: descendant, child, adjacent and general sibling.
   ComplexSelector sel;
@@ -1685,7 +1696,8 @@ void test_css_parser() {
   CHECK(matches(u"a[lang|=en]", link_p));
   CHECK(matches(u"a[data~=bar]", link_p));
   CHECK(matches(u"a[data=\"foo bar\"]", link_p));
-  CHECK(matches(u"a[data=\"FOO BAR\" i]", link_p));
+  // EdgeHTML 1809 has no Selectors 4 case flag, so "i" makes it invalid.
+  CHECK(!matches(u"a[data=\"FOO BAR\" i]", link_p));
   CHECK(!matches(u"a[data=\"FOO BAR\"]", link_p));
   CHECK(matches(u"a[DATA]", link_p));
   CHECK(matches(u"a:lang(en)", link_p));

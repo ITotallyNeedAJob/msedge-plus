@@ -247,26 +247,14 @@ bool parse_attribute_selector(TokenCursor& c, AttributeSelector* out) {
   c.skip_ws();
   if (c.at_end()) return false;
   const CssToken& v = c.peek();
-  if (v.type != CssTokenType::String && v.type != CssTokenType::Ident &&
-      v.type != CssTokenType::Number && v.type != CssTokenType::Dimension &&
-      v.type != CssTokenType::Percentage && v.type != CssTokenType::Hash &&
-      v.type != CssTokenType::HashId) {
+  // EdgeHTML's CssSelectorParser::HandleAttributeSelector (0x180437890)
+  // only accepts a string or identifier value, and has no Selectors 4
+  // case-sensitivity flag.
+  if (v.type != CssTokenType::String && v.type != CssTokenType::Ident)
     return false;
-  }
   out->value = token_value_text(v);
   ++c.pos;
   c.skip_ws();
-  if (!c.at_end() && c.peek().type == CssTokenType::Ident) {
-    if (equals_ci(c.peek().string, u"i")) {
-      out->case_insensitive = true;
-      ++c.pos;
-      c.skip_ws();
-    } else if (equals_ci(c.peek().string, u"s")) {
-      out->case_insensitive = false;
-      ++c.pos;
-      c.skip_ws();
-    }
-  }
   if (c.at_end() || c.peek().type != CssTokenType::RBracket) return false;
   ++c.pos;
   return true;
