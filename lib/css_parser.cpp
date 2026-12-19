@@ -260,6 +260,17 @@ bool parse_attribute_selector(TokenCursor& c, AttributeSelector* out) {
   return true;
 }
 
+// EdgeHTML 1809's pseudo map (off_1812B1760, 63 entries, extracted from the
+// DLL) plus the explicit handlers contain no :is/:where/:has/:matches/:any/
+// :-webkit-any/:focus-within/:focus-visible/:any-link. Unknown pseudo-classes
+// make the selector invalid in the original parser.
+bool is_unrecognized_by_edgehtml(u16string_view name) {
+  return name == u"is" || name == u"where" || name == u"has" ||
+         name == u"matches" || name == u"any" || name == u"-webkit-any" ||
+         name == u"focus-within" || name == u"focus-visible" ||
+         name == u"any-link";
+}
+
 bool parse_pseudo(TokenCursor& c, CompoundSelector* out) {
   // Current token is ':'.
   ++c.pos;
@@ -289,6 +300,7 @@ bool parse_pseudo(TokenCursor& c, CompoundSelector* out) {
       out->pseudo_element = name;
       return true;
     }
+    if (is_unrecognized_by_edgehtml(name)) return false;
     PseudoClass p;
     p.name = name;
     p.kind = pseudo_kind_from_name(name);
@@ -304,6 +316,7 @@ bool parse_pseudo(TokenCursor& c, CompoundSelector* out) {
   }
   if (t.type == CssTokenType::Function) {
     u16string name = ascii_lower(t.string);
+    if (is_unrecognized_by_edgehtml(name)) return false;
     std::vector<CssToken> args;
     if (!collect_function_args(c, &args)) return false;
     PseudoClass p;

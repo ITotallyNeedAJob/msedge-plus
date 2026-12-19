@@ -48,7 +48,7 @@ implementation they declare.
 | `lib/font.cpp` | PARTIAL | DLL: `CDXRenderTarget::SnapGlyphRunBaseline` (`0x1800626a0`) identity-transform case, §13. Rest: portable 5x7 bitmap font and metrics. |
 | `lib/system_fonts.cpp` | SPEC-ONLY | Linux Fontconfig/HarfBuzz/FreeType backends; §13 states no DirectWrite or Uniscribe internals were reconstructed. |
 | `lib/command_line.cpp` | SPEC-ONLY | CLI glue; no EdgeHTML function is mapped to it in this ledger. |
-| `lib/css_parser.cpp` | PARTIAL | DLL: attribute-selector value grammar and absence of Selectors 4 case flags from `HandleAttributeSelector` (`0x180437890`, §34); `:nth-*()` grammar from `CNthSelectorPart::LoadParam` (`0x1804695C0`, §35); property-name and `!important` rules from `ParseOneDeclaration`/`ParseOneValueCore` (`0x18036D7A0`/`0x18036E0F0`, §36); `:lang()` duplicate/list rules from `HandleLangPseudoSelector` (`0x1804F39E8`, §41); `:hover`/`:active`/`:checked`-only rule after pseudo-elements from `HandleSimpleSelectorSequenceAfterPseudoElement` (`0x1804E05B0`, §42); `@keyframes` selector lists from `ParseKeyframeSelector` (`0x18041BDD0`, §43). Rest: portable selector/declaration/stylesheet parser layered on the RE-VERIFIED tokenizer (§9.4). |
+| `lib/css_parser.cpp` | PARTIAL | DLL: attribute-selector value grammar and absence of Selectors 4 case flags from `HandleAttributeSelector` (`0x180437890`, §34); `:nth-*()` grammar from `CNthSelectorPart::LoadParam` (`0x1804695C0`, §35); property-name and `!important` rules from `ParseOneDeclaration`/`ParseOneValueCore` (`0x18036D7A0`/`0x18036E0F0`, §36); `:lang()` duplicate/list rules from `HandleLangPseudoSelector` (`0x1804F39E8`, §41); `:hover`/`:active`/`:checked`-only rule after pseudo-elements from `HandleSimpleSelectorSequenceAfterPseudoElement` (`0x1804E05B0`, §42); `@keyframes` selector lists from `ParseKeyframeSelector` (`0x18041BDD0`, §43); pseudo-name set from `AddPseudoFromPartMap` (`0x18034E950`, §44). Rest: portable selector/declaration/stylesheet parser layered on the RE-VERIFIED tokenizer (§9.4). |
 | `lib/dom.cpp` | SPEC-ONLY | Portable DOM per the HTML specification (§9.5). |
 | `lib/html_parser.cpp` | PARTIAL | DLL: DOCTYPE classification from §33 (`CMarkupVersion` predicates at `0x1804D7E20`/`0x1804D7D98`, quirky IDs from `0x18041C460`); `<a>`/`<form>` start-tag rules from `StartAnchor`/`HandleStartForm` (`0x18018E610`/`0x18018AE60`, §37); adoption-agency inner-loop cap and foster decision from `AdoptionAgencyAlgorithm` (`0x18018E770`, §38); end-tag paths for `</br>`/`</body>`/`</html>` (`0x18031EF60`/`0x1804C66A0`/`0x18031CA90`, §39). Rest: portable HTML5 tree constructor (§9.5). |
 | `lib/style.cpp` | PARTIAL | DLL: `var()` deferred-validation rule and custom-property registration from `ParseOneValueCore`/`ParseOneDeclaration` (`0x18036E0F0`/`0x18036D7A0`, §40). Rest: portable cascade (§9.6); consumes `CColorValue`, which is RE-VERIFIED. |
@@ -1764,3 +1764,42 @@ becomes `1.5`).
 
 Tests: from/to/percentage/negative parsing, declaration capture, and rejection
 of a trailing comma, a plain number and an unknown keyword.
+
+## 44. Pseudo-class name set (`AddPseudoFromPartMap`)
+
+Target: `edgehtml.dll` 11.00.17763.9623 (same SHA-256 as §9). Reused database:
+`../source-material/ida/work/edgehtml.i64`. Pseudocode dump:
+`../source-material/ida/work/edgehtml.pseudomap.pseudocode.txt`.
+
+| Function | Address | Reconstruction |
+|---|---|---|
+| `CssSelectorParser::AddPseudoFromPartMap` | `0x18034E950` | `lib/css_parser.cpp:is_unrecognized_by_edgehtml` |
+| `CssSelectorParser::VerifySelector` | `0x18051C1E0` | dumped; not yet compared in detail |
+
+The map at `off_1812B1760` holds 63 `{WCHAR* name, handler}` entries, walked
+linearly with case-insensitive comparison. Names extracted from the DLL
+(no IDA): `link`, `visited`, `first-letter`, `first-line`, `first-child`, `focus`,
+`before`, `after`, `active`, `hover`, `empty`, `last-child`, `only-child`,
+`root`, `first-of-type`, `last-of-type`, `only-of-type`, `enabled`, `disabled`,
+`checked`, `indeterminate`, `target`, `selection`, `-ms-keyboard-active`,
+`-ms-input-placeholder`, `-webkit-input-placeholder`, `-ms-clear`,
+`-webkit-search-cancel-button`, `-webkit-search-decoration`,
+`-webkit-search-results-decoration`, `-webkit-search-results-button`,
+`-ms-reveal`, `-ms-expand`, `-ms-browse`, `-ms-check`, `-ms-value`, `-ms-fill`,
+`-ms-fill-lower`, `-ms-fill-upper`, `-ms-thumb`, `-webkit-slider-thumb`,
+`-ms-ticks-after`, `-ms-ticks-before`, `-ms-track`, `-ms-tooltip`,
+`-webkit-scrollbar`, `valid`, `invalid`, `required`, `optional`, `fullscreen`,
+`-webkit-full-screen`, `backdrop`, `-webkit-autofill`, `-webkit-meter-bar`,
+`-webkit-meter-inner-element`, `-webkit-meter-optimum-value`,
+`-webkit-meter-suboptimum-value`, `-webkit-meter-even-less-good-value`,
+`in-range`, `out-of-range`, `read-write`, `read-only`.
+
+Ported: the names `MSEdge+` supports but EdgeHTML does not (`:is`, `:where`,
+`:has`, `:matches`, `:any`, `:-webkit-any`, `:focus-within`, `:focus-visible`,
+`:any-link`) are rejected by the selector parser, matching the original's
+invalid-selector result.
+
+Not yet ported: the pseudo-classes EdgeHTML has that `MSEdge+` lacks
+(`indeterminate`, `selection`, the `-ms-*`/`-webkit-*` set, `valid`, `invalid`,
+`required`, `optional`, `fullscreen`, `backdrop`, `autofill`, `in-range`,
+`out-of-range`, `read-write`, `read-only`).

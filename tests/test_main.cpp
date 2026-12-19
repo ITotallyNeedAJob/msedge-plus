@@ -1500,19 +1500,17 @@ void test_css_parser() {
 
   // Pseudo-classes and pseudo-elements.
   CHECK(parse_selector_list(
-      u"p:first-child:last-of-type:nth-child(2n+1):is(.a, #b):where(.c)",
+      u"p:first-child:last-of-type:nth-child(2n+1):not(.a)",
       &list));
   const auto& pcs = list.selectors[0].parts[0].compound.pseudo_classes;
-  CHECK(pcs.size() == 5);
+  CHECK(pcs.size() == 4);
   CHECK(pcs[0].kind == PseudoClassKind::FirstChild);
   CHECK(pcs[1].kind == PseudoClassKind::LastOfType);
   CHECK(pcs[2].kind == PseudoClassKind::NthChild && pcs[2].nth_a == 2 &&
         pcs[2].nth_b == 1);
-  CHECK(pcs[3].kind == PseudoClassKind::Is && pcs[3].selectors &&
-        pcs[3].selectors->selectors.size() == 2);
-  CHECK(pcs[4].kind == PseudoClassKind::Where);
-  // :where() contributes zero specificity.
-  CHECK(list.selectors[0].specificity() == (Specificity{1, 3, 1}));
+  CHECK(pcs[3].kind == PseudoClassKind::Not && pcs[3].selectors &&
+        pcs[3].selectors->selectors.size() == 1);
+  CHECK(list.selectors[0].specificity() == (Specificity{0, 4, 1}));
 
   CHECK(parse_selector_list(u"p:before, q::after", &list));
   // After a pseudo-element only :hover, :active and :checked are allowed
@@ -1532,6 +1530,11 @@ void test_css_parser() {
   CHECK(!parse_selector_list(u".", &list));
   CHECK(!parse_selector_list(u"div::", &list));
   CHECK(!parse_selector_list(u"a:nth-child(foo)", &list));
+  // EdgeHTML 1809 does not recognize these pseudo-classes at all.
+  CHECK(!parse_selector_list(u":is(a)", &list));
+  CHECK(!parse_selector_list(u":where(a)", &list));
+  CHECK(!parse_selector_list(u":has(a)", &list));
+  CHECK(!parse_selector_list(u"a:focus-within", &list));
   // EdgeHTML rejects whitespace before 'n' and leading whitespace.
   CHECK(parse_selector_list(u"a:nth-child(2n+1)", &list));
   CHECK(!parse_selector_list(u"a:nth-child(2 n)", &list));
@@ -1744,8 +1747,8 @@ void test_css_parser() {
   CHECK(matches(u".container.wide", div_p));
   CHECK(matches(u"body :not(.first)", p2_p));
   CHECK(!matches(u"body :not(.first)", p1_p));
-  CHECK(matches(u":is(span, a)", link_p));
-  CHECK(matches(u"div:where(#main)", div_p));
+  CHECK(matches(u"a:not(div)", link_p));
+  CHECK(matches(u"div#main", div_p));
   CHECK(matches(u"p:first-of-type", p1_p));
   CHECK(matches(u"p:last-of-type", p2_p));
   CHECK(!matches(u"p:only-of-type", p1_p));
@@ -1771,8 +1774,7 @@ void test_css_parser() {
   CHECK(!matches(u"a:lang(fr, de)", link_p));
   SelectorList lang_list;
   CHECK(!parse_selector_list(u"a:lang(en):lang(fr)", &lang_list));
-  CHECK(matches(u"div:has(span)", div_p));
-  CHECK(!matches(u"p:has(span)", p2_p));
+
 
   SelectorList pe_list;
   CHECK(parse_selector_list(u"p::before", &pe_list));
