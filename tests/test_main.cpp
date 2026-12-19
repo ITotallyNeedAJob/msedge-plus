@@ -1846,7 +1846,9 @@ void test_css_parser() {
   auto rw_doc = parse_html(
       u"<input id=rw1><input id=rw2 readonly><input id=rw3 type=checkbox>"
       u"<textarea id=rw4 readonly></textarea>"
-      u"<div id=rw5 contenteditable=true></div><div id=rw6></div>");
+      u"<div id=rw5 contenteditable=true></div><div id=rw6></div>"
+      u"<input id=rw7 type=password><input id=rw8 type=hidden>"
+      u"<input id=rw9 type=date><input id=rw10 disabled>");
   Node* rw1 = rw_doc->get_element_by_id(u"rw1");
   Node* rw2 = rw_doc->get_element_by_id(u"rw2");
   Node* rw3 = rw_doc->get_element_by_id(u"rw3");
@@ -1861,6 +1863,16 @@ void test_css_parser() {
   CHECK(matches(u":read-only", rw4));
   CHECK(matches(u":read-write", rw5));
   CHECK(matches(u":read-only", rw6));
+  // IsReadOnlyEligible (0x180087554): IsTextAndNotHiddenInternal (mask
+  // 0x1F1040) admits password/text/url/email/number/tel/search, and
+  // IsDateTimeControl admits the date-time types.
+  CHECK(matches(u":read-write", rw_doc->get_element_by_id(u"rw7")));
+  CHECK(!matches(u":read-write", rw_doc->get_element_by_id(u"rw8")));
+  CHECK(!matches(u":read-only", rw_doc->get_element_by_id(u"rw8")));
+  CHECK(matches(u":read-write", rw_doc->get_element_by_id(u"rw9")));
+  CHECK(!matches(u":read-write", rw_doc->get_element_by_id(u"rw10")));
+  // A disabled control of an eligible type is not writable, so :read-only.
+  CHECK(matches(u":read-only", rw_doc->get_element_by_id(u"rw10")));
   // contenteditable is inherited from ancestors
   // (ContentEditabilityFromAttribute 0x180476AD4).
   auto ce_doc = parse_html(
