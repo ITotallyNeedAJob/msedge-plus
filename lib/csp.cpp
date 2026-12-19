@@ -311,8 +311,13 @@ void ContentSecurityPolicy::add_source(Directive* directive,
   const std::size_t colon = rest.rfind(':');
   if (colon != std::string::npos) {
     const std::string port = rest.substr(colon + 1);
-    if (!all_digits(port)) return;
-    source.port = port;
+    if (port == "*") {
+      // TryAsHostSource: a '*' port is kept as a wildcard source (type 10).
+      source.wildcard_port = true;
+    } else {
+      if (!all_digits(port)) return;
+      source.port = port;
+    }
     rest.resize(colon);
   }
   if (rest.rfind("*.", 0) == 0) {
@@ -406,7 +411,9 @@ bool ContentSecurityPolicy::directive_allows(const Directive& directive,
     } else if (host != source.host) {
       continue;
     }
-    if (!source.port.empty()) {
+    if (source.wildcard_port) {
+      // any port matches
+    } else if (!source.port.empty()) {
       if (source.port != port) continue;
     } else if (port != (scheme == "https" ? "443" : "80")) {
       continue;

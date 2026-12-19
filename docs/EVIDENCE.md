@@ -56,7 +56,7 @@ implementation they declare.
 | `lib/render.cpp` | SPEC-ONLY | Portable software rasterizer, PNG/PPM writers (§9.8). |
 | `lib/page.cpp` | SPEC-ONLY | Portable document pipeline (parse -> style -> layout -> paint). |
 | `lib/form.cpp` | SPEC-ONLY | Portable form submission and encodings (§20, §28). |
-| `lib/csp.cpp` | PARTIAL | DLL: host-source accept/reject rules from `TryAsHostSource` (`0x180058080`, §55). Rest: portable CSP parser/enforcer (§30, §32). |
+| `lib/csp.cpp` | PARTIAL | DLL: host-source accept/reject rules and the port wildcard from `TryAsHostSource` (`0x180058080`, §55, §56). Rest: portable CSP parser/enforcer (§30, §32). |
 | `lib/content_process.cpp`, `lib/sandbox_wire.cpp` | SPEC-ONLY | Linux sandbox broker and wire protocol (§12, §15); Bubblewrap/seccomp design choices, not AppContainer emulation. |
 | `lib/browser_tab.cpp`, `lib/browser_worker.cpp` | SPEC-ONLY | Portable tab/worker host (§11, §15). |
 | `lib/page_script.cpp`, `lib/local_page_script.cpp`, `lib/js_runtime.cpp` | SPEC-ONLY | ChakraCore JsRT bindings and MSEdge+ script policy (§11); no EdgeHTML script-engine internals reconstructed. |
@@ -2152,3 +2152,20 @@ dropped like in the original. Tests cover `*example.test`, `trailing.test.`,
 Not ported: `CreateSourceUri`'s URI construction, the port wildcard (`*`,
 source type 10), and the mode-1024 path where `NextSource` skips host
 validation.
+
+## 56. CSP port wildcard
+
+Target: `edgehtml.dll` 11.00.17763.9623 (same SHA-256 as §9). Reused database:
+`../source-material/ida/work/edgehtml.i64`. Dump:
+`../source-material/ida/work/edgehtml.csp.pseudocode.txt`.
+
+| Function | Address | Reconstruction |
+|---|---|---|
+| `CContentSecurityPolicyParser::TryAsHostSource` | `0x180058080` | `lib/csp.cpp` port parsing and matching |
+
+Recovered: a `:` port of `*` sets the wildcard flag (`v5`) and source type 10
+(`CreateSourceUri` is called with the port offset); digit ports keep type 9.
+
+Ported: `Source::wildcard_port`; matching ignores the effective port for such
+sources while still enforcing scheme, host and path. Tests cover two different
+ports matching and the path still being enforced.

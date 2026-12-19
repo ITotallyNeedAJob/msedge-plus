@@ -56,6 +56,7 @@ class ContentSecurityPolicy {
     std::string port;
     std::string path;
     bool wildcard_host = false;
+  bool wildcard_port = false;
     bool self = false;
   };
   struct Directive {

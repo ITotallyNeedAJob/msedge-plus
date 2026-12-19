@@ -4335,6 +4335,15 @@ void test_csp() {
   CHECK(!host_quirks.allows(CspResource::Image, "https://trailing.test/x.png"));
   CHECK(!host_quirks.allows(CspResource::Image, "https://double.test/x.png"));
   CHECK(!host_quirks.allows(CspResource::Image, "https://port.test/x.png"));
+  // A '*' port matches any port but the path is still enforced.
+  ContentSecurityPolicy wildcard_port(
+      document, "img-src http://127.0.0.1:*/assets/");
+  CHECK(wildcard_port.allows(CspResource::Image,
+                             "http://127.0.0.1:8080/assets/a.png"));
+  CHECK(wildcard_port.allows(CspResource::Image,
+                             "http://127.0.0.1:9090/assets/a.png"));
+  CHECK(!wildcard_port.allows(CspResource::Image,
+                              "http://127.0.0.1:8080/other/a.png"));
 
   // Every policy in a combined header must allow the request.
   ContentSecurityPolicy both(document, "img-src * , img-src https://only.test");
