@@ -5,10 +5,14 @@
 // Neither the Windows binding layer nor the WinINet request stack is emulated.
 #pragma once
 
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <memory>
+#include <mutex>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <vector>
 
@@ -95,6 +99,9 @@ struct NetRequestOptions {
   bool allow_network = true;
   bool allow_file = true;
   bool use_cache = true;  // Small in-memory cache for file: GETs only.
+  // Bounded in-memory session cookies. Credentialless broker fetches/assets
+  // disable both Cookie headers and Set-Cookie ingestion.
+  bool allow_cookies = true;
 };
 
 struct NetResponse {
@@ -110,6 +117,41 @@ struct NetResponse {
   bool from_cache = false;
 
   std::string header_value(const std::string& name_ci) const;
+};
+
+// Bounded, in-memory, session-only HTTP cookies. No disk persistence,
+// document.cookie access, public-suffix list or SameSite model is implemented.
+class CookieJar {
+ public:
+  static constexpr std::size_t kMaxCookies = 256;
+  static constexpr std::size_t kMaxCookieBytes = 4096;
+  static constexpr std::size_t kMaxTotalBytes = 64u * 1024u;
+  static constexpr std::size_t kMaxHeaderBytes = 8192;
+
+  // Parses one Set-Cookie value received for an HTTP(S) request URL.
+  void store(const std::string& request_url, const std::string& set_cookie);
+  // Builds the Cookie request header value for an HTTP(S) URL (empty if none).
+  std::string cookie_header(const std::string& request_url) const;
+  std::size_t size() const;
+  std::size_t total_bytes() const;
+  void clear();
+
+ private:
+  struct Entry {
+    std::string name;
+    std::string value;
+    std::string domain;
+    std::string path;
+    bool host_only = true;
+    bool secure = false;
+    bool http_only = false;
+    bool has_expiry = false;
+    std::chrono::system_clock::time_point expires;
+    std::uint64_t sequence = 0;
+  };
+  mutable std::mutex mutex_;
+  std::vector<Entry> entries_;
+  std::uint64_t next_sequence_ = 0;
 };
 
 class ResourceFetcher {
@@ -131,6 +173,14 @@ class ResourceFetcher {
   // Optional custom HTTP/HTTPS transport hook (primarily for offline tests).
   void set_transport(TransportFn fn) { transport_ = std::move(fn); }
 
+  // One jar per fetcher by default; tabs may share a session jar explicitly.
+  std::shared_ptr<CookieJar> cookie_jar() const { return cookies_; }
+  void set_cookie_jar(std::shared_ptr<CookieJar> jar) {
+    cookies_ = jar ? std::move(jar) : std::make_shared<CookieJar>();
+  }
+  CookieJar& cookies() { return *cookies_; }
+  const CookieJar& cookies() const { return *cookies_; }
+
   // A non-throwing predicate, checked before each load and during HTTP transfers.
   void set_cancel_check(std::function<bool()> check) { cancelled_ = std::move(check); }
   bool cancelled() const { return cancelled_ && cancelled_(); }
@@ -140,6 +190,7 @@ class ResourceFetcher {
   bool cache_enabled_ = true;
   std::unordered_map<std::string, NetResponse> cache_;
   TransportFn transport_;
+  std::shared_ptr<CookieJar> cookies_ = std::make_shared<CookieJar>();
 };
 
 // Extracts charset from a Content-Type header value (lowercased, empty if absent).

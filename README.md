@@ -44,9 +44,13 @@ AppX package `Microsoft.MicrosoftEdge_8wekyb3d8bbwe`), with the open-source
   can run limited scripts/modules, a bounded same-origin GET `fetch` subset,
   and form-submission clicks in a separate interpreter. HTML forms support
   bounded same-origin URL-encoded GET/POST navigation, but not multipart/text
-  bodies, file uploads, or programmatic submission. Browser cookies/cache,
-  CORS/CSP, modern layout features and full bidirectional paragraph layout are
-  not yet implemented.
+  bodies, file uploads, or programmatic submission. Browser session cookies are
+  bounded and in memory, shared by desktop tabs, and sent on top-level/form
+  HTTP(S) requests (including per-hop redirects); there is no `document.cookie`
+  API, disk persistence, SameSite model, public-suffix list, or third-party
+  cookie policy, and isolated asset/script/fetch broker requests remain
+  credentialless. Browser cache, CORS/CSP, modern layout features and full
+  bidirectional paragraph layout are not yet implemented.
 * XAML/WinRT UI orchestration (`ActivationHelper::HandleOnProtocolActivatedInternal`
   `0x14000afdc`, `ActivationManager`, view switching) depends on the XAML view manager
   and is documented in `docs/EVIDENCE.md` but not reconstructed as executable code.
@@ -202,6 +206,17 @@ to the first 4096 rendered pixels. Each tab loads and renders off the GTK UI
 thread. Stop cancels HTTP transfers and skips remaining resource requests; it
 cannot interrupt every stage of parsing or image decoding.
 
+Tabs in one window share a bounded, in-memory session cookie jar. HTTP(S)
+navigations, form GET/POST submissions and redirect hops apply `Set-Cookie` and
+`Cookie` with host-only/domain suffix, path, `Secure`, `Max-Age` and `Expires`
+rules. Cookies are capped by count, per-cookie size, total bytes and outgoing
+header bytes; malformed names, control/non-ASCII bytes and invalid domains are
+rejected. Closing the app discards the session; local file pages do not use
+cookies. There is no `document.cookie`, SameSite enforcement, public-suffix
+list, or third-party cookie policy. The isolated content broker's asset, script
+and `fetch` requests remain credentialless, so they neither send nor store
+session cookies.
+
 `--trusted-script` enables **only the specified local HTML file**. Choose a file
 whose contents you trust. The ChakraCore host runs classic inline scripts after
 parsing and exposes `document`, `getElementById`, `querySelector`, attributes,
@@ -234,7 +249,8 @@ The parent still controls navigation and honors `preventDefault()`; the worker
 has no direct network or filesystem access. In this mode, same-origin external
 classic scripts are fetched by the parent during startup, independently of the
 CSS/image **Web assets** toggle. The broker requires a JavaScript MIME type,
-does not follow subresource redirects, and does not send credentials. Inline
+does not follow subresource redirects, and does not send URL credentials or
+browser session cookies. Inline
 and external scripts run in document order after parsing; supported external
 `defer` scripts and modules run afterward and before `DOMContentLoaded`. Relative
 and same-origin HTTP(S) static module imports use that same startup broker. Promise
@@ -244,7 +260,8 @@ and integrity-tagged scripts are skipped.
 
 The same script permission exposes a small Promise-based
 `fetch(input, init)`. Only same-origin HTTP(S) `GET` is accepted; the parent
-brokers it without credentials or redirect following, with a 2 MiB response cap
+brokers it without URL credentials or session cookies and without redirect
+following, with a 2 MiB response cap
 inside the shared 8 MiB/32-request broker budget. Responses provide `ok`,
 `status`, `url`, `text()`, `json()`, and a Content-Type-only
 `headers.get`/`headers.has`; other header methods are not implemented. Cross-origin URLs, redirects, non-GET
@@ -290,7 +307,8 @@ Local files and stdin support inline styles and embedded images. For HTTP(S),
 the parent fetches the document, then brokers same-origin image and CSS
 requests from the isolated renderer. The broker checks the final document
 URL's scheme, host and effective port; it does not follow subresource
-redirects or forward credentials. Requests and responses have size and time
+redirects and remains credentialless (no URL credentials or session cookies).
+Requests and responses have size and time
 limits. The helper has no direct network access or writable paths and cannot
 open local user files. It reads installed system fonts through read-only mounts
 of `/usr`, `/etc/fonts` and the system font cache; seccomp permits only read-only
@@ -308,7 +326,8 @@ system-font outlines; per-user font directories are not exposed to the sandbox. 
 plain `render` command still use the host renderer.
 
 The broker is a limited Linux policy, not an implementation of EdgeHTML's CORS,
-Windows zones, cache, or cookies. See `docs/EVIDENCE.md` §§12, 14 and 15 for the
+Windows zones, cache, or full cookie/SameSite policy. See `docs/EVIDENCE.md`
+§§12, 14, 15 and 21 for the
 binary observations and Linux implementation choices. On a host with Bubblewrap
 and Python, use `-DEDGEHTML_TEST_SANDBOX=ON` for the loopback tests.
 

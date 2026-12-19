@@ -763,6 +763,440 @@ std::string NetResponse::header_value(const std::string& name_ci) const {
   return "";
 }
 
+namespace {
+
+bool cookie_printable(std::string_view text) {
+  for (unsigned char c : text) {
+    if (c < 0x20 || c >= 0x7f) return false;
+  }
+  return true;
+}
+
+bool cookie_token(std::string_view text) {
+  if (text.empty()) return false;
+  for (unsigned char c : text) {
+    if (c <= 0x20 || c >= 0x7f) return false;
+    switch (c) {
+      case '(': case ')': case '<': case '>': case '@': case ',': case ';':
+      case ':': case '\\': case '"': case '/': case '[': case ']': case '?':
+      case '=': case '{': case '}':
+        return false;
+      default:
+        break;
+    }
+  }
+  return true;
+}
+
+bool cookie_ascii_alnum(char c) {
+  return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+         (c >= '0' && c <= '9');
+}
+
+bool cookie_ip_host(const std::string& host) {
+  if (host.size() >= 2 && host.front() == '[' && host.back() == ']') return true;
+  if (host.find(':') != std::string::npos) return true;
+  bool dot = false;
+  for (char c : host) {
+    if (c == '.') {
+      dot = true;
+    } else if (c < '0' || c > '9') {
+      return false;
+    }
+  }
+  return dot;
+}
+
+bool cookie_domain_text(const std::string& domain) {
+  if (domain.empty() || domain.size() > 253 || domain.front() == '.' ||
+      domain.back() == '.' || domain.find("..") != std::string::npos) {
+    return false;
+  }
+  std::size_t label_start = 0;
+  for (std::size_t i = 0; i <= domain.size(); ++i) {
+    if (i == domain.size() || domain[i] == '.') {
+      if (i == label_start || domain[label_start] == '-' || domain[i - 1] == '-')
+        return false;
+      label_start = i + 1;
+    } else if (!cookie_ascii_alnum(domain[i]) && domain[i] != '-') {
+      return false;
+    }
+  }
+  return true;
+}
+
+bool cookie_domain_match(std::string_view host, std::string_view domain,
+                         bool host_only) {
+  if (host_only) return host == domain;
+  if (host == domain) return true;
+  if (cookie_ip_host(std::string(host))) return false;
+  return host.size() > domain.size() &&
+         host[host.size() - domain.size() - 1] == '.' &&
+         host.substr(host.size() - domain.size()) == domain;
+}
+
+std::string default_cookie_path(const std::string& request_path) {
+  if (request_path.empty() || request_path.front() != '/') return "/";
+  auto slash = request_path.rfind('/');
+  if (slash == std::string::npos || slash == 0) return "/";
+  return request_path.substr(0, slash);
+}
+
+bool cookie_path_match(std::string_view request_path, std::string_view cookie_path) {
+  if (request_path.empty() || request_path.front() != '/') request_path = "/";
+  if (cookie_path.empty() || cookie_path.front() != '/') return false;
+  if (request_path.size() < cookie_path.size()) return false;
+  if (request_path.substr(0, cookie_path.size()) != cookie_path) return false;
+  if (request_path.size() == cookie_path.size()) return true;
+  return cookie_path.back() == '/' ||
+         request_path[cookie_path.size()] == '/';
+}
+
+bool parse_unsigned_text(std::string_view text, std::uint64_t limit,
+                         std::uint64_t& out) {
+  if (text.empty()) return false;
+  std::uint64_t value = 0;
+  for (unsigned char c : text) {
+    if (c < '0' || c > '9') return false;
+    value = value * 10 + (c - '0');
+    if (value > limit) return false;
+  }
+  out = value;
+  return true;
+}
+
+constexpr std::int64_t kCookieMaxLifetimeSeconds = 400LL * 24 * 60 * 60;
+
+bool parse_cookie_max_age(const std::string& raw, std::int64_t& seconds) {
+  if (raw.empty() || raw.size() > 24) return false;
+  bool negative = raw.front() == '-';
+  std::string_view digits = negative ? std::string_view(raw).substr(1)
+                                     : std::string_view(raw);
+  if (digits.empty()) return false;
+  std::uint64_t magnitude = 0;
+  if (!parse_unsigned_text(digits, 1000000000000ULL, magnitude)) return false;
+  if (negative) {
+    seconds = magnitude == 0 ? 0 : -static_cast<std::int64_t>(
+        std::min<std::uint64_t>(magnitude, 1000000000ULL));
+  } else {
+    seconds = static_cast<std::int64_t>(magnitude);
+  }
+  return true;
+}
+
+std::int64_t days_from_civil(int year, unsigned month, unsigned day) {
+  year -= month <= 2;
+  const int era = (year >= 0 ? year : year - 399) / 400;
+  const unsigned yoe = static_cast<unsigned>(year - era * 400);
+  const unsigned mp = static_cast<unsigned>(
+      static_cast<int>(month) + (month > 2 ? -3 : 9));
+  const unsigned doy = (153 * mp + 2) / 5 + day - 1;
+  const unsigned doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+  return static_cast<std::int64_t>(era) * 146097 +
+         static_cast<std::int64_t>(doe) - 719468;
+}
+
+bool parse_cookie_http_date(const std::string& raw, std::int64_t& out_seconds) {
+  std::string cleaned;
+  cleaned.reserve(raw.size());
+  for (char c : raw) cleaned.push_back(c == ',' ? ' ' : c);
+  std::vector<std::string> tokens;
+  std::size_t pos = 0;
+  while (pos < cleaned.size()) {
+    while (pos < cleaned.size() && (cleaned[pos] == ' ' || cleaned[pos] == '\t')) ++pos;
+    if (pos >= cleaned.size()) break;
+    auto next = cleaned.find_first_of(" \t", pos);
+    if (next == std::string::npos) next = cleaned.size();
+    tokens.push_back(cleaned.substr(pos, next - pos));
+    pos = next;
+  }
+  if (tokens.size() < 5 || tokens.size() > 6) return false;
+  std::size_t time_index = tokens.size();
+  for (std::size_t i = 0; i < tokens.size(); ++i) {
+    if (tokens[i].find(':') != std::string::npos) {
+      time_index = i;
+      break;
+    }
+  }
+  if (time_index != 4) return false;
+  if (tokens.size() == 6 && !ieq_ascii(tokens[5], "GMT")) return false;
+  const std::string& day_text = tokens[1];
+  const std::string& month_text = tokens[2];
+  const std::string& year_text = tokens[3];
+  const std::string& time_text = tokens[4];
+  std::uint64_t day = 0, year = 0;
+  if (!parse_unsigned_text(day_text, 31, day) || day == 0 ||
+      !parse_unsigned_text(year_text, 9999, year) || year < 1601) return false;
+  static const char* kMonths[] = {"jan", "feb", "mar", "apr", "may", "jun",
+                                  "jul", "aug", "sep", "oct", "nov", "dec"};
+  unsigned month = 0;
+  if (month_text.size() != 3) return false;
+  for (unsigned i = 0; i < 12; ++i) {
+    if (ieq_ascii(month_text, kMonths[i])) { month = i + 1; break; }
+  }
+  if (month == 0) return false;
+  const auto c1 = time_text.find(':');
+  const auto c2 = c1 == std::string::npos ? c1 : time_text.find(':', c1 + 1);
+  if (c1 == std::string::npos || c2 == std::string::npos ||
+      time_text.find(':', c2 + 1) != std::string::npos) return false;
+  std::uint64_t hour = 0, minute = 0, second = 0;
+  if (!parse_unsigned_text(time_text.substr(0, c1), 23, hour) ||
+      !parse_unsigned_text(time_text.substr(c1 + 1, c2 - c1 - 1), 59, minute) ||
+      !parse_unsigned_text(time_text.substr(c2 + 1), 60, second)) return false;
+  const std::int64_t days = days_from_civil(static_cast<int>(year), month,
+                                            static_cast<unsigned>(day));
+  const std::int64_t total = days * 86400 +
+      static_cast<std::int64_t>(hour * 3600 + minute * 60 + second);
+  out_seconds = total;
+  return true;
+}
+
+void append_cookie_to_headers(std::vector<HttpHeader>& headers,
+                              const CookieJar& jar, const std::string& url) {
+  const std::string cookie = jar.cookie_header(url);
+  if (cookie.empty()) return;
+  for (auto& header : headers) {
+    if (ieq_ascii(header.name, "Cookie")) {
+      const std::size_t separator = header.value.empty() ? 0 : 2;
+      if (header.value.size() + separator + cookie.size() <=
+          CookieJar::kMaxHeaderBytes) {
+        if (separator) header.value += "; ";
+        header.value += cookie;
+      }
+      return;
+    }
+  }
+  headers.push_back(HttpHeader{"Cookie", cookie});
+}
+
+void store_response_cookies(CookieJar& jar, const std::string& request_url,
+                            const std::vector<HttpHeader>& headers) {
+  for (const auto& header : headers) {
+    if (ieq_ascii(header.name, "Set-Cookie"))
+      jar.store(request_url, header.value);
+  }
+}
+
+void erase_request_header(std::vector<HttpHeader>& headers, const char* name) {
+  headers.erase(std::remove_if(headers.begin(), headers.end(),
+                               [&](const HttpHeader& h) { return ieq_ascii(h.name, name); }),
+                headers.end());
+}
+
+}  // namespace
+
+void CookieJar::store(const std::string& request_url,
+                      const std::string& set_cookie) {
+  if (set_cookie.size() > 8192 || !cookie_printable(set_cookie)) return;
+  ParsedUrl url = parse_url(request_url);
+  if ((url.scheme != "http" && url.scheme != "https") || !url.has_authority ||
+      url.host.empty() || !url.userinfo.empty()) return;
+  const std::string request_host = lower_ascii_str(url.host);
+  const std::string request_path = url.path.empty() ? "/" : url.path;
+
+  const auto first_semicolon = set_cookie.find(';');
+  const std::string pair = trim_ascii(set_cookie.substr(0, first_semicolon));
+  const auto equals = pair.find('=');
+  if (equals == std::string::npos) return;
+  const std::string name = trim_ascii(pair.substr(0, equals));
+  const std::string value = trim_ascii(pair.substr(equals + 1));
+  if (!cookie_token(name) || !cookie_printable(value) ||
+      name.size() + value.size() > kMaxCookieBytes) return;
+
+  std::string domain = request_host;
+  bool host_only = true;
+  std::string path = default_cookie_path(request_path);
+  bool secure = false;
+  bool http_only = false;
+  bool max_age_valid = false;
+  std::int64_t max_age = 0;
+  bool expires_valid = false;
+  std::int64_t expires_seconds = 0;
+
+  std::size_t pos = first_semicolon == std::string::npos ? set_cookie.size()
+                                                        : first_semicolon + 1;
+  while (pos < set_cookie.size()) {
+    auto next = set_cookie.find(';', pos);
+    if (next == std::string::npos) next = set_cookie.size();
+    const std::string segment = trim_ascii(set_cookie.substr(pos, next - pos));
+    pos = next + 1;
+    if (segment.empty()) continue;
+    const auto eq = segment.find('=');
+    const std::string attr_name =
+        lower_ascii_str(trim_ascii(segment.substr(0, eq)));
+    const std::string attr_value =
+        eq == std::string::npos ? std::string{} : trim_ascii(segment.substr(eq + 1));
+    if (!cookie_token(attr_name)) continue;
+    if (attr_name == "domain") {
+      if (attr_value.empty()) continue;
+      std::string candidate = lower_ascii_str(attr_value);
+      if (!candidate.empty() && candidate.front() == '.') candidate.erase(0, 1);
+      if (!cookie_domain_text(candidate)) return;
+      if (cookie_ip_host(request_host)) {
+        if (candidate != request_host) return;
+      } else {
+        // Require a multi-label domain and suffix match. This rejects Domain=com
+        // and unrelated domains; a full public-suffix list is not implemented.
+        if (candidate.find('.') == std::string::npos ||
+            !cookie_domain_match(request_host, candidate, false)) return;
+      }
+      domain = std::move(candidate);
+      host_only = false;
+    } else if (attr_name == "path") {
+      if (attr_value.size() <= 1024 && !attr_value.empty() &&
+          attr_value.front() == '/' && cookie_printable(attr_value)) {
+        path = attr_value;
+      }
+    } else if (attr_name == "secure") {
+      secure = true;
+    } else if (attr_name == "httponly") {
+      http_only = true;
+    } else if (attr_name == "max-age") {
+      std::int64_t parsed = 0;
+      if (parse_cookie_max_age(attr_value, parsed)) {
+        max_age_valid = true;
+        max_age = parsed;
+      }
+    } else if (attr_name == "expires") {
+      std::int64_t parsed = 0;
+      if (parse_cookie_http_date(attr_value, parsed)) {
+        expires_valid = true;
+        expires_seconds = parsed;
+      }
+    }
+  }
+
+  const auto now = std::chrono::system_clock::now();
+  const std::int64_t now_seconds =
+      std::chrono::duration_cast<std::chrono::seconds>(now.time_since_epoch())
+          .count();
+  bool expired = false;
+  bool has_expiry = false;
+  std::chrono::system_clock::time_point expires_at;
+  if (max_age_valid) {
+    if (max_age <= 0) {
+      expired = true;
+    } else {
+      has_expiry = true;
+      expires_at = now + std::chrono::seconds(
+          std::min(max_age, kCookieMaxLifetimeSeconds));
+    }
+  } else if (expires_valid) {
+    has_expiry = true;
+    if (expires_seconds <= now_seconds) {
+      expired = true;
+    } else {
+      const std::int64_t clamped =
+          std::min(expires_seconds, now_seconds + kCookieMaxLifetimeSeconds);
+      expires_at = now + std::chrono::seconds(clamped - now_seconds);
+    }
+  }
+
+  Entry entry;
+  entry.name = name;
+  entry.value = value;
+  entry.domain = domain;
+  entry.path = path;
+  entry.host_only = host_only;
+  entry.secure = secure;
+  entry.http_only = http_only;
+  entry.has_expiry = has_expiry;
+  entry.expires = expires_at;
+
+  std::lock_guard<std::mutex> lock(mutex_);
+  entries_.erase(std::remove_if(entries_.begin(), entries_.end(),
+                                [&](const Entry& e) {
+                                  return e.has_expiry && e.expires <= now;
+                                }),
+                 entries_.end());
+  auto existing = std::find_if(entries_.begin(), entries_.end(), [&](const Entry& e) {
+    return e.name == entry.name && e.domain == entry.domain && e.path == entry.path;
+  });
+  if (expired) {
+    if (existing != entries_.end()) entries_.erase(existing);
+    return;
+  }
+  if (existing != entries_.end()) {
+    entry.sequence = existing->sequence;
+    entries_.erase(existing);
+  } else {
+    entry.sequence = next_sequence_++;
+  }
+  auto entry_bytes_of = [](const Entry& e) {
+    return e.name.size() + e.value.size() + e.domain.size() + e.path.size();
+  };
+  const std::size_t entry_bytes = entry_bytes_of(entry);
+  std::size_t total = 0;
+  for (const auto& e : entries_) total += entry_bytes_of(e);
+  while (!entries_.empty() &&
+         (entries_.size() >= kMaxCookies || total + entry_bytes > kMaxTotalBytes)) {
+    auto oldest = std::min_element(entries_.begin(), entries_.end(),
+                                   [](const Entry& a, const Entry& b) {
+                                     return a.sequence < b.sequence;
+                                   });
+    if (oldest == entries_.end()) break;
+    total -= entry_bytes_of(*oldest);
+    entries_.erase(oldest);
+  }
+  if (entries_.size() >= kMaxCookies || total + entry_bytes > kMaxTotalBytes)
+    return;
+  entries_.push_back(std::move(entry));
+}
+
+std::string CookieJar::cookie_header(const std::string& request_url) const {
+  ParsedUrl url = parse_url(request_url);
+  if ((url.scheme != "http" && url.scheme != "https") || !url.has_authority ||
+      url.host.empty() || !url.userinfo.empty()) return {};
+  const std::string host = lower_ascii_str(url.host);
+  const std::string request_path = url.path.empty() ? "/" : url.path;
+  const bool secure_channel = url.scheme == "https";
+  const auto now = std::chrono::system_clock::now();
+  std::vector<const Entry*> matches;
+  std::lock_guard<std::mutex> lock(mutex_);
+  for (const auto& entry : entries_) {
+    if (entry.has_expiry && entry.expires <= now) continue;
+    if (entry.secure && !secure_channel) continue;
+    if (!cookie_domain_match(host, entry.domain, entry.host_only)) continue;
+    if (!cookie_path_match(request_path, entry.path)) continue;
+    matches.push_back(&entry);
+  }
+  std::sort(matches.begin(), matches.end(), [](const Entry* a, const Entry* b) {
+    if (a->path.size() != b->path.size()) return a->path.size() > b->path.size();
+    return a->sequence < b->sequence;
+  });
+  std::string out;
+  for (const Entry* entry : matches) {
+    const std::size_t extra = (out.empty() ? 0 : 2) + entry->name.size() + 1 +
+                              entry->value.size();
+    if (out.size() + extra > kMaxHeaderBytes) break;
+    if (!out.empty()) out += "; ";
+    out += entry->name;
+    out += '=';
+    out += entry->value;
+  }
+  return out;
+}
+
+std::size_t CookieJar::size() const {
+  std::lock_guard<std::mutex> lock(mutex_);
+  return entries_.size();
+}
+
+std::size_t CookieJar::total_bytes() const {
+  std::lock_guard<std::mutex> lock(mutex_);
+  std::size_t total = 0;
+  for (const auto& entry : entries_)
+    total += entry.name.size() + entry.value.size() + entry.domain.size() +
+             entry.path.size();
+  return total;
+}
+
+void CookieJar::clear() {
+  std::lock_guard<std::mutex> lock(mutex_);
+  entries_.clear();
+  next_sequence_ = 0;
+}
+
 bool is_classic_javascript_mime(std::string_view essence) {
   if (essence.size() > 32) return false;
   auto type = lower_ascii_str(std::string(essence));
@@ -1014,7 +1448,15 @@ NetResponse ResourceFetcher::fetch(const std::string& raw_url,
   }
 
   if (transport_) {
-    if (transport_(url, options, &resp)) {
+    NetRequestOptions effective = options;
+    if (options.allow_cookies) {
+      append_cookie_to_headers(effective.headers, *cookies_, url);
+    } else {
+      erase_request_header(effective.headers, "Cookie");
+    }
+    if (transport_(url, effective, &resp)) {
+      if (options.allow_cookies)
+        store_response_cookies(*cookies_, url, resp.headers);
       if (resp.final_url.empty()) resp.final_url = url;
       if (resp.charset.empty() && !resp.content_type.empty()) {
         resp.charset = parse_charset_from_content_type(resp.content_type);
@@ -1036,103 +1478,196 @@ NetResponse ResourceFetcher::fetch(const std::string& raw_url,
 
 #ifdef EDGEHTML_HAVE_LIBCURL
   ensure_curl_init();
-  CURL* curl = curl_easy_init();
-  if (!curl) {
-    resp.error = "curl_easy_init failed";
-    return resp;
-  }
+  using SteadyClock = std::chrono::steady_clock;
+  const bool has_deadline = options.timeout_ms > 0;
+  const auto deadline = SteadyClock::now() +
+      std::chrono::milliseconds(has_deadline ? options.timeout_ms : 0);
+  const int max_redirects = std::max(0, options.max_redirects);
+  std::string current_url = url;
+  std::string current_method = options.method;
+  std::string current_body = options.body;
+  std::vector<HttpHeader> current_headers = options.headers;
+  if (!options.allow_cookies) erase_request_header(current_headers, "Cookie");
+  std::string current_referer = options.referer;
+  int redirects_followed = 0;
 
-  CurlWriteCtx write_ctx{&resp.body, options.max_bytes, false};
-  curl_easy_setopt(curl, CURLOPT_URL, url.c_str());
-  curl_easy_setopt(curl, CURLOPT_PROTOCOLS_STR, "http,https");
-  curl_easy_setopt(curl, CURLOPT_REDIR_PROTOCOLS_STR, "http,https");
-  curl_easy_setopt(curl, CURLOPT_DISALLOW_USERNAME_IN_URL, 1L);
-  curl_easy_setopt(curl, CURLOPT_USERAGENT, options.user_agent.c_str());
-  curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION,
-                   options.follow_redirects ? 1L : 0L);
-  curl_easy_setopt(curl, CURLOPT_MAXREDIRS,
-                   static_cast<long>(options.max_redirects));
-  curl_easy_setopt(curl, CURLOPT_TIMEOUT_MS, options.timeout_ms);
-  if (cancelled_) {
-    curl_easy_setopt(curl, CURLOPT_NOPROGRESS, 0L);
-    curl_easy_setopt(curl, CURLOPT_XFERINFOFUNCTION, curl_progress_cb);
-    curl_easy_setopt(curl, CURLOPT_XFERINFODATA, &cancelled_);
-  }
-  curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT_MS,
-                   options.connect_timeout_ms);
-  curl_easy_setopt(curl, CURLOPT_SSL_VERIFYPEER,
-                   options.verify_tls ? 1L : 0L);
-  curl_easy_setopt(curl, CURLOPT_SSL_VERIFYHOST,
-                   options.verify_tls ? 2L : 0L);
-  curl_easy_setopt(curl, CURLOPT_ACCEPT_ENCODING, "");
-  curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, curl_write_cb);
-  curl_easy_setopt(curl, CURLOPT_WRITEDATA, &write_ctx);
-  curl_easy_setopt(curl, CURLOPT_HEADERFUNCTION, curl_header_cb);
-  curl_easy_setopt(curl, CURLOPT_HEADERDATA, &resp.headers);
-
-  if (!options.referer.empty()) {
-    curl_easy_setopt(curl, CURLOPT_REFERER, options.referer.c_str());
-  }
-  if (!options.cookie_file.empty()) {
-    curl_easy_setopt(curl, CURLOPT_COOKIEFILE, options.cookie_file.c_str());
-    curl_easy_setopt(curl, CURLOPT_COOKIEJAR, options.cookie_file.c_str());
-  }
-  if (options.method == "HEAD") {
-    curl_easy_setopt(curl, CURLOPT_NOBODY, 1L);
-  } else if (options.method != "GET") {
-    curl_easy_setopt(curl, CURLOPT_CUSTOMREQUEST, options.method.c_str());
-    if (!options.body.empty()) {
-      curl_easy_setopt(curl, CURLOPT_POSTFIELDS, options.body.data());
-      curl_easy_setopt(curl, CURLOPT_POSTFIELDSIZE,
-                       static_cast<long>(options.body.size()));
-    }
-  }
-
-  struct curl_slist* hdr_list = nullptr;
-  for (const HttpHeader& h : options.headers) {
-    std::string line = h.name + ": " + h.value;
-    hdr_list = curl_slist_append(hdr_list, line.c_str());
-  }
-  if (hdr_list) {
-    curl_easy_setopt(curl, CURLOPT_HTTPHEADER, hdr_list);
-  }
-
-  CURLcode rc = curl_easy_perform(curl);
-  long code = 0;
-  curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &code);
-  char* eff_url = nullptr;
-  curl_easy_getinfo(curl, CURLINFO_EFFECTIVE_URL, &eff_url);
-  char* ct = nullptr;
-  curl_easy_getinfo(curl, CURLINFO_CONTENT_TYPE, &ct);
-
-  resp.status_code = static_cast<int>(code);
-  resp.final_url = eff_url ? std::string(eff_url) : url;
-  if (ct) {
-    resp.content_type = ct;
-    resp.charset = parse_charset_from_content_type(resp.content_type);
-  }
-
-  if (hdr_list) curl_slist_free_all(hdr_list);
-  curl_easy_cleanup(curl);
-
-  if (rc != CURLE_OK) {
-    resp.ok = false;
-    if (rc == CURLE_ABORTED_BY_CALLBACK) {
+  for (;;) {
+    if (cancelled_ && cancelled_()) {
       resp.error = "Loading stopped";
       return resp;
     }
-    resp.error = write_ctx.overflow
-                     ? "response exceeded max_bytes limit"
-                     : std::string(curl_easy_strerror(rc));
-    return resp;
+    long hop_timeout_ms = 0;
+    if (has_deadline) {
+      const auto remaining = std::chrono::duration_cast<std::chrono::milliseconds>(
+          deadline - SteadyClock::now()).count();
+      if (remaining <= 0) {
+        resp.error = "Operation timed out";
+        return resp;
+      }
+      hop_timeout_ms = static_cast<long>(
+          std::min<long long>(remaining, 2147483647LL));
+    }
+    CURL* curl = curl_easy_init();
+    if (!curl) {
+      resp.error = "curl_easy_init failed";
+      return resp;
+    }
+    NetResponse hop;
+    CurlWriteCtx write_ctx{&hop.body, options.max_bytes, false};
+    curl_easy_setopt(curl, CURLOPT_URL, current_url.c_str());
+    curl_easy_setopt(curl, CURLOPT_PROTOCOLS_STR, "http,https");
+    curl_easy_setopt(curl, CURLOPT_REDIR_PROTOCOLS_STR, "http,https");
+    curl_easy_setopt(curl, CURLOPT_DISALLOW_USERNAME_IN_URL, 1L);
+    curl_easy_setopt(curl, CURLOPT_USERAGENT, options.user_agent.c_str());
+    // Redirects are handled per hop below so cookies follow each response's
+    // origin/path rules and cookies/authorization/referrer clear across origins.
+    curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 0L);
+    curl_easy_setopt(curl, CURLOPT_TIMEOUT_MS, hop_timeout_ms);
+    if (cancelled_) {
+      curl_easy_setopt(curl, CURLOPT_NOPROGRESS, 0L);
+      curl_easy_setopt(curl, CURLOPT_XFERINFOFUNCTION, curl_progress_cb);
+      curl_easy_setopt(curl, CURLOPT_XFERINFODATA, &cancelled_);
+    }
+    long connect_timeout = options.connect_timeout_ms;
+    if (has_deadline && (connect_timeout <= 0 || connect_timeout > hop_timeout_ms))
+      connect_timeout = hop_timeout_ms;
+    curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT_MS, connect_timeout);
+    curl_easy_setopt(curl, CURLOPT_SSL_VERIFYPEER,
+                     options.verify_tls ? 1L : 0L);
+    curl_easy_setopt(curl, CURLOPT_SSL_VERIFYHOST,
+                     options.verify_tls ? 2L : 0L);
+    curl_easy_setopt(curl, CURLOPT_ACCEPT_ENCODING, "");
+    curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, curl_write_cb);
+    curl_easy_setopt(curl, CURLOPT_WRITEDATA, &write_ctx);
+    curl_easy_setopt(curl, CURLOPT_HEADERFUNCTION, curl_header_cb);
+    curl_easy_setopt(curl, CURLOPT_HEADERDATA, &hop.headers);
+    if (!current_referer.empty()) {
+      curl_easy_setopt(curl, CURLOPT_REFERER, current_referer.c_str());
+    }
+    if (options.allow_cookies && !options.cookie_file.empty()) {
+      curl_easy_setopt(curl, CURLOPT_COOKIEFILE, options.cookie_file.c_str());
+      curl_easy_setopt(curl, CURLOPT_COOKIEJAR, options.cookie_file.c_str());
+    }
+    if (current_method == "HEAD") {
+      curl_easy_setopt(curl, CURLOPT_NOBODY, 1L);
+    } else if (current_method != "GET") {
+      curl_easy_setopt(curl, CURLOPT_CUSTOMREQUEST, current_method.c_str());
+      if (!current_body.empty()) {
+        curl_easy_setopt(curl, CURLOPT_POSTFIELDS, current_body.data());
+        curl_easy_setopt(curl, CURLOPT_POSTFIELDSIZE,
+                         static_cast<long>(current_body.size()));
+      }
+    }
+    std::vector<HttpHeader> hop_headers = current_headers;
+    if (options.allow_cookies)
+      append_cookie_to_headers(hop_headers, *cookies_, current_url);
+    struct curl_slist* hdr_list = nullptr;
+    for (const HttpHeader& h : hop_headers) {
+      std::string line = h.name + ": " + h.value;
+      hdr_list = curl_slist_append(hdr_list, line.c_str());
+    }
+    if (hdr_list) curl_easy_setopt(curl, CURLOPT_HTTPHEADER, hdr_list);
+
+    CURLcode rc = curl_easy_perform(curl);
+    long code = 0;
+    curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &code);
+    char* eff_url = nullptr;
+    curl_easy_getinfo(curl, CURLINFO_EFFECTIVE_URL, &eff_url);
+    char* ct = nullptr;
+    curl_easy_getinfo(curl, CURLINFO_CONTENT_TYPE, &ct);
+    hop.status_code = static_cast<int>(code);
+    std::string effective = eff_url ? std::string(eff_url) : current_url;
+    const auto current_hash = current_url.find('#');
+    if (current_hash != std::string::npos && effective.find('#') == std::string::npos)
+      effective += current_url.substr(current_hash);
+    hop.final_url = std::move(effective);
+    if (ct) {
+      hop.content_type = ct;
+      hop.charset = parse_charset_from_content_type(hop.content_type);
+    }
+    if (hdr_list) curl_slist_free_all(hdr_list);
+    curl_easy_cleanup(curl);
+    if (options.allow_cookies && hop.status_code > 0)
+      store_response_cookies(*cookies_, current_url, hop.headers);
+
+    auto adopt = [&] {
+      resp.status_code = hop.status_code;
+      resp.final_url = hop.final_url;
+      resp.content_type = hop.content_type;
+      resp.charset = hop.charset;
+      resp.headers = std::move(hop.headers);
+      resp.body = std::move(hop.body);
+    };
+
+    if (rc != CURLE_OK) {
+      adopt();
+      resp.ok = false;
+      if (rc == CURLE_ABORTED_BY_CALLBACK) {
+        resp.error = "Loading stopped";
+        return resp;
+      }
+      resp.error = write_ctx.overflow
+                       ? "response exceeded max_bytes limit"
+                       : std::string(curl_easy_strerror(rc));
+      return resp;
+    }
+
+    const bool redirect_status =
+        hop.status_code == 301 || hop.status_code == 302 || hop.status_code == 303 ||
+        hop.status_code == 307 || hop.status_code == 308;
+    const std::string location =
+        redirect_status ? hop.header_value("Location") : std::string{};
+    if (!options.follow_redirects || !redirect_status || location.empty()) {
+      adopt();
+      resp.ok = (resp.status_code >= 200 && resp.status_code < 300);
+      if (!resp.ok) resp.error = "HTTP status " + std::to_string(resp.status_code);
+      resp.sniffed_mime =
+          sniff_mime_from_data(resp.body, resp.content_type, resp.final_url);
+      return resp;
+    }
+    if (redirects_followed >= max_redirects) {
+      adopt();
+      resp.ok = false;
+      resp.error = "Maximum redirects exceeded";
+      return resp;
+    }
+    const std::string trimmed_location = trim_ascii(location);
+    const bool clean_location =
+        !trimmed_location.empty() &&
+        std::none_of(trimmed_location.begin(), trimmed_location.end(),
+                     [](unsigned char c) {
+                       return c <= 0x20 || c >= 0x7f || c == '\\';
+                     });
+    std::string next_url;
+    if (clean_location) next_url = resolve_url(current_url, trimmed_location);
+    ParsedUrl next_parsed = parse_url(next_url);
+    if (!clean_location || next_url.empty() || next_url.size() > 8192 ||
+        next_url.find('\0') != std::string::npos ||
+        (next_parsed.scheme != "http" && next_parsed.scheme != "https") ||
+        !next_parsed.has_authority || next_parsed.host.empty() ||
+        !next_parsed.userinfo.empty()) {
+      adopt();
+      resp.ok = false;
+      resp.error = "Unsupported or unsafe redirect target";
+      return resp;
+    }
+
+    if ((hop.status_code == 303 && current_method != "HEAD") ||
+        ((hop.status_code == 301 || hop.status_code == 302) &&
+         current_method == "POST")) {
+      current_method = "GET";
+      current_body.clear();
+      erase_request_header(current_headers, "Content-Type");
+      erase_request_header(current_headers, "Content-Length");
+    }
+    if (http_origin_key(current_url) != http_origin_key(next_url)) {
+      current_referer.clear();
+      erase_request_header(current_headers, "Cookie");
+      erase_request_header(current_headers, "Authorization");
+    }
+    current_url = std::move(next_url);
+    ++redirects_followed;
   }
-  resp.ok = (resp.status_code >= 200 && resp.status_code < 300);
-  if (!resp.ok && resp.error.empty()) {
-    resp.error = "HTTP status " + std::to_string(resp.status_code);
-  }
-  resp.sniffed_mime =
-      sniff_mime_from_data(resp.body, resp.content_type, resp.final_url);
-  return resp;
 #else
   resp.final_url = url;
   resp.error = "HTTP/HTTPS networking not enabled (libcurl unavailable)";

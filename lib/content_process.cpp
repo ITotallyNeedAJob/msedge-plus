@@ -253,6 +253,8 @@ bool serve_asset(const Channel& channel, const sandbox_wire::Header& header,
       options.allow_file = false;
       options.use_cache = false;
       options.follow_redirects = false;
+      // Isolated script fetch is credentialless, like the rest of the broker.
+      options.allow_cookies = false;
       options.max_bytes = limit;
       options.timeout_ms = std::min(ms, 2500);
       options.connect_timeout_ms = std::min(ms, 1500);
@@ -291,6 +293,8 @@ bool serve_asset(const Channel& channel, const sandbox_wire::Header& header,
     options.allow_file = false;
     options.use_cache = false;
     options.follow_redirects = false;
+    // Subresource/script brokering never forwards or accepts session cookies.
+    options.allow_cookies = false;
     options.max_bytes = limit;
     options.timeout_ms = std::min(ms, 2500);
     options.connect_timeout_ms = std::min(ms, 1500);

@@ -101,6 +101,8 @@ struct App {
   GtkWidget* status = nullptr;
   GtkWidget* spinner = nullptr;
   GtkWidget* add = nullptr;
+  std::shared_ptr<edgehtml::CookieJar> cookie_jar =
+      std::make_shared<edgehtml::CookieJar>();
   std::vector<std::unique_ptr<Tab>> tabs;
 
   Tab* active() const {
@@ -144,6 +146,7 @@ struct App {
     options.isolate_remote = true;
     options.trusted_script_file = std::move(trusted);
     options.experimental_script_origin = std::move(script_origin);
+    options.cookie_jar = cookie_jar;
     auto entry = std::make_unique<Tab>(*this, std::move(options));
     auto* tab = entry.get();
     tab->initialize();

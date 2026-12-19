@@ -242,6 +242,67 @@ void form_script_tab(const std::string& url) {
                "submission, preventDefault cancellation, and origin rejection passed.\n";
 }
 
+void cookie_tab(const std::string& base_url, const std::string& other_origin) {
+  auto jar = std::make_shared<edgehtml::CookieJar>();
+  edgehtml::BrowserOptions options;
+  options.cookie_jar = jar;
+  options.isolate_remote = true;
+  edgehtml::BrowserWorker tab(options);
+  update(tab);
+  tab.resize(320, 200);
+  update(tab);
+  tab.navigate(base_url + "/cookie-login");
+  const auto login = update(tab);
+  require(login->title == "Cookie login", "cookie login page failed");
+  tab.navigate(base_url + "/cookie-whoami");
+  const auto who = update(tab);
+  require(who->title == "Cookie sid=abc",
+          "host/path/secure/domain cookie rules failed on real HTTP navigation");
+  tab.navigate(base_url + "/cookie-redirect");
+  const auto redirected = update(tab);
+  require(redirected->url.find("/cookie-whoami?from=redirect") != std::string::npos &&
+          redirected->title == "Cookie sid=abc; hop=1",
+          "Set-Cookie on a redirect was not processed per hop");
+  edgehtml::BrowserWorker shared_tab(options);
+  update(shared_tab);
+  shared_tab.resize(320, 200);
+  update(shared_tab);
+  shared_tab.navigate(base_url + "/cookie-whoami");
+  const auto shared = update(shared_tab);
+  require(shared->title == "Cookie sid=abc; hop=1",
+          "shared cookie jar was not visible to another tab");
+  tab.navigate(base_url + "/cookie-form");
+  const auto form = update(tab);
+  require(form->title == "Cookie form", "cookie form page failed");
+  tab.click(10, 16, form->frame_revision);
+  const auto posted = update(tab);
+  require(posted->title == "CookiePosted sid=abc; hop=1 body=q=hi",
+          "native form POST did not carry session cookies");
+  tab.navigate(base_url + "/cookie-form");
+  const auto form2 = update(tab);
+  require(form2->title == "Cookie form", "second cookie form page failed");
+  tab.click(10, 48, form2->frame_revision);
+  const auto login_posted = update(tab);
+  require(login_posted->url.find("/cookie-whoami?from=post") != std::string::npos &&
+          login_posted->title == "Cookie sid=abc; hop=1; posted=1",
+          "303 login redirect did not convert POST to GET with updated cookies");
+  tab.navigate(base_url + "/cookie-cross-redirect");
+  const auto cross = update(tab);
+  require(cross->url.find(other_origin + "/cookie-cross-seen") == 0 &&
+          cross->title == "CrossCookie[]",
+          "session cookies leaked across a cross-origin redirect");
+  tab.navigate(base_url + "/cookie-whoami");
+  const auto final_who = update(tab);
+  require(final_who->title == "Cookie sid=abc; hop=1; posted=1; cross=1",
+          "cross-origin cookie was stored for the wrong host");
+  require(jar->cookie_header(other_origin + "/") == "foreign=1" &&
+          jar->cookie_header(base_url + "/") ==
+              "sid=abc; hop=1; posted=1; cross=1",
+          "cookie host isolation or cross-origin response ingestion failed");
+  std::cout << "Session cookies: login, path/host/secure filtering, redirect Set-Cookie, "
+               "shared tab jar, form POST delivery, and cross-origin isolation passed.\n";
+}
+
 void font_tab(const std::string& url) {
   edgehtml::BrowserOptions options;
   options.isolate_remote = true;
@@ -290,6 +351,10 @@ int main(int argc, char** argv) {
     }
     if (argc == 3 && std::string_view(argv[2]) == "--forms-static") {
       form_static_tab(argv[1]);
+      return 0;
+    }
+    if (argc == 4 && std::string_view(argv[2]) == "--cookies") {
+      cookie_tab(argv[1], argv[3]);
       return 0;
     }
     if (argc == 3 && std::string_view(argv[2]) == "--forms-script") {

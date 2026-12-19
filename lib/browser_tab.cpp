@@ -129,6 +129,8 @@ std::string normalize_browser_address(const std::string& input) {
 }
 
 BrowserTab::BrowserTab(BrowserOptions options) : options_(std::move(options)) {
+  if (!options_.cookie_jar) options_.cookie_jar = std::make_shared<CookieJar>();
+  fetcher_.set_cookie_jar(options_.cookie_jar);
   if (!options_.trusted_script_file.empty()) {
     const auto parsed = parse_url(options_.trusted_script_file);
     if (parsed.scheme == "file" && (parsed.host.empty() || parsed.host == "localhost"))

@@ -2743,6 +2743,192 @@ void test_form_submission() {
 #endif
 }
 
+void test_cookie_session() {
+  CookieJar jar;
+  CHECK(jar.size() == 0);
+  CHECK(jar.cookie_header("https://example.test/").empty());
+
+  jar.store("https://example.test/a/b/page",
+            "session=abc; Path=/; HttpOnly; Secure");
+  CHECK(jar.size() == 1);
+  CHECK(jar.cookie_header("https://example.test/") == "session=abc");
+  CHECK(jar.cookie_header("http://example.test/").empty());
+  CHECK(jar.cookie_header("https://sub.example.test/").empty());
+  CHECK(jar.cookie_header("https://other.test/").empty());
+
+  jar.clear();
+  jar.store("https://example.test/a/b/page", "p=1");
+  CHECK(jar.cookie_header("https://example.test/a/b/c") == "p=1");
+  CHECK(jar.cookie_header("https://example.test/a/b") == "p=1");
+  CHECK(jar.cookie_header("https://example.test/a/bc").empty());
+  CHECK(jar.cookie_header("https://example.test/a").empty());
+
+  jar.clear();
+  jar.store("https://www.example.test/", "dom=2; Domain=.example.test; Path=/");
+  CHECK(jar.cookie_header("https://api.example.test/x") == "dom=2");
+  CHECK(jar.cookie_header("https://example.test/x") == "dom=2");
+  CHECK(jar.cookie_header("https://badexample.test/x").empty());
+  CHECK(jar.cookie_header("https://example.test.evil/x").empty());
+  const auto domain_rejections = jar.size();
+  jar.store("https://example.test/", "bad=1; Domain=other.test; Path=/");
+  jar.store("https://example.test/", "tld=1; Domain=test; Path=/");
+  jar.store("https://127.0.0.1/", "ipbad=1; Domain=0.1; Path=/");
+  CHECK(jar.size() == domain_rejections);
+  jar.store("http://127.0.0.1:8080/a", "ip=ok; HttpOnly");
+  CHECK(jar.cookie_header("http://127.0.0.1:9000/a/b") == "ip=ok");
+  CHECK(jar.cookie_header("http://127.0.0.2/a").empty());
+
+  jar.clear();
+  jar.store("https://example.test/x/y/z", "a=1; Path=/");
+  jar.store("https://example.test/x/y/z", "b=2; Path=/x");
+  jar.store("https://example.test/x/y/z", "c=3; Path=/x/y");
+  CHECK(jar.cookie_header("https://example.test/x/y/w") == "c=3; b=2; a=1");
+  jar.store("https://example.test/x/y/z", "a=9; Path=/");
+  CHECK(jar.cookie_header("https://example.test/x/y/w") == "c=3; b=2; a=9");
+  jar.store("https://example.test/x/y/z", "b=3; Path=/x");
+  CHECK(jar.cookie_header("https://example.test/x/y/w") == "c=3; b=3; a=9");
+
+  jar.clear();
+  jar.store("https://example.test/", "x=1; Path=/");
+  jar.store("https://example.test/", "x=; Path=/; Max-Age=0");
+  CHECK(jar.size() == 0);
+  jar.store("https://example.test/", "y=1; Path=/");
+  jar.store("https://example.test/",
+            "y=; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT");
+  CHECK(jar.size() == 0);
+  jar.store("https://example.test/",
+            "z=1; Path=/; Expires=Wed, 21 Oct 2099 07:28:00 GMT");
+  CHECK(jar.cookie_header("https://example.test/") == "z=1");
+  jar.store("https://example.test/",
+            "z=2; Path=/; Max-Age=0; Expires=Wed, 21 Oct 2099 07:28:00 GMT");
+  CHECK(jar.size() == 0);
+  jar.store("https://example.test/", "m=1; Path=/; Max-Age=bogus");
+  CHECK(jar.cookie_header("https://example.test/") == "m=1");
+  jar.store("https://example.test/",
+            "far=1; Path=/; Expires=Fri, 31 Dec 9999 23:59:59 GMT");
+  CHECK(jar.cookie_header("https://example.test/").find("far=1") !=
+        std::string::npos);
+  jar.store("https://example.test/", "neg=1; Path=/; Max-Age=-1");
+  CHECK(jar.cookie_header("https://example.test/").find("neg=") ==
+        std::string::npos);
+  jar.store("https://example.test/", "empty=; Path=/");
+  CHECK(jar.cookie_header("https://example.test/").find("empty=") !=
+        std::string::npos);
+
+  jar.clear();
+  jar.store("https://example.test/dir/page",
+            "k=v; pAtH=relative; SeCuRe");
+  CHECK(jar.cookie_header("https://example.test/dir/x") == "k=v");
+  CHECK(jar.cookie_header("https://example.test/other").empty());
+  CHECK(jar.cookie_header("http://example.test/dir/x").empty());
+
+  jar.clear();
+  std::string ctrl = "ctrl=1";
+  ctrl.push_back('\x7f');
+  std::string utf = "utf=caf";
+  utf.push_back(static_cast<char>(0xc3));
+  utf.push_back(static_cast<char>(0xa9));
+  jar.store("https://example.test/", "bad=1\r\nInjected: yes");
+  jar.store("https://example.test/", "bad name=1");
+  jar.store("https://example.test/", "=value");
+  jar.store("https://example.test/", "novalue");
+  jar.store("https://example.test/", ctrl);
+  jar.store("https://example.test/", utf);
+  jar.store("https://example.test/",
+            std::string("big=") + std::string(5000, 'a'));
+  jar.store("file:///tmp/x", "file=1");
+  jar.store("https://user@example.test/", "cred=1");
+  CHECK(jar.size() == 0);
+  CHECK(jar.cookie_header("https://example.test/").empty());
+
+  jar.clear();
+  for (int i = 0; i < 300; ++i) {
+    jar.store("https://example.test/",
+              "c" + std::to_string(i) + "=v; Path=/");
+  }
+  CHECK(jar.size() == CookieJar::kMaxCookies);
+  const std::string capped_header = jar.cookie_header("https://example.test/");
+  CHECK(capped_header.find("c0=") == std::string::npos);
+  CHECK(capped_header.find("c299=v") != std::string::npos);
+  CHECK(capped_header.size() <= CookieJar::kMaxHeaderBytes);
+  CHECK(jar.total_bytes() <= CookieJar::kMaxTotalBytes);
+
+  jar.clear();
+  const std::string large(3900, 'a');
+  for (int i = 0; i < 20; ++i) {
+    jar.store("https://example.test/",
+              "l" + std::to_string(i) + "=" + large + "; Path=/");
+  }
+  CHECK(jar.size() < 20);
+  CHECK(jar.total_bytes() <= CookieJar::kMaxTotalBytes);
+  CHECK(jar.cookie_header("https://example.test/").size() <=
+        CookieJar::kMaxHeaderBytes);
+  jar.store("https://example.test/new", "fresh=1; Path=/new");
+  CHECK(jar.size() <= CookieJar::kMaxCookies);
+  const auto fresh_header = jar.cookie_header("https://example.test/new/x");
+  CHECK(fresh_header == "fresh=1" || fresh_header.rfind("fresh=1; ", 0) == 0);
+  CHECK(jar.total_bytes() <= CookieJar::kMaxTotalBytes);
+
+  ResourceFetcher fetcher;
+  std::vector<std::string> sent_cookies;
+  fetcher.set_transport([&](const std::string& url, const NetRequestOptions& options,
+                            NetResponse* out) {
+    std::string cookie;
+    for (const auto& h : options.headers)
+      if (h.name == "Cookie") cookie = h.value;
+    sent_cookies.push_back(cookie);
+    out->ok = true;
+    out->final_url = url;
+    out->content_type = "text/html; charset=utf-8";
+    if (url == "https://example.test/login") {
+      out->headers.push_back({"Set-Cookie", "sid=abc; Path=/; HttpOnly"});
+      out->headers.push_back({"Set-Cookie", "sec=no; Path=/; Secure"});
+      out->headers.push_back({"Set-Cookie", "bad=1; Domain=evil.test; Path=/"});
+      out->body = "login";
+    } else if (url == "https://example.test/set") {
+      out->headers.push_back({"Set-Cookie", "cred=1; Path=/"});
+      out->body = "set";
+    } else {
+      out->body = url;
+    }
+    return true;
+  });
+  auto response = fetcher.fetch("https://example.test/login");
+  CHECK(response.ok && response.body == "login");
+  CHECK(fetcher.cookies().size() == 2);
+  CHECK(sent_cookies.size() == 1 && sent_cookies.back().empty());
+  response = fetcher.fetch("https://example.test/page");
+  CHECK(response.ok && sent_cookies.back() == "sid=abc; sec=no");
+  response = fetcher.fetch("http://example.test/page");
+  CHECK(response.ok && sent_cookies.back() == "sid=abc");
+  response = fetcher.fetch("https://other.test/");
+  CHECK(response.ok && sent_cookies.back().empty());
+  NetRequestOptions explicit_cookie;
+  explicit_cookie.headers.push_back({"Cookie", "manual=1"});
+  response = fetcher.fetch("https://example.test/page", explicit_cookie);
+  CHECK(response.ok && sent_cookies.back() == "manual=1; sid=abc; sec=no");
+  NetRequestOptions credentialless;
+  credentialless.allow_cookies = false;
+  credentialless.headers.push_back({"Cookie", "manual=1"});
+  response = fetcher.fetch("https://example.test/page", credentialless);
+  CHECK(response.ok && sent_cookies.back().empty());
+  response = fetcher.fetch("https://example.test/set", credentialless);
+  CHECK(response.ok && fetcher.cookies().size() == 2);
+  CHECK(fetcher.cookies().cookie_header("https://example.test/").find("cred=") ==
+        std::string::npos);
+
+  auto shared = std::make_shared<CookieJar>();
+  shared->store("https://example.test/", "shared=1; Path=/");
+  BrowserOptions options;
+  options.cookie_jar = shared;
+  BrowserTab tab(options);
+  CHECK(tab.fetcher().cookie_jar() == shared);
+  CHECK(shared->cookie_header("https://example.test/") == "shared=1");
+  BrowserTab private_tab;
+  CHECK(private_tab.fetcher().cookie_jar() != nullptr);
+  CHECK(private_tab.fetcher().cookie_jar() != shared);
+}
+
 void test_browser_navigation() {
   BrowserTab tab;
   tab.resize(300, 150);
@@ -3039,6 +3225,7 @@ int main() {
   test_page_resources();
   test_browser_navigation();
   test_form_submission();
+  test_cookie_session();
   test_browser_app_worker();
   test_content_frame_validation();
   test_broker_origin();

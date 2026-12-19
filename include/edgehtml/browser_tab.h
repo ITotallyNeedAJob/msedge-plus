@@ -23,6 +23,8 @@ struct BrowserOptions {
   std::string trusted_script_file;
   bool isolate_remote = false;  // Desktop enables this; unavailable isolation fails closed.
   std::string experimental_script_origin; // Explicit opt-in, bound to this tab's HTTP(S) origin.
+  // Tabs may share an in-memory session jar; a private jar is created if null.
+  std::shared_ptr<CookieJar> cookie_jar;
 };
 
 class BrowserTab {

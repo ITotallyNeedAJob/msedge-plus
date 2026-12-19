@@ -179,7 +179,7 @@ if(EDGEHTML_TEST_SANDBOX)
             $<TARGET_FILE:edgehtml-recon> $<TARGET_FILE:msedge_sandbox_tab_test>
             $<TARGET_EXISTS:msedge-script-content>)
   set_tests_properties(msedge_sandbox_broker PROPERTIES TIMEOUT 45
-    ENVIRONMENT "NO_PROXY=127.0.0.1;no_proxy=127.0.0.1")
+    ENVIRONMENT "NO_PROXY=127.0.0.1,127.0.0.2;no_proxy=127.0.0.1,127.0.0.2")
 endif()
 
 if(EDGEHTML_WITH_CHAKRA)

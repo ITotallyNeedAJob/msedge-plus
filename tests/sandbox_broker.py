@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
 """Opt-in integration test: requires Bubblewrap and unprivileged user namespaces."""
+import html as html_lib
 import http.server
 import pathlib
 import shutil
@@ -57,15 +58,16 @@ def main(binary, tab_test, script_tests):
                 return
             body = self.rfile.read(length) if length else b""
             posts.append((self.path, body.decode("utf-8", "replace")))
-            self._serve()
+            self._serve(body)
 
         def do_GET(self):
             self._serve()
 
-        def _serve(self):
+        def _serve(self, request_body=b""):
             side = self.server.side
             seen.append((side, self.path))
             status = 200
+            extra_headers = []
             if side == "A" and self.path in ("/start", "/tabs"):
                 self.send_response(302)
                 path = "/sub/page" if self.path == "/start" else "/sub/tab-start"
@@ -75,6 +77,24 @@ def main(binary, tab_test, script_tests):
             if side == "B" and self.path == "/sub/redirect":
                 self.send_response(302)
                 self.send_header("Location", a_url + "/must-not-follow")
+                self.end_headers()
+                return
+            if side == "B" and self.path == "/cookie-redirect":
+                self.send_response(302)
+                self.send_header("Set-Cookie", "hop=1; Path=/")
+                self.send_header("Location", "/cookie-whoami?from=redirect")
+                self.end_headers()
+                return
+            if side == "B" and self.path == "/cookie-cross-redirect":
+                self.send_response(302)
+                self.send_header("Set-Cookie", "cross=1; Path=/")
+                self.send_header("Location", a_url + "/cookie-cross-seen")
+                self.end_headers()
+                return
+            if side == "B" and self.path == "/cookie-post-redirect":
+                self.send_response(303)
+                self.send_header("Set-Cookie", "posted=1; Path=/")
+                self.send_header("Location", "/cookie-whoami?from=post")
                 self.end_headers()
                 return
             if side == "B" and self.path == "/sub/fetch-redirect":
@@ -313,19 +333,56 @@ def main(binary, tab_test, script_tests):
                 media, payload = "text/css", b"body{margin:0;background:#0000ff} img{width:4px;height:4px}"
             elif side == "B" and self.path == "/sub/wrong-type":
                 media, payload = "text/plain", b"body{background:#00ff00}"
+            elif side == "B" and self.path == "/cookie-login":
+                extra_headers = [
+                    ("Set-Cookie", "sid=abc; Path=/; HttpOnly"),
+                    ("Set-Cookie", "sec=no; Path=/; Secure"),
+                    ("Set-Cookie", "baddom=1; Domain=evil.test; Path=/"),
+                ]
+                media = "text/html; charset=utf-8"
+                payload = b"<title>Cookie login</title><p>Logged in</p>"
+            elif side == "B" and self.path.startswith("/cookie-whoami"):
+                cookie = self.headers.get("Cookie", "")
+                media = "text/html; charset=utf-8"
+                payload = f"<title>Cookie {html_lib.escape(cookie)}</title><p>whoami</p>".encode()
+            elif side == "B" and self.path == "/cookie-form":
+                media = "text/html; charset=utf-8"
+                payload = """<title>Cookie form</title>
+                    <style>html,body{margin:0;background:#ffffff}
+                    form{margin:0;padding:0}
+                    button{display:block;height:32px;width:160px;margin:0;padding:0;border:0}
+                    input{display:none}</style>
+                    <form action=/cookie-post method=post>
+                      <input type=hidden name=q value=hi>
+                      <button>Post</button></form>
+                    <form action=/cookie-post-redirect method=post>
+                      <input type=hidden name=login value=yes>
+                      <button>Login</button></form>""".encode()
+            elif side == "B" and self.path == "/cookie-post":
+                cookie = self.headers.get("Cookie", "")
+                text = request_body.decode("utf-8", "replace")
+                media = "text/html; charset=utf-8"
+                payload = f"<title>CookiePosted {html_lib.escape(cookie)} body={html_lib.escape(text)}</title>".encode()
+            elif side == "A" and self.path == "/cookie-cross-seen":
+                extra_headers = [("Set-Cookie", "foreign=1; Path=/")]
+                cookie = self.headers.get("Cookie", "")
+                media = "text/html; charset=utf-8"
+                payload = f"<title>CrossCookie[{html_lib.escape(cookie)}]</title>".encode()
             else:
                 media, payload = "image/x-portable-pixmap", pcm
             self.send_response(status)
+            for name, value in extra_headers:
+                self.send_header(name, value)
             self.send_header("Content-Type", media)
             self.send_header("Content-Length", str(len(payload)))
             self.end_headers()
             self.wfile.write(payload)
 
-    with http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler) as a, \
+    with http.server.ThreadingHTTPServer(("127.0.0.2", 0), Handler) as a, \
          http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler) as b, \
          tempfile.TemporaryDirectory() as temp:
         a.side, b.side = "A", "B"
-        a_url = f"http://127.0.0.1:{a.server_port}"
+        a_url = f"http://127.0.0.2:{a.server_port}"
         b_url = f"http://127.0.0.1:{b.server_port}"
         threads = [threading.Thread(target=s.serve_forever) for s in (a, b)]
         for thread in threads:
@@ -369,6 +426,24 @@ def main(binary, tab_test, script_tests):
             assert posts == [("/sub/form-post", "n=one&u=caf%C3%A9")], posts
             print("Static isolated forms submitted bounded same-origin GET/POST data and "
                   "rejected cross-origin and multipart submissions.", flush=True)
+            seen.clear()
+            posts.clear()
+            subprocess.run([tab_test, b_url, "--cookies", a_url], check=True, timeout=30)
+            assert seen == [("B", "/cookie-login"), ("B", "/cookie-whoami"),
+                            ("B", "/cookie-redirect"),
+                            ("B", "/cookie-whoami?from=redirect"),
+                            ("B", "/cookie-whoami"), ("B", "/cookie-form"),
+                            ("B", "/cookie-post"), ("B", "/cookie-form"),
+                            ("B", "/cookie-post-redirect"),
+                            ("B", "/cookie-whoami?from=post"),
+                            ("B", "/cookie-cross-redirect"),
+                            ("A", "/cookie-cross-seen"),
+                            ("B", "/cookie-whoami")], seen
+            assert posts == [("/cookie-post", "q=hi"),
+                             ("/cookie-post-redirect", "login=yes")], posts
+            print("Session cookies: login, host/path/Secure filtering, per-hop redirect "
+                  "Set-Cookie, shared tab jar, form POST, and cross-origin isolation passed.",
+                  flush=True)
             if script_tests == "1":
                 seen.clear()
                 subprocess.run([tab_test, b_url + "/scripted", "--scripts", a_url + "/scripted"],

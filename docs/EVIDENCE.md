@@ -747,8 +747,9 @@ HTTP(S), redirects, TLS and content uncompression are **libcurl**, not
 reconstructed WinINet. PNG/JPEG/WebP pixels use **libpng/libjpeg/libwebp**;
 PNM support, `data:` decoding, resource budgets, local-file restrictions and
 nearest-neighbor compositing are portable implementation choices. No equivalence
-is claimed for EdgeHTML's download state machine, Windows zones, browser cookies,
-origin policy, cache, or the complete WIC codec set.
+is claimed for EdgeHTML's download state machine, Windows zones, browser cookie
+policy, origin policy, cache, or the complete WIC codec set. (The bounded
+session jar in §21 is a portable addition, not DLL-derived behavior.)
 
 Tests exercise table lookups, GIF/BMP/ICO pixels, PNG alpha and truncated-input
 handling, mocked HTTP with redirected relative assets, and rendering to the
@@ -1003,7 +1004,9 @@ bounded string to QuickJS. The JavaScript binding exposes `ok`, `status`, `url`,
 `type: 'basic'`, `text()`, `json()` and a minimal `headers.get/has` limited to
 `Content-Type`; `statusText` is empty. `init.method` accepts GET only and rejects
 other methods locally before any broker request. Request bodies, streaming,
-XHR, CORS, cookies, and arbitrary request headers are not implemented.
+XHR, CORS, and arbitrary request headers are not implemented. Cookies were
+outside this milestone; §21 adds bounded session cookies for top-level/form
+navigation while this script-fetch broker remains credentialless.
 
 Fetch is available in startup scripts, click handlers and timer callbacks, and
 resolved Promise jobs repaint the same isolated DOM. It remains independent of
@@ -1051,3 +1054,58 @@ scripted isolated form mutations, `preventDefault()` cancellation, a missing
 form helper error, and verification that `fetch` POST remains rejected while
 form POST navigates. Multipart/text enctypes, file uploads, `dialog` methods
 and programmatic `submit()`/`requestSubmit()` remain unsupported.
+
+## 21. Bounded in-memory session cookies
+
+No new DLL analysis is claimed for this milestone. This is portable Linux
+browser policy in `include/edgehtml/net.h` and `lib/net.cpp`, not a
+reconstruction of EdgeHTML's cookie store, WinINet cookie identity, or network
+privacy policy.
+
+`CookieJar` stores at most 256 cookies, 4096 bytes per name+value, and 64 KiB of
+accounted name/value/domain/path bytes; an outgoing `Cookie` header is capped
+at 8192 bytes. Expired entries are pruned and the oldest-created matching
+entries are evicted when adding a cookie would exceed a cap. The parser handles
+one `Set-Cookie` value at a time (bounded to 8192 bytes): token-valid ASCII
+names and printable ASCII values, `Domain`, `Path`, `Secure`, `HttpOnly`,
+`Max-Age` and the common `Wdy, DD Mon YYYY HH:MM:SS GMT` `Expires` form.
+Control bytes, DEL, non-ASCII and malformed names/values are rejected. Invalid
+domains reject the cookie; a portable multi-label suffix check replaces a full
+Public Suffix List. Host-only cookies, domain-suffix matching, IP-host exact
+matching, default-path calculation, path-prefix matching, HTTPS-only `Secure`
+delivery, `Max-Age` precedence over `Expires`, zero/negative max-age deletion,
+replacement by name/domain/path, and a 400-day future-expiry cap are enforced.
+Matching cookies are emitted longest path first, then by creation sequence.
+`HttpOnly` is recorded but there is no script-visible cookie API.
+
+HTTP(S) fetches attach matching cookies and ingest response `Set-Cookie`
+headers on both the custom transport path and the libcurl path.
+`NetRequestOptions::allow_cookies = false` disables both behaviors and also
+removes any caller-supplied `Cookie` header. Libcurl redirects are followed one
+hop at a time so every 3xx response can store cookies and the next hop
+recomputes its `Cookie` header from the jar. 301/302 POST and 303 (except HEAD)
+rewrite to GET and drop the body/content headers; 307/308 preserve method and
+body. Redirects to non-HTTP(S), credentials, unsafe characters or oversized
+targets are rejected. `Referer`, `Cookie` and `Authorization` are cleared across
+origins. The pre-existing explicit `NetRequestOptions::cookie_file` libcurl
+passthrough remains a low-level option gated by `allow_cookies`; browser tabs
+never set it, so all browser cookies are session-only and in memory.
+
+`BrowserOptions::cookie_jar` lets tabs share a jar; the GTK desktop `App`
+creates one per window and passes it to every tab, while a null option creates
+a private jar per tab. The isolated content broker's script/asset/fetch
+requests set `allow_cookies` false, preserving its credentialless boundary.
+Top-level document loads and native form submissions run in the parent tab and
+therefore use the shared jar. No `document.cookie`, disk persistence, SameSite
+policy, site-for-cookies partitioning, or full public-suffix list is claimed.
+
+The unit suite adds policy checks for host/path/Secure matching, rejected
+domains and injection bytes, expiry and deletion, replacement, eviction/header
+caps, transport injection/ingestion, credentialless header stripping, shared
+and private tab jars. The loopback suite now gives the two fixture origins
+different hosts (`127.0.0.2` and `127.0.0.1`) as well as ports, and drives
+isolated desktop tabs through login cookie storage, host/path/Secure filtering,
+per-hop redirect `Set-Cookie`, shared-tab visibility, form POST cookie delivery,
+a login form POST followed by a 303 redirect with a fresh cookie and converted
+GET, and a cross-origin redirect whose host-only cookie is neither sent to the
+other host nor stored there.
