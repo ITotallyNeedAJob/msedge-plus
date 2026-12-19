@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: MIT
-// ES5 bootstrap shared by the local ChakraCore and isolated Duktape hosts.
+// ES5 bootstrap shared by the local ChakraCore and isolated QuickJS hosts.
 R"JS(
 (function (global, native) {
   'use strict';
   delete global.__msedgeHost;
+  var nativeFetch = global.__msedgeFetch;
+  delete global.__msedgeFetch;
   var instances = Object.create(null);
   var targets = [];
   var listeners = [];
@@ -112,6 +114,56 @@ R"JS(
   global.window = global;
   global.addEventListener = function (type, fn) { add(global, type, fn); };
   global.removeEventListener = function (type, fn) { remove(global, type, fn); };
+  if (typeof nativeFetch === 'function') {
+    global.fetch = function (input, init) {
+      if (init && init.method && String(init.method).toUpperCase() !== 'GET')
+        return Promise.reject(new TypeError('Only GET fetch is supported'));
+      return new Promise(function (resolve, reject) {
+        var reply;
+        try {
+          reply = nativeFetch(String(input));
+        } catch (e) {
+          reject(new TypeError(e && e.message ? e.message : String(e)));
+          return;
+        }
+        if (typeof reply !== 'string') {
+          reject(new TypeError('Failed to fetch'));
+          return;
+        }
+        var first = reply.indexOf('\n');
+        var second = first < 0 ? -1 : reply.indexOf('\n', first + 1);
+        var third = second < 0 ? -1 : reply.indexOf('\n', second + 1);
+        if (first < 0 || second < 0 || third < 0) {
+          reject(new TypeError('Invalid fetch response'));
+          return;
+        }
+        var status = +reply.slice(0, first);
+        var url = reply.slice(first + 1, second);
+        var contentType = reply.slice(second + 1, third);
+        var body = reply.slice(third + 1);
+        var headers = {
+          get: function (name) {
+            return String(name).toLowerCase() === 'content-type' && contentType ? contentType : null;
+          },
+          has: function (name) { return this.get(name) !== null; }
+        };
+        resolve({
+          ok: status >= 200 && status < 300,
+          status: status,
+          statusText: '',
+          url: url,
+          type: 'basic',
+          headers: headers,
+          text: function () { return Promise.resolve(body); },
+          json: function () {
+            return new Promise(function (res, rej) {
+              try { res(JSON.parse(body)); } catch (e) { rej(e); }
+            });
+          }
+        });
+      });
+    };
+  }
 
   function alertSchedule() {
     var due = Infinity;

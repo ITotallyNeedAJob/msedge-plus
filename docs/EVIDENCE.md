@@ -912,7 +912,8 @@ The child keeps its own DOM, hit-tests coordinates and returns validated
 replacement frames plus a bounded timer delay and click-cancellation bit. It
 cannot request navigation via IPC. The parent only follows an already checked
 link from the user-clicked frame and honors cancellation. The child uses the
-existing CSS/image broker when enabled; there is no script fetch API. The
+existing CSS/image broker when enabled; no script fetch API existed at that
+milestone (§19 adds a bounded same-origin bridge). The
 parent enforces per-event deadlines and discards an unresponsive session,
 retaining its last checked frame. The worker has a 64 MiB interpreter heap cap
 and OS resource limits. These are Linux design choices, not recovered Windows
@@ -939,7 +940,7 @@ order, then supported external deferred jobs in order, then `DOMContentLoaded`.
 Inline contents of external scripts are ignored, and external async jobs,
 modules, and integrity-tagged sources are skipped rather than treated as
 verified synchronous scripts. No dynamic loading or script-exposed fetch API
-is added.
+was added at that milestone; §19 adds the fetch bridge.
 
 The parent accepts script-source requests only during a successful opted-in
 startup exchange before its first frame. It checks the final document origin,
@@ -983,3 +984,33 @@ classic/module ordering. A click schedules a Promise that changes the DOM,
 and the parent must accept a replacement frame with the expected pixels.
 Cross-origin imports and non-JavaScript MIME are denied. This verifies the
 portable implementation, not Windows runtime behavior.
+
+## 19. Brokered same-origin GET fetch in isolated tabs
+
+This is a portable browser API for the Linux QuickJS-NG helper, not a recovered
+Windows `fetch` or CORS implementation. No new DLL analysis is claimed here.
+The shared page binding installs `fetch` only when the isolated host exposes a
+private bridge function; the local ChakraCore host does not.
+
+During an opted-in script exchange, the helper may send a `GetFetch` packet to
+the parent broker. The parent requires the exact final-document origin, rejects
+credentials, forces HTTP(S) GET semantics, disables redirect following and
+caching, and applies the existing per-response and aggregate broker byte/request
+budgets. Only 2xx, 4xx and 5xx responses with a clean final URL and
+Content-Type are returned; redirects and transport faults reject the Promise.
+The helper validates the framed status, URL, MIME and body before returning a
+bounded string to QuickJS. The JavaScript binding exposes `ok`, `status`, `url`,
+`type: 'basic'`, `text()`, `json()` and a minimal `headers.get/has` limited to
+`Content-Type`; `statusText` is empty. `init.method` accepts GET only and rejects
+other methods locally before any broker request. Request bodies, streaming,
+XHR, CORS, cookies, and arbitrary request headers are not implemented.
+
+Fetch is available in startup scripts, click handlers and timer callbacks, and
+resolved Promise jobs repaint the same isolated DOM. It remains independent of
+the CSS/image Web assets toggle, like the startup script-source broker.
+
+The loopback regression checks first-party JSON, UTF-8 text, relative URLs,
+404 status/body, Promise jobs, and fetch-triggered repaint from a click handler.
+The server verifies that cross-origin URLs, same-origin redirects to another URL,
+and POST requests produce no extra HTTP request. Default-off script behavior is
+checked before origin opt-in.

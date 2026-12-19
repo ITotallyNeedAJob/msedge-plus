@@ -237,13 +237,59 @@ int render_brokered(const char* document_url, const char* content_type,
     return edgehtml::utf16_to_utf8(edgehtml::decode_text_payload(response.body,
         module ? "text/javascript; charset=utf-8" : response.content_type));
   };
+  auto load_fetch = [&](std::string_view resolved) -> SandboxFetchResult {
+    SandboxFetchResult result;
+    if (!channel_ok || requests >= kRequestMax || resolved.empty() ||
+        resolved.size() > kUrlMax || !edgehtml::is_http_or_https_url(std::string(resolved))) {
+      result.error = "Fetch denied or unavailable";
+      return result;
+    }
+    ++requests;
+    std::string payload;
+    Header reply{};
+    channel_ok = write_packet(transmit, Kind::GetFetch, resolved) &&
+                 read_header(receive, reply) &&
+                 ((reply.kind == Kind::Denied && reply.size == 0) ||
+                  (reply.kind == Kind::FetchResponse &&
+                   read_payload(receive, reply, kAssetMax + kUrlMax + kMimeMax + 6, payload)));
+    if (!channel_ok || reply.kind == Kind::Denied) {
+      result.error = "Failed to fetch";
+      return result;
+    }
+    if (payload.size() < 4) {
+      channel_ok = false;
+      result.error = "Invalid fetch response";
+      return result;
+    }
+    std::array<std::uint32_t, 1> words;
+    if (!decode_words(std::string_view(payload).substr(0, 4), words) || words[0] > 999u) {
+      channel_ok = false;
+      result.error = "Invalid fetch response";
+      return result;
+    }
+    const auto first = payload.find('\0', 4);
+    const auto second = first == std::string::npos ? std::string::npos : payload.find('\0', first + 1);
+    if (first == std::string::npos || second == std::string::npos || first - 4 > kUrlMax ||
+        second - first - 1 > kMimeMax || payload.size() - second - 1 > kAssetMax) {
+      channel_ok = false;
+      result.error = "Invalid fetch response";
+      return result;
+    }
+    result.ok = true;
+    result.status = static_cast<int>(words[0]);
+    result.url = payload.substr(4, first - 4);
+    result.content_type = payload.substr(first + 1, second - first - 1);
+    result.body = payload.substr(second + 1);
+    return result;
+  };
   std::unique_ptr<edgehtml::PageScript> script;
   if (scripts) {
     edgehtml::PageScript::EvaluateModule evaluate_module;
     try {
       script = std::make_unique<edgehtml::PageScript>(*document, [&](edgehtml::JsRuntime::HostCall host) {
         auto runtime = make_sandbox_script_runtime(std::move(host), document_url,
-            [&](std::string_view ref) { return load_script(ref, true); });
+            [&](std::string_view ref) { return load_script(ref, true); },
+            [&](std::string_view url) { return load_fetch(url); });
         evaluate_module = std::move(runtime.evaluate_module);
         return std::move(runtime.evaluate);
       });

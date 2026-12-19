@@ -19,8 +19,9 @@ constexpr unsigned kJobMax = 512;
 class QuickRuntime {
  public:
   QuickRuntime(edgehtml::JsRuntime::HostCall host, std::string url,
-               edgehtml::PageScript::ExternalScriptLoader load_module)
-      : host_(std::move(host)), document_url_(std::move(url)), load_module_(std::move(load_module)) {
+               edgehtml::PageScript::ExternalScriptLoader load_module, SandboxFetch fetch)
+      : host_(std::move(host)), document_url_(std::move(url)),
+        load_module_(std::move(load_module)), fetch_(std::move(fetch)) {
     runtime_ = JS_NewRuntime();
     if (!runtime_) throw std::runtime_error("QuickJS runtime initialization failed");
     JS_SetMemoryLimit(runtime_, kHeapMax);
@@ -32,6 +33,7 @@ class QuickRuntime {
     JS_SetContextOpaque(ctx_, this);
     auto global = JS_GetGlobalObject(ctx_);
     JS_SetPropertyStr(ctx_, global, "__msedgeHost", JS_NewCFunction(ctx_, host_call, "host", 0));
+    JS_SetPropertyStr(ctx_, global, "__msedgeFetch", JS_NewCFunction(ctx_, fetch_call, "fetch", 1));
     JS_SetPropertyStr(ctx_, global, "print", JS_NewCFunction(ctx_, ignore, "print", 0));
     auto console = JS_NewObject(ctx_);
     for (auto* name : {"log", "warn", "error"})
@@ -139,6 +141,37 @@ class QuickRuntime {
     }
   }
 
+  static JSValue fetch_call(JSContext* ctx, JSValueConst, int argc, JSValueConst* argv) {
+    auto* self = static_cast<QuickRuntime*>(JS_GetContextOpaque(ctx));
+    if (!self || argc != 1 || !JS_IsString(argv[0]))
+      return JS_ThrowTypeError(ctx, "Invalid fetch request");
+    try {
+      const auto ref = string(ctx, argv[0]);
+      if (ref.size() > sandbox_wire::kUrlMax)
+        return JS_ThrowTypeError(ctx, "Fetch URL is too long");
+      const auto url = edgehtml::resolve_url(self->document_url_, ref);
+      if (url.size() > sandbox_wire::kUrlMax || !edgehtml::is_http_or_https_url(url))
+        return JS_ThrowTypeError(ctx, "Unsupported fetch URL");
+      if (!self->fetch_)
+        return JS_ThrowTypeError(ctx, "Network fetch is unavailable");
+      auto result = self->fetch_(url);
+      if (!result.ok)
+        return JS_ThrowTypeError(ctx, "%s",
+            result.error.empty() ? "Failed to fetch" : result.error.c_str());
+      if (static_cast<std::size_t>(result.status) > 999u ||
+          result.url.find('\n') != std::string::npos ||
+          result.content_type.find('\n') != std::string::npos)
+        return JS_ThrowInternalError(ctx, "Invalid fetch response");
+      std::string reply = std::to_string(result.status) + "\n" + result.url + "\n" +
+                          result.content_type + "\n" + result.body;
+      if (reply.size() > kBridgeStringMax)
+        return JS_ThrowRangeError(ctx, "Fetch response is too large");
+      return JS_NewStringLen(ctx, reply.data(), reply.size());
+    } catch (...) {
+      return JS_ThrowInternalError(ctx, "Fetch failed");
+    }
+  }
+
   static char* normalize(JSContext* ctx, const char* base, const char* name, void* opaque) {
     auto& self = *static_cast<QuickRuntime*>(opaque);
     try {
@@ -183,6 +216,7 @@ class QuickRuntime {
   edgehtml::JsRuntime::HostCall host_;
   std::string document_url_;
   edgehtml::PageScript::ExternalScriptLoader load_module_;
+  SandboxFetch fetch_;
   JSRuntime* runtime_ = nullptr;
   JSContext* ctx_ = nullptr;
   bool loading_ = false;
@@ -191,8 +225,10 @@ class QuickRuntime {
 }  // namespace
 
 SandboxScriptRuntime make_sandbox_script_runtime(edgehtml::JsRuntime::HostCall host,
-    std::string url, edgehtml::PageScript::ExternalScriptLoader load_module) {
-  auto runtime = std::make_shared<QuickRuntime>(std::move(host), std::move(url), std::move(load_module));
+    std::string url, edgehtml::PageScript::ExternalScriptLoader load_module,
+    SandboxFetch fetch) {
+  auto runtime = std::make_shared<QuickRuntime>(std::move(host), std::move(url),
+                                                std::move(load_module), std::move(fetch));
   return {
     [runtime](const std::string& source, const std::string& name) { return runtime->eval(source, name); },
     [runtime](std::string_view source, bool external) { return runtime->module(source, external); }

@@ -131,6 +131,41 @@ void module_tab(const std::string& url) {
   std::cout << "QuickJS-NG module graph: nested same-origin imports, one-time evaluation, "
                "classic/module startup order, and Promise-driven DOM repaint passed.\n";
 }
+void fetch_tab(const std::string& url) {
+  {
+    edgehtml::BrowserOptions options;
+    options.isolate_remote = true;
+    edgehtml::BrowserWorker tab(options);
+    update(tab);
+    tab.navigate(url);
+    const auto frame = update(tab);
+    require(frame->title == "Fetch off" && frame->status == "Isolated static page",
+            "script fetch activated without origin opt-in");
+  }
+  edgehtml::BrowserOptions options;
+  options.isolate_remote = true;
+  options.experimental_script_origin = edgehtml::http_origin_key(url);
+  require(!options.experimental_script_origin.empty(), "test origin resolution failed");
+  edgehtml::BrowserWorker tab(options);
+  update(tab);
+  tab.resize(320, 200);
+  update(tab);
+  tab.navigate(url);
+  const auto start = update(tab);
+  require(start->status == "Isolated experimental scripts" &&
+          start->title == "F:json-42|text-ok|missing-no-404-missing|redirect-denied|cross-denied|post-denied",
+          "same-origin fetch response handling or promise jobs failed");
+  require(start->pixels && (*start->pixels)[100 * start->width + 100] == 0xff000088u,
+          "fetch promise did not repaint the isolated document");
+  tab.click(10, 10, start->frame_revision);
+  const auto after = update(tab);
+  require(after->url == start->url && after->frame_revision > start->frame_revision &&
+          after->title == "Clicked after-fetch" && after->pixels &&
+          (*after->pixels)[100 * after->width + 100] == 0xff880000u,
+          "fetch inside an isolated click handler did not repaint");
+  std::cout << "Isolated same-origin fetch: JSON/text/404, UTF-8, relative URLs, "
+               "Promise rejection, and click-handler repaint passed.\n";
+}
 void font_tab(const std::string& url) {
   edgehtml::BrowserOptions options;
   options.isolate_remote = true;
@@ -171,6 +206,10 @@ int main(int argc, char** argv) {
     }
     if (argc == 4 && std::string_view(argv[2]) == "--scripts") {
       script_tab(argv[1], argv[3]);
+      return 0;
+    }
+    if (argc == 3 && std::string_view(argv[2]) == "--fetch") {
+      fetch_tab(argv[1]);
       return 0;
     }
     if (argc > 3) return 2;

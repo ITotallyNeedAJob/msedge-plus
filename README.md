@@ -41,7 +41,8 @@ AppX package `Microsoft.MicrosoftEdge_8wekyb3d8bbwe`), with the open-source
   not reconstructed XAML/WinRT or EdgeHTML DOM bindings. Remote desktop tabs
   render static documents in a restricted process; that is not a complete
   browser security model. Remote scripts are off by default; a per-origin opt-in
-  can run limited inline scripts in a separate interpreter. Browser cookies/cache,
+  can run limited scripts/modules and a bounded same-origin GET `fetch` subset
+  in a separate interpreter. Browser cookies/cache,
   CORS/CSP, modern layout features and full bidirectional paragraph layout are
   not yet implemented.
 * XAML/WinRT UI orchestration (`ActivationHelper::HandleOnProtocolActivatedInternal`
@@ -235,11 +236,19 @@ and external scripts run in document order after parsing; supported external
 and same-origin HTTP(S) static module imports use that same startup broker. Promise
 jobs run after scripts, clicks and timer callbacks, so settled promises can update
 and repaint the page. This is not parser-blocking execution. External `async`
-and integrity-tagged scripts are skipped. Dynamic imports, import maps, top-level
-`await`, dynamic script insertion, `fetch`/XHR, storage, and browser-grade CSP
-remain unsupported. Only use experimental mode
-for pages you trust. The local trusted-file runtime remains ChakraCore and
-still runs only inline scripts.
+and integrity-tagged scripts are skipped.
+
+The same script permission exposes a small Promise-based
+`fetch(input, init)`. Only same-origin HTTP(S) `GET` is accepted; the parent
+brokers it without credentials or redirect following, with a 2 MiB response cap
+inside the shared 8 MiB/32-request broker budget. Responses provide `ok`,
+`status`, `url`, `text()`, `json()`, and a Content-Type-only
+`headers.get`/`headers.has`; other header methods are not implemented. Cross-origin URLs, redirects, non-GET
+methods, XHR, request bodies, streaming, CORS, storage, and browser-grade CSP
+remain unsupported. `fetch` works during startup scripts, click handlers and
+timers independently of the CSS/image **Web assets** toggle. Only use
+experimental mode for pages you trust. The local trusted-file runtime remains
+ChakraCore and still runs only inline scripts.
 
 ## Fonts
 

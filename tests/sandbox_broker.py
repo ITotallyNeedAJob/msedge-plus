@@ -48,6 +48,7 @@ def main(binary, tab_test, script_tests):
         def do_GET(self):
             side = self.server.side
             seen.append((side, self.path))
+            status = 200
             if side == "A" and self.path in ("/start", "/tabs"):
                 self.send_response(302)
                 path = "/sub/page" if self.path == "/start" else "/sub/tab-start"
@@ -57,6 +58,11 @@ def main(binary, tab_test, script_tests):
             if side == "B" and self.path == "/sub/redirect":
                 self.send_response(302)
                 self.send_header("Location", a_url + "/must-not-follow")
+                self.end_headers()
+                return
+            if side == "B" and self.path == "/sub/fetch-redirect":
+                self.send_response(302)
+                self.send_header("Location", b_url + "/must-not-fetch-redirect")
                 self.end_headers()
                 return
             if side == "B" and self.path in ("/external-start", "/scripts/redirect.js"):
@@ -180,6 +186,55 @@ def main(binary, tab_test, script_tests):
                     <style>html,body{margin:0;background:#ffffff}
                     p{margin:8px;font:36px 'DejaVu Sans',sans-serif;color:#112233}</style>
                     <p>Hello AVAV 0123</p>"""
+            elif side == "B" and self.path == "/sub/fetch-start":
+                media = "text/html; charset=utf-8"
+                payload = """<title>Fetch off</title>
+                    <style>body{margin:0;background:#003300} a{display:block;height:32px}</style>
+                    <a id=go href=/must-not-navigate>Fetch</a>
+                    <script>
+                    var title = document.querySelector('title');
+                    Promise.all([
+                      fetch('fetch-data.json').then(function (r) {
+                        if (!r.ok || r.status !== 200 || r.type !== 'basic' ||
+                            String(r.headers.get('Content-Type')).indexOf('application/json') !== 0 ||
+                            r.headers.get('X-Other') !== null) throw new Error('json response');
+                        return r.json();
+                      }).then(function (data) { return 'json-' + data.answer; }),
+                      fetch('/sub/fetch-text', {method: 'GET'}).then(function (r) {
+                        return r.text();
+                      }).then(function (text) { return text === 'héllo fetch' ? 'text-ok' : 'text-bad'; }),
+                      fetch('/sub/fetch-missing').then(function (r) {
+                        return r.text().then(function (text) {
+                          return 'missing-' + (r.ok ? 'ok' : 'no') + '-' + r.status + '-' + text;
+                        });
+                      }),
+                      fetch('/sub/fetch-redirect').then(function () { return 'redirect-bad'; },
+                                                       function () { return 'redirect-denied'; }),
+                      fetch('@A_URL@/must-not-fetch').then(function () { return 'cross-bad'; },
+                                                          function () { return 'cross-denied'; }),
+                      fetch('/sub/fetch-data.json', {method: 'POST'}).then(
+                        function () { return 'post-bad'; }, function () { return 'post-denied'; })
+                    ]).then(function (values) {
+                      title.textContent = 'F:' + values.join('|');
+                      document.body.setAttribute('style', 'background:#000088;margin:0');
+                    }, function (e) { title.textContent = 'F-error:' + String(e); });
+                    document.getElementById('go').addEventListener('click', function (event) {
+                      event.preventDefault();
+                      fetch('/sub/fetch-after-click').then(function (r) { return r.text(); }).then(
+                        function (text) {
+                          title.textContent = 'Clicked ' + text;
+                          document.body.setAttribute('style', 'background:#880000;margin:0');
+                        });
+                    });
+                    </script>""".replace("@A_URL@", a_url).encode()
+            elif side == "B" and self.path == "/sub/fetch-data.json":
+                media, payload = "application/json; charset=utf-8", b'{"answer":42}'
+            elif side == "B" and self.path == "/sub/fetch-text":
+                media, payload = "text/plain; charset=utf-8", "héllo fetch".encode()
+            elif side == "B" and self.path == "/sub/fetch-missing":
+                status, media, payload = 404, "text/plain; charset=utf-8", b"missing"
+            elif side == "B" and self.path == "/sub/fetch-after-click":
+                media, payload = "text/plain; charset=utf-8", b"after-fetch"
             elif side == "B" and self.path == "/sub/tab-next":
                 media, payload = "text/html", b"<title>Isolated next</title><p>Next page</p>"
             elif side == "B" and self.path == "/sub/tab-assets.css":
@@ -190,7 +245,7 @@ def main(binary, tab_test, script_tests):
                 media, payload = "text/plain", b"body{background:#00ff00}"
             else:
                 media, payload = "image/x-portable-pixmap", pcm
-            self.send_response(200)
+            self.send_response(status)
             self.send_header("Content-Type", media)
             self.send_header("Content-Length", str(len(payload)))
             self.end_headers()
@@ -254,6 +309,15 @@ def main(binary, tab_test, script_tests):
                                 ("B", "/modules/parts/theme.js"), ("B", "/modules/number.js"),
                                 ("B", "/modules/not-js.js")], seen
                 print("Module broker denied cross-origin imports and wrong MIME and reused evaluated dependencies.")
+                seen.clear()
+                subprocess.run([tab_test, b_url + "/sub/fetch-start", "--fetch"],
+                               check=True, timeout=20)
+                assert seen == [("B", "/sub/fetch-start"), ("B", "/sub/fetch-start"),
+                                ("B", "/sub/fetch-data.json"), ("B", "/sub/fetch-text"),
+                                ("B", "/sub/fetch-missing"), ("B", "/sub/fetch-redirect"),
+                                ("B", "/sub/fetch-after-click")], seen
+                print("Fetch broker served same-origin JSON/text/404 and denied cross-origin, "
+                      "redirect, and POST requests; click-handler fetch repainted.")
         finally:
             for server in (a, b):
                 server.shutdown()
