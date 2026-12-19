@@ -241,6 +241,19 @@ struct HtmlParser::Impl {
     return false;
   }
 
+  bool has_element_in_scope(const Node* target) const {
+    for (int i = static_cast<int>(open_elements_.size()) - 1; i >= 0; --i) {
+      const Node* node = open_elements_[static_cast<std::size_t>(i)];
+      if (node == target) return true;
+      if (node->ns != Namespace::HTML) return false;
+      if (contains_tag(node->tag_name,
+                       {u"applet", u"caption", u"html", u"table", u"td",
+                        u"th", u"marquee", u"object", u"template"}))
+        return false;
+    }
+    return false;
+  }
+
   bool has_in_scope(u16string_view tag) const {
     return in_scope_impl(tag, ScopeKind::Default);
   }
@@ -1358,19 +1371,23 @@ struct HtmlParser::Impl {
       }
       if (tag == u"form") {
         if (!has_in_scope(u"template")) {
+          // EndFormToken (0x18018EF50): clear the form pointer, then after
+          // implied end tags pop the CURRENT node - not the form element.
           Node* node = form_;
           form_ = nullptr;
-          if (node == nullptr || !in_open_stack(node) ||
-              !has_in_scope(u"form")) {
+          if (node == nullptr || !has_element_in_scope(node)) {
+            error(u"form end tag");
             return false;
           }
           generate_implied_end_tags();
-          auto it =
-              std::find(open_elements_.begin(), open_elements_.end(), node);
-          if (it != open_elements_.end()) open_elements_.erase(it);
+          if (current_node() != node) error(u"form end tag");
+          if (!open_elements_.empty()) open_elements_.pop_back();
           return false;
         }
-        if (!has_in_scope(u"form")) return false;
+        if (!has_in_scope(u"form")) {
+          error(u"form end tag");
+          return false;
+        }
         generate_implied_end_tags();
         pop_until(u"form");
         return false;

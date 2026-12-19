@@ -2108,6 +2108,13 @@ void test_html_parser() {
   auto forms = nested_form->query_selector_all(u"form");
   CHECK(forms.size() == 2);
   CHECK(forms[1]->parent() == forms[0]);
+  // EndFormToken (0x18018EF50): the non-template branch pops the current
+  // node, not the form, so a stray </form> closes the innermost element and
+  // leaves the form open.
+  auto form_pop = parse_html(u"<form><div>x</form>y");
+  CHECK_EQ_U16(
+      form_pop->serialize_html(),
+      u"<html><head></head><body><form><div>x</div>y</form></body></html>");
 
   // EndBrToken (0x18031EF60) records a parse error, then inserts <br>.
   {
