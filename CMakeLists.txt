@@ -50,6 +50,7 @@ add_library(edgehtml_recon STATIC
   lib/form.cpp
   lib/csp.cpp
   lib/html_parser.cpp
+  lib/markup_version.cpp
   lib/style.cpp
   lib/font.cpp
   lib/system_fonts.cpp

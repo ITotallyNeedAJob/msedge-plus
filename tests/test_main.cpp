@@ -33,6 +33,7 @@
 #include "edgehtml/command_line.h"
 #include "edgehtml/html_parser.h"
 #include "edgehtml/html_tokenizer.h"
+#include "edgehtml/markup_version.h"
 #include "edgehtml/js_runtime.h"
 #include "edgehtml/policy.h"
 #include "edgehtml/protocol_args.h"
@@ -1762,6 +1763,51 @@ void test_html_parser() {
   auto legacy_quirks = parse_html(
       u"<!DOCTYPE HTML PUBLIC \"-//W3O//DTD W3 HTML Strict 3.0//EN//\">");
   CHECK(legacy_quirks->quirks_mode);
+
+  // CMarkupVersion DOCTYPE classification, ported from edgehtml.dll:
+  // s_IsStandardsDoctypeDeclaration (0x1804D7E20).
+  CHECK(is_standards_doctype(u"<!DOCTYPE html>"));
+  CHECK(is_standards_doctype(
+      u"<!doctype HTML PUBLIC \"-//W3C//DTD HTML 4.01//EN\">"));
+  CHECK(is_standards_doctype(
+      u"<!DOCTYPE html PUBLIC \"-//W3C//DTD XHTML 1.0 Strict//EN\">"));
+  CHECK(!is_standards_doctype(
+      u"<!DOCTYPE html PUBLIC \"-//W3C//DTD HTML 4.01 Transitional//EN\">"));
+  CHECK(!is_standards_doctype(
+      u"<!DOCTYPE html PUBLIC \"-//W3C//DTD HTML 4.01 Frameset//EN\">"));
+  CHECK(!is_standards_doctype(
+      u"<!DOCTYPE html PUBLIC \"-//IETF//DTD HTML 2.0//EN\">"));
+  CHECK(!is_standards_doctype(u"<html>"));
+  CHECK(is_standards_doctype(u"<!DOCTYPE"));
+  CHECK(!is_standards_doctype(u"<!DOCTYP"));
+  // EdgeHTML divergence from the WHATWG algorithm: any text containing
+  // "DTD HTML 4." without Transitional/Frameset is accepted as standards.
+  CHECK(is_standards_doctype(u"<!DOCTYPE html PUBLIC \"x DTD HTML 4.01//EN\">"));
+
+  // s_IsAlmostStandardsDoctypeDeclaration (0x1804D7D98).
+  CHECK(is_almost_standards_doctype(
+      u"<!DOCTYPE HTML PUBLIC \"-//W3C//DTD HTML 4.0 Transitional//EN\" "
+      u"\"http://www.w3.org/TR/REC-html40/loose.dtd\">"));
+  CHECK(is_almost_standards_doctype(
+      u"<!DOCTYPE html PUBLIC \"-//W3C//DTD XHTML 1.0 Transitional//EN\">"));
+  CHECK(!is_almost_standards_doctype(
+      u"<!DOCTYPE HTML PUBLIC \"-//W3C//DTD HTML 4.01 Transitional//EN\">"));
+  CHECK(!is_almost_standards_doctype(u"<!DOCTYPE html>"));
+
+  // Quirky PUBLIC identifiers: three explicit IDs plus the 54-entry prefix
+  // table at off_1812B43E8 (HandleDoctypeToken 0x18041C460).
+  CHECK(is_quirky_public_id(u"-//W3O//DTD W3 HTML Strict 3.0//EN//"));
+  CHECK(is_quirky_public_id(u"HTML"));
+  CHECK(is_quirky_public_id(u"-//W3C//DTD HTML 4.0 Transitional//EN"));
+  CHECK(is_quirky_public_id(u"-//IETF//DTD HTML 3.2//EN"));
+  CHECK(is_quirky_public_id(u"-//Microsoft//DTD Internet Explorer 3.0 HTML//"));
+  CHECK(!is_quirky_public_id(u"-//W3C//DTD HTML 4.01 Transitional//EN"));
+  CHECK(!is_quirky_public_id(u"-//W3C//DTD XHTML 1.0 Transitional//EN"));
+  CHECK(!is_quirky_public_id(u"-//IETF//DTD HTML"));
+  CHECK(!is_quirky_public_id(u""));
+  CHECK(is_quirky_system_id(
+      u"http://www.ibm.com/data/dtd/v11/ibmxhtml1-transitional.dtd"));
+  CHECK(!is_quirky_system_id(u"http://www.w3.org/TR/html4/strict.dtd"));
 
   // Optional end tags and implied elements.
   auto list = parse_html(u"<ul><li>a<li>b</ul>");

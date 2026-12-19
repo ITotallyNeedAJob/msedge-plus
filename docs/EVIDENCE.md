@@ -37,6 +37,7 @@ implementation they declare.
 | `lib/reader_theme.cpp` | RE-VERIFIED | §5: `ReaderThemeUtils::ThemeToResourceString` (`0x1402bfa54`) and theme keys. |
 | `lib/color_value.cpp`, `lib/color_tables.cpp` | RE-VERIFIED | §9.1: 19 `CColorValue` routines with VAs; CSS and system colour tables extracted verbatim. |
 | `lib/html_tokenizer.cpp` | RE-VERIFIED | §9.2: every tokenizer state handler with a VA. |
+| `lib/markup_version.cpp` | RE-VERIFIED | §33: `CMarkupVersion` standards/almost-standards predicates (`0x1804D7E20`, `0x1804D7D98`), quirky PUBLIC-ID equality list and 54-entry prefix table from `off_1812B43E8` (`0x18041C460`), IBM system ID. |
 | `lib/css_tokenizer.cpp` | RE-VERIFIED | §9.3: CSS tokenizer and token type mapping with VAs. |
 | `lib/types.cpp` | PARTIAL | DLL: `StartsWithCaseInsensitive` (`0x14000adb0`), `EqualsCaseInsensitive` (`0x14000ac24`), §1. Rest: portable string helpers. |
 | `lib/policy.cpp` | PARTIAL | DLL: `Kiosk::GetKioskMode` (`0x1400104a4`), `InitializeKioskModePolicy` (`0x1400e28e0`) and the §4 helpers; EdgeIso attribute IDs/widths/flag mapping (§12). Modelled: assigned-access settings and policy inputs. |
@@ -49,7 +50,7 @@ implementation they declare.
 | `lib/command_line.cpp` | SPEC-ONLY | CLI glue; no EdgeHTML function is mapped to it in this ledger. |
 | `lib/css_parser.cpp` | SPEC-ONLY | Portable selector/declaration/stylesheet parser layered on the RE-VERIFIED tokenizer (§9.4); no EdgeHTML function ported. |
 | `lib/dom.cpp` | SPEC-ONLY | Portable DOM per the HTML specification (§9.5). |
-| `lib/html_parser.cpp` | SPEC-ONLY | Portable HTML5 tree constructor (§9.5). The PDB module name `html5treeconstructor.obj` identifies the subsystem, but no function VAs were ported. |
+| `lib/html_parser.cpp` | SPEC-ONLY | Portable HTML5 tree constructor (§9.5). The PDB module name `html5treeconstructor.obj` identifies the subsystem, but no function VAs were ported; quirks detection remains the portable WHATWG variant (§33). |
 | `lib/style.cpp` | SPEC-ONLY | Portable cascade (§9.6); consumes `CColorValue`, which is RE-VERIFIED. |
 | `lib/layout.cpp` | SPEC-ONLY | Portable block/inline/table/flex/positioning layout (§9.7). |
 | `lib/render.cpp` | SPEC-ONLY | Portable software rasterizer, PNG/PPM writers (§9.8). |
@@ -1425,3 +1426,50 @@ Tests cover nonce and hash authorization, wrong nonce/content rejection,
 `'unsafe-inline'` suppression, attribute-chain fallback, a render where a style
 attribute is blocked but an external stylesheet still applies, and a Bubblewrap
 page where nonce and hash scripts run while unmarked inline scripts do not.
+
+## 33. EdgeHTML DOCTYPE classification (`CMarkupVersion`)
+
+Target: `edgehtml.dll` 11.00.17763.9623 (same SHA-256 as §9). Reused database:
+`../source-material/ida/work/edgehtml.i64`. Pseudocode dump of the functions
+below: `../source-material/ida/work/edgehtml.quirks.pseudocode.txt`.
+
+| Function | Address | Reconstruction |
+|---|---|---|
+| `CMarkupVersion::s_IsStandardsDoctypeDeclaration` | `0x1804D7E20` | `edgehtml::is_standards_doctype` |
+| `CMarkupVersion::s_IsAlmostStandardsDoctypeDeclaration` | `0x1804D7D98` | `edgehtml::is_almost_standards_doctype` |
+| `CHtml5TreeConstructor::HandleDoctypeToken` | `0x18041C460` | `edgehtml::is_quirky_public_id`, `is_quirky_system_id` |
+| `CHtml5TreeConstructor::PushDoctype` | `0x18041C050` | serialization observed; not ported |
+| `CMarkupVersion::SetDoctype` | `0x1804D7D40` | mode flags observed (`+24` quirks, `+27` standards, `+28` almost-standards, `+29` seen) |
+| `CMarkupVersion::_ShouldUseQuirksLayoutEmulation` | `0x18033DD6C` | not ported (host-behaviour gated) |
+| `CDocument::get_compatMode` | `0x180573FA0` | not ported |
+
+Recovered behaviour:
+
+* **Standards heuristic** - case-insensitive substring tests over the
+  serialized DOCTYPE. Requires a 9-character `<!DOCTYPE` prefix, then accepts
+  `DTD XHTML`, or `DTD HTML 4` together with `http://`; treats `DTD HTML 4.`
+  as standards unless ` Transitional//` or ` Frameset//` follows; otherwise
+  rejects ` HTML 2`, ` HTML 3`, ` HTML 4`, `DTD HTML//`, `DTD W3 HTML//`,
+  `DTD HTML EXP`, ` HTML plus` and `DOCTYPE NETSC`. This is EdgeHTML's own
+  heuristic, not the WHATWG doctype algorithm.
+* **Almost-standards heuristic** - `DTD XHTML 1.0`, or `DTD HTML 4.0` plus
+  `http://`, and then ` Transitional//` or ` Frameset//`.
+* **Quirky identifiers** - the tree constructor checks case-insensitive
+  equality against `-//W3O//DTD W3 HTML Strict 3.0//EN//`,
+  `-/W3C/DTD HTML 4.0 Transitional/EN` and `HTML`, then scans 54 quirky
+  PUBLIC-ID prefixes from `off_1812B43E8` when the identifier is at least 19
+  characters. The prefix table was read verbatim from the image with
+  `../source-material/ida/extract_quirky_prefixes.py` (no IDA). The IBM
+  `ibmxhtml1-transitional.dtd` system identifier is also quirky.
+
+Not resolved: `_ShouldUseQuirksLayoutEmulation` gates the final quirks flag on
+host behaviour and document mode, so the ported predicates are not yet used to
+*clear* the parser's quirks flag. `MSEdge+`'s tree constructor keeps its
+existing WHATWG-based detection; `lib/markup_version.cpp` exposes the recovered
+EdgeHTML classification for later evidenced wiring.
+
+Tests (`tests/test_main.cpp`) pin the three predicates: standards/non-standards
+doctypes, almost-standards with and without a system identifier, the 54-prefix
+list, the 19-character minimum, the equality list, the IBM system identifier,
+and the divergence where EdgeHTML accepts arbitrary text containing
+`DTD HTML 4.` as standards.
