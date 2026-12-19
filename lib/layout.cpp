@@ -1940,7 +1940,15 @@ struct LayoutEngine::Impl {
                      false);
     layout_absolute_boxes();
     result.content_width = viewport.width;
-    result.content_height = root->border_box.bottom();
+    // Scrollable overflow: out-of-flow descendants can extend below the root
+    // box, and full-page rendering must include them.
+    float bottom = root->border_box.bottom();
+    auto visit = [&](const LayoutBox& box, auto&& self) -> void {
+      bottom = std::max(bottom, box.border_box.bottom());
+      for (const auto& child : box.children) self(*child, self);
+    };
+    visit(*root, visit);
+    result.content_height = bottom;
     result.root = std::move(root);
     return result;
   }

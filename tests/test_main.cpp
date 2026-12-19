@@ -2709,6 +2709,16 @@ void test_layout_engine() {
   const LayoutBox* sbody =
       find_box(slr.root.get(), quirks_doc->body_element());
   CHECK(sbody != nullptr && sbody->content_box.h < 100.0f);
+
+  // content_height covers scrollable overflow from out-of-flow boxes.
+  auto overflow_doc = parse_html(
+      u"<div style='position:absolute;top:500px;height:400px'></div>");
+  StyleEngine oengine(sctx);
+  oengine.compute(overflow_doc.get());
+  LayoutEngine ole;
+  Viewport ovp{800, 600};
+  LayoutResult olr = ole.layout(overflow_doc.get(), oengine, ovp);
+  CHECK(olr.content_height >= 900.0f);
   CHECK(near(ab->border_box.w, 114.0f) && near(ab->border_box.h, 64.0f));
   CHECK(near(ab->content_box.x, 17.0f) && near(ab->content_box.y, 17.0f));
   CHECK(near(ab->content_box.w, 100.0f) && near(ab->content_box.h, 50.0f));

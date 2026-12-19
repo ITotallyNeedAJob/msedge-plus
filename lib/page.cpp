@@ -252,8 +252,8 @@ PageResult paint_document(Node& document, const PageOptions& options,
   PageResult result;
   constexpr float max_viewport_dimension = 4096.0f;
   // Full-page rendering may exceed the viewport cap; the framebuffer is
-  // width x height x 4 bytes, so 16384 px at 1024 wide is 64 MiB.
-  constexpr float max_full_page_height = 16384.0f;
+  // width x height x 4 bytes, so 32768 px at 1024 wide is 128 MiB.
+  constexpr float max_full_page_height = 32768.0f;
   auto valid_dimension = [](float v) {
     return v >= 1 && v <= max_viewport_dimension;
   };
@@ -296,7 +296,7 @@ PageResult paint_document(Node& document, const PageOptions& options,
     if (!std::isfinite(result.content_height) ||
         (!options.truncate_full_page &&
          result.content_height > max_full_page_height)) {
-      result.error = "full-page height exceeds 16384 pixels";
+      result.error = "full-page height exceeds 32768 pixels";
       return result;
     }
     int full = static_cast<int>(std::ceil(std::clamp(

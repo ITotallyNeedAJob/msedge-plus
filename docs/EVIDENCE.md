@@ -2311,3 +2311,18 @@ stylesheets) lays out at 12,889.9 px, while the URL render applies Wikipedia's
 real CSS and collapses to the 768 px viewport. The gap is flex/grid height
 propagation in the portable layout engine, not fetching: the URL-rendered page
 contains the expected Wikipedia navigation text.
+
+## 64. Scrollable overflow in content height (portable layout)
+
+No DLL claim. `LayoutResult::content_height` previously used only the root
+border box bottom. Out-of-flow descendants (absolute/fixed, floats) can extend
+below it, so full-page rendering clipped them: with Wikipedia's real CSS the
+root was 768 px while content reached 21,817.7 px.
+
+`content_height` is now the maximum border-box bottom over the whole box tree,
+and the full-page cap was raised from 16384 to 32768 px (128 MiB at 1024 wide).
+
+Verification: `msedge+ render https://en.wikipedia.org/wiki/Main_Page
+--network --full-page --width 1024` produces a 1024x21818 PNG. A unit test
+places an absolutely positioned 400 px box at `top:500px` and asserts
+`content_height >= 900`.
