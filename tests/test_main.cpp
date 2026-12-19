@@ -1525,6 +1525,11 @@ void test_css_parser() {
   CHECK(!parse_selector_list(u".", &list));
   CHECK(!parse_selector_list(u"div::", &list));
   CHECK(!parse_selector_list(u"a:nth-child(foo)", &list));
+  // EdgeHTML rejects whitespace before 'n' and leading whitespace.
+  CHECK(parse_selector_list(u"a:nth-child(2n+1)", &list));
+  CHECK(!parse_selector_list(u"a:nth-child(2 n)", &list));
+  CHECK(!parse_selector_list(u"a:nth-child( 2n)", &list));
+  CHECK(parse_selector_list(u"a:nth-child(odd )", &list));
 
   // nth expressions.
   int a = 0, b = 0;
@@ -1534,11 +1539,24 @@ void test_css_parser() {
   CHECK(parse_nth_expression(u"3", &a, &b) && a == 0 && b == 3);
   CHECK(parse_nth_expression(u"-n+3", &a, &b) && a == -1 && b == 3);
   CHECK(parse_nth_expression(u"n", &a, &b) && a == 1 && b == 0);
-  CHECK(parse_nth_expression(u"2n - 1", &a, &b) && a == 2 && b == -1);
+  // EdgeHTML normalizes a negative offset for a > 0 (LoadParam tail).
+  CHECK(parse_nth_expression(u"2n - 1", &a, &b) && a == 2 && b == 1);
   CHECK(parse_nth_expression(u"+3n+2", &a, &b) && a == 3 && b == 2);
   CHECK(!parse_nth_expression(u"abc", &a, &b));
   CHECK(!parse_nth_expression(u"2n+", &a, &b));
   CHECK(!parse_nth_expression(u"", &a, &b));
+  // LoadParam divergences: whitespace is only legal after 'n'.
+  CHECK(!parse_nth_expression(u"2 n", &a, &b));
+  CHECK(!parse_nth_expression(u"+ 2n", &a, &b));
+  CHECK(!parse_nth_expression(u" 2n", &a, &b));
+  CHECK(!parse_nth_expression(u"5 ", &a, &b));
+  CHECK(!parse_nth_expression(u"odd ", &a, &b));
+  CHECK(parse_nth_expression(u"2n+ 1", &a, &b) && a == 2 && b == 1);
+  // Out-of-range integers clamp instead of failing.
+  CHECK(parse_nth_expression(u"2147483648", &a, &b) && a == 0 &&
+        b == 2147483647);
+  CHECK(parse_nth_expression(u"-2147483649", &a, &b) && a == 0 &&
+        b == (-2147483647 - 1));
 
   CHECK(is_nth_match(2, 1, 1));
   CHECK(!is_nth_match(2, 1, 2));

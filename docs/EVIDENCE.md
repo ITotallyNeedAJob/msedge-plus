@@ -48,7 +48,7 @@ implementation they declare.
 | `lib/font.cpp` | PARTIAL | DLL: `CDXRenderTarget::SnapGlyphRunBaseline` (`0x1800626a0`) identity-transform case, §13. Rest: portable 5x7 bitmap font and metrics. |
 | `lib/system_fonts.cpp` | SPEC-ONLY | Linux Fontconfig/HarfBuzz/FreeType backends; §13 states no DirectWrite or Uniscribe internals were reconstructed. |
 | `lib/command_line.cpp` | SPEC-ONLY | CLI glue; no EdgeHTML function is mapped to it in this ledger. |
-| `lib/css_parser.cpp` | PARTIAL | DLL: attribute-selector value grammar and absence of Selectors 4 case flags from `HandleAttributeSelector` (`0x180437890`, §34). Rest: portable selector/declaration/stylesheet parser layered on the RE-VERIFIED tokenizer (§9.4). |
+| `lib/css_parser.cpp` | PARTIAL | DLL: attribute-selector value grammar and absence of Selectors 4 case flags from `HandleAttributeSelector` (`0x180437890`, §34); `:nth-*()` grammar from `CNthSelectorPart::LoadParam` (`0x1804695C0`, §35). Rest: portable selector/declaration/stylesheet parser layered on the RE-VERIFIED tokenizer (§9.4). |
 | `lib/dom.cpp` | SPEC-ONLY | Portable DOM per the HTML specification (§9.5). |
 | `lib/html_parser.cpp` | PARTIAL | DLL: DOCTYPE classification from §33 (`CMarkupVersion` predicates at `0x1804D7E20`/`0x1804D7D98`, quirky IDs from `0x18041C460`). Rest: portable HTML5 tree constructor (§9.5). |
 | `lib/style.cpp` | SPEC-ONLY | Portable cascade (§9.6); consumes `CColorValue`, which is RE-VERIFIED. |
@@ -1504,3 +1504,33 @@ values and the Selectors 4 case flags, none of which EdgeHTML 1809 parses.
 Not yet ported: namespace-qualified attribute selectors (`[ns|attr]`,
 `[*|attr]`, `[|attr]`) are handled by EdgeHTML but `AttributeSelector` has no
 namespace field in `MSEdge+`.
+
+## 35. `:nth-*()` argument parsing (`CNthSelectorPart::LoadParam`)
+
+Target: `edgehtml.dll` 11.00.17763.9623 (same SHA-256 as §9). Reused database:
+`../source-material/ida/work/edgehtml.i64`. Pseudocode dump:
+`../source-material/ida/work/edgehtml.css-declarations.pseudocode.txt`.
+
+| Function | Address | Reconstruction |
+|---|---|---|
+| `CNthSelectorPart::LoadParam` | `0x1804695C0` | `lib/css_parser.cpp:parse_nth_expression` |
+| `CssDeclarationParser::ParseOneDeclaration` | `0x18036D7A0` | dumped; not yet compared in detail |
+| `CssDeclarationParser::ParseOneValueCore` | `0x18036E0F0` | dumped; not yet compared in detail |
+| `CssDeclarationParser::ParseOneValue` | `0x18084EB5C` | dumped; not yet compared in detail |
+| `CssParser::HandleDeclaration` | `0x18041B9EC` | dumped; not yet compared in detail |
+| `CssParser::HandleInvalidDeclaration` | `0x18054B114` | dumped; not yet compared in detail |
+
+Recovered grammar (state machine, not the WHATWG `<an+b>` algorithm): an
+optional sign, digits, an optional `n`, optional whitespace, an optional sign and
+digits. `odd`/`even` are matched case-insensitively as complete strings first.
+Whitespace is accepted only after `n` and before the offset; the sign may be
+followed by whitespace (`2n+ 1`). Accumulated integers saturate at
+`0x7FFFFFFF` / `0x80000000`. A positive coefficient with a negative offset is
+normalized (`2n-1` becomes `2n+1`).
+
+Ported divergences: `MSEdge+` previously stripped all whitespace, so it accepted
+`2 n`, `+ 2n` and leading whitespace; EdgeHTML rejects all three. It also
+rejected integers above `100000000` instead of saturating. The selector call
+site now reproduces the original token accumulation (a leading space is kept,
+the trailing whitespace token is not appended). Tests cover the accepted and
+rejected forms plus the saturation and normalization cases.

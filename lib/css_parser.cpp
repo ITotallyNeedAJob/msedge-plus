@@ -330,6 +330,12 @@ bool parse_pseudo(TokenCursor& c, CompoundSelector* out) {
       case PseudoClassKind::NthOfType:
       case PseudoClassKind::NthLastOfType: {
         u16string text = css_tokens_text(args, 0, args.size());
+        // css_tokens_text drops leading whitespace; EdgeHTML's token
+        // accumulator keeps it (and LoadParam rejects it).
+        if (!args.empty() && args.front().type == CssTokenType::Whitespace)
+          text.insert(text.begin(), u' ');
+        // EdgeHTML's accumulator never appends the trailing whitespace token.
+        while (!text.empty() && text.back() == u' ') text.pop_back();
         if (!parse_nth_expression(text, &p.nth_a, &p.nth_b)) return false;
         break;
       }
@@ -867,78 +873,93 @@ bool is_known_supported_property(u16string_view prop) {
 // ---- Public selector helpers ----------------------------------------------
 
 bool parse_nth_expression(u16string_view text, int* a, int* b) {
+  // Ported from CNthSelectorPart::LoadParam (edgehtml.dll 0x1804695C0).
+  // EdgeHTML's grammar is: optional sign, digits, optional 'n', optional
+  // whitespace, optional sign, digits. Whitespace is only legal after 'n'
+  // and before the offset; the selector parser never appends a trailing
+  // whitespace token, so trailing spaces are stripped here.
   if (a == nullptr || b == nullptr) return false;
-  u16string s;
-  for (char16_t c : trim_ws(text)) {
-    if (c == u' ' || c == u'\t' || c == u'\n' || c == u'\r' || c == u'\f')
-      continue;
-    s.push_back(ascii_lower_char(c));
-  }
+  const u16string text_as_string(text);
+  const u16string& s = text_as_string;
   if (s.empty()) return false;
-  if (s == u"odd") {
+  if (equals_ci(s, u"odd")) {
     *a = 2;
     *b = 1;
     return true;
   }
-  if (s == u"even") {
+  if (equals_ci(s, u"even")) {
     *a = 2;
     *b = 0;
     return true;
   }
-  std::size_t i = 0;
-  auto parse_int = [&](int* out) -> bool {
-    std::size_t start = i;
-    bool neg = false;
-    if (i < s.size() && (s[i] == u'+' || s[i] == u'-')) {
-      neg = s[i] == u'-';
-      ++i;
-    }
-    std::size_t digits_start = i;
-    long long value = 0;
-    while (i < s.size() && s[i] >= u'0' && s[i] <= u'9') {
-      value = value * 10 + (s[i] - u'0');
-      if (value > 100000000LL) return false;
-      ++i;
-    }
-    if (i == digits_start) {
-      if (neg && i > start) {
-        // Just a sign: valid only when directly followed by 'n'.
-        *out = neg ? -1 : 1;
-        return true;
-      }
-      i = start;
-      return false;
-    }
-    *out = static_cast<int>(neg ? -value : value);
-    return true;
-  };
 
-  std::size_t npos = s.find(u'n');
-  if (npos == u16string::npos) {
-    int value = 0;
-    if (!parse_int(&value) || i != s.size()) return false;
-    *a = 0;
-    *b = value;
-    return true;
-  }
-  // Parse the coefficient before 'n'.
-  if (npos == 0) {
-    *a = 1;
-  } else {
-    int coeff = 0;
-    if (!parse_int(&coeff) || i != npos) return false;
-    *a = coeff;
-  }
-  i = npos + 1;
-  int offset = 0;
-  if (i < s.size()) {
-    if (s[i] == u'+' || s[i] == u'-') {
-      if (!parse_int(&offset) || i != s.size()) return false;
+  unsigned int value = 0;   // accumulated integer
+  int coeff = 0;            // 'a' once 'n' was seen
+  bool seen_n = false;
+  bool sign_pending = false;
+  bool negative = false;
+  bool digits = false;      // currently in a digit run
+  bool integer_group = false;  // the current run has digits
+  bool overflow = false;
+
+  for (char16_t ch : s) {
+    const bool previous_digits = digits;
+    const bool sign_char = ch == u'+' || ch == u'-';
+    if (!sign_char || sign_pending || digits) {
+      if (ch >= u'0' && ch <= u'9' && (!seen_n || sign_pending)) {
+        digits = true;
+        integer_group = true;
+        if (!overflow) {
+          const unsigned long long scaled = 10ull * value;
+          const unsigned long long candidate = scaled + (ch - u'0');
+          if (scaled > 0xFFFFFFFFull || candidate > 0x7FFFFFFFull) {
+            overflow = true;
+            if (negative) {
+              value = 0x80000000u;
+              negative = false;
+            } else {
+              value = 0x7FFFFFFFu;
+            }
+          } else {
+            value = static_cast<unsigned int>(candidate);
+          }
+        }
+      } else if ((ch == u'n' || ch == u'N') && !seen_n) {
+        int coefficient = static_cast<int>(value);
+        sign_pending = false;
+        if (!integer_group) coefficient = 1;
+        coeff = negative ? -coefficient : coefficient;
+        negative = false;
+        seen_n = true;
+        digits = false;
+        integer_group = false;
+        if (previous_digits) value = 0;
+        overflow = false;
+      } else if (ch == u' ') {
+        digits = integer_group;
+        if (integer_group || !seen_n) return false;
+      } else {
+        return false;
+      }
     } else {
-      return false;
+      if (ch == u'-') negative = true;
+      sign_pending = true;
     }
   }
+  if (seen_n && sign_pending && !digits) return false;
+
+  int offset = static_cast<int>(value);
+  if (negative) offset = static_cast<int>(0u - value);
+  *a = coeff;
   *b = offset;
+  // Same normalization as the original tail (v7 > 0 && v11 < 0).
+  if (coeff > 0 && offset < 0) {
+    if (coeff == 1) {
+      *b = 0;
+      return true;
+    }
+    *b = coeff + offset % coeff;
+  }
   return true;
 }
 
