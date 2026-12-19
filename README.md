@@ -38,10 +38,11 @@ AppX package `Microsoft.MicrosoftEdge_8wekyb3d8bbwe`), with the open-source
   and software rasterizer. Image and URL/MIME handling use selected behavior
   from the supplied Windows DLLs; HTTP(S) and several codecs use Linux libraries.
   The GTK window and the limited ChakraCore page bindings are portable additions,
-  not reconstructed XAML/WinRT or EdgeHTML DOM bindings. This is not a sandboxed
-  browser: remote documents never run scripts, and browser cookies/cache,
-  CORS/CSP, modern layout features and full bidirectional/complex paragraph
-  layout are not implemented.
+  not reconstructed XAML/WinRT or EdgeHTML DOM bindings. Remote desktop tabs
+  render static documents in a restricted process; that is not a complete
+  browser security model. Remote scripts, browser cookies/cache, CORS/CSP,
+  modern layout features and full bidirectional paragraph layout are not yet
+  implemented.
 * XAML/WinRT UI orchestration (`ActivationHelper::HandleOnProtocolActivatedInternal`
   `0x14000afdc`, `ActivationManager`, view switching) depends on the XAML view manager
   and is documented in `docs/EVIDENCE.md` but not reconstructed as executable code.
@@ -58,7 +59,9 @@ The default resource build also requires pkg-config, libcurl ≥ 7.85, libpng,
 libjpeg and libwebp (including libwebpdemux). Pass
 `-DEDGEHTML_WITH_RESOURCES=OFF` to omit HTTP(S), PNG/JPEG/WebP decoding and
 those dependencies; built-in BMP/GIF/ICO-DIB/PNM decoding and PNG output remain.
-On Unix, the desktop window builds by default and requires GTK 3. Pass
+On Unix, the desktop window builds by default and requires GTK 3. Its remote
+pages also require the x86-64 Linux content helper, Bubblewrap at `/usr/bin/bwrap`,
+and user namespaces; without them remote navigation fails closed. Pass
 `-DEDGEHTML_WITH_DESKTOP=OFF` for a headless build. Installed-font support
 requires FreeType, Fontconfig, HarfBuzz and at least one installed outline font
 (the Arch package depends on DejaVu). `-DEDGEHTML_WITH_SYSTEM_FONTS=OFF` keeps
@@ -204,7 +207,7 @@ over script permission.
 
 ## Fonts
 
-Desktop tabs and `render` honor CSS family lists, pixel sizes, weights and
+Local desktop tabs and `render` honor CSS family lists, pixel sizes, weights and
 italic faces using installed fonts. Fontconfig selects faces and fallback fonts,
 HarfBuzz shapes words, and FreeType rasterizes antialiased glyphs. Layout uses
 the same advance widths as painting. The identity-transform baseline snapping
@@ -231,11 +234,17 @@ limits. The helper has no direct network access, cannot open fonts or local
 files, and renders a 1024 × 768 PNG using the bitmap font. JavaScript is disabled
 and a sandbox failure does not fall back to unsandboxed rendering.
 
-Normal desktop tabs and `render` do **not** use this boundary yet. The broker
-is a limited Linux policy, not an implementation of EdgeHTML's CORS, Windows
-zones, cache, or cookies. See `docs/EVIDENCE.md` §§12 and 14 for the binary
-observations and Linux implementation choices. On a host with Bubblewrap and
-Python, use `-DEDGEHTML_TEST_SANDBOX=ON` to enable the loopback broker test.
+Remote desktop tabs use the same boundary by default. The child returns a
+validated frame, HTTP(S) link rectangles and fragment positions; the parent owns
+navigation, current scrolling and per-entry Back/Forward scroll history. Remote
+tabs use the bitmap fallback until a restricted font source is available. The
+**Web assets** toggle enables brokered remote CSS and images. Local pages and the
+plain `render` command still use the host renderer.
+
+The broker is a limited Linux policy, not an implementation of EdgeHTML's CORS,
+Windows zones, cache, or cookies. See `docs/EVIDENCE.md` §§12, 14 and 15 for the
+binary observations and Linux implementation choices. On a host with Bubblewrap
+and Python, use `-DEDGEHTML_TEST_SANDBOX=ON` for the loopback tests.
 
 ## Repository layout
 

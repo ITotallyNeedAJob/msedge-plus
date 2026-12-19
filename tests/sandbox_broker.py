@@ -3,6 +3,7 @@
 """Opt-in integration test: requires Bubblewrap and unprivileged user namespaces."""
 import http.server
 import pathlib
+import shutil
 import struct
 import subprocess
 import sys
@@ -36,7 +37,7 @@ def pixel_reader(path):
     return pixel
 
 
-def main(binary):
+def main(binary, tab_test):
     seen = []
     pcm = b"P3\n1 1\n255\n255 0 0\n"
 
@@ -47,9 +48,10 @@ def main(binary):
         def do_GET(self):
             side = self.server.side
             seen.append((side, self.path))
-            if side == "A" and self.path == "/start":
+            if side == "A" and self.path in ("/start", "/tabs"):
                 self.send_response(302)
-                self.send_header("Location", b_url + "/sub/page")
+                path = "/sub/page" if self.path == "/start" else "/sub/tab-start"
+                self.send_header("Location", b_url + path)
                 self.end_headers()
                 return
             if side == "B" and self.path == "/sub/redirect":
@@ -64,6 +66,19 @@ def main(binary):
                     <img src='{a_url}/must-not-load'>
                     <script>document.body.textContent='should never run';</script>"""
                 media, payload = "text/html; charset=utf-8", html.encode()
+            elif side == "B" and self.path == "/sub/tab-start":
+                media = "text/html; charset=utf-8"
+                payload = b"""<title>Isolated start</title><link rel=stylesheet href=tab-assets.css>
+                    <style>body{margin:0;background:#003300} a{display:block;height:28px}</style>
+                    <a href=#target>Jump</a><a href=tab-next>Next</a>
+                    <a href=file:///etc/passwd>Local file</a>
+                    <div style='height:600px'></div><div id=target style='height:28px'>Target</div>
+                    <a href=tab-next>Next from below</a><div style='height:420px'></div>
+                    <script>document.title='remote script ran';</script>"""
+            elif side == "B" and self.path == "/sub/tab-next":
+                media, payload = "text/html", b"<title>Isolated next</title><p>Next page</p>"
+            elif side == "B" and self.path == "/sub/tab-assets.css":
+                media, payload = "text/css", b"body { background: #0000ff !important }"
             elif side == "B" and self.path == "/sub/good.css":
                 media, payload = "text/css", b"body{margin:0;background:#0000ff} img{width:4px;height:4px}"
             elif side == "B" and self.path == "/sub/wrong-type":
@@ -96,7 +111,20 @@ def main(binary):
                             ("B", "/sub/wrong-type"), ("B", "/sub/red.ppm"),
                             ("B", "/sub/redirect")], seen
             print("Sandbox broker used the final document origin, applied same-origin CSS/image, "
-                  "and blocked cross-origin URLs, redirects, and a wrong MIME stylesheet.")
+                  "and blocked cross-origin URLs, redirects, and a wrong MIME stylesheet.", flush=True)
+            seen.clear()
+            subprocess.run([tab_test, a_url + "/tabs"], check=True, timeout=30)
+            assert seen == [("A", "/tabs"), ("B", "/sub/tab-start"), ("B", "/sub/tab-next"),
+                            ("B", "/sub/tab-start"), ("B", "/sub/tab-next"),
+                            ("B", "/sub/tab-start"), ("B", "/sub/tab-assets.css")], seen
+            isolated_install = pathlib.Path(temp) / "without-helper" / "bin"
+            isolated_install.mkdir(parents=True)
+            no_helper = isolated_install / "msedge_sandbox_tab_test"
+            shutil.copy2(tab_test, no_helper)
+            seen.clear()
+            subprocess.run([str(no_helper), a_url + "/tabs", "--expect-no-helper"],
+                           check=True, timeout=20)
+            assert seen == [("A", "/tabs"), ("B", "/sub/tab-start")], seen
         finally:
             for server in (a, b):
                 server.shutdown()
@@ -105,4 +133,4 @@ def main(binary):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1])
+    main(*sys.argv[1:])

@@ -57,6 +57,8 @@ add_library(edgehtml_recon STATIC
   lib/page_script.cpp
   lib/browser_tab.cpp
   lib/browser_worker.cpp
+  lib/content_process.cpp
+  lib/sandbox_wire.cpp
   lib/image.cpp
   lib/net.cpp
 )
@@ -90,16 +92,17 @@ else()
 endif()
 
 option(EDGEHTML_WITH_DESKTOP "Build the GTK3 desktop browser window" ${UNIX})
-add_executable(edgehtml-recon tools/edgehtml_recon.cpp tools/browser_window.cpp tools/sandbox_render.cpp)
+add_executable(edgehtml-recon tools/edgehtml_recon.cpp tools/browser_window.cpp)
 target_link_libraries(edgehtml-recon PRIVATE edgehtml_recon)
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64)$")
   include(CheckCXXSymbolExists)
   check_cxx_symbol_exists(posix_spawn_file_actions_addclosefrom_np "spawn.h" EDGEHTML_HAS_SPAWN_CLOSEFROM)
   check_cxx_symbol_exists(SYS_pidfd_open "sys/syscall.h" EDGEHTML_HAS_PIDFD)
   if(EDGEHTML_HAS_SPAWN_CLOSEFROM AND EDGEHTML_HAS_PIDFD)
-    target_compile_definitions(edgehtml-recon PRIVATE EDGEHTML_HAVE_CONTENT_SANDBOX=1)
+    target_compile_definitions(edgehtml_recon PRIVATE EDGEHTML_HAVE_CONTENT_SANDBOX=1)
     add_executable(msedge-content tools/sandbox_content.cpp)
     target_link_libraries(msedge-content PRIVATE edgehtml_recon)
+    add_dependencies(edgehtml-recon msedge-content)
     # Static content has no JsRT or GTK references. Do not pull those runtimes in.
     target_link_options(msedge-content PRIVATE LINKER:--as-needed)
     set_target_properties(msedge-content PROPERTIES SKIP_BUILD_RPATH TRUE)
@@ -131,10 +134,13 @@ if(EDGEHTML_TEST_SANDBOX)
     message(FATAL_ERROR "Sandbox integration tests need the content helper and HTTP backends")
   endif()
   find_package(Python3 REQUIRED COMPONENTS Interpreter)
+  add_executable(msedge_sandbox_tab_test tests/sandbox_tab.cpp)
+  target_link_libraries(msedge_sandbox_tab_test PRIVATE edgehtml_recon)
+  add_dependencies(msedge_sandbox_tab_test msedge-content)
   add_test(NAME msedge_sandbox_broker
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/sandbox_broker.py
-            $<TARGET_FILE:edgehtml-recon>)
-  set_tests_properties(msedge_sandbox_broker PROPERTIES TIMEOUT 30
+            $<TARGET_FILE:edgehtml-recon> $<TARGET_FILE:msedge_sandbox_tab_test>)
+  set_tests_properties(msedge_sandbox_broker PROPERTIES TIMEOUT 45
     ENVIRONMENT "NO_PROXY=127.0.0.1;no_proxy=127.0.0.1")
 endif()
 

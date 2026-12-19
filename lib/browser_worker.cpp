@@ -12,7 +12,7 @@
 namespace edgehtml {
 
 struct BrowserWorker::Impl {
-  enum class Kind { Navigate, Back, Forward, Reload, Click, Resize, Assets };
+  enum class Kind { Navigate, Back, Forward, Reload, Click, Resize, Assets, Scroll };
   struct Work {
     explicit Work(Kind operation) : kind(operation) {}
     Kind kind;
@@ -20,6 +20,7 @@ struct BrowserWorker::Impl {
     float x = 0;
     float y = 0;
     std::size_t frame_revision = 0;
+    std::size_t scroll_revision = 0;
     int width = 0;
     int height = 0;
     bool enabled = false;
@@ -71,6 +72,8 @@ struct BrowserWorker::Impl {
           return work.kind == item.kind;
         }), queue.end());
       }
+      if (work.kind == Kind::Scroll && !queue.empty() && queue.back().kind == Kind::Scroll)
+        queue.pop_back();
       if (queue.size() >= 32) return;
       if (work.kind == Kind::Navigate && working)
         cancelled.store(true, std::memory_order_relaxed);
@@ -105,20 +108,17 @@ struct BrowserWorker::Impl {
         view.frame_revision = tab.frame_revision();
       }
       view.url = tab.url();
-      const auto* doc = tab.document();
-      const auto* title = doc ? doc->query_selector(u"title") : nullptr;
-      view.title = view.url == "about:blank" ? "New Tab" :
-                   title ? utf16_to_utf8(title->text_content().substr(0, 100)) : parse_url(view.url).host;
-      if (view.title.empty()) view.title = "Local file";
+      view.title = tab.title();
       view.status = override_status;
       if (view.status.empty()) view.status = tab.error();
       if (view.status.empty()) view.status = frame.error;
       if (view.status.empty() && !tab.script_error().empty()) view.status = "Script: " + tab.script_error();
       if (view.status.empty() && frame.content_height > frame.height)
         view.status = "Showing the first 4096 pixels.";
+      if (view.status.empty() && tab.isolated()) view.status = "Isolated static page";
       view.can_back = tab.can_back();
       view.can_forward = tab.can_forward();
-      view.fragment_offset = tab.fragment_offset();
+      view.scroll_offset = tab.scroll_offset();
       auto snapshot = std::make_shared<const BrowserPresentation>(view);
       {
         std::lock_guard<std::mutex> lock(mutex);
@@ -165,6 +165,10 @@ struct BrowserWorker::Impl {
         }
         case Kind::Resize: tab.resize(work->width, work->height); break;
         case Kind::Assets: override_status.clear(); tab.set_remote_assets(work->enabled); break;
+        case Kind::Scroll:
+          if (work->frame_revision == tab.frame_revision() &&
+              work->scroll_revision == view.scroll_revision) tab.set_scroll_offset(work->y);
+          break;
       }
       {
         std::lock_guard<std::mutex> lock(mutex);
@@ -173,7 +177,7 @@ struct BrowserWorker::Impl {
       }
       if (report_stop) override_status = "Loading stopped";
       if (scroll) ++view.scroll_revision;
-      publish();
+      if (work->kind != Kind::Scroll || report_stop) publish();
     }
   }
 };
@@ -194,6 +198,14 @@ void BrowserWorker::stop() { impl_->stop(); }
 void BrowserWorker::click(float x, float y, std::size_t revision) {
   Impl::Work work(Impl::Kind::Click);
   work.x = x; work.y = y; work.frame_revision = revision;
+  impl_->post(std::move(work));
+}
+void BrowserWorker::remember_scroll(float offset, std::size_t frame_revision,
+                                    std::size_t scroll_revision) {
+  Impl::Work work(Impl::Kind::Scroll);
+  work.y = offset;
+  work.frame_revision = frame_revision;
+  work.scroll_revision = scroll_revision;
   impl_->post(std::move(work));
 }
 void BrowserWorker::resize(int width, int height) {

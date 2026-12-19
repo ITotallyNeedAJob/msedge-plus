@@ -133,6 +133,7 @@ class ResourceFetcher {
 
   // A non-throwing predicate, checked before each load and during HTTP transfers.
   void set_cancel_check(std::function<bool()> check) { cancelled_ = std::move(check); }
+  bool cancelled() const { return cancelled_ && cancelled_(); }
 
  private:
   std::function<bool()> cancelled_;

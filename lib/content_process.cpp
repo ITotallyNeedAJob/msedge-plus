@@ -6,10 +6,10 @@
 #include <iostream>
 #include <string>
 
-#include "edgehtml/net.h"
+#include "edgehtml/content_process.h"
 
 #ifdef EDGEHTML_HAVE_CONTENT_SANDBOX
-#include "sandbox_wire.h"
+#include "edgehtml/detail/sandbox_wire.h"
 
 #include <algorithm>
 #include <chrono>
@@ -73,8 +73,15 @@ std::string content_executable() {
   return {};
 }
 
+struct FrameRequest {
+  int width;
+  int viewport_height;
+  bool allow_assets;
+};
+
 pid_t spawn_content(const std::string& helper, int input, int output, int errors,
-                    const edgehtml::NetResponse* document = nullptr) {
+                    const edgehtml::NetResponse* document = nullptr,
+                    const FrameRequest* frame = nullptr) {
   std::vector<std::string> command = {
     kBubblewrap, "--unshare-user", "--unshare-pid", "--unshare-net", "--unshare-ipc",
     "--unshare-uts", "--disable-userns", "--assert-userns-disabled", "--die-with-parent",
@@ -84,9 +91,14 @@ pid_t spawn_content(const std::string& helper, int input, int output, int errors
     "--remount-ro", "/", "--chdir", "/", "--", "/content"
   };
   if (document) {
-    command.push_back("--brokered");
+    command.push_back(frame ? "--frame" : "--brokered");
     command.push_back(document->final_url);
     command.push_back(document->content_type);
+    if (frame) {
+      command.push_back(std::to_string(frame->width));
+      command.push_back(std::to_string(frame->viewport_height));
+      command.push_back(frame->allow_assets ? "1" : "0");
+    }
   }
   std::vector<char*> args;
   for (auto& argument : command) args.push_back(argument.data());
@@ -112,14 +124,15 @@ int remaining_ms(Clock::time_point deadline) {
       std::chrono::duration_cast<std::chrono::milliseconds>(deadline - Clock::now()).count())));
 }
 
-bool wait_ready(int fd, short events, Clock::time_point deadline) {
+bool wait_ready(int fd, short events, Clock::time_point deadline,
+                const edgehtml::ResourceFetcher* broker = nullptr) {
   if (fd < 0) return false;
   for (;;) {
     const auto remaining = remaining_ms(deadline);
-    if (remaining <= 0) return false;
+    if (remaining <= 0 || (broker && broker->cancelled())) return false;
     pollfd ready{fd, events, 0};
-    const int n = poll(&ready, 1, remaining);
-    if (n < 0 && errno == EINTR) continue;
+    const int n = poll(&ready, 1, broker ? std::min(remaining, 50) : remaining);
+    if ((n < 0 && errno == EINTR) || (n == 0 && broker)) continue;
     return n == 1 && (ready.revents & events);
   }
 }
@@ -135,10 +148,10 @@ struct ContentProcess {
       reap();
     }
   }
-  bool wait(Clock::time_point deadline) {
+  bool wait(Clock::time_point deadline, const edgehtml::ResourceFetcher* broker = nullptr) {
     if (pid < 0) return false;
     const Fd pidfd(static_cast<int>(syscall(SYS_pidfd_open, pid, 0)));
-    return wait_ready(pidfd.fd, POLLIN, deadline) && reap();
+    return wait_ready(pidfd.fd, POLLIN, deadline, broker) && reap();
   }
  private:
   bool reap() {
@@ -154,9 +167,10 @@ struct ContentProcess {
 struct Channel {
   int fd;
   Clock::time_point deadline;
+  const edgehtml::ResourceFetcher& broker;
   bool read(char* data, std::size_t size) const {
     while (size) {
-      if (!wait_ready(fd, POLLIN, deadline)) return false;
+      if (!wait_ready(fd, POLLIN, deadline, &broker)) return false;
       const auto n = recv(fd, data, size, MSG_DONTWAIT);
       if (n < 0 && (errno == EAGAIN || errno == EINTR)) continue;
       if (n <= 0) return false;
@@ -167,7 +181,7 @@ struct Channel {
   }
   bool write(const char* data, std::size_t size) const {
     while (size) {
-      if (!wait_ready(fd, POLLOUT, deadline)) return false;
+      if (!wait_ready(fd, POLLOUT, deadline, &broker)) return false;
       const auto n = send(fd, data, size, MSG_DONTWAIT | MSG_NOSIGNAL);
       if (n < 0 && (errno == EAGAIN || errno == EINTR)) continue;
       if (n <= 0) return false;
@@ -190,16 +204,17 @@ bool acceptable_asset_mime(const std::string& content_type) {
 
 bool run_brokered(const std::string& helper, int errors, const std::string& origin,
                   const edgehtml::NetResponse& document, edgehtml::ResourceFetcher& fetcher,
-                  std::string& png) {
+                  std::string* png, const FrameRequest* wanted = nullptr,
+                  edgehtml::ContentFrame* frame = nullptr) {
   using namespace sandbox_wire;
   int pair[2];
   if (socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, pair) != 0) return false;
   const Fd parent(pair[0]);
   if (pair[1] < 3 || errors < 3) { close(pair[1]); return false; }
-  ContentProcess process(spawn_content(helper, pair[1], pair[1], errors, &document));
+  ContentProcess process(spawn_content(helper, pair[1], pair[1], errors, &document, wanted));
   close(pair[1]);
   if (process.pid < 0) return false;
-  const Channel channel{parent.fd, Clock::now() + std::chrono::seconds(12)};
+  const Channel channel{parent.fd, Clock::now() + std::chrono::seconds(12), fetcher};
   auto read = [&](char* data, std::size_t size) { return channel.read(data, size); };
   auto write = [&](const char* data, std::size_t size) { return channel.write(data, size); };
   if (!write_packet(write, Kind::Document, document.body)) return false;
@@ -207,14 +222,30 @@ bool run_brokered(const std::string& helper, int errors, const std::string& orig
   for (unsigned requests = 0;;) {
     Header header{};
     if (!read_header(read, header)) return false;
-    if (header.kind == Kind::Png)
-      return read_payload(read, header, kImageMax, png) && process.wait(channel.deadline);
+    if (header.kind == Kind::Png && png && !wanted)
+      return read_payload(read, header, kImageMax, *png) && process.wait(channel.deadline, &fetcher);
+    if (header.kind == Kind::Frame && frame && wanted) {
+      edgehtml::ContentFrame candidate;
+      std::string metadata;
+      if (!read_payload(read, header, kMetadataMax, metadata) || !decode_frame(metadata, candidate) ||
+          candidate.width != static_cast<unsigned>(wanted->width) ||
+          candidate.height != std::max(static_cast<unsigned>(wanted->viewport_height),
+                                      std::min(candidate.content_height, kDimensionMax))) return false;
+      const std::size_t count = std::size_t{candidate.width} * candidate.height;
+      if (!read_header(read, header) || header.kind != Kind::Pixels ||
+          header.size != count * sizeof(std::uint32_t) || header.size > kPixelsMax) return false;
+      candidate.pixels.resize(count); // Raw native-endian ARGB on the x86-64 worker; no decoder in the host.
+      if (!read(reinterpret_cast<char*>(candidate.pixels.data()), header.size) ||
+          !process.wait(channel.deadline, &fetcher)) return false;
+      *frame = std::move(candidate);
+      return true;
+    }
     if (header.kind != Kind::Get || ++requests > kRequestMax) return false;
     std::string url;
     if (!read_payload(read, header, kUrlMax, url)) return false;
     const auto ms = remaining_ms(channel.deadline);
     if (ms <= 0) return false;
-    if (budget && edgehtml::http_origin_key(url) == origin) {
+    if ((!wanted || wanted->allow_assets) && budget && edgehtml::http_origin_key(url) == origin) {
       edgehtml::NetRequestOptions options;
       options.allow_file = false;
       options.use_cache = false;
@@ -237,6 +268,37 @@ bool run_brokered(const std::string& helper, int errors, const std::string& orig
 }
 }  // namespace
 #endif
+
+bool edgehtml::render_remote_content(const NetResponse& document, ResourceFetcher& broker,
+                                     int width, int viewport_height, bool load_assets,
+                                     ContentFrame& frame, std::string& error) {
+#ifdef EDGEHTML_HAVE_CONTENT_SANDBOX
+  using namespace sandbox_wire;
+  error.clear();
+  const auto origin = http_origin_key(document.final_url);
+  if (!document.ok || origin.empty() || document.body.size() > kDocumentMax ||
+      document.content_type.size() > kMimeMax || document.content_type.find('\0') != std::string::npos ||
+      width < 1 || width > static_cast<int>(kDimensionMax) ||
+      viewport_height < 1 || viewport_height > static_cast<int>(kDimensionMax)) {
+    error = "Invalid document or viewport for isolated rendering.";
+    return false;
+  }
+  const auto helper = content_executable();
+  const Fd errors(open("/dev/null", O_WRONLY | O_CLOEXEC));
+  if (helper.empty() || access(kBubblewrap, X_OK) != 0 || errors.fd < 3) {
+    error = "Content sandbox unavailable: install Bubblewrap and the content helper.";
+    return false;
+  }
+  const FrameRequest wanted{width, viewport_height, load_assets};
+  if (run_brokered(helper, errors.fd, origin, document, broker, nullptr, &wanted, &frame)) return true;
+  error = broker.cancelled() ? "Loading stopped" : "Isolated renderer failed; no unsandboxed fallback.";
+  return false;
+#else
+  (void)document; (void)broker; (void)width; (void)viewport_height; (void)load_assets; (void)frame;
+  error = "Content sandbox unavailable in this build.";
+  return false;
+#endif
+}
 
 int cmd_sandbox_render(int argc, char** argv) {
   if (argc != 4 || std::string(argv[2]) == "--help") {
@@ -272,7 +334,7 @@ int cmd_sandbox_render(int argc, char** argv) {
       std::cerr << "Could not fetch the document for isolated rendering.\n";
       return 1;
     }
-    if (!run_brokered(helper, errors.fd, origin, document, fetcher, bytes)) {
+    if (!run_brokered(helper, errors.fd, origin, document, fetcher, &bytes)) {
       std::cerr << "Isolated render or resource exchange failed. No unsandboxed fallback.\n";
       return 1;
     }

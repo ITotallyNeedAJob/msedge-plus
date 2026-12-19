@@ -18,7 +18,7 @@ struct BrowserPresentation {
   std::shared_ptr<const std::vector<std::uint32_t>> pixels;
   int width = 0;
   int height = 0;
-  float fragment_offset = 0;
+  float scroll_offset = 0;
   std::size_t scroll_revision = 0;
   std::size_t frame_revision = 0;
   bool can_back = false;
@@ -40,6 +40,7 @@ class BrowserWorker {
   void reload();
   void stop();
   void click(float x, float y, std::size_t frame_revision);
+  void remember_scroll(float offset, std::size_t frame_revision, std::size_t scroll_revision);
   void resize(int width, int height);
   void set_remote_assets(bool enabled);
   bool loading() const;

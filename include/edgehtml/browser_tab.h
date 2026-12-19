@@ -2,9 +2,11 @@
 #pragma once
 
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
+#include "edgehtml/content_process.h"
 #include "edgehtml/page.h"
 #include "edgehtml/page_script.h"
 
@@ -18,6 +20,7 @@ struct BrowserOptions {
   bool allow_remote_assets = false;
   // A single explicit local file, not a permission carried across navigation.
   std::string trusted_script_file;
+  bool isolate_remote = false;  // Desktop enables this; unavailable isolation fails closed.
 };
 
 class BrowserTab {
@@ -39,14 +42,24 @@ class BrowserTab {
   const std::string& error() const { return error_; }
   std::string script_error() const;
   const Node* document() const { return document_.get(); }
+  bool isolated() const { return isolated_document_ != nullptr; }
+  std::string title() const;
   const PageResult& frame() const { return frame_; }
   std::size_t frame_revision() const { return frame_revision_; }
   float fragment_offset() const;
+  void set_scroll_offset(float offset);
+  float scroll_offset() const;
   ResourceFetcher& fetcher() { return fetcher_; }
 
  private:
   bool load(const std::string& url);
   void repaint();
+  bool render_isolated(const NetResponse& document);
+
+  struct HistoryEntry {
+    std::string url;
+    std::optional<float> scroll;
+  };
 
   BrowserOptions options_;
   PageOptions view_;
@@ -54,10 +67,12 @@ class BrowserTab {
   std::string trusted_url_;
   std::string url_;
   std::string error_;
-  std::vector<std::string> history_;
+  std::vector<HistoryEntry> history_;
   std::size_t history_index_ = 0;
   std::unique_ptr<Node> document_;
   std::unique_ptr<PageScript> script_;
+  std::unique_ptr<NetResponse> isolated_document_;
+  ContentFrame isolated_metadata_;
   PageResult frame_;
   std::size_t frame_revision_ = 0;
 };

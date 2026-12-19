@@ -26,6 +26,7 @@
 #include "edgehtml/style.h"
 #include "edgehtml/css_tokenizer.h"
 #include "edgehtml/dom.h"
+#include "edgehtml/detail/sandbox_wire.h"
 #include "edgehtml/edgeiso_policy.h"
 #include "edgehtml/command_line.h"
 #include "edgehtml/html_parser.h"
@@ -2632,6 +2633,43 @@ void test_browser_app_worker() {
   CHECK(fetcher.fetch("data:,unused").error == "Loading stopped");
 }
 
+void test_content_frame_validation() {
+  using namespace sandbox_wire;
+  ContentFrame source;
+  source.width = 320;
+  source.height = 640;
+  source.content_height = 640;
+  source.title = "Remote page";
+  source.links.push_back({0, 5, 100, 20, "https://example.test/next"});
+  source.anchors.push_back({610, "below"});
+  auto wire = encode_frame(source);
+  ContentFrame output;
+  CHECK(decode_frame(wire, output));
+  CHECK(output.width == 320 && output.height == 640 && output.title == "Remote page");
+  CHECK(output.links.size() == 1 && output.links.front().url == source.links.front().url);
+  CHECK(output.anchors.size() == 1 && output.anchors.front().y == 610);
+  CHECK(!decode_frame(wire.substr(0, wire.size() - 1), output));
+  CHECK(!decode_frame(wire + "!", output));
+  CHECK(output.title == "Remote page");  // Partial or malformed replies do not overwrite it.
+  source.width = kDimensionMax + 1;
+  CHECK(!decode_frame(encode_frame(source), output));
+  source.width = 320;
+  source.links.front().right = 321;
+  CHECK(!decode_frame(encode_frame(source), output));
+  source.links.front().right = 100;
+  source.links.front().url = "file:///not-allowed";
+  CHECK(!decode_frame(encode_frame(source), output));
+  source.links.front().url = "https://user@example.test/";
+  CHECK(!decode_frame(encode_frame(source), output));
+  source.links.front().url = "https://example.test/";
+  source.anchors.front().y = 640;
+  CHECK(!decode_frame(encode_frame(source), output));
+  source.anchors.front().y = 610;
+  wire = encode_frame(source);
+  wire[16] = '\xc0'; // Invalid UTF-8 lead byte in title data.
+  CHECK(!decode_frame(wire, output));
+}
+
 void test_broker_origin() {
 #ifdef EDGEHTML_HAVE_LIBCURL
   const auto origin = http_origin_key("https://EXAMPLE.test/path");
@@ -2756,6 +2794,7 @@ int main() {
   test_page_resources();
   test_browser_navigation();
   test_browser_app_worker();
+  test_content_frame_validation();
   test_broker_origin();
   test_edgeiso_policy();
   test_page_scripts();

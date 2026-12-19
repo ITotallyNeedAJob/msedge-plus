@@ -174,6 +174,16 @@ bool BrowserTab::load(const std::string& target) {
     const auto hash = target.find('#');
     if (hash != std::string::npos && final_url.find('#') == std::string::npos)
       final_url += target.substr(hash);
+    if (remote && options_.isolate_remote) {
+      auto input = std::make_unique<NetResponse>(std::move(response));
+      if (!render_isolated(*input)) return false;
+      script_.reset();
+      document_.reset();
+      isolated_document_ = std::move(input);
+      url_ = std::move(final_url);
+      view_.allow_network = options_.allow_remote_assets;
+      return true;
+    }
     html = decode_text_payload(response.body, response.content_type);
   }
   HtmlParseOptions parse_options;
@@ -188,6 +198,8 @@ bool BrowserTab::load(const std::string& target) {
   HtmlParser parser;
   auto doc = parser.parse(html, parse_options);
   frame_ = {};
+  isolated_document_.reset();
+  isolated_metadata_ = {};
   script_.reset();
   document_ = std::move(doc);
   url_ = std::move(final_url);
@@ -211,7 +223,7 @@ bool BrowserTab::navigate(const std::string& address) {
   if (!load(normalize_browser_address(address))) return false;
   if (!history_.empty() && previous == url_) return true;
   if (!history_.empty()) history_.resize(history_index_ + 1);
-  history_.push_back(url_);
+  history_.push_back({url_, std::nullopt});
   history_index_ = history_.size() - 1;
   return true;
 }
@@ -220,13 +232,13 @@ bool BrowserTab::can_back() const { return history_index_ > 0; }
 bool BrowserTab::can_forward() const { return history_index_ + 1 < history_.size(); }
 
 bool BrowserTab::back() {
-  if (!can_back() || !load(history_[history_index_ - 1])) return false;
+  if (!can_back() || !load(history_[history_index_ - 1].url)) return false;
   --history_index_;
   return true;
 }
 
 bool BrowserTab::forward() {
-  if (!can_forward() || !load(history_[history_index_ + 1])) return false;
+  if (!can_forward() || !load(history_[history_index_ + 1].url)) return false;
   ++history_index_;
   return true;
 }
@@ -235,8 +247,25 @@ bool BrowserTab::reload() {
   return !url_.empty() && load(url_);
 }
 
+bool BrowserTab::render_isolated(const NetResponse& document) {
+  ContentFrame snapshot;
+  if (!render_remote_content(document, fetcher_, static_cast<int>(view_.viewport_width),
+                             static_cast<int>(view_.viewport_height), options_.allow_remote_assets,
+                             snapshot, error_)) return false;
+  frame_ = {};
+  frame_.width = static_cast<int>(snapshot.width);
+  frame_.height = static_cast<int>(snapshot.height);
+  frame_.content_height = static_cast<float>(snapshot.content_height);
+  frame_.pixels = std::move(snapshot.pixels);
+  isolated_metadata_ = std::move(snapshot);
+  ++frame_revision_;
+  return true;
+}
+
 void BrowserTab::repaint() {
-  if (document_) {
+  if (isolated_document_) {
+    render_isolated(*isolated_document_);
+  } else if (document_) {
     frame_ = paint_document(*document_, view_, fetcher_);
     ++frame_revision_;
   }
@@ -260,6 +289,18 @@ void BrowserTab::set_remote_assets(bool enabled) {
 }
 
 bool BrowserTab::click(float x, float y) {
+  if (isolated()) {
+    for (auto it = isolated_metadata_.links.rbegin(); it != isolated_metadata_.links.rend(); ++it) {
+      if (x >= it->left && x < it->right && y >= it->top && y < it->bottom) {
+        // Only navigate on a user click, using the HTTP backend's strict parser.
+        if (http_origin_key(it->url).empty()) return false;
+        const auto destination = it->url;
+        navigate(destination);
+        return true;
+      }
+    }
+    return false;
+  }
   if (!frame_.layout_root) return false;
   const Node* element = hit(*frame_.layout_root, x, y);
   while (element && !element->is_element()) element = element->parent();
@@ -294,8 +335,39 @@ bool BrowserTab::tick(PageScript::Clock::time_point now) {
 
 std::string BrowserTab::script_error() const { return script_ ? script_->last_error() : ""; }
 
+std::string BrowserTab::title() const {
+  if (url_ == "about:blank") return "New Tab";
+  if (isolated() && !isolated_metadata_.title.empty()) return isolated_metadata_.title;
+  if (const auto* node = document_ ? document_->query_selector(u"title") : nullptr) {
+    auto name = utf16_to_utf8(node->text_content().substr(0, 100));
+    if (!name.empty()) return name;
+  }
+  auto host = parse_url(url_).host;
+  return host.empty() ? "Local file" : host;
+}
+
+void BrowserTab::set_scroll_offset(float offset) {
+  if (!history_.empty() && std::isfinite(offset)) {
+    const float limit = std::max(0.0f, frame_.height - view_.viewport_height);
+    history_[history_index_].scroll = std::clamp(offset, 0.0f, limit);
+  }
+}
+
+float BrowserTab::scroll_offset() const {
+  const float limit = std::max(0.0f, frame_.height - view_.viewport_height);
+  if (!history_.empty() && history_[history_index_].scroll)
+    return std::clamp(*history_[history_index_].scroll, 0.0f, limit);
+  const float offset = fragment_offset();
+  return std::isfinite(offset) ? std::clamp(offset, 0.0f, limit) : 0.0f;
+}
+
 float BrowserTab::fragment_offset() const {
   const auto fragment = parse_url(url_).fragment;
+  if (isolated() && !fragment.empty()) {
+    const auto id = percent_decode(fragment);
+    for (const auto& anchor : isolated_metadata_.anchors) if (anchor.id == id)
+      return static_cast<float>(anchor.y);
+  }
   float y = 0;
   if (!fragment.empty() && document_ && frame_.layout_root) {
     const auto* n = document_->get_element_by_id(utf8_to_utf16(percent_decode(fragment)));

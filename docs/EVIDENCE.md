@@ -803,8 +803,8 @@ Linux x86-64, Bubblewrap establishes namespaces and read-only mounts; the
 path opens, sockets, spawning and new executable mappings, and receives only
 bounded input/output descriptors. Time, memory and output sizes are bounded.
 These controls are **Linux design choices**, not an AppContainer emulation.
-The prototype handles a single static document; desktop tabs do not use it,
-remote JavaScript remains disabled, and Windows kernel enforcement and runtime
+The initial prototype handled a single static document via the CLI (§15 adds
+remote desktop tabs). Remote JavaScript remains disabled, and Windows kernel enforcement and runtime
 policy defaults were not observed. The retained REA checkpoint is
 `/tmp/opencode/msedge-edgeiso-evidence.json` (static evidence only).
 
@@ -849,7 +849,34 @@ network socket itself. The parent uses libcurl's URL parser for same-origin
 comparison against the final document URL, rejects credentials and redirects
 for subresources, accepts only CSS/image media types, and applies request,
 byte, and wall-clock limits. This comparison is a scheme/host/port test, not
-DNS rebinding protection or a complete web security policy. Desktop tabs and
-remote JavaScript are not wired to the broker. The opt-in loopback integration
+DNS rebinding protection or a complete web security policy. At this milestone
+only the CLI used the broker; §15 extends it to remote desktop tabs. The opt-in loopback integration
 test verifies allowed CSS/image pixels and denied network requests independently
 of Windows. Retained static evidence: `/tmp/opencode/msedge-download-binding-evidence.json`.
+
+## 15. Desktop tab process boundary
+
+The desktop shell now uses the §12 restricted process and §14 resource broker
+for every remote document. This is Linux integration built on that earlier
+binary evidence, not an assertion about the Windows IPC format or hit-testing
+implementation. Local pages keep their existing renderer and trusted-script
+opt-in; remote JavaScript is still disabled.
+
+The content helper returns capped, length-prefixed metadata and raw x86-64
+ARGB pixels (no parent-side PNG or HTML decoding for tab frames). The parent
+validates viewport and content dimensions, exact pixel length, UTF-8 string
+fields, clipped link rectangles and anchor offsets before publishing the
+result, and only after a successful worker exit. Worker links are accepted
+for navigation only on a matching-frame user click and after HTTP(S) URL
+validation. History and scroll offsets remain parent state: the helper supplies
+anchor positions, not navigation commands or permissions. The browser remembers
+scroll per history entry and reuses its validated frame for fragment jumps.
+A failed launch or malformed frame leaves the previous page and history intact;
+there is no in-process HTTP document fallback in desktop tabs.
+
+`tests/sandbox_tab.cpp` exercises the GTK app's `BrowserWorker` on a loopback
+server: redirected navigation, correctly sized pixel frames, link clicks,
+fragment jumps, stale event rejection, Back/Forward with scroll restoration,
+resize without refetching the document, and fail-closed behavior when the
+helper is missing. The normal suite also exercises malformed metadata and
+out-of-bounds link/anchor records.

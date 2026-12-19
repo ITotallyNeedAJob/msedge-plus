@@ -7,6 +7,8 @@
 #include <string>
 #include <string_view>
 
+#include "edgehtml/content_process.h"
+
 namespace sandbox_wire {
 constexpr std::size_t kDocumentMax = 8u * 1024u * 1024u;
 constexpr std::size_t kUrlMax = 8192;
@@ -14,8 +16,19 @@ constexpr std::size_t kMimeMax = 256;
 constexpr std::size_t kAssetMax = 2u * 1024u * 1024u;
 constexpr std::size_t kImageMax = 4u * 1024u * 1024u;
 constexpr unsigned kRequestMax = 32;
+constexpr std::size_t kMetadataMax = 512u * 1024u;
+constexpr std::uint32_t kDimensionMax = 4096;
+constexpr std::size_t kPixelsMax = std::size_t{kDimensionMax} * kDimensionMax * 4;
+constexpr std::size_t kLinkMax = 2048;
+constexpr std::size_t kAnchorMax = 1024;
+constexpr std::size_t kTitleMax = 512;
+constexpr std::size_t kAnchorIdMax = 1024;
 
-enum class Kind : unsigned char { Document = 1, Get, Asset, Denied, Png };
+enum class Kind : unsigned char { Document = 1, Get, Asset, Denied, Png, Frame, Pixels };
+
+std::string encode_frame(const edgehtml::ContentFrame& frame);
+// On failure, leaves the caller's previous snapshot unchanged.
+bool decode_frame(std::string_view bytes, edgehtml::ContentFrame& frame);
 
 struct Header {
   Kind kind;
@@ -42,7 +55,7 @@ bool read_payload(Read read, const Header& header, std::size_t limit, std::strin
 
 template<class Write>
 bool write_packet(Write write, Kind kind, std::string_view payload) {
-  if (payload.size() > kDocumentMax) return false;
+  if (payload.size() > (kind == Kind::Pixels ? kPixelsMax : kDocumentMax)) return false;
   const auto size = static_cast<std::uint32_t>(payload.size());
   const unsigned char bytes[] = {static_cast<unsigned char>(kind),
       static_cast<unsigned char>(size >> 24), static_cast<unsigned char>(size >> 16),

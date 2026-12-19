@@ -141,6 +141,7 @@ struct App {
     if (tabs.size() >= kMaxTabs) return;
     edgehtml::BrowserOptions options;
     options.allow_remote_assets = new_tab_assets;
+    options.isolate_remote = true;
     options.trusted_script_file = std::move(trusted);
     auto entry = std::make_unique<Tab>(*this, std::move(options));
     auto* tab = entry.get();
@@ -229,6 +230,13 @@ void Tab::initialize() {
   gtk_widget_add_events(page, GDK_BUTTON_PRESS_MASK);
   gtk_container_add(GTK_CONTAINER(viewport), page);
   gtk_container_add(GTK_CONTAINER(scroller), viewport);
+  g_signal_connect(gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(scroller)),
+                   "value-changed", G_CALLBACK(+[](GtkAdjustment* adjustment, gpointer data) {
+    auto& tab = *static_cast<Tab*>(data);
+    if (!tab.presentation || tab.scroll_idle) return;
+    tab.worker.remember_scroll(gtk_adjustment_get_value(adjustment),
+                               tab.presentation->frame_revision, tab.presentation->scroll_revision);
+  }), this);
   g_signal_connect(viewport, "size-allocate", G_CALLBACK(+[](GtkWidget*, GtkAllocation* size, gpointer data) {
     auto& tab = *static_cast<Tab*>(data);
     if (tab.width == size->width && tab.height == size->height) return;
@@ -284,9 +292,9 @@ bool Tab::update() {
     if (scroll_idle) g_source_remove(scroll_idle);
     scroll_idle = g_idle_add(+[](gpointer data) -> gboolean {
       auto& tab = *static_cast<Tab*>(data);
-      tab.scroll_idle = 0;
       gtk_adjustment_set_value(gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(tab.scroller)),
-                               tab.presentation->fragment_offset);
+                               tab.presentation->scroll_offset);
+      tab.scroll_idle = 0;
       return G_SOURCE_REMOVE;
     }, this);
   }
