@@ -1,12 +1,12 @@
 # Maintainer: skid <skid@localhost>
 pkgname=msedge+
 pkgver=1.0.0
-pkgrel=3
-pkgdesc="MSEdge+ - native C++17 reconstruction of recovered Microsoft Edge legacy shell subsystems with ChakraCore"
+pkgrel=4
+pkgdesc="MSEdge+ - native C++17 reconstruction and static page renderer with ChakraCore"
 arch=('x86_64')
 license=('MIT')
-depends=('glibc' 'gcc-libs')
-makedepends=('cmake' 'ninja' 'gcc')
+depends=('glibc' 'gcc-libs' 'curl' 'libpng' 'libjpeg-turbo' 'libwebp')
+makedepends=('cmake' 'ninja' 'gcc' 'pkgconf')
 _chakraver=1.11.24
 source=(
   "chakracore-$_chakraver-linux-x64.tar.gz::https://chakra-core.shortdev.de/releases/v${_chakraver}/cc_linux_x64_1_11_24.tar.gz"

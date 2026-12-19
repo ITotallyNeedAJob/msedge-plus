@@ -329,6 +329,29 @@ void paint_replaced(const LayoutBox& box, Framebuffer& fb, float opacity) {
   const Node* n = box.node;
   u16string tag = n != nullptr ? n->tag_name : u16string();
   if (tag == u"img") {
+    if (box.image && box.image->valid()) {
+      const Rect& c = box.content_box;
+      if (!(c.w > 0 && c.h > 0 && std::isfinite(c.x) && std::isfinite(c.y) &&
+            std::isfinite(c.w) && std::isfinite(c.h))) return;
+      auto bound = [](float v, int limit) {
+        return static_cast<int>(std::clamp(std::ceil(v - 0.5f), 0.0f,
+                                           static_cast<float>(limit)));
+      };
+      const auto& image = *box.image;
+      for (int y = bound(c.y, fb.height()); y < bound(c.bottom(), fb.height()); ++y) {
+        int sy = std::clamp(static_cast<int>((y + 0.5f - c.y) / c.h * image.height),
+                            0, image.height - 1);
+        for (int x = bound(c.x, fb.width()); x < bound(c.right(), fb.width()); ++x) {
+          int sx = std::clamp(static_cast<int>((x + 0.5f - c.x) / c.w * image.width),
+                              0, image.width - 1);
+          auto pixel = image.pixels[static_cast<std::size_t>(sy) * image.width + sx];
+          fb.blend_pixel(x, y, ((pixel >> 16) & 255) / 255.0f,
+                         ((pixel >> 8) & 255) / 255.0f, (pixel & 255) / 255.0f,
+                         (pixel >> 24) / 255.0f * opacity);
+        }
+      }
+      return;
+    }
     // Placeholder image: light panel with border and a simple mountain/sun.
     if (s.background_color.a <= 0.0f)
       fb.fill_rect(r.x, r.y, r.w, r.h, 0.94f, 0.94f, 0.94f, opacity);

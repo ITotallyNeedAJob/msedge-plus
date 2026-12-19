@@ -2345,6 +2345,119 @@ void test_renderer_and_page() {
   }
 }
 
+void test_page_resources() {
+  const std::string ppm = "P3\n2 1\n255\n255 0 0  0 255 0\n";
+  auto image = decode_image(ppm);
+  CHECK(image.valid() && image.width == 2 && image.height == 1);
+  CHECK(image.pixels == (std::vector<std::uint32_t>{0xFFFF0000u, 0xFF00FF00u}));
+  CHECK(!decode_image("not an image").valid());
+  CHECK(!decode_image("P6\n2 1\n255\n").valid());
+  {
+    const char* path = "edgehtml resource # test.ppm";
+    std::ofstream file(path, std::ios::binary);
+    file << ppm;
+    file.close();
+    CHECK(decode_image_file(path).valid());
+    PageOptions local;
+    local.viewport_width = local.viewport_height = 16;
+    const auto markup = u"<img src='edgehtml%20resource%20%23%20test.ppm'>";
+    auto loaded = render_html_to_page(markup, local);
+    CHECK(std::count(loaded.pixels.begin(), loaded.pixels.end(), 0xFFFF0000u) == 1);
+    local.load_images = false;
+    auto disabled = render_html_to_page(markup, local);
+    CHECK(std::count(disabled.pixels.begin(), disabled.pixels.end(), 0xFFFF0000u) == 0);
+    std::remove(path);
+  }
+  auto gif = decode_image(base64_decode("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"));
+  CHECK(gif.valid() && gif.format == ImageFormat::Gif && gif.has_alpha);
+  CHECK(gif.valid() && gif.pixels[0] == 0u);
+
+  std::string bmp(58, '\0');
+  bmp[0] = 'B'; bmp[1] = 'M'; bmp[2] = 58; bmp[10] = 54;
+  bmp[14] = 40; bmp[18] = 1; bmp[22] = 1; bmp[26] = 1; bmp[28] = 24;
+  bmp[56] = static_cast<char>(255);
+  auto bitmap = decode_image(bmp);
+  CHECK(bitmap.valid() && bitmap.pixels[0] == 0xFFFF0000u);
+  CHECK(sniff_mime_from_data(bmp) == "image/bmp");
+
+  std::string icon(70, '\0');
+  icon[2] = 1; icon[4] = 1; icon[6] = 1; icon[7] = 1;
+  icon[10] = 1; icon[12] = 32; icon[14] = 48; icon[18] = 22;
+  icon[22] = 40; icon[26] = 1; icon[30] = 2; icon[34] = 1; icon[36] = 32;
+  icon[64] = static_cast<char>(255); icon[65] = static_cast<char>(128);
+  auto ico = decode_image(icon);
+  CHECK(ico.valid() && ico.has_alpha && ico.pixels[0] == 0x80FF0000u);
+  icon[65] = 0; icon[66] = static_cast<char>(128);
+  ico = decode_image(icon);
+  CHECK(ico.valid() && ico.has_alpha && (ico.pixels[0] >> 24) == 0u);
+
+#ifdef EDGEHTML_HAVE_LIBPNG
+  const std::string rgba_png = base64_decode(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DQAAAEgQGALFXOsAAAAABJRU5ErkJggg==");
+  auto png = decode_image(rgba_png);
+  CHECK(png.valid() && png.has_alpha && png.width == 1 && png.height == 1);
+  CHECK(png.valid() && png.pixels[0] == 0x80FF0000u);
+  CHECK(!decode_image(rgba_png.substr(0, 44)).valid());
+  auto alpha_page = render_html_to_page(
+      u"<style>body{margin:0;background:#0000ff}</style><img src='data:image/png;base64," +
+          utf8_to_utf16("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DQAAAEgQGALFXOsAAAAABJRU5ErkJggg==") + u"'>");
+  CHECK(!alpha_page.pixels.empty() && alpha_page.pixels[0] == 0xFF80007Fu);
+#endif
+
+  CHECK(default_port_for_scheme("HTTPS") == 443);
+  CHECK(fast_mime_file_extension("IMAGE/PNG; something") == ".png");
+  CHECK(resolve_url("https://example.test/a/page?q", "../asset.png") ==
+        "https://example.test/asset.png");
+  CHECK(file_url_to_path(base_directory_to_file_url("relative # directory")).find(
+        "/relative # directory/") != std::string::npos);
+  CHECK(parse_data_uri("data:;base64,YQ==#anchor").data == "a");
+  CHECK(!parse_data_uri("data:;base64,YQ==junk").valid);
+
+  ResourceFetcher fetcher;
+  NetRequestOptions limited;
+  limited.max_bytes = 1;
+  CHECK(!fetcher.fetch("data:,two", limited).ok);
+  CHECK(!fetcher.fetch("file://other-host/ignored").ok);
+  CHECK(!fetcher.fetch("ftp://example.test/ignored").ok);
+
+  std::vector<std::string> requests;
+  fetcher.set_transport([&](const std::string& url, const NetRequestOptions& opts,
+                            NetResponse* out) {
+    CHECK(!opts.allow_file);
+    requests.push_back(url);
+    out->ok = true;
+    if (url == "https://example.test/entry") {
+      out->final_url = "https://example.test/sub/page.html";
+      out->content_type = "text/html; charset=utf-8";
+      out->body = "<link rel=stylesheet href='page.css'><img src='pic.ppm'>"
+                  "<img src='pic.ppm'><img src='file:///not-an-allowed-resource'>";
+    } else if (url == "https://example.test/sub/page.css") {
+      out->body = "body{margin:0;background:#0000ff} img{width:8px}";
+    } else if (url == "https://example.test/sub/pic.ppm") {
+      out->body = ppm;
+    } else {
+      out->ok = false;
+    }
+    return true;
+  });
+  PageOptions options;
+  options.viewport_width = options.viewport_height = 32;
+  auto offline = render_url_to_page("https://example.test/entry", fetcher, options);
+  CHECK(offline.error.empty() && requests.size() == 1);
+  options.allow_network = true;
+  requests.clear();
+  auto online = render_url_to_page("https://example.test/entry", fetcher, options);
+  CHECK(online.error.empty() && requests.size() == 3);
+  CHECK(std::find(online.pixels.begin(), online.pixels.end(), 0xFFFF0000u) != online.pixels.end());
+  CHECK(std::find(online.pixels.begin(), online.pixels.end(), 0xFF00FF00u) != online.pixels.end());
+  CHECK(std::find(online.pixels.begin(), online.pixels.end(), 0xFF0000FFu) != online.pixels.end());
+  CHECK(online.layout_root && dump_layout(*online.layout_root).find(u"8.00x4.00") != u16string::npos);
+  auto embedded = render_html_to_page(
+      u"<style>body{margin:0}</style><img src='data:,P3%201%201%20255%20255%200%200'>",
+      options);
+  CHECK(std::find(embedded.pixels.begin(), embedded.pixels.end(), 0xFFFF0000u) != embedded.pixels.end());
+}
+
 }  // namespace
 
 int main() {
@@ -2366,6 +2479,7 @@ int main() {
   test_style_cascade();
   test_layout_engine();
   test_renderer_and_page();
+  test_page_resources();
   test_js_runtime();
 
   std::cout << (g_checks - g_failures) << "/" << g_checks << " checks passed\n";

@@ -105,6 +105,7 @@ struct LayoutEngine::Impl {
   };
 
   const StyleEngine* styles_ = nullptr;
+  const LayoutImages* images_ = nullptr;
   float vp_w_ = 1024.0f;
   float vp_h_ = 768.0f;
   float root_font_size_ = 16.0f;
@@ -131,6 +132,8 @@ struct LayoutEngine::Impl {
     bool replaced = node->ns == Namespace::HTML && is_replaced_tag(tag);
     if (replaced) {
       box->type = BoxType::Replaced;
+      auto image = images_->find(node);
+      if (image != images_->end()) box->image = image->second;
       return box;
     }
     switch (style.display) {
@@ -319,10 +322,16 @@ struct LayoutEngine::Impl {
       float aw = 0, ah = 0;
       bool hw = attr_number(n, u"width", &aw);
       bool hh = attr_number(n, u"height", &ah);
-      if (hw && aw > 0) w = aw;
-      if (hh && ah > 0) h = ah;
-      if (hw && !hh) h = 32.0f;
-      if (hh && !hw) w = 48.0f;
+      hw = hw && aw > 0 && std::isfinite(aw);
+      hh = hh && ah > 0 && std::isfinite(ah);
+      if (box->image) {
+        w = static_cast<float>(box->image->width);
+        h = static_cast<float>(box->image->height);
+        if (hw && !hh) h *= aw / w;
+        if (hh && !hw) w *= ah / h;
+      }
+      if (hw) w = aw;
+      if (hh) h = ah;
     } else if (tag == u"input") {
       const u16string* type_attr =
           n != nullptr ? n->get_attribute(u"type") : nullptr;
@@ -1321,6 +1330,11 @@ struct LayoutEngine::Impl {
       }
     } else if (is_replaced) {
       content_w = replaced_w;
+      if (box->image && !s.height.is_auto()) {
+        float h = resolve_len(s.height, cb_height, s);
+        if (s.box_sizing == BoxSizing::BorderBox) h -= pad_v + bor_v;
+        content_w = std::max(0.0f, h) * box->image->width / box->image->height;
+      }
     } else if (shrink) {
       float max_border = std::max(0.0f, cb_width - box->margin[1] - box->margin[3]);
       float border_w = std::min(intrinsic_border_width(box), max_border);
@@ -1357,6 +1371,8 @@ struct LayoutEngine::Impl {
     float auto_content_h = 0.0f;
     if (is_replaced) {
       auto_content_h = replaced_h;
+      if (box->image && content_w != replaced_w)
+        auto_content_h = content_w * box->image->height / box->image->width;
     } else if (box->type == BoxType::Flex || s.display == Display::Flex ||
                s.display == Display::InlineFlex) {
       auto_content_h = layout_flex(box);
@@ -1513,8 +1529,11 @@ LayoutEngine::LayoutEngine(LayoutEngine&&) noexcept = default;
 LayoutEngine& LayoutEngine::operator=(LayoutEngine&&) noexcept = default;
 
 LayoutResult LayoutEngine::layout(Node* document, const StyleEngine& styles,
-                                  const Viewport& viewport) {
-  return impl_->layout(document, styles, viewport);
+                                  const Viewport& viewport, const LayoutImages& images) {
+  impl_->images_ = &images;
+  auto result = impl_->layout(document, styles, viewport);
+  impl_->images_ = nullptr;
+  return result;
 }
 
 u16string dump_layout(const LayoutBox& box, int depth) {

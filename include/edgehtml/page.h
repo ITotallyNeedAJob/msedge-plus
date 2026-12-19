@@ -11,6 +11,7 @@
 
 #include "edgehtml/dom.h"
 #include "edgehtml/layout.h"
+#include "edgehtml/net.h"
 #include "edgehtml/render.h"
 #include "edgehtml/style.h"
 #include "edgehtml/types.h"
@@ -21,8 +22,11 @@ struct PageOptions {
   float viewport_width = 1024.0f;
   float viewport_height = 768.0f;
   bool scripting_enabled = true;
-  bool load_local_stylesheets = true;
+  bool load_local_stylesheets = true;  // Linked stylesheets; HTTP(S) also needs allow_network.
   std::string base_directory;
+  std::string document_url;  // Overrides base_directory for relative references.
+  bool load_images = true;
+  bool allow_network = false;
   bool full_page = false;
   std::uint32_t background = 0xFFFFFFFFu;
   bool debug_boxes = false;
@@ -35,9 +39,15 @@ struct PageResult {
   int height = 0;
   std::vector<std::uint32_t> pixels;  // 0xAARRGGBB
   float content_height = 0.0f;
+  std::string error;
 };
 
 PageResult render_html_to_page(u16string_view html,
                                const PageOptions& options = PageOptions());
+
+// Downloads an HTTP(S) document. Subresource HTTP(S) loads remain opt-in
+// through PageOptions::allow_network. Remote documents cannot read local files.
+PageResult render_url_to_page(const std::string& url, ResourceFetcher& fetcher,
+                              const PageOptions& options = PageOptions());
 
 }  // namespace edgehtml

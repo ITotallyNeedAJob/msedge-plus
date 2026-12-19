@@ -479,14 +479,17 @@ int cmd_parse_html(int argc, char** argv) {
 
 int cmd_render(int argc, char** argv) {
   if (argc < 3) {
-    std::cerr << "usage: msedge+ render <html-file|-> [--out file.png] "
+    std::cerr << "usage: msedge+ render <html-file|URL|-> [--out file.png] "
                  "[--width N] [--height N] [--full-page] [--no-script] "
-                 "[--debug] [--no-links] [--ppm] [--dump-layout]\n";
+                 "[--debug] [--no-links] [--no-images] [--network] [--ppm] [--dump-layout]\n";
     return 2;
   }
   std::string input;
   std::string input_path;
-  if (std::string(argv[2]) == "-") {
+  const bool remote = is_http_or_https_url(argv[2]);
+  if (remote) {
+    // Load the document after reading the options below.
+  } else if (std::string(argv[2]) == "-") {
     std::ostringstream buffer;
     buffer << std::cin.rdbuf();
     input = buffer.str();
@@ -507,7 +510,7 @@ int cmd_render(int argc, char** argv) {
     auto slash = input_path.find_last_of('/');
     options.base_directory = slash == std::string::npos
                                  ? std::string(".")
-                                 : input_path.substr(0, slash);
+                                 : input_path.substr(0, std::max<std::size_t>(1, slash));
   }
   std::string out_path = "out.png";
   bool ppm = false;
@@ -528,6 +531,10 @@ int cmd_render(int argc, char** argv) {
       options.debug_boxes = true;
     } else if (arg == "--no-links") {
       options.load_local_stylesheets = false;
+    } else if (arg == "--no-images") {
+      options.load_images = false;
+    } else if (arg == "--network") {
+      options.allow_network = true;
     } else if (arg == "--ppm") {
       ppm = true;
       if (out_path == "out.png") out_path = "out.ppm";
@@ -535,7 +542,13 @@ int cmd_render(int argc, char** argv) {
       dump = true;
     }
   }
-  PageResult r = render_html_to_page(to16(input), options);
+  ResourceFetcher fetcher;
+  PageResult r = remote ? render_url_to_page(argv[2], fetcher, options)
+                        : render_html_to_page(decode_text_payload(input, ""), options);
+  if (!r.error.empty()) {
+    std::cerr << "error: " << r.error << "\n";
+    return 1;
+  }
   bool ok = ppm ? write_ppm(out_path, r.width, r.height, r.pixels)
                 : write_png(out_path, r.width, r.height, r.pixels);
   if (!ok) {

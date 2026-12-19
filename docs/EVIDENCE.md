@@ -726,4 +726,31 @@ parsing, specificity, selector matching on DOM nodes, HTML tree construction
 templates, SVG namespaces, incremental tokenizer state switching), cascade and
 shorthand/color/unit resolution, layout geometry (block boxes, wrapping,
 tables, flex, absolute/relative, floats) and framebuffer/PNG/PPM output. The
-suite reports **1066/1066 checks passed**.
+suite reports **1066/1066 checks passed** at that milestone.
+
+## 10. Static image and resource loading
+
+The supplied DLLs and pseudocode exports are reference inputs only, under
+`../source-material/Dll-dependencies/` and `../source-material/decompiled/`.
+No Windows DLL is linked or executed. Addresses below are image VAs in those
+particular samples; the observations are static, not runtime equivalence tests.
+
+| DLL (SHA-256) | Observed routine or table | Portable use |
+| --- | --- | --- |
+| `Windowscodecs.dll` (`5cb1a3901138fc3f4b8a14ef5607b30640ece27b10472500e6406f9b9df175c6`) | `CGpBmpDecoder::ReadBitmapHeaders` `0x1800413b0`, `FixupHeaders` `0x180041114`, `ConvertRLEto32RGBA` `0x1800f9df0` | BMP header normalization, palette/offset handling, and selected compressed runs. Portable bounds checks are deliberate differences. |
+| same | `CLZWExpandGif::Expand` `0x18003daf0` | GIF dictionary reset, code-width growth, and selected out-of-range recovery; the renderer uses one frame only. |
+| same | `CGpIcoDecoder::HrReadHeader` `0x18005c790`, `CheckAndFixIconDesc` `0x18005ccec`, `CheckPngIcon` `0x18005bb00`, `DecodeDib` `0x18005c314`, `HrPrepareIcon` `0x18005bd5c` | Directory and DIB/PNG frame handling, 32-bit alpha detection and AND-mask fallback. Frame selection is an approximation, not WIC's complete `MatchImage` policy. |
+| `urlmon.dll` (`74aa853dc722c818472d1d21217b81348560982c0b574613d1ceeb3e14ba9871`) | `CContentAnalyzer::CheckBinaryImageHeaders` `0x180018fc8`, `CheckBinaryHeaders` `0x1800191b0`, `SampleData` `0x1800189c0`, `FindMimeFromData` `0x180017920` | Selected signatures and byte-sampling heuristics. The portable function uses modern `image/jpeg`/`image/png` names and does not emulate all caller flags, legacy aliases or MIME precedence. Sniffing is diagnostic, not a browser security policy. |
+| `iertutil.dll` (`de92b6a0da048b429c8820dbfb5e24dbfce7eda011b686488a15976aff53d9a2`) | `CoInternetCombineIUriNoCache` `0x18000c2e0`, `PrivateCoInternetCombineIUri` `0x180010330`; scheme records `0x180082630` (24 × 88 bytes), FastMime records `0x180134fe0` (15 × 40 bytes) | Scheme/default port and MIME/extension lookup from table data. URL combination ports common URL components, not the full COM `IUri` contract or Windows path rules. |
+
+HTTP(S), redirects, TLS and content uncompression are **libcurl**, not
+reconstructed WinINet. PNG/JPEG/WebP pixels use **libpng/libjpeg/libwebp**;
+PNM support, `data:` decoding, resource budgets, local-file restrictions and
+nearest-neighbor compositing are portable implementation choices. No equivalence
+is claimed for EdgeHTML's download state machine, Windows zones, browser cookies,
+origin policy, cache, or the complete WIC codec set.
+
+Tests exercise table lookups, GIF/BMP/ICO pixels, PNG alpha and truncated-input
+handling, mocked HTTP with redirected relative assets, and rendering to the
+framebuffer. A loopback HTTP run also exercised the libcurl path and verified
+that redirects to `file:` are rejected. These tests run MSEdge+, not the DLLs.

@@ -8,6 +8,9 @@
 
 #include <memory>
 #include <string>
+#include <unordered_map>
+
+#include "edgehtml/image.h"
 #include <vector>
 
 #include "edgehtml/dom.h"
@@ -57,7 +60,10 @@ struct LineBox {
   std::vector<LineFragment> fragments;
 };
 
+using LayoutImages = std::unordered_map<const Node*, std::shared_ptr<const DecodedImage>>;
+
 struct LayoutBox {
+  std::shared_ptr<const DecodedImage> image;
   const Node* node = nullptr;
   BoxType type = BoxType::Block;
   ComputedStyle style;
@@ -102,7 +108,7 @@ class LayoutEngine {
   LayoutEngine& operator=(LayoutEngine&&) noexcept;
 
   LayoutResult layout(Node* document, const StyleEngine& styles,
-                      const Viewport& viewport);
+                      const Viewport& viewport, const LayoutImages& images = {});
 
  private:
   struct Impl;

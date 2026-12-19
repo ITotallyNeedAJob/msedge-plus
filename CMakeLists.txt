@@ -24,6 +24,13 @@ if(EDGEHTML_WITH_CHAKRA)
   endif()
 endif()
 
+option(EDGEHTML_WITH_RESOURCES "Enable HTTP(S), PNG, JPEG and WebP backends" ON)
+if(EDGEHTML_WITH_RESOURCES)
+  find_package(PkgConfig REQUIRED)
+  pkg_check_modules(RESOURCE_CODECS REQUIRED IMPORTED_TARGET
+    libcurl>=7.85 libpng libjpeg libwebp libwebpdemux)
+endif()
+
 add_library(edgehtml_recon STATIC
   lib/types.cpp
   lib/uri.cpp
@@ -46,7 +53,15 @@ add_library(edgehtml_recon STATIC
   lib/layout.cpp
   lib/render.cpp
   lib/page.cpp
+  lib/image.cpp
+  lib/net.cpp
 )
+if(EDGEHTML_WITH_RESOURCES)
+  target_compile_definitions(edgehtml_recon PUBLIC EDGEHTML_HAVE_LIBCURL
+    EDGEHTML_HAVE_LIBPNG EDGEHTML_HAVE_LIBJPEG EDGEHTML_HAVE_LIBWEBP
+    EDGEHTML_HAVE_LIBWEBPDEMUX)
+  target_link_libraries(edgehtml_recon PRIVATE PkgConfig::RESOURCE_CODECS)
+endif()
 target_include_directories(edgehtml_recon PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 
 if(EDGEHTML_WITH_CHAKRA)

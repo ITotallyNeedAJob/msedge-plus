@@ -35,10 +35,12 @@ AppX package `Microsoft.MicrosoftEdge_8wekyb3d8bbwe`), with the open-source
   engine code in this repository is a portable C++17 reconstruction: function-level
   for `CColorValue` and the HTML5/CSS tokenizers, and spec-aligned portable
   implementations for the CSS parser, tree constructor/DOM, style cascade, layout
-  and software rasterizer. Not yet implemented: networking (HTTP/TLS/cookies),
-  image decoding, scripting/DOM bindings and event loop, CSS grid/animations/
-  transforms, real font shaping/rendering, and XAML/WinRT view hosting. ChakraCore
-  supplies JavaScript execution only; it is not yet wired to the DOM.
+  and software rasterizer. Image and URL/MIME handling use selected behavior
+  from the supplied Windows DLLs; HTTP(S) and several codecs use Linux libraries.
+  This is a static renderer, not a sandboxed browser. It does not implement
+  browser cookies/cache, CORS/CSP, scripting/DOM bindings, an event loop, CSS
+  grid/animations/transforms, real font shaping, or XAML/WinRT view hosting.
+  ChakraCore supplies JavaScript execution only; it is not wired to the DOM.
 * XAML/WinRT UI orchestration (`ActivationHelper::HandleOnProtocolActivatedInternal`
   `0x14000afdc`, `ActivationManager`, view switching) depends on the XAML view manager
   and is documented in `docs/EVIDENCE.md` but not reconstructed as executable code.
@@ -51,6 +53,10 @@ Requirements: CMake ≥ 3.16, a C++17 compiler (GCC, Clang or MSVC), and a Chakr
 distribution containing `include/ChakraCore.h` and `lib/libChakraCore.so` (1.11.24).
 Point CMake at it with `-DEDGEHTML_CHAKRA_ROOT=/path/to/ChakraCoreFiles` (the AUR
 `chakracore-bin` layout). Pass `-DEDGEHTML_WITH_CHAKRA=OFF` to build the stub runtime.
+The default resource build also requires pkg-config, libcurl ≥ 7.85, libpng,
+libjpeg and libwebp (including libwebpdemux). Pass
+`-DEDGEHTML_WITH_RESOURCES=OFF` to omit HTTP(S), PNG/JPEG/WebP decoding and
+those dependencies; built-in BMP/GIF/ICO-DIB/PNM decoding and PNG output remain.
 
 ```sh
 # The ChakraCore tarball is kept outside this repository in ../source-material/
@@ -111,11 +117,27 @@ The Arch package (`PKGBUILD`) fetches the ChakraCore 1.11.24 Linux x64 release
 ./build/msedge+ render page.html --out page.png --width 1024 --height 768
 ./build/msedge+ render page.html --out page.png --full-page --dump-layout
 ./build/msedge+ render - --out out.png < page.html
+./build/msedge+ render https://example.com/ --network --out page.png
 
 # ChakraCore JavaScript evaluation
 ./build/msedge+ js -e 'print("hello from ChakraCore", 1 + 2); 6 * 7'
 ./build/msedge+ js --file script.js
 ```
+
+`render` loads `<img src>` from local files, `data:` URLs, or HTTP(S), and
+uses the decoded size for layout. It supports PNG, JPEG, WebP, BMP, GIF, ICO,
+and PNM; animated formats produce a static first frame. Broken or unsupported
+images retain the placeholder. `--no-images` and `--no-links` disable image
+and linked CSS loads, respectively.
+
+An explicit HTTP(S) input fetches the HTML document; `--network` additionally
+allows HTTP(S) image and stylesheet requests. Relative references are resolved
+against the final URL after redirects. Remote documents cannot load local files,
+and HTTP redirects are limited to HTTP(S). Local HTML can read local image and
+stylesheet paths, so only render trusted local documents. HTTP subresource loads
+are not browser-isolated; use `--network` only with sources you trust. CSS
+`url()`/`@import`, responsive images, and browser security policies are not
+implemented. Viewports and full-page output are limited to 4096 pixels per axis.
 
 ## Repository layout
 
