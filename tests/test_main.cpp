@@ -1772,6 +1772,26 @@ void test_css_parser() {
   // duplicate :lang() in one compound selector (HandleLangPseudoSelector).
   CHECK(matches(u"a:lang(fr, en)", link_p));
   CHECK(!matches(u"a:lang(fr, de)", link_p));
+  // :read-write / :read-only (MatchReadWriteOrReadOnlySelector 0x18084E30C):
+  // an input that is not read-only eligible (e.g. checkbox) matches neither.
+  auto rw_doc = parse_html(
+      u"<input id=rw1><input id=rw2 readonly><input id=rw3 type=checkbox>"
+      u"<textarea id=rw4 readonly></textarea>"
+      u"<div id=rw5 contenteditable=true></div><div id=rw6></div>");
+  Node* rw1 = rw_doc->get_element_by_id(u"rw1");
+  Node* rw2 = rw_doc->get_element_by_id(u"rw2");
+  Node* rw3 = rw_doc->get_element_by_id(u"rw3");
+  Node* rw4 = rw_doc->get_element_by_id(u"rw4");
+  Node* rw5 = rw_doc->get_element_by_id(u"rw5");
+  Node* rw6 = rw_doc->get_element_by_id(u"rw6");
+  CHECK(matches(u":read-write", rw1));
+  CHECK(matches(u":read-only", rw2));
+  CHECK(!matches(u":read-write", rw2));
+  CHECK(!matches(u":read-write", rw3));
+  CHECK(!matches(u":read-only", rw3));
+  CHECK(matches(u":read-only", rw4));
+  CHECK(matches(u":read-write", rw5));
+  CHECK(matches(u":read-only", rw6));
   SelectorList lang_list;
   CHECK(!parse_selector_list(u"a:lang(en):lang(fr)", &lang_list));
 

@@ -96,6 +96,8 @@ enum class PseudoClassKind {
   Enabled,
   AnyLink,
   Lang,
+  ReadWrite,
+  ReadOnly,
   Unknown,
 };
 

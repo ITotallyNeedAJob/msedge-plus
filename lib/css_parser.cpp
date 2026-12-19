@@ -208,6 +208,8 @@ PseudoClassKind pseudo_kind_from_name(const u16string& name) {
   if (name == u"enabled") return PseudoClassKind::Enabled;
   if (name == u"any-link") return PseudoClassKind::AnyLink;
   if (name == u"lang") return PseudoClassKind::Lang;
+  if (name == u"read-write") return PseudoClassKind::ReadWrite;
+  if (name == u"read-only") return PseudoClassKind::ReadOnly;
   return PseudoClassKind::Unknown;
 }
 
@@ -1390,6 +1392,37 @@ bool matches_pseudo_class_impl(const PseudoClass& p, const Node& el) {
       return is_form_control(el) && el.has_attribute(u"disabled");
     case PseudoClassKind::Enabled:
       return is_form_control(el) && !el.has_attribute(u"disabled");
+    case PseudoClassKind::ReadWrite:
+    case PseudoClassKind::ReadOnly: {
+      // CWritableSelectorPart::MatchReadWriteOrReadOnlySelector
+      // (0x18084E30C): input/textarea use their read-only flag, other
+      // elements use content editability. CInput::IsReadOnlyEligible
+      // (0x180087554) admits text-like and date/time inputs only, and an
+      // ineligible input matches NEITHER :read-write nor :read-only.
+      const bool want_writable = p.kind == PseudoClassKind::ReadWrite;
+      bool writable = false;
+      if (el.ns == Namespace::HTML && equals_ci(el.tag_name, u"input")) {
+        const u16string* type = el.get_attribute(u"type");
+        const u16string t = type ? ascii_lower(*type) : u16string();
+        const bool eligible =
+            t.empty() || t == u"text" || t == u"search" || t == u"url" ||
+            t == u"tel" || t == u"email" || t == u"password" ||
+            t == u"number" || t == u"date" || t == u"month" ||
+            t == u"week" || t == u"time" || t == u"datetime-local";
+        if (!eligible) return false;
+        writable = !el.has_attribute(u"readonly") &&
+                   !el.has_attribute(u"disabled");
+      } else if (el.ns == Namespace::HTML &&
+                 equals_ci(el.tag_name, u"textarea")) {
+        writable = !el.has_attribute(u"readonly") &&
+                   !el.has_attribute(u"disabled");
+      } else {
+        const u16string* editable = el.get_attribute(u"contenteditable");
+        writable = editable != nullptr &&
+                   (editable->empty() || equals_ci(*editable, u"true"));
+      }
+      return want_writable ? writable : !writable;
+    }
     case PseudoClassKind::Lang: {
       // EdgeHTML stores a comma-separated list of language ranges
       // (CMsLangSelectorPart); a match against any range wins.

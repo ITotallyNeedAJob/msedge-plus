@@ -48,7 +48,7 @@ implementation they declare.
 | `lib/font.cpp` | PARTIAL | DLL: `CDXRenderTarget::SnapGlyphRunBaseline` (`0x1800626a0`) identity-transform case, §13. Rest: portable 5x7 bitmap font and metrics. |
 | `lib/system_fonts.cpp` | SPEC-ONLY | Linux Fontconfig/HarfBuzz/FreeType backends; §13 states no DirectWrite or Uniscribe internals were reconstructed. |
 | `lib/command_line.cpp` | SPEC-ONLY | CLI glue; no EdgeHTML function is mapped to it in this ledger. |
-| `lib/css_parser.cpp` | PARTIAL | DLL: attribute-selector value grammar and absence of Selectors 4 case flags from `HandleAttributeSelector` (`0x180437890`, §34); `:nth-*()` grammar from `CNthSelectorPart::LoadParam` (`0x1804695C0`, §35); property-name and `!important` rules from `ParseOneDeclaration`/`ParseOneValueCore` (`0x18036D7A0`/`0x18036E0F0`, §36); `:lang()` duplicate/list rules from `HandleLangPseudoSelector` (`0x1804F39E8`, §41); `:hover`/`:active`/`:checked`-only rule after pseudo-elements from `HandleSimpleSelectorSequenceAfterPseudoElement` (`0x1804E05B0`, §42); `@keyframes` selector lists from `ParseKeyframeSelector` (`0x18041BDD0`, §43); pseudo-name set from `AddPseudoFromPartMap` (`0x18034E950`, §44). Rest: portable selector/declaration/stylesheet parser layered on the RE-VERIFIED tokenizer (§9.4). |
+| `lib/css_parser.cpp` | PARTIAL | DLL: attribute-selector value grammar and absence of Selectors 4 case flags from `HandleAttributeSelector` (`0x180437890`, §34); `:nth-*()` grammar from `CNthSelectorPart::LoadParam` (`0x1804695C0`, §35); property-name and `!important` rules from `ParseOneDeclaration`/`ParseOneValueCore` (`0x18036D7A0`/`0x18036E0F0`, §36); `:lang()` duplicate/list rules from `HandleLangPseudoSelector` (`0x1804F39E8`, §41); `:hover`/`:active`/`:checked`-only rule after pseudo-elements from `HandleSimpleSelectorSequenceAfterPseudoElement` (`0x1804E05B0`, §42); `@keyframes` selector lists from `ParseKeyframeSelector` (`0x18041BDD0`, §43); pseudo-name set from `AddPseudoFromPartMap` (`0x18034E950`, §44); `:read-write`/`:read-only` matching from `CWritableSelectorPart` (`0x18084E30C`, §46). Rest: portable selector/declaration/stylesheet parser layered on the RE-VERIFIED tokenizer (§9.4). |
 | `lib/dom.cpp` | PARTIAL | DLL: namespace-aware attribute name matching from `GetAttributeNode`/`GetAttributeNodeNSLegacy` (`0x1800D9554`/`0x1800D95E0`, §45). Rest: portable DOM per the HTML specification (§9.5). |
 | `lib/html_parser.cpp` | PARTIAL | DLL: DOCTYPE classification from §33 (`CMarkupVersion` predicates at `0x1804D7E20`/`0x1804D7D98`, quirky IDs from `0x18041C460`); `<a>`/`<form>` start-tag rules from `StartAnchor`/`HandleStartForm` (`0x18018E610`/`0x18018AE60`, §37); adoption-agency inner-loop cap and foster decision from `AdoptionAgencyAlgorithm` (`0x18018E770`, §38); end-tag paths for `</br>`/`</body>`/`</html>` (`0x18031EF60`/`0x1804C66A0`/`0x18031CA90`, §39). Rest: portable HTML5 tree constructor (§9.5). |
 | `lib/style.cpp` | PARTIAL | DLL: `var()` deferred-validation rule and custom-property registration from `ParseOneValueCore`/`ParseOneDeclaration` (`0x18036E0F0`/`0x18036D7A0`, §40). Rest: portable cascade (§9.6); consumes `CColorValue`, which is RE-VERIFIED. |
@@ -1830,3 +1830,38 @@ Not ported: the atom fast path selected by `byte_18170EE23` bit 2 (an internal
 optimization), and the HTML parser's SVG foreign-attribute case adjustment
 (attribute names arrive lowercased, so camelCase SVG names are stored
 lowercase).
+
+## 46. `:read-write` / `:read-only` (`CWritableSelectorPart`)
+
+Target: `edgehtml.dll` 11.00.17763.9623 (same SHA-256 as §9). Reused database:
+`../source-material/ida/work/edgehtml.i64`. Dumps:
+`edgehtml.formstate.pseudocode.txt`, `edgehtml.formstate-match.pseudocode.txt`,
+`edgehtml.readwrite.pseudocode.txt`, `edgehtml.eligible.pseudocode.txt`.
+
+| Function | Address | Reconstruction |
+|---|---|---|
+| `CReadOnlySelectorPart::Match` | `0x18084DDF0` | `PseudoClassKind::ReadOnly` |
+| `CReadWriteSelectorPart::Match` | `0x18084DE00` | `PseudoClassKind::ReadWrite` |
+| `CWritableSelectorPart::MatchReadWriteOrReadOnlySelector` | `0x18084E30C` | the matching formula |
+| `CInput::IsReadOnlyEligible` | `0x180087554` | input eligibility |
+
+Recovered:
+
+* `input`: eligible when its type is text-like-and-not-hidden or a date/time
+  control; then read-write means the read-only flag is clear. An **ineligible**
+  input (for example `checkbox`) matches **neither** pseudo-class, while the
+  specification makes it `:read-only`.
+* `textarea`: read-write means its read-only flag is clear.
+* any other element: read-write equals content editability derived from the
+  `contenteditable` attribute.
+* `:read-only` is the complement of `:read-write` in each eligible case.
+
+Ported with documented approximations: eligibility uses the type set
+`text/search/url/tel/email/password/number/date/month/week/time/datetime-local`
+(absent type = text); the read-only flag is modelled as the `readonly` or
+`disabled` attribute; content editability is the element's own
+`contenteditable` attribute (empty or `true`).
+
+Not ported: `:required`/`:optional`/`:valid`/`:invalid` - their `Match`
+methods dispatch to `ElementNode` vtable slots `+2872`/`+2880` (validity
+state), which was not resolved.
