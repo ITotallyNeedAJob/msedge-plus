@@ -623,6 +623,29 @@ struct HtmlParser::Impl {
     else new_parent->append_child(std::move(owned));
   }
 
+  // AdoptionAgencyAlgorithm (0x18018E770): the final insert uses the
+  // "appropriate place for inserting a node" with the common ancestor as
+  // override target, so a table-related target foster-parents instead.
+  void insert_appropriately(Node* node, Node* target) {
+    if (node == nullptr || target == nullptr) return;
+    if (target->is_element() && target->ns == Namespace::HTML &&
+        contains_tag(target->tag_name,
+                     {u"table", u"tbody", u"tfoot", u"thead", u"tr"})) {
+      Node* table = nullptr;
+      for (int i = static_cast<int>(open_elements_.size()) - 1; i >= 0; --i) {
+        if (is_html(open_elements_[static_cast<std::size_t>(i)], u"table")) {
+          table = open_elements_[static_cast<std::size_t>(i)];
+          break;
+        }
+      }
+      if (table != nullptr && table->parent() != nullptr) {
+        detach_and_append(node, table->parent(), table);
+        return;
+      }
+    }
+    detach_and_append(node, target);
+  }
+
   void adoption_agency(const u16string& subject) {
     Node* cur = current_node();
     if (cur != nullptr && is_html(cur, subject) &&
@@ -689,19 +712,13 @@ struct HtmlParser::Impl {
       Node* node = furthest_block;
       Node* last_node = furthest_block;
       int node_stack_index = furthest_index;
-      int inner = 0;
-      while (true) {
-        ++inner;
+      // EdgeHTML caps this inner loop at three iterations (0x18018E770).
+      for (int inner = 0; inner < 3; ++inner) {
         --node_stack_index;
         if (node_stack_index < fmt_stack_index) break;
         node = open_elements_[static_cast<std::size_t>(node_stack_index)];
         if (node == fmt) break;
         int node_fmt_index = active_formatting_index(node);
-        if (inner > 3 && node_fmt_index >= 0) {
-          active_formatting_.erase(active_formatting_.begin() + node_fmt_index);
-          if (node_fmt_index < bookmark) --bookmark;
-          node_fmt_index = -1;
-        }
         if (node_fmt_index < 0) {
           open_elements_.erase(open_elements_.begin() + node_stack_index);
           --furthest_index;
@@ -718,7 +735,7 @@ struct HtmlParser::Impl {
         detach_and_append(last_node, node);
         last_node = node;
       }
-      detach_and_append(last_node, common_ancestor);
+      insert_appropriately(last_node, common_ancestor);
       auto new_fmt_el = Node::make_element(fmt->tag_name, Namespace::HTML);
       new_fmt_el->attributes = fmt->attributes;
       Node* new_fmt = new_fmt_el.get();

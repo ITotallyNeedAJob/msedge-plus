@@ -50,7 +50,7 @@ implementation they declare.
 | `lib/command_line.cpp` | SPEC-ONLY | CLI glue; no EdgeHTML function is mapped to it in this ledger. |
 | `lib/css_parser.cpp` | PARTIAL | DLL: attribute-selector value grammar and absence of Selectors 4 case flags from `HandleAttributeSelector` (`0x180437890`, §34); `:nth-*()` grammar from `CNthSelectorPart::LoadParam` (`0x1804695C0`, §35); property-name and `!important` rules from `ParseOneDeclaration`/`ParseOneValueCore` (`0x18036D7A0`/`0x18036E0F0`, §36). Rest: portable selector/declaration/stylesheet parser layered on the RE-VERIFIED tokenizer (§9.4). |
 | `lib/dom.cpp` | SPEC-ONLY | Portable DOM per the HTML specification (§9.5). |
-| `lib/html_parser.cpp` | PARTIAL | DLL: DOCTYPE classification from §33 (`CMarkupVersion` predicates at `0x1804D7E20`/`0x1804D7D98`, quirky IDs from `0x18041C460`); `<a>`/`<form>` start-tag rules from `StartAnchor`/`HandleStartForm` (`0x18018E610`/`0x18018AE60`, §37). Rest: portable HTML5 tree constructor (§9.5). |
+| `lib/html_parser.cpp` | PARTIAL | DLL: DOCTYPE classification from §33 (`CMarkupVersion` predicates at `0x1804D7E20`/`0x1804D7D98`, quirky IDs from `0x18041C460`); `<a>`/`<form>` start-tag rules from `StartAnchor`/`HandleStartForm` (`0x18018E610`/`0x18018AE60`, §37); adoption-agency inner-loop cap and foster decision from `AdoptionAgencyAlgorithm` (`0x18018E770`, §38). Rest: portable HTML5 tree constructor (§9.5). |
 | `lib/style.cpp` | SPEC-ONLY | Portable cascade (§9.6); consumes `CColorValue`, which is RE-VERIFIED. |
 | `lib/layout.cpp` | SPEC-ONLY | Portable block/inline/table/flex/positioning layout (§9.7). |
 | `lib/render.cpp` | SPEC-ONLY | Portable software rasterizer, PNG/PPM writers (§9.8). |
@@ -1601,3 +1601,35 @@ the pointer was set).
 Not ported: `EndFormToken` - its template branch and `PopElementUntil` target
 were not fully resolved; `EndBrToken` is a parse-error thunk whose tail call
 Hex-Rays did not recover.
+
+## 38. Adoption agency algorithm (`CInBodyInsertionMode`)
+
+Target: `edgehtml.dll` 11.00.17763.9623 (same SHA-256 as §9). Reused database:
+`../source-material/ida/work/edgehtml.i64`. Pseudocode dump:
+`../source-material/ida/work/edgehtml.adoption.pseudocode.txt`.
+
+| Function | Address | Reconstruction |
+|---|---|---|
+| `CInBodyInsertionMode::AdoptionAgencyAlgorithm` | `0x18018E770` | `lib/html_parser.cpp:adoption_agency` (inner-loop cap, final insert) |
+| `CInBodyInsertionMode::CloseUpToTargetAndClearUpToMarker` | `0x18018F680` | matches existing close/pop logic; no change |
+| `CInBodyInsertionMode::CreateElementAndInsertMarker` | `0x18018F770` | matches existing reconstruct/insert/marker logic; no change |
+| `CInBodyInsertionMode::CloseUpToTargetWithScope` (`CHtmTag*`) | `0x1804C13C0` | thunk |
+| `CInBodyInsertionMode::CloseUpToTargetWithScope` (`ELEMENT_TAG`) | `0x1804C13D0` | dumped; pop-until-target logic not ported |
+
+Recovered differences from the HTML adoption agency:
+
+* the inner loop is capped at **three iterations** (the specification leaves it
+  unbounded);
+* the final insert of the last node uses the appropriate insertion place with
+  the common ancestor as override target, so a table-related ancestor
+  foster-parents instead of appending;
+* a missing / not-in-scope / not-current formatting element produces parse
+  errors but does **not** return early.
+
+Ported: the three-iteration cap (replacing an earlier ad-hoc "remove after
+three" behaviour) and the foster-parent decision. The existing adoption-agency
+tests all pass. A targeted test could not be constructed: the foster branch
+needs a table-related element directly below the formatting element, and the
+table-context stack clearing makes that state hard to reach.
+
+Not ported: the missing early returns.
