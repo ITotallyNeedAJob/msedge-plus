@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <cstdlib>
 #include <cstring>
 #include <limits>
@@ -1450,6 +1451,55 @@ bool matches_pseudo_class_impl(const PseudoClass& p, const Node& el) {
           min_length = min_length * 10 + (ch - u'0');
         }
         if (ok && static_cast<int>(value.size()) < min_length) invalid = true;
+      }
+      // Numeric constraints for number/range inputs (GetMinimumHelper
+      // 0x1800D2E5C, GetMaximumHelper 0x1800D2EF4, GetStepHelper 0x1800D2FA0,
+      // ValidateNumericConstraints 0x1800D2900). Range defaults are 0..100
+      // with step 1; the step base is min when present, otherwise 0.
+      if (is_input && !invalid && !value.empty() &&
+          (type == u"number" || type == u"range")) {
+        auto parse_number = [](const u16string& text, double* out) {
+          const std::string narrow = utf16_to_utf8(text);
+          char* end = nullptr;
+          const double parsed = std::strtod(narrow.c_str(), &end);
+          if (end == narrow.c_str() || *end != '\0') return false;
+          *out = parsed;
+          return true;
+        };
+        double number = 0.0;
+        if (!parse_number(value, &number)) {
+          invalid = true;  // badInput
+        } else {
+          bool has_min = type == u"range";
+          bool has_max = type == u"range";
+          double minimum = type == u"range" ? 0.0 : 0.0;
+          double maximum = 100.0;
+          const u16string* min_attr = el.get_attribute(u"min");
+          if (min_attr != nullptr && parse_number(*min_attr, &minimum))
+            has_min = true;
+          const u16string* max_attr = el.get_attribute(u"max");
+          if (max_attr != nullptr && parse_number(*max_attr, &maximum))
+            has_max = true;
+          if ((has_min && number < minimum) || (has_max && number > maximum))
+            invalid = true;
+          double step = 1.0;
+          const u16string* step_attr = el.get_attribute(u"step");
+          if (step_attr != nullptr) {
+            if (equals_ci(*step_attr, u"any"))
+              step = 0.0;
+            else
+              parse_number(*step_attr, &step);
+          }
+          if (!invalid && step > 0.0) {
+            const double base = has_min ? minimum : 0.0;
+            const double quotient = (number - base) / step;
+            const double tolerance =
+                std::fabs(quotient) * 2.220446049250313e-16;
+            if (std::fabs(quotient - std::floor(quotient)) > tolerance &&
+                std::fabs(quotient - std::ceil(quotient)) > tolerance)
+              invalid = true;
+          }
+        }
       }
       if (p.kind == PseudoClassKind::Invalid) return invalid;
       return !invalid;

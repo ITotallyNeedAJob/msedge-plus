@@ -1850,6 +1850,35 @@ void test_css_parser() {
   CHECK(matches(u":valid", w2));
   CHECK(matches(u":invalid", w3));
   CHECK(matches(u":valid", w4));
+  // Numeric constraints (ValidateNumericConstraints 0x1800D2900).
+  auto num_doc = parse_html(
+      u"<input id=n1 type=number min=5 value=3>"
+      u"<input id=n2 type=number min=5 value=7>"
+      u"<input id=n3 type=number max=5 value=7>"
+      u"<input id=n4 type=number step=2 value=3>"
+      u"<input id=n5 type=number step=2 value=4>"
+      u"<input id=n6 type=range value=150>"
+      u"<input id=n7 type=range value=50>"
+      u"<input id=n8 type=number step=any value=3.7>"
+      u"<input id=n9 type=number value=abc>");
+  Node* n1 = num_doc->get_element_by_id(u"n1");
+  Node* n2 = num_doc->get_element_by_id(u"n2");
+  Node* n3 = num_doc->get_element_by_id(u"n3");
+  Node* n4 = num_doc->get_element_by_id(u"n4");
+  Node* n5 = num_doc->get_element_by_id(u"n5");
+  Node* n6 = num_doc->get_element_by_id(u"n6");
+  Node* n7 = num_doc->get_element_by_id(u"n7");
+  Node* n8 = num_doc->get_element_by_id(u"n8");
+  Node* n9 = num_doc->get_element_by_id(u"n9");
+  CHECK(matches(u":invalid", n1));
+  CHECK(matches(u":valid", n2));
+  CHECK(matches(u":invalid", n3));
+  CHECK(matches(u":invalid", n4));
+  CHECK(matches(u":valid", n5));
+  CHECK(matches(u":invalid", n6));
+  CHECK(matches(u":valid", n7));
+  CHECK(matches(u":valid", n8));
+  CHECK(matches(u":invalid", n9));
   SelectorList lang_list;
   CHECK(!parse_selector_list(u"a:lang(en):lang(fr)", &lang_list));
 
