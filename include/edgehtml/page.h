@@ -27,6 +27,7 @@ struct PageOptions {
   std::string document_url;  // Overrides base_directory for relative references.
   bool load_images = true;
   bool allow_network = false;
+  bool allow_local_resources = true;
   bool full_page = false;
   bool truncate_full_page = false;  // Interactive view may display the first 4096px.
   std::uint32_t background = 0xFFFFFFFFu;

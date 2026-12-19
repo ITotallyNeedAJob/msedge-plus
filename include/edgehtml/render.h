@@ -6,6 +6,7 @@
 #pragma once
 
 #include <cstdint>
+#include <iosfwd>
 #include <string>
 #include <vector>
 
@@ -66,6 +67,8 @@ class Renderer {
 };
 
 // Writes an opaque PNG (RGB8, stored deflate blocks - no external deps).
+bool write_png(std::ostream& out, int width, int height,
+               const std::vector<std::uint32_t>& pixels);
 bool write_png(const std::string& path, int width, int height,
                const std::vector<std::uint32_t>& pixels);
 bool write_ppm(const std::string& path, int width, int height,

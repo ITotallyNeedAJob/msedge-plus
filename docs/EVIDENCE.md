@@ -779,3 +779,31 @@ context; GTK consumes immutable framebuffer snapshots. Navigation and reload run
 outside the UI thread, and Stop uses libcurl's transfer callback. The launcher,
 file chooser, address normalization, keyboard shortcuts, and window preferences
 are application features, not behaviors attributed to a Windows binary.
+
+## 12. Restricted content-process launch (Edge 1903)
+
+This pass pairs x64 `eModel.dll` **11.0.18362.418** (SHA-256
+`4a8db31791617013d809873c7b672bdf701ccba7089f4aa1f2c9068f2c0821f5`) with
+`edgeIso.dll` **11.0.18362.329** (SHA-256
+`e7ee26aa695362a4fde7a66e6ac90a01db25fd7951b614179d92f3444fccacca`). Winbindex
+identifies both hashes in 1903 KB4517389. Do not mix these ordinal mappings
+with the 1809 `edgehtml.dll` sample or with differently named attachments.
+
+| Static evidence | Observation |
+| --- | --- |
+| `eModel.dll` import record `ev_58c6db912131429b85389e2804f7b9f3ba6bf1f6805b8c5aa31ea23e4a231bcb`; `edgeIso.dll` export record `ev_c439187aa7a5df84acf9d7e9a8abaaa4ce5cb4ecb5ab9212d0b320a79673d6d3` | `eModel` delay-imports `edgeIso` ordinal 82 at `0x1809570b8`. The matched export is `IsoCreateProcess` at `0x1800275b0`. Ordinals 175 and 176 map to `IsoGetAppContainer` and `IsoCreateAppContainer`, respectively. |
+| `eModel` cross-reference `ev_387e43cef1fdfb21ff07bda37a9f518c07540987e1f360bb6d29bdabaecf5852`; pseudocode `ev_74da058922e8faccf36184450387443e14a973078c804b02527b8c3d5aa89699` | `_LCIECreateProcessManagerAtILHelper` calls ordinal 82 at `0x1800fe8c1`. This establishes one manager-side call, not every renderer launch path. |
+| `edgeIso` `IsoCreateProcess` `ev_9973007bfc7dd4644ed75c109414269590547744c0df09d2d3ee604cbb6f2f13`; `CreateRACProcessWithCommandLine` (`0x18000bf74`) `ev_7e4eb0d354f7a5689777c90c3cfe2ed04e4dccc2d8b37aaa5dda72fe6c3de4f8` | `IsoCreateProcess` dispatches through an isolation scope. The examined Restricted AppContainer (RAC) command-line path obtains flags from `s_GetRACLaunchFlags` and passes them to a Windows activation-interface call. |
+| `edgeIso` `BuildProcessSecurityAttributeBlob` (`0x18000b19c`) `ev_86d6fc924d85fc61b137b8905cdc557a475e728ffb1f3e214cacede5206b1a8b`; imports `ev_2875bfcc1b7d598c7677ecd1ac275b6562013ad5e2e4d5dc0e98a75d8c72dcdc` | The DLL constructs a list of process attributes and delegates serialization to the restricted-AppContainer API set. `edgeiso_policy.h` ports the observed attribute IDs, widths and flag-to-payload mapping, taking the two Win32k fields as inputs. It does not assign meanings to every bit or apply these attributes on Linux. |
+
+The Linux `sandbox-render` prototype preserves the separation between the host
+that supplies input and the restricted content process that interprets it. On
+Linux x86-64, Bubblewrap establishes namespaces and read-only mounts; the
+`msedge-content` helper installs a syscall allowlist before parsing, denies
+path opens, sockets, spawning and new executable mappings, and receives only
+bounded input/output descriptors. Time, memory and output sizes are bounded.
+These controls are **Linux design choices**, not an AppContainer emulation.
+The prototype handles a single static document; desktop tabs do not use it,
+remote JavaScript remains disabled, and Windows kernel enforcement and runtime
+policy defaults were not observed. The retained REA checkpoint is
+`/tmp/opencode/msedge-edgeiso-evidence.json` (static evidence only).

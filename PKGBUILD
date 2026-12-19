@@ -7,6 +7,7 @@ arch=('x86_64')
 license=('MIT')
 depends=('glibc' 'gcc-libs' 'curl' 'libpng' 'libjpeg-turbo' 'libwebp' 'gtk3')
 makedepends=('cmake' 'ninja' 'gcc' 'pkgconf')
+optdepends=('bubblewrap: isolated static HTML rendering')
 _chakraver=1.11.24
 source=(
   "chakracore-$_chakraver-linux-x64.tar.gz::https://chakra-core.shortdev.de/releases/v${_chakraver}/cc_linux_x64_1_11_24.tar.gz"

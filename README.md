@@ -198,6 +198,22 @@ execution, form submission, `fetch`/XHR, storage and full DOM event semantics
 are not supported. Switching to a different file or to HTTP(S) does not carry
 over script permission.
 
+## Experimental restricted content process
+
+On Linux x86-64 with Bubblewrap and user namespaces, a single local HTML file
+can be rendered by a separate restricted process:
+
+```sh
+./build/msedge+ sandbox-render examples/local-script.html /tmp/local-demo.png
+```
+
+This command accepts a file or stdin, supports inline styles and embedded
+images, and produces a 1024 × 768 PNG. It does not run JavaScript, fetch
+external resources, or fall back to unsandboxed rendering. It is a standalone
+prototype; normal desktop tabs and `render` do **not** use this boundary yet.
+See `docs/EVIDENCE.md` §12 for which branch was recovered from `edgeIso.dll`
+and which protections are Linux implementation choices.
+
 ## Repository layout
 
 This git repository is the **MSEdge+** application only. Reference inputs and

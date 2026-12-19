@@ -29,6 +29,8 @@
 
 using namespace edgehtml;
 
+int cmd_sandbox_render(int argc, char** argv);
+
 namespace {
 
 std::string to8(u16string_view s) { return utf16_to_utf8(s); }
@@ -574,7 +576,7 @@ int main(int argc, char** argv) {
     std::ostream& help = argc < 2 ? std::cerr : std::cout;
     help << "usage: msedge+ <parse-args|parse-protocol|url-kind|theme|"
                  "service-tab-settings|color|tokenize|css-tokenize|"
-                 "css-parse|parse-html|render|browse|js> ...\n";
+                 "css-parse|parse-html|render|sandbox-render|browse|js> ...\n";
     return argc < 2 ? 2 : 0;
   }
   std::string cmd = argv[1];
@@ -589,6 +591,7 @@ int main(int argc, char** argv) {
   if (cmd == "css-parse") return cmd_css_parse(argc, argv);
   if (cmd == "parse-html") return cmd_parse_html(argc, argv);
   if (cmd == "render") return cmd_render(argc, argv);
+  if (cmd == "sandbox-render") return cmd_sandbox_render(argc, argv);
   if (cmd == "browse") return cmd_browse(argc, argv);
   if (cmd == "js") return cmd_js(argc, argv);
   std::cerr << "unknown command: " << cmd << "\n";

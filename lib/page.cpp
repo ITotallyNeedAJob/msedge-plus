@@ -59,7 +59,7 @@ struct PageResources {
                      ? base_directory_to_file_url(opts.base_directory)
                      : opts.document_url) {
     request.allow_network = opts.allow_network;
-    request.allow_file = !is_http_or_https_url(opts.document_url);
+    request.allow_file = opts.allow_local_resources && !is_http_or_https_url(opts.document_url);
     request.use_cache = false;
     request.max_bytes = 8u * 1024u * 1024u;
     request.timeout_ms = 5000;

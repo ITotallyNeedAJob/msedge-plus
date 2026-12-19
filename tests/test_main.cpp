@@ -26,6 +26,7 @@
 #include "edgehtml/style.h"
 #include "edgehtml/css_tokenizer.h"
 #include "edgehtml/dom.h"
+#include "edgehtml/edgeiso_policy.h"
 #include "edgehtml/command_line.h"
 #include "edgehtml/html_parser.h"
 #include "edgehtml/html_tokenizer.h"
@@ -2577,6 +2578,19 @@ void test_browser_app_worker() {
   CHECK(fetcher.fetch("data:,unused").error == "Loading stopped");
 }
 
+void test_edgeiso_policy() {
+  CHECK(edgeiso_process_attributes(0).count == 0);
+  CHECK(edgeiso_process_attributes(0, 1, 0).count == 0);
+  const auto flags = edgeiso_process_attributes(0x108F, 3, 5);
+  CHECK(flags.count == 4);
+  CHECK(flags.entries[0].id == 0x2000E && flags.entries[0].size == 4 && flags.entries[0].first == 1);
+  CHECK(flags.entries[1].id == 0x2000F && flags.entries[1].size == 4 && flags.entries[1].first == 1);
+  CHECK(flags.entries[2].id == 0x20010 && flags.entries[2].size == 8 && flags.entries[2].first == 0x500000003ULL);
+  CHECK(flags.entries[3].id == 0x20007 && flags.entries[3].size == 16);
+  CHECK(flags.entries[3].first == 0x110300000111305ULL && flags.entries[3].second == 0x10000);
+  CHECK(edgeiso_process_attributes(0x8000).entries[0].first == 1118981);
+}
+
 void test_page_scripts() {
 #ifdef EDGEHTML_HAVE_CHAKRA
   const std::string trusted = "edgehtml trusted # script test.html";
@@ -2667,6 +2681,7 @@ int main() {
   test_page_resources();
   test_browser_navigation();
   test_browser_app_worker();
+  test_edgeiso_policy();
   test_page_scripts();
   test_js_runtime();
 

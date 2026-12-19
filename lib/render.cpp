@@ -599,13 +599,14 @@ void Renderer::render(const LayoutBox& root, Framebuffer& framebuffer,
   paint_box(root, framebuffer, 1.0f, options);
 }
 
-bool write_png(const std::string& path, int width, int height,
+static bool valid_png_input(int width, int height, std::size_t pixels) {
+  return width > 0 && height > 0 &&
+         pixels / static_cast<std::size_t>(width) >= static_cast<std::size_t>(height);
+}
+
+bool write_png(std::ostream& file, int width, int height,
                const std::vector<std::uint32_t>& pixels) {
-  if (width <= 0 || height <= 0 ||
-      pixels.size() < static_cast<std::size_t>(width) *
-                         static_cast<std::size_t>(height)) {
-    return false;
-  }
+  if (!valid_png_input(width, height, pixels.size())) return false;
   // Raw scanlines: filter byte 0 + RGB triples.
   std::vector<unsigned char> raw;
   raw.reserve(static_cast<std::size_t>(height) *
@@ -668,11 +669,16 @@ bool write_png(const std::string& path, int width, int height,
   append_chunk(out, "IDAT", z);
   append_chunk(out, "IEND", {});
 
-  std::ofstream file(path, std::ios::binary);
-  if (!file) return false;
   file.write(reinterpret_cast<const char*>(out.data()),
              static_cast<std::streamsize>(out.size()));
   return static_cast<bool>(file);
+}
+
+bool write_png(const std::string& path, int width, int height,
+               const std::vector<std::uint32_t>& pixels) {
+  if (!valid_png_input(width, height, pixels.size())) return false;
+  std::ofstream file(path, std::ios::binary);
+  return file && write_png(file, width, height, pixels);
 }
 
 bool write_ppm(const std::string& path, int width, int height,
