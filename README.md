@@ -25,7 +25,7 @@ AppX package `Microsoft.MicrosoftEdge_8wekyb3d8bbwe`), with the open-source
 | HTML5 tree constructor + DOM | `html5treeconstructor.obj` in `edgehtml.dll` (portable reconstruction) | `html_parser.h`/`dom.h`: insertion modes, stack of open elements, active formatting elements + adoption agency, foster parenting, implicit html/head/body, parser-driven tokenizer state switching (RCDATA/RAWTEXT/ScriptData/PLAINTEXT), DOM tree/query/serialization |
 | Style cascade (`StyleEngine`) | EdgeHTML CSS cascade (portable reconstruction) | `style.h`/`style.cpp`: UA stylesheet, author stylesheets, inline styles, specificity, `!important`, inheritance, shorthand expansion (margin/padding/border/background/font/flex/list-style), computed lengths/colors, media/supports filtering |
 | Layout engine | EdgeHTML layout pipeline (portable reconstruction) | `layout.h`/`layout.cpp`: box tree, block formatting, inline formatting with line breaking, inline-block/replaced elements, tables, flex containers, floats, relative/absolute/fixed positioning |
-| Software rasterizer + PNG | portable framebuffer replacing XAML/Direct2D presentation | `render.h`/`render.cpp`: ARGB framebuffer, backgrounds, borders (solid/dashed/dotted/double), built-in 5x7 bitmap font (`font.h`), list markers, replaced-element placeholders, clipping, PNG/PPM writers |
+| Software rasterizer + PNG | portable framebuffer replacing XAML/Direct2D presentation | `render.h`/`render.cpp`: ARGB framebuffer, backgrounds, borders (solid/dashed/dotted/double), FreeType glyph masks with a built-in 5x7 fallback (`font.h`), list markers, replaced-element placeholders, clipping, PNG/PPM writers |
 | Static page pipeline | document loader / parser integration (portable reconstruction) | `page.h`/`page.cpp`: HTML parse -> collect `<style>` and local `<link rel=stylesheet>` -> cascade -> layout -> rasterize to PNG |
 
 ## What is intentionally out of scope
@@ -40,7 +40,8 @@ AppX package `Microsoft.MicrosoftEdge_8wekyb3d8bbwe`), with the open-source
   The GTK window and the limited ChakraCore page bindings are portable additions,
   not reconstructed XAML/WinRT or EdgeHTML DOM bindings. This is not a sandboxed
   browser: remote documents never run scripts, and browser cookies/cache,
-  CORS/CSP, modern layout features and real font shaping are not implemented.
+  CORS/CSP, modern layout features and full bidirectional/complex paragraph
+  layout are not implemented.
 * XAML/WinRT UI orchestration (`ActivationHelper::HandleOnProtocolActivatedInternal`
   `0x14000afdc`, `ActivationManager`, view switching) depends on the XAML view manager
   and is documented in `docs/EVIDENCE.md` but not reconstructed as executable code.
@@ -58,7 +59,10 @@ libjpeg and libwebp (including libwebpdemux). Pass
 `-DEDGEHTML_WITH_RESOURCES=OFF` to omit HTTP(S), PNG/JPEG/WebP decoding and
 those dependencies; built-in BMP/GIF/ICO-DIB/PNM decoding and PNG output remain.
 On Unix, the desktop window builds by default and requires GTK 3. Pass
-`-DEDGEHTML_WITH_DESKTOP=OFF` for a headless build.
+`-DEDGEHTML_WITH_DESKTOP=OFF` for a headless build. Installed-font support
+requires FreeType, Fontconfig, HarfBuzz and at least one installed outline font
+(the Arch package depends on DejaVu). `-DEDGEHTML_WITH_SYSTEM_FONTS=OFF` keeps
+only the built-in bitmap font.
 
 ```sh
 # The ChakraCore tarball is kept outside this repository in ../source-material/
@@ -198,6 +202,16 @@ execution, form submission, `fetch`/XHR, storage and full DOM event semantics
 are not supported. Switching to a different file or to HTTP(S) does not carry
 over script permission.
 
+## Fonts
+
+Desktop tabs and `render` honor CSS family lists, pixel sizes, weights and
+italic faces using installed fonts. Fontconfig selects faces and fallback fonts,
+HarfBuzz shapes words, and FreeType rasterizes antialiased glyphs. Layout uses
+the same advance widths as painting. The identity-transform baseline snapping
+rule comes from decompiled EdgeHTML; font selection, shaping and rasterization
+are Linux backends, not a port of DirectWrite. Complex paragraph bidi, color
+emoji, and loading fonts via `@font-face` are not implemented.
+
 ## Experimental restricted content process
 
 On Linux x86-64 with Bubblewrap and user namespaces, a single local HTML file
@@ -208,7 +222,8 @@ can be rendered by a separate restricted process:
 ```
 
 This command accepts a file or stdin, supports inline styles and embedded
-images, and produces a 1024 × 768 PNG. It does not run JavaScript, fetch
+images, and produces a 1024 × 768 PNG. It uses the bitmap font because it
+cannot open installed fonts. It does not run JavaScript, fetch
 external resources, or fall back to unsandboxed rendering. It is a standalone
 prototype; normal desktop tabs and `render` do **not** use this boundary yet.
 See `docs/EVIDENCE.md` §12 for which branch was recovered from `edgeIso.dll`
@@ -264,9 +279,8 @@ Reference material (outside the repository):
   `style`, `layout`, `render`, `page`) are portable spec-aligned C++17
   implementations of the corresponding EdgeHTML subsystems; they reuse the
   function-level reconstructed colour tables/parser and tokenizers rather than
-  calling into the Windows PE binary. The renderer uses a built-in 5x7 bitmap
-  font (no external font or graphics dependencies) and writes PNG with stored
-  deflate blocks.
+  calling into the Windows PE binary. The software renderer paints FreeType
+  masks or bitmap fallback glyphs and writes PNG with stored deflate blocks.
 
 ## License
 

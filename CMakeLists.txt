@@ -50,6 +50,7 @@ add_library(edgehtml_recon STATIC
   lib/html_parser.cpp
   lib/style.cpp
   lib/font.cpp
+  lib/system_fonts.cpp
   lib/layout.cpp
   lib/render.cpp
   lib/page.cpp
@@ -64,6 +65,13 @@ if(EDGEHTML_WITH_RESOURCES)
     EDGEHTML_HAVE_LIBPNG EDGEHTML_HAVE_LIBJPEG EDGEHTML_HAVE_LIBWEBP
     EDGEHTML_HAVE_LIBWEBPDEMUX)
   target_link_libraries(edgehtml_recon PRIVATE PkgConfig::RESOURCE_CODECS)
+endif()
+option(EDGEHTML_WITH_SYSTEM_FONTS "Use Fontconfig, HarfBuzz and FreeType for text" ${UNIX})
+if(EDGEHTML_WITH_SYSTEM_FONTS)
+  find_package(PkgConfig REQUIRED)
+  pkg_check_modules(SYSTEM_FONTS REQUIRED IMPORTED_TARGET fontconfig harfbuzz freetype2)
+  target_compile_definitions(edgehtml_recon PUBLIC EDGEHTML_HAVE_SYSTEM_FONTS=1)
+  target_link_libraries(edgehtml_recon PRIVATE PkgConfig::SYSTEM_FONTS)
 endif()
 target_include_directories(edgehtml_recon PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 find_package(Threads REQUIRED)

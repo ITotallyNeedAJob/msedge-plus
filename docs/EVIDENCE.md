@@ -807,3 +807,24 @@ The prototype handles a single static document; desktop tabs do not use it,
 remote JavaScript remains disabled, and Windows kernel enforcement and runtime
 policy defaults were not observed. The retained REA checkpoint is
 `/tmp/opencode/msedge-edgeiso-evidence.json` (static evidence only).
+
+## 13. Fonts: EdgeHTML glyph-run boundary and Linux backends
+
+The inspected target is `edgehtml.dll` 11.0.17763.9623 (SHA-256
+`47ffe4f7c275012fac148b1d83ba41c0a6a9861a54cc0631df0ac71fe5617a98`).
+
+| Static evidence | Boundary or behavior |
+| --- | --- |
+| PE imports `ev_ddcf0dc8578fcf3f04db47566ede305a8a44597ab3aac75931ebbb9d54abd47d` | Imports `DWriteCreateFactory` from `DWrite.dll` and `ScriptItemize` / `ScriptBreak` from the Uniscribe API set. This shows dependencies, not a runtime call trace. |
+| `CDXFont::ChooseBestMatchingFont` (`0x1804199a0`, `ev_5d0a580cddfc559fad6a9c0adb4297e62574fe525f2d843164c4f826ad41e7ee`) | Queries a DirectWrite font set and examines variation ranges and style simulations. This scoring and simulation routine is **not** ported by Fontconfig matching. |
+| `Layout::STextBoxFragment::GetGlyphRunMeasurer` (`0x180144ffc`, `ev_ff389667714f1c2afe6fe45a522e8ba282f9075269b6683d426cc09853a7f787`) | Dispatches based on compact vs. full text-fragment representation. The portable formatter instead measures the same shaped advances it paints. |
+| `CDXRenderTarget::DrawGlyphRun` and `DrawGlyphRunCommon` (`0x1800621d0`, `0x180062300`, `ev_f38b19ed1936ff739224e4e33eacade2167a9007efd71c858003c3697f17dfb0`, `ev_68aa3dd05790bf90a6f30692d7054313ece091470a00bf11532a01633c411cce`) | Takes a pre-shaped `DWRITE_GLYPH_RUN`, snaps its baseline, and submits to the render target; color glyph handling is a separate path. |
+| `CDXRenderTarget::SnapGlyphRunBaseline` (`0x1800626a0`, `ev_13addaa854105cca85b58b9e64047cdcd69002c71979b3dd8f7b60dd5bba2df3`) | **Ported for the identity-transform case:** preserve X, snap Y with `floor(y + 0.5)` within framebuffer coordinates. Transformed and integer-saturation branches are outside this portable renderer. |
+
+`system_fonts.cpp` uses Fontconfig, HarfBuzz and FreeType as Linux backends.
+No DirectWrite or Uniscribe internals were reconstructed. Glyph shaping runs
+within the existing inline formatter, which does not implement a full bidi
+paragraph pass; color glyphs and downloaded font faces are not wired up.
+The restricted helper explicitly disables system font discovery to preserve
+its no-path-open policy. Retained static REA evidence:
+`/tmp/opencode/msedge-font-evidence.json`.

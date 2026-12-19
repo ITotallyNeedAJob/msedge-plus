@@ -15,6 +15,7 @@
 #include "edgehtml/color_value.h"
 #include "edgehtml/css_parser.h"
 #include "edgehtml/dom.h"
+#include "edgehtml/font.h"
 #include "edgehtml/types.h"
 
 namespace edgehtml {
@@ -152,6 +153,7 @@ struct ComputedStyle {
   bool is_italic() const {
     return font_style == FontStyle::Italic || font_style == FontStyle::Oblique;
   }
+  FontSpec font() const { return {font_family, font_size, font_weight, is_italic()}; }
   float resolved_line_height() const {
     return line_height > 0.0f ? line_height : font_size * 1.2f;
   }

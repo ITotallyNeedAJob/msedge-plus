@@ -140,9 +140,27 @@ void Framebuffer::fill_rect(float x, float y, float w, float h, float r,
 }
 
 void Framebuffer::draw_text(u16string_view text, float x, float baseline,
-                            float font_size, bool bold, bool italic, float r,
-                            float g, float b, float a) {
-  if (font_size <= 0.0f || a <= 0.0f) return;
+                            const FontSpec& font, float r, float g, float b, float a) {
+  if (!(font.size > 0.0f && a > 0.0f) || !std::isfinite(font.size) ||
+      !(std::abs(x) < 1e8f && std::abs(baseline) < 1e8f)) return;
+  const int origin_x = static_cast<int>(std::floor(x));
+  const int origin_y = static_cast<int>(snap_text_baseline(baseline));
+  if (rasterize_text(text, font, [&](const GlyphMask& glyph) {
+        const int left = origin_x + glyph.left;
+        const int top = origin_y + glyph.top;
+        int x0 = left, y0 = top, x1 = left + glyph.width, y1 = top + glyph.height;
+        apply_clip(&x0, &y0, &x1, &y1);
+        for (int py = y0; py < y1; ++py) {
+          const auto* row = glyph.row(py - top);
+          for (int px = x0; px < x1; ++px) {
+            const auto coverage = row[px - left];
+            if (coverage) blend_pixel(px, py, r, g, b, a * (coverage / 255.0f));
+          }
+        }
+      }, x - origin_x)) return;
+  const float font_size = std::min(font.size, 512.0f);
+  const bool bold = font.weight >= 600;
+  const bool italic = font.italic;
   float scale = font_size / 10.0f;
   if (scale <= 0.0f) return;
   float bold_extra = bold ? std::max(1.0f, scale * 0.35f) : 0.0f;
@@ -386,12 +404,10 @@ void paint_replaced(const LayoutBox& box, Framebuffer& fb, float opacity) {
                    std::max(1.0f, c.h * 0.02f), 0.4f, 0.55f, 0.4f, opacity);
     }
     if (!box.replaced_label.empty()) {
-      float fs = s.font_size;
-      float tw = font_text_width(box.replaced_label, fs, s.is_bold());
-      fb.draw_text(box.replaced_label, c.x + (c.w - tw) * 0.5f,
-                   c.y + c.h * 0.5f + font_ascent(fs) * 0.5f, fs, s.is_bold(),
-                   s.is_italic(), s.color.r, s.color.g, s.color.b,
-                   s.color.a * opacity);
+      const auto m = measure_text(box.replaced_label, s.font());
+      fb.draw_text(box.replaced_label, c.x + (c.w - m.advance) * 0.5f,
+                   c.y + (c.h + m.ascent - m.descent) * 0.5f, s.font(),
+                   s.color.r, s.color.g, s.color.b, s.color.a * opacity);
     }
     return;
   }
@@ -429,12 +445,10 @@ void paint_replaced(const LayoutBox& box, Framebuffer& fb, float opacity) {
   // Other controls: default background/border painted by caller; draw label.
   if (!box.replaced_label.empty()) {
     const Rect& c = box.content_box;
-    float fs = s.font_size;
-    float tw = font_text_width(box.replaced_label, fs, s.is_bold());
-    fb.draw_text(box.replaced_label, c.x + (c.w - tw) * 0.5f,
-                 c.y + (c.h - fs) * 0.5f + font_ascent(fs), fs, s.is_bold(),
-                 s.is_italic(), s.color.r, s.color.g, s.color.b,
-                 s.color.a * opacity);
+    const auto m = measure_text(box.replaced_label, s.font());
+    fb.draw_text(box.replaced_label, c.x + (c.w - m.advance) * 0.5f,
+                 c.y + (c.h + m.ascent - m.descent) * 0.5f, s.font(),
+                 s.color.r, s.color.g, s.color.b, s.color.a * opacity);
   }
 }
 
@@ -469,7 +483,8 @@ void paint_box(const LayoutBox& box, Framebuffer& fb, float parent_opacity,
     // List marker.
     if (box.type == BoxType::ListItem && box.has_marker) {
       float fs = s.font_size;
-      float baseline = box.content_box.y + font_ascent(fs);
+      const auto marker = measure_text(box.marker_text, s.font());
+      float baseline = box.content_box.y + marker.ascent;
       if (!box.lines.empty()) baseline = box.lines.front().baseline;
       float marker_x = box.content_box.x - std::max(12.0f, fs * 0.9f);
       if (box.marker_text == u"\u2022") {
@@ -481,10 +496,9 @@ void paint_box(const LayoutBox& box, Framebuffer& fb, float parent_opacity,
         fb.fill_rect(marker_x, baseline - fs * 0.35f, sq, sq, s.color.r,
                      s.color.g, s.color.b, s.color.a * opacity);
       } else if (!box.marker_text.empty()) {
-        float tw = font_text_width(box.marker_text, fs, s.is_bold());
-        fb.draw_text(box.marker_text, marker_x + fs * 0.5f - tw, baseline, fs,
-                     s.is_bold(), s.is_italic(), s.color.r, s.color.g,
-                     s.color.b, s.color.a * opacity);
+        fb.draw_text(box.marker_text, marker_x + fs * 0.5f - marker.advance,
+                     baseline, s.font(), s.color.r, s.color.g, s.color.b,
+                     s.color.a * opacity);
       }
     }
     // Inline content.
@@ -506,8 +520,7 @@ void paint_box(const LayoutBox& box, Framebuffer& fb, float parent_opacity,
                          f.baseline - fs * 0.3f, std::max(1.0f, fs / 14.0f),
                          col.r, col.g, col.b, a);
           }
-          fb.draw_text(f.text, f.x, f.baseline, fs, ts->is_bold(),
-                       ts->is_italic(), col.r, col.g, col.b, a);
+          fb.draw_text(f.text, f.x, f.baseline, ts->font(), col.r, col.g, col.b, a);
         } else if (f.box != nullptr) {
           paint_box(*f.box, fb, opacity, options);
         }

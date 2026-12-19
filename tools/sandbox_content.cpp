@@ -14,6 +14,7 @@
 #include <sys/resource.h>
 #include <sys/syscall.h>
 
+#include "edgehtml/font.h"
 #include "edgehtml/page.h"
 
 namespace {
@@ -59,6 +60,7 @@ bool restrict_worker() {
 }  // namespace
 
 int main() {
+  edgehtml::set_system_fonts_enabled_for_thread(false);
   if (!restrict_worker()) return 2;
   std::string markup;
   std::array<char, 16384> chunk{};

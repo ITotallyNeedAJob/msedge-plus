@@ -96,6 +96,7 @@ struct LayoutEngine::Impl {
     float width = 0.0f;
     float height = 0.0f;
     float space_width = 0.0f;
+    TextMetrics metrics;
   };
 
   struct AbsItem {
@@ -346,7 +347,7 @@ struct LayoutEngine::Impl {
         u16string label = value_attr != nullptr
                               ? *value_attr
                               : (ty == u"reset" ? u"Reset" : u"Submit");
-        w = font_text_width(label, box->style.font_size, false) + 16.0f;
+        w = measure_text(label, box->style.font()).advance + 16.0f;
         h = box->style.resolved_line_height() + 6.0f;
       } else if (ty == u"hidden") {
         w = 0.0f;
@@ -360,8 +361,7 @@ struct LayoutEngine::Impl {
       }
     } else if (tag == u"button") {
       u16string label = n != nullptr ? n->text_content() : u16string();
-      w = font_text_width(label, box->style.font_size, box->style.is_bold()) +
-          16.0f;
+      w = measure_text(label, box->style.font()).advance + 16.0f;
       h = box->style.resolved_line_height() + 6.0f;
     } else if (tag == u"textarea") {
       float cols = 20.0f, rows = 2.0f;
@@ -375,8 +375,7 @@ struct LayoutEngine::Impl {
       float maxw = 40.0f;
       if (n != nullptr) {
         for (Node* opt : n->get_elements_by_tag_name(u"option")) {
-          float tw = font_text_width(opt->text_content(), box->style.font_size,
-                                     false);
+          float tw = measure_text(opt->text_content(), box->style.font()).advance;
           if (tw > maxw) maxw = tw;
         }
       }
@@ -426,8 +425,7 @@ struct LayoutEngine::Impl {
       return w;
     }
     if (box->type == BoxType::Text) {
-      return font_text_width(box->text, box->style.font_size,
-                             box->style.is_bold());
+      return measure_text(box->text, box->style.font()).advance;
     }
     if (box->type == BoxType::Table) {
       return table_intrinsic_content_width(box);
@@ -544,7 +542,8 @@ struct LayoutEngine::Impl {
       it.kind = InlineItem::Kind::Word;
       it.text = word;
       it.style = style;
-      it.width = font_text_width(word, style->font_size, style->is_bold());
+      it.metrics = measure_text(word, style->font());
+      it.width = it.metrics.advance;
       out.push_back(std::move(it));
       word.clear();
     };
@@ -557,8 +556,7 @@ struct LayoutEngine::Impl {
         it.kind = InlineItem::Kind::Space;
         it.text = spaces;
         it.style = style;
-        it.space_width =
-            font_text_width(spaces, style->font_size, style->is_bold());
+        it.space_width = measure_text(spaces, style->font()).advance;
         out.push_back(std::move(it));
         spaces.clear();
       };
@@ -590,7 +588,7 @@ struct LayoutEngine::Impl {
       it.kind = InlineItem::Kind::Space;
       it.text = u" ";
       it.style = style;
-      it.space_width = font_text_width(u" ", style->font_size, style->is_bold());
+      it.space_width = measure_text(u" ", style->font()).advance;
       out.push_back(std::move(it));
       pending_space = false;
     };
@@ -741,9 +739,9 @@ struct LayoutEngine::Impl {
           line.y = line_y;
           line.width = 0.0f;
           line.height = lh;
-          line.baseline =
-              line_y + font_ascent(empty_style->font_size) +
-              (lh - empty_style->font_size) * 0.5f;
+          const auto metrics = measure_text({}, empty_style->font());
+          line.baseline = line_y + metrics.ascent +
+                          (lh - metrics.ascent - metrics.descent) * 0.5f;
           box->lines.push_back(std::move(line));
           line_y += lh;
         }
@@ -824,11 +822,10 @@ struct LayoutEngine::Impl {
         f.width = w;
         f.x = cursor_x;
         frags.push_back(std::move(f));
-        float fs = it.style->font_size;
-        float lh = it.style->resolved_line_height();
-        float half = (lh - fs) * 0.5f;
-        float ascent = half + font_ascent(fs);
-        float descent = half + font_descent(fs);
+        const float lh = it.style->resolved_line_height();
+        const float half = (lh - it.metrics.ascent - it.metrics.descent) * 0.5f;
+        const float ascent = half + it.metrics.ascent;
+        const float descent = half + it.metrics.descent;
         if (ascent > max_ascent) max_ascent = ascent;
         if (descent > max_descent) max_descent = descent;
         cursor_x += w;

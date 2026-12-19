@@ -2063,6 +2063,60 @@ void test_style_cascade() {
   CHECK(font5x7_glyph(u'A')[1] != 0);
 }
 
+void test_system_font_rendering() {
+  // The DLL's identity-transform branch rounds Y as floor(y + 0.5).
+  CHECK(snap_text_baseline(12.49f) == 12.0f);
+  CHECK(snap_text_baseline(12.5f) == 13.0f);
+  CHECK(snap_text_baseline(-1.5f) == -1.0f);
+  const FontSpec sans{u"DejaVu Sans, sans-serif", 24.0f, 400, false};
+#ifdef EDGEHTML_HAVE_SYSTEM_FONTS
+  const FontSpec mono{u"DejaVu Sans Mono, monospace", 24.0f, 400, false};
+  CHECK(measure_text(u"WWW", sans).advance > measure_text(u"iii", sans).advance);
+  CHECK(near(measure_text(u"WWW", mono).advance, measure_text(u"iii", mono).advance));
+  CHECK(near(measure_text(u"A\u0301", sans).advance, measure_text(u"A", sans).advance));
+  CHECK(measure_text(u"AV", sans).advance <
+        measure_text(u"A", sans).advance + measure_text(u"V", sans).advance);
+  const FontSpec italic{u"DejaVu Sans", 24.0f, 700, true};
+  auto paint = [](const FontSpec& face) {
+    Framebuffer fb(64, 64);
+    fb.clear(0xffffffffu);
+    fb.push_clip(2, 5, 24, 30);
+    fb.draw_text(u"Éé", 1.25f, 30.4f, face, 0, 0, 0, 1);
+    fb.pop_clip();
+    return fb.pixels();
+  };
+  const auto normal = paint(sans);
+  CHECK(paint(italic) != normal);
+  CHECK(std::any_of(normal.begin(), normal.end(), [](std::uint32_t p) {
+    return p != 0xffffffffu && p != 0xff000000u;
+  }));
+  bool outside_clip = false;
+  for (int y = 0; y < 64; ++y) for (int x = 0; x < 64; ++x) {
+    if (x < 2 || x >= 26 || y < 5 || y >= 35)
+      outside_clip |= normal[y * 64 + x] != 0xffffffffu;
+  }
+  CHECK(!outside_clip);
+
+  PageOptions options;
+  options.viewport_width = 280;
+  options.viewport_height = 100;
+  const auto page = render_html_to_page(
+      u"<style>body{font:24px 'DejaVu Sans',sans-serif} </style><a href='#'>AV</a>", options);
+  std::function<const LineFragment*(const LayoutBox&)> find_text = [&](const LayoutBox& b) -> const LineFragment* {
+    for (const auto& line : b.lines)
+      for (const auto& fragment : line.fragments) if (fragment.text == u"AV") return &fragment;
+    for (const auto& child : b.children) if (auto* fragment = find_text(*child)) return fragment;
+    return nullptr;
+  };
+  const auto* fragment = page.layout_root ? find_text(*page.layout_root) : nullptr;
+  CHECK(fragment && near(fragment->width, measure_text(u"AV", sans).advance));
+#endif
+  set_system_fonts_enabled_for_thread(false);
+  CHECK(near(measure_text(u"iiii", sans).advance, font_text_width(u"iiii", 24)));
+  CHECK(!rasterize_text(u"A", sans, [](const GlyphMask&) {}));
+  set_system_fonts_enabled_for_thread(true);
+}
+
 void test_layout_engine() {
   auto doc = parse_html(
       u"<!doctype html><html><head><style>"
@@ -2676,6 +2730,7 @@ int main() {
   test_css_parser();
   test_html_parser();
   test_style_cascade();
+  test_system_font_rendering();
   test_layout_engine();
   test_renderer_and_page();
   test_page_resources();

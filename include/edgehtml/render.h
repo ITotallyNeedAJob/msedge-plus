@@ -36,8 +36,12 @@ class Framebuffer {
   void blend_pixel(int x, int y, float r, float g, float b, float a);
   void fill_rect(float x, float y, float w, float h, float r, float g, float b,
                  float a);
+  void draw_text(u16string_view text, float x, float baseline, const FontSpec& font,
+                 float r, float g, float b, float a);
   void draw_text(u16string_view text, float x, float baseline, float font_size,
-                 bool bold, bool italic, float r, float g, float b, float a);
+                 bool bold, bool italic, float r, float g, float b, float a) {
+    draw_text(text, x, baseline, {{}, font_size, bold ? 700 : 400, italic}, r, g, b, a);
+  }
   void draw_circle(float cx, float cy, float radius, float r, float g, float b,
                    float a);
   void draw_line(float x1, float y1, float x2, float y2, float thickness,
