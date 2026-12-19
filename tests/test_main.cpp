@@ -1879,6 +1879,27 @@ void test_css_parser() {
   CHECK(matches(u":valid", n7));
   CHECK(matches(u":valid", n8));
   CHECK(matches(u":invalid", n9));
+  // Email type mismatch (ValidateEmail 0x1802E099C): note that a dotless
+  // domain is accepted by EdgeHTML.
+  auto email_doc = parse_html(
+      u"<input id=m1 type=email value=a@b.com>"
+      u"<input id=m2 type=email value=a@b>"
+      u"<input id=m3 type=email value=@b>"
+      u"<input id=m4 type=email value=\"a b@c\">"
+      u"<input id=m5 type=email multiple value=\"a@b, c@d\">"
+      u"<input id=m6 type=email multiple value=\"a@b, bad\">");
+  Node* m1 = email_doc->get_element_by_id(u"m1");
+  Node* m2 = email_doc->get_element_by_id(u"m2");
+  Node* m3 = email_doc->get_element_by_id(u"m3");
+  Node* m4 = email_doc->get_element_by_id(u"m4");
+  Node* m5 = email_doc->get_element_by_id(u"m5");
+  Node* m6 = email_doc->get_element_by_id(u"m6");
+  CHECK(matches(u":valid", m1));
+  CHECK(matches(u":valid", m2));
+  CHECK(matches(u":invalid", m3));
+  CHECK(matches(u":invalid", m4));
+  CHECK(matches(u":valid", m5));
+  CHECK(matches(u":invalid", m6));
   SelectorList lang_list;
   CHECK(!parse_selector_list(u"a:lang(en):lang(fr)", &lang_list));
 

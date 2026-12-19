@@ -271,6 +271,55 @@ bool parse_attribute_selector(TokenCursor& c, AttributeSelector* out) {
 // DLL) plus the explicit handlers contain no :is/:where/:has/:matches/:any/
 // :-webkit-any/:focus-within/:focus-visible/:any-link. Unknown pseudo-classes
 // make the selector invalid in the original parser.
+bool is_email_atext_or_period(char16_t c) {
+  if ((c >= u'a' && c <= u'z') || (c >= u'A' && c <= u'Z') ||
+      (c >= u'0' && c <= u'9') || c == u'.')
+    return true;
+  switch (c) {
+    case u'!': case u'#': case u'$': case u'%': case u'&': case u'\'':
+    case u'*': case u'+': case u'-': case u'/': case u'=': case u'?':
+    case u'^': case u'_': case u'`': case u'{': case u'|': case u'}':
+    case u'~':
+      return true;
+    default:
+      return false;
+  }
+}
+
+bool is_email_ldh(char16_t c) {
+  return (c >= u'a' && c <= u'z') || (c >= u'A' && c <= u'Z') ||
+         (c >= u'0' && c <= u'9') || c == u'-';
+}
+
+// Ported from CInput::ValidateEmail (0x1802E099C): local part of
+// atext/period, '@', then LDH labels separated by dots. Note it accepts a
+// domain without a dot ("a@b").
+bool edge_validate_email(const u16string& text) {
+  int state = 0;
+  for (char16_t c : text) {
+    if (state == 0) {
+      if (!is_email_atext_or_period(c)) return false;
+      state = 1;
+    } else if (state == 1) {
+      if (!is_email_atext_or_period(c)) {
+        if (c != u'@') return false;
+        state = 2;
+      }
+    } else if (state == 2 || state == 4) {
+      state = is_email_ldh(c) ? 3 : 5;
+      if (state == 5) return false;
+    } else if (state == 3) {
+      if (c == u'.')
+        state = 4;
+      else if (!is_email_ldh(c))
+        return false;
+    } else {
+      return false;
+    }
+  }
+  return state == 3;
+}
+
 bool is_unrecognized_by_edgehtml(u16string_view name) {
   return name == u"is" || name == u"where" || name == u"has" ||
          name == u"matches" || name == u"any" || name == u"-webkit-any" ||
@@ -1499,6 +1548,29 @@ bool matches_pseudo_class_impl(const PseudoClass& p, const Node& el) {
                 std::fabs(quotient - std::ceil(quotient)) > tolerance)
               invalid = true;
           }
+        }
+      }
+      // Type mismatch for email inputs (ValidateTypeConstraint
+      // 0x1802E08A0): comma-separated values when `multiple` is set, empty
+      // parts skipped. URL inputs use the Windows CreateUri parser and are
+      // not ported.
+      if (is_input && !invalid && type == u"email" && !value.empty()) {
+        if (el.has_attribute(u"multiple")) {
+          std::size_t start = 0;
+          while (start <= value.size()) {
+            std::size_t comma = value.find(u',', start);
+            if (comma == u16string::npos) comma = value.size();
+            u16string part = value.substr(start, comma - start);
+            while (!part.empty() && (part.front() == u' ' || part.front() == u'\t'))
+              part.erase(part.begin());
+            while (!part.empty() && (part.back() == u' ' || part.back() == u'\t'))
+              part.pop_back();
+            if (!part.empty() && !edge_validate_email(part)) invalid = true;
+            if (comma == value.size()) break;
+            start = comma + 1;
+          }
+        } else if (!edge_validate_email(value)) {
+          invalid = true;
         }
       }
       if (p.kind == PseudoClassKind::Invalid) return invalid;
