@@ -1918,6 +1918,145 @@ const PropertyDescriptorTable& media_video_property_table() {
   return table;
 }
 
+const PropertyDescriptorTable& svg_line_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"className", 1001, true});
+    t.add(PropertyDescriptor{u"nearestViewportElement", 1002, true});
+    t.add(PropertyDescriptor{u"farthestViewportElement", 1003, true});
+    t.add(PropertyDescriptor{u"getBBox", 1004, true});
+    t.add(PropertyDescriptor{u"getCTM", 1005, true});
+    t.add(PropertyDescriptor{u"getScreenCTM", 1006, true});
+    t.add(PropertyDescriptor{u"getTransformToElement", 1007, true});
+    t.add(PropertyDescriptor{u"transform", 1008, true});
+    t.add(PropertyDescriptor{u"requiredFeatures", 1010, true});
+    t.add(PropertyDescriptor{u"requiredExtensions", 1012, true});
+    t.add(PropertyDescriptor{u"systemLanguage", 1014, true});
+    t.add(PropertyDescriptor{u"hasExtension", 1016, true});
+    t.add(PropertyDescriptor{u"xmllang", 1017, true});
+    t.add(PropertyDescriptor{u"xmlspace", 1018, true});
+    t.add(PropertyDescriptor{u"externalResourcesRequired", 1019, true});
+    t.add(PropertyDescriptor{u"base", 1032, true});
+    t.add(PropertyDescriptor{u"xmlbase", 1032, true});
+    t.add(PropertyDescriptor{u"ownerSVGElement", 1033, true});
+    t.add(PropertyDescriptor{u"viewportElement", 1034, true});
+    t.add(PropertyDescriptor{u"focusable", 1035, true});
+    t.add(PropertyDescriptor{u"x1", 1051, true});
+    t.add(PropertyDescriptor{u"y1", 1053, true});
+    t.add(PropertyDescriptor{u"x2", 1055, true});
+    t.add(PropertyDescriptor{u"y2", 1057, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& svg_rect_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"className", 1001, true});
+    t.add(PropertyDescriptor{u"nearestViewportElement", 1002, true});
+    t.add(PropertyDescriptor{u"farthestViewportElement", 1003, true});
+    t.add(PropertyDescriptor{u"getBBox", 1004, true});
+    t.add(PropertyDescriptor{u"getCTM", 1005, true});
+    t.add(PropertyDescriptor{u"getScreenCTM", 1006, true});
+    t.add(PropertyDescriptor{u"getTransformToElement", 1007, true});
+    t.add(PropertyDescriptor{u"transform", 1008, true});
+    t.add(PropertyDescriptor{u"requiredFeatures", 1010, true});
+    t.add(PropertyDescriptor{u"requiredExtensions", 1012, true});
+    t.add(PropertyDescriptor{u"systemLanguage", 1014, true});
+    t.add(PropertyDescriptor{u"hasExtension", 1016, true});
+    t.add(PropertyDescriptor{u"xmllang", 1017, true});
+    t.add(PropertyDescriptor{u"xmlspace", 1018, true});
+    t.add(PropertyDescriptor{u"externalResourcesRequired", 1019, true});
+    t.add(PropertyDescriptor{u"base", 1032, true});
+    t.add(PropertyDescriptor{u"xmlbase", 1032, true});
+    t.add(PropertyDescriptor{u"ownerSVGElement", 1033, true});
+    t.add(PropertyDescriptor{u"viewportElement", 1034, true});
+    t.add(PropertyDescriptor{u"focusable", 1035, true});
+    t.add(PropertyDescriptor{u"x", 1051, true});
+    t.add(PropertyDescriptor{u"y", 1053, true});
+    t.add(PropertyDescriptor{u"width", 1055, true});
+    t.add(PropertyDescriptor{u"height", 1057, true});
+    t.add(PropertyDescriptor{u"rx", 1059, true});
+    t.add(PropertyDescriptor{u"ry", 1061, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& svg_text_path_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"className", 1001, true});
+    t.add(PropertyDescriptor{u"requiredFeatures", 1010, true});
+    t.add(PropertyDescriptor{u"requiredExtensions", 1012, true});
+    t.add(PropertyDescriptor{u"systemLanguage", 1014, true});
+    t.add(PropertyDescriptor{u"hasExtension", 1016, true});
+    t.add(PropertyDescriptor{u"xmllang", 1017, true});
+    t.add(PropertyDescriptor{u"xmlspace", 1018, true});
+    t.add(PropertyDescriptor{u"externalResourcesRequired", 1019, true});
+    t.add(PropertyDescriptor{u"href", 1026, true});
+    t.add(PropertyDescriptor{u"base", 1032, true});
+    t.add(PropertyDescriptor{u"xmlbase", 1032, true});
+    t.add(PropertyDescriptor{u"ownerSVGElement", 1033, true});
+    t.add(PropertyDescriptor{u"viewportElement", 1034, true});
+    t.add(PropertyDescriptor{u"focusable", 1035, true});
+    t.add(PropertyDescriptor{u"lengthAdjust", 1050, true});
+    t.add(PropertyDescriptor{u"textLength", 1052, true});
+    t.add(PropertyDescriptor{u"getNumberOfChars", 1054, true});
+    t.add(PropertyDescriptor{u"getComputedTextLength", 1055, true});
+    t.add(PropertyDescriptor{u"getSubStringLength", 1056, true});
+    t.add(PropertyDescriptor{u"getStartPositionOfChar", 1057, true});
+    t.add(PropertyDescriptor{u"getEndPositionOfChar", 1058, true});
+    t.add(PropertyDescriptor{u"getExtentOfChar", 1059, true});
+    t.add(PropertyDescriptor{u"getRotationOfChar", 1060, true});
+    t.add(PropertyDescriptor{u"getCharNumAtPosition", 1061, true});
+    t.add(PropertyDescriptor{u"selectSubString", 1062, true});
+    t.add(PropertyDescriptor{u"startOffset", 1070, true});
+    t.add(PropertyDescriptor{u"method", 1072, true});
+    t.add(PropertyDescriptor{u"spacing", 1074, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& svg_tspan_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"className", 1001, true});
+    t.add(PropertyDescriptor{u"requiredFeatures", 1010, true});
+    t.add(PropertyDescriptor{u"requiredExtensions", 1012, true});
+    t.add(PropertyDescriptor{u"systemLanguage", 1014, true});
+    t.add(PropertyDescriptor{u"hasExtension", 1016, true});
+    t.add(PropertyDescriptor{u"xmllang", 1017, true});
+    t.add(PropertyDescriptor{u"xmlspace", 1018, true});
+    t.add(PropertyDescriptor{u"externalResourcesRequired", 1019, true});
+    t.add(PropertyDescriptor{u"base", 1032, true});
+    t.add(PropertyDescriptor{u"xmlbase", 1032, true});
+    t.add(PropertyDescriptor{u"ownerSVGElement", 1033, true});
+    t.add(PropertyDescriptor{u"viewportElement", 1034, true});
+    t.add(PropertyDescriptor{u"focusable", 1035, true});
+    t.add(PropertyDescriptor{u"lengthAdjust", 1050, true});
+    t.add(PropertyDescriptor{u"textLength", 1052, true});
+    t.add(PropertyDescriptor{u"getNumberOfChars", 1054, true});
+    t.add(PropertyDescriptor{u"getComputedTextLength", 1055, true});
+    t.add(PropertyDescriptor{u"getSubStringLength", 1056, true});
+    t.add(PropertyDescriptor{u"getStartPositionOfChar", 1057, true});
+    t.add(PropertyDescriptor{u"getEndPositionOfChar", 1058, true});
+    t.add(PropertyDescriptor{u"getExtentOfChar", 1059, true});
+    t.add(PropertyDescriptor{u"getRotationOfChar", 1060, true});
+    t.add(PropertyDescriptor{u"getCharNumAtPosition", 1061, true});
+    t.add(PropertyDescriptor{u"selectSubString", 1062, true});
+    t.add(PropertyDescriptor{u"x", 1070, true});
+    t.add(PropertyDescriptor{u"y", 1072, true});
+    t.add(PropertyDescriptor{u"dx", 1074, true});
+    t.add(PropertyDescriptor{u"dy", 1076, true});
+    t.add(PropertyDescriptor{u"rotate", 1078, true});
+    return t;
+  }();
+  return table;
+}
+
 const PropertyDescriptorTable& svg_text_property_table() {
   static const PropertyDescriptorTable table = [] {
     PropertyDescriptorTable t;

@@ -4474,3 +4474,26 @@ in `lib/dom.cpp`.
 Tests: table sizes 59 and 50, representative DISPIDs from the shared and
 manager-only blocks, the manager-only members absent from the base table,
 and case-insensitive `STARTPRINT` versus exact-case rejection.
+
+## 134. Further SVG element interface descriptors
+
+No new DLL claim or IDA session: this mines
+`edgehtml.class_property_table_owner0.txt` (§121, both VTABLEDESC owner
+paths) for the same `edgehtml.dll` (11.00.17763.9623, same SHA-256 as §9).
+
+| Class | Entries | Specific members (beyond the shared SVG base block) |
+|---|---|---|
+| `CSVGTSpanElement` | 29 | `x` 1070, `y` 1072, `dx` 1074, `dy` 1076, `rotate` 1078 |
+| `CSVGTextPathElement` | 28 | `selectSubString` 1062, `startOffset` 1070, `method` 1072, `spacing` 1074 |
+| `CSVGRectElement` | 26 | `width` 1055, `height` 1057, `rx` 1059, `ry` 1061 |
+| `CSVGLineElement` | 24 | `x1` 1051, `y1` 1053, `x2` 1055, `y2` 1057 |
+
+All four share the common SVG element members (`className` 1001,
+`base`/`xmlbase` 1032, ...); `getBBox` 1004 is present on the rect and line
+classes but not on the text classes.
+
+Ported: `svg_tspan_property_table()`, `svg_text_path_property_table()`,
+`svg_rect_property_table()` and `svg_line_property_table()` in `lib/dom.cpp`.
+
+Tests: each table size, specific members, the shared `getBBox` DISPID equal
+across all SVG tables, and case-insensitive `RX` versus exact-case rejection.

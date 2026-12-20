@@ -5925,6 +5925,39 @@ void test_property_descriptors() {
   CHECK(template_printer.find(u"STARTPRINT") == nullptr);
   CHECK(print_manager.find(u"STARTPRINT") != nullptr);
 
+  // Real subsets for four more SVG element classes.
+  const PropertyDescriptorTable& tspan = svg_tspan_property_table();
+  CHECK(tspan.size() == 29);
+  CHECK(tspan.find(u"className")->dispid == 1001);
+  CHECK(tspan.find(u"base")->dispid == 1032);
+  CHECK(tspan.find(u"textLength")->dispid == 1052);
+  CHECK(tspan.find(u"x")->dispid == 1070);
+  CHECK(tspan.find(u"rotate")->dispid == 1078);
+  CHECK(tspan.find(u"getBBox") == nullptr);
+  const PropertyDescriptorTable& text_path = svg_text_path_property_table();
+  CHECK(text_path.size() == 28);
+  CHECK(text_path.find(u"className")->dispid == 1001);
+  CHECK(text_path.find(u"href")->dispid == 1026);
+  CHECK(text_path.find(u"selectSubString")->dispid == 1062);
+  CHECK(text_path.find(u"startOffset")->dispid == 1070);
+  CHECK(text_path.find(u"spacing")->dispid == 1074);
+  const PropertyDescriptorTable& svg_rect = svg_rect_property_table();
+  CHECK(svg_rect.size() == 26);
+  CHECK(svg_rect.find(u"getBBox")->dispid == 1004);
+  CHECK(svg_rect.find(u"width")->dispid == 1055);
+  CHECK(svg_rect.find(u"rx")->dispid == 1059);
+  CHECK(svg_rect.find(u"ry")->dispid == 1061);
+  const PropertyDescriptorTable& svg_line = svg_line_property_table();
+  CHECK(svg_line.size() == 24);
+  CHECK(svg_line.find(u"getBBox")->dispid == 1004);
+  CHECK(svg_line.find(u"x1")->dispid == 1051);
+  CHECK(svg_line.find(u"y2")->dispid == 1057);
+  // The classes share the base SVG block where they have it.
+  CHECK(tspan.find(u"base")->dispid == svg_path.find(u"base")->dispid);
+  CHECK(svg_rect.find(u"getBBox")->dispid == svg_path.find(u"getBBox")->dispid);
+  CHECK(svg_rect.find(u"RX") != nullptr);
+  CHECK(svg_rect.find(u"RX", true) == nullptr);
+
   // Real subset for CWindow / COmWindowProxy (identical tables).
   const PropertyDescriptorTable& window = window_property_table();
   CHECK(window.size() == 58);
