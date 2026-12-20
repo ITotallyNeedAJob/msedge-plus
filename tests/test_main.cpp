@@ -5714,6 +5714,40 @@ void test_property_descriptors() {
   CHECK(option.find(u"label")->dispid == 1007);
   CHECK(option.find(u"SELECTED") != nullptr);
   CHECK(option.find(u"SELECTED", true) == nullptr);
+
+  // Real subset for CScriptElement.
+  const PropertyDescriptorTable& script = html_script_property_table();
+  CHECK(script.size() == 10);
+  CHECK(script.find(u"src")->dispid == 1001);
+  CHECK(script.find(u"for")->dispid == 1004);
+  CHECK(script.find(u"event")->dispid == 1005);
+  CHECK(script.find(u"defer")->dispid == 1007);
+  CHECK(script.find(u"type")->dispid == 1009);
+  CHECK(script.find(u"charset")->dispid == 1010);
+  CHECK(script.find(u"async")->dispid == 1012);
+  CHECK(script.find(u"crossorigin")->dispid == 1013);
+  CHECK(script.find(u"integrity")->dispid == 1014);
+  CHECK(script.find(u"nomodule")->dispid == 1015);
+  CHECK(script.find(u"NO_MODULE") == nullptr);  // 'nomodule', not a variant
+  CHECK(script.find(u"noModule") != nullptr);
+  int script_expando = 9950;
+  DomPropertyLookup script_src = resolve_dom_property(
+      u"src", false, false, false, script, &script_expando);
+  CHECK(script_src.descriptor != nullptr && script_src.dispid == 1001);
+
+  // Real subset for CTable.
+  const PropertyDescriptorTable& tbl = html_table_property_table();
+  CHECK(tbl.size() == 8);
+  CHECK(tbl.find(u"cols")->dispid == 1001);
+  CHECK(tbl.find(u"border")->dispid == 1002);
+  CHECK(tbl.find(u"rules")->dispid == 1003);
+  CHECK(tbl.find(u"frame")->dispid == 1004);
+  CHECK(tbl.find(u"cellSpacing")->dispid == 1005);
+  CHECK(tbl.find(u"cellPadding")->dispid == 1006);
+  CHECK(tbl.find(u"dataPageSize")->dispid == 1017);
+  CHECK(tbl.find(u"summary")->dispid == 1039);
+  CHECK(tbl.find(u"cellspacing") != nullptr);
+  CHECK(tbl.find(u"cellspacing", true) == nullptr);
 }
 
 int main() {

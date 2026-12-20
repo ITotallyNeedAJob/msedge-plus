@@ -135,6 +135,14 @@ const PropertyDescriptorTable& html_form_property_table();
 // (COptionElement::s_classdesc): selected, value and label.
 const PropertyDescriptorTable& html_option_property_table();
 
+// The HTML-owned OMVersion-1 interface descriptors of the script class
+// (CScriptElement::s_classdesc): the IHTMLScriptElement block.
+const PropertyDescriptorTable& html_script_property_table();
+
+// The HTML-owned OMVersion-1 interface descriptors of the table class
+// (CTable::s_classdesc): the IHTMLTable block.
+const PropertyDescriptorTable& html_table_property_table();
+
 // Models the visible rules of GetPropDescAndDispIDFromNodeNameNS: the name is
 // split at the first ':', a descriptor found for a case-sensitive XHTML element
 // is rejected when the original name contains an ASCII uppercase letter, and

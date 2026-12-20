@@ -1168,6 +1168,40 @@ const PropertyDescriptorTable& html_option_property_table() {
   return table;
 }
 
+const PropertyDescriptorTable& html_script_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"src", 1001, true});
+    t.add(PropertyDescriptor{u"for", 1004, true});
+    t.add(PropertyDescriptor{u"event", 1005, true});
+    t.add(PropertyDescriptor{u"defer", 1007, true});
+    t.add(PropertyDescriptor{u"type", 1009, true});
+    t.add(PropertyDescriptor{u"charset", 1010, true});
+    t.add(PropertyDescriptor{u"async", 1012, true});
+    t.add(PropertyDescriptor{u"crossorigin", 1013, true});
+    t.add(PropertyDescriptor{u"integrity", 1014, true});
+    t.add(PropertyDescriptor{u"nomodule", 1015, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& html_table_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"cols", 1001, true});
+    t.add(PropertyDescriptor{u"border", 1002, true});
+    t.add(PropertyDescriptor{u"rules", 1003, true});
+    t.add(PropertyDescriptor{u"frame", 1004, true});
+    t.add(PropertyDescriptor{u"cellSpacing", 1005, true});
+    t.add(PropertyDescriptor{u"cellPadding", 1006, true});
+    t.add(PropertyDescriptor{u"dataPageSize", 1017, true});
+    t.add(PropertyDescriptor{u"summary", 1039, true});
+    return t;
+  }();
+  return table;
+}
+
 DomPropertyLookup resolve_dom_property(
     u16string_view node_name, bool case_sensitive_attributes,
     bool is_xhtml_element, bool has_namespace_argument,

@@ -3999,3 +3999,42 @@ Ported: `html_option_property_table()` in `lib/dom.cpp`.
 
 Tests: table size, every DISPID, case-insensitive `SELECTED` versus exact-case
 rejection. Limits as above.
+
+## 117. `CScriptElement` interface descriptors
+
+No new DLL claim or IDA session: this mines
+`edgehtml.class_property_table.txt` (OMVersion 1) for the same `edgehtml.dll`
+(11.00.17763.9623, same SHA-256 as §9).
+
+`CScriptElement::s_classdesc` resolves 216 names; 10 carry plain interface
+DISPIDs:
+
+| DISPID | Name | DISPID | Name |
+|---|---|---|---|
+| 1001 | `src` | 1010 | `charset` |
+| 1004 | `for` | 1012 | `async` |
+| 1005 | `event` | 1013 | `crossorigin` |
+| 1007 | `defer` | 1014 | `integrity` |
+| 1009 | `type` | 1015 | `nomodule` |
+
+Ported: `html_script_property_table()` in `lib/dom.cpp`.
+
+Tests: table size, every DISPID, `noModule` resolving case-insensitively,
+`NO_MODULE` rejected (not a name variant), and `resolve_dom_property`
+integration for `src`.
+
+Limits are those of §106/§109: entries whose names don't resolve are absent,
+and the names are property names rather than attribute names.
+
+## 118. `CTable` interface descriptors
+
+Same dump and target as §117.
+
+`CTable::s_classdesc` resolves 224 names; 8 carry plain interface DISPIDs:
+`cols` 1001, `border` 1002, `rules` 1003, `frame` 1004, `cellSpacing` 1005,
+`cellPadding` 1006, `dataPageSize` 1017, `summary` 1039.
+
+Ported: `html_table_property_table()` in `lib/dom.cpp`.
+
+Tests: table size, every DISPID, case-insensitive `cellspacing` versus
+exact-case rejection. Limits as above.
