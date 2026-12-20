@@ -148,6 +148,11 @@ const PropertyDescriptorTable& html_table_property_table();
 // known HTML attribute names.
 const PropertyDescriptorTable& html5_attribute_selector_property_table();
 
+// The HTML-owned OMVersion-1 interface descriptors of the select class
+// (CSelectElement::s_classdesc). These are owner-0 VTABLEDESC entries
+// (VTABLEDESC::SlowGetPropDesc 0x18034A740, owner enum 0).
+const PropertyDescriptorTable& html_select_property_table();
+
 // Models the visible rules of GetPropDescAndDispIDFromNodeNameNS: the name is
 // split at the first ':', a descriptor found for a case-sensitive XHTML element
 // is rejected when the original name contains an ASCII uppercase letter, and

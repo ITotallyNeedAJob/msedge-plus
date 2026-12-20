@@ -1240,6 +1240,23 @@ const PropertyDescriptorTable& html5_attribute_selector_property_table() {
   return table;
 }
 
+const PropertyDescriptorTable& html_select_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"size", 1002, true});
+    t.add(PropertyDescriptor{u"multiple", 1003, true});
+    t.add(PropertyDescriptor{u"options", 1005, true});
+    t.add(PropertyDescriptor{u"selectedIndex", 1010, true});
+    t.add(PropertyDescriptor{u"value", 1011, true});
+    t.add(PropertyDescriptor{u"type", 1012, true});
+    t.add(PropertyDescriptor{u"length", 1500, true});
+    t.add(PropertyDescriptor{u"add", 1503, true});
+    t.add(PropertyDescriptor{u"remove", 1504, true});
+    return t;
+  }();
+  return table;
+}
+
 const PropertyDescriptorTable& html_table_property_table() {
   static const PropertyDescriptorTable table = [] {
     PropertyDescriptorTable t;

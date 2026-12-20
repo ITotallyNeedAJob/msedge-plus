@@ -4069,3 +4069,43 @@ class's 2000-block `type`).
 
 Limits are those of §106/§109: these are property names, not attribute names,
 and the class is a selector helper rather than a DOM element.
+
+## 120. `CSelectElement` interface descriptors and the owner-0 path
+
+One bounded IDA session (`nice -n 15`, saved `edgehtml.i64`) ran
+`probe_select_names.py`, a probe that prints every VTABLEDESC of
+`CSelectElement::s_classdesc` with its raw name slot, PROPERTYDESC and DISPID.
+It showed that `size` (1002) and `multiple` (1003) are the only entries
+resolved through the owner-1 path, while `options`, `selectedIndex`, `value`,
+`type`, `length` and `form` exist with `v2 = 2` and no `0x4000000` flag.
+
+`VTABLEDESC::SlowGetPropDesc` (`0x18034A740`) has two owner modes:
+
+* owner 0 returns `*(PROPERTYDESC**)this` for `v2 & 2` entries;
+* owner 1 returns it only when `flags & 0x4000000`.
+
+§106-§119's extractor only asked for owner 1, so owner-0 members were missing
+from every class table. Reading the select aggregate directly from
+`edgehtml.dll` (`probe_classdesc_chain.py`, no IDA) with both modes gives:
+
+| DISPID | Name | DISPID | Name |
+|---|---|---|---|
+| 1002 | `size` | 1012 | `type` |
+| 1003 | `multiple` | 1500 | `length` |
+| 1005 | `options` | 1503 | `add` |
+| 1010 | `selectedIndex` | 1504 | `remove` |
+| 1011 | `value` | | |
+
+`item` resolves to DISPID 0 and `form` to the internal `0x800107D4`; both are
+recorded here but not shipped in the subset (same rule as §110-§119).
+
+Ported: `html_select_property_table()` in `lib/dom.cpp`.
+
+Tests: table size, every DISPID, case-insensitive `SELECTEDINDEX` versus
+exact-case rejection, and `resolve_dom_property` integration.
+
+Known follow-up: because the extractor used owner 1 only, the earlier class
+subsets can be incomplete. A zero-IDA re-mine of the saved table shows extra
+positive owner-0 DISPIDs for `CInput` (25), `CAnchorElement` (20),
+`CImgElement` (24), `CTextArea` (8) and `CLinkElement` (9); those tables have
+not been changed yet.

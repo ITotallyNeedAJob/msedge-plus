@@ -5765,6 +5765,25 @@ void test_property_descriptors() {
   DomPropertyLookup sel_type = resolve_dom_property(
       u"type", false, false, false, sel, &sel_expando);
   CHECK(sel_type.descriptor != nullptr && sel_type.dispid == 1043);
+
+  // Real subset for CSelectElement (owner-0 VTABLEDESC entries).
+  const PropertyDescriptorTable& select = html_select_property_table();
+  CHECK(select.size() == 9);
+  CHECK(select.find(u"size")->dispid == 1002);
+  CHECK(select.find(u"multiple")->dispid == 1003);
+  CHECK(select.find(u"options")->dispid == 1005);
+  CHECK(select.find(u"selectedIndex")->dispid == 1010);
+  CHECK(select.find(u"value")->dispid == 1011);
+  CHECK(select.find(u"type")->dispid == 1012);
+  CHECK(select.find(u"length")->dispid == 1500);
+  CHECK(select.find(u"add")->dispid == 1503);
+  CHECK(select.find(u"remove")->dispid == 1504);
+  CHECK(select.find(u"SELECTEDINDEX") != nullptr);
+  CHECK(select.find(u"SELECTEDINDEX", true) == nullptr);
+  int select_expando = 9995;
+  DomPropertyLookup select_index = resolve_dom_property(
+      u"selectedIndex", false, false, false, select, &select_expando);
+  CHECK(select_index.descriptor != nullptr && select_index.dispid == 1010);
 }
 
 int main() {
