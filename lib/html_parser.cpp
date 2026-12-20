@@ -300,6 +300,32 @@ struct HtmlParser::Impl {
            node->ns == Namespace::HTML && node->tag_name == tag;
   }
 
+  // HTML integration points: SVG foreignObject/desc/title, MathML text
+  // integration points, and annotation-xml with an HTML-ish encoding.
+  static bool is_mathml_text_integration_point(const Node* node) {
+    return node != nullptr && node->is_element() &&
+           node->ns == Namespace::MathML &&
+           (node->tag_name == u"mi" || node->tag_name == u"mo" ||
+            node->tag_name == u"mn" || node->tag_name == u"ms" ||
+            node->tag_name == u"mtext");
+  }
+
+  static bool is_html_integration_point(const Node* node) {
+    if (node == nullptr || !node->is_element()) return false;
+    if (is_mathml_text_integration_point(node)) return true;
+    if (node->ns == Namespace::SVG) {
+      return node->tag_name == u"foreignObject" || node->tag_name == u"desc" ||
+             node->tag_name == u"title";
+    }
+    if (node->ns == Namespace::MathML && node->tag_name == u"annotation-xml") {
+      const u16string* encoding = node->get_attribute(u"encoding");
+      return encoding != nullptr &&
+             (ieq(*encoding, u"text/html") ||
+              ieq(*encoding, u"application/xhtml+xml"));
+    }
+    return false;
+  }
+
   static bool is_special(const Node* node) {
     if (node == nullptr || !node->is_element()) return false;
     if (node->ns == Namespace::MathML) {
@@ -1184,11 +1210,12 @@ struct HtmlParser::Impl {
     if (cur != nullptr && cur->ns != Namespace::HTML &&
         !reprocess_as_html_) {
       if (token.type == HtmlTokenType::StartTag) {
-        // SVG HTML integration points (foreignObject, desc, title): the
-        // token is reprocessed with the rules of the current insertion mode.
-        if (cur->ns == Namespace::SVG &&
-            (cur->tag_name == u"foreignObject" || cur->tag_name == u"desc" ||
-             cur->tag_name == u"title")) {
+        // At an HTML integration point the token is reprocessed with the
+        // rules of the current insertion mode; at a MathML text integration
+        // point mglyph/malignmark stay in the MathML namespace.
+        if (is_html_integration_point(cur) &&
+            !(is_mathml_text_integration_point(cur) &&
+              contains_tag(token.data, {u"mglyph", u"malignmark"}))) {
           reprocess_as_html_ = true;
           return true;
         }

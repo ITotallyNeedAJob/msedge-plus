@@ -3110,3 +3110,19 @@ Ported:
 
 Tests cover the canonical element name, selector matching, and the integration
 point. SVG element names were previously stored lowercase.
+
+## 92. MathML integration points
+
+No DLL claim: this follows the HTML parsing algorithm for foreign content,
+extending the SVG integration points of §91.
+
+* MathML text integration points (`mi`, `mo`, `mn`, `ms`, `mtext`) process
+  start tags with the HTML rules, except `mglyph` and `malignmark`, which stay
+  in the MathML namespace.
+* `annotation-xml` is an HTML integration point when its `encoding` attribute
+  is `text/html` or `application/xhtml+xml` (case-insensitive); otherwise its
+  children stay MathML.
+
+The integration-point test is now one helper covering SVG and MathML.
+Tests check an HTML `div` inside `mtext`, `mglyph` staying MathML, and
+`annotation-xml` with `text/html` versus `application/xml`.

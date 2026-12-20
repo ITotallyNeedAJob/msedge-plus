@@ -1525,6 +1525,18 @@ void test_css_parser() {
   Node* fo_parent = fo->parent();
   CHECK(fo_parent != nullptr && fo_parent->tag_name == u"foreignObject" &&
         fo_parent->ns == Namespace::SVG);
+  // MathML integration points: mtext/mi/... accept HTML children except
+  // mglyph/malignmark, and annotation-xml depends on its encoding.
+  auto math_ip_doc = parse_html(
+      u"<math><mtext><div id=md></div></mtext>"
+      u"<mi><mglyph id=mg /></mi>"
+      u"<annotation-xml encoding='text/html'><div id=ad></div></annotation-xml>"
+      u"<annotation-xml encoding='application/xml'><div id=bd></div>"
+      u"</annotation-xml></math>");
+  CHECK(math_ip_doc->get_element_by_id(u"md")->ns == Namespace::HTML);
+  CHECK(math_ip_doc->get_element_by_id(u"mg")->ns == Namespace::MathML);
+  CHECK(math_ip_doc->get_element_by_id(u"ad")->ns == Namespace::HTML);
+  CHECK(math_ip_doc->get_element_by_id(u"bd")->ns == Namespace::MathML);
   // VerifySelector (0x18051C1E0) rejects more than 64 parts per selector.
   {
     u16string selector64 = u"div";
