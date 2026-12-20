@@ -49,6 +49,16 @@ std::uint32_t hash_string_ci(u16string_view text, std::uint32_t seed = 0);
 // qualified name at the first ':' and looks up the part after it.
 u16string property_lookup_name(u16string_view node_name);
 
+// Result of GetPropDescAndDispIDFromNodeNameNS (0x1803DCEE0).
+struct DomPropertyLookup {
+  const PropertyDescriptor* descriptor = nullptr;
+  int dispid = 0;
+  // True when the DISPID came from the expando allocator rather than a
+  // descriptor. A descriptor discarded because the name had a prefix (or an
+  // explicit namespace was passed) keeps its DISPID but is not reported.
+  bool expando = false;
+};
+
 // Case-sensitive lookup uses the node-name comparison mode of the element
 // (EnsureCaseSensitiveForAttributesChecked); case-insensitive is the default.
 class PropertyDescriptorTable {
@@ -63,6 +73,17 @@ class PropertyDescriptorTable {
  private:
   std::vector<PropertyDescriptor> entries_;
 };
+
+// Models the visible rules of GetPropDescAndDispIDFromNodeNameNS: the name is
+// split at the first ':', a descriptor found for a case-sensitive XHTML element
+// is rejected when the original name contains an ASCII uppercase letter, and
+// a namespace prefix or explicit namespace argument hides the descriptor while
+// keeping its DISPID. Unknown names take `(*next_expando_dispid)++`.
+// The SVG attribute-name adjustment is not modeled.
+DomPropertyLookup resolve_dom_property(
+    u16string_view node_name, bool case_sensitive_attributes,
+    bool is_xhtml_element, bool has_namespace_argument,
+    const PropertyDescriptorTable& table, int* next_expando_dispid);
 
 // ---- Events ----
 // MutationEvent attrChange values (DOM Level 2). The removed-attribute path

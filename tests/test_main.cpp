@@ -5484,6 +5484,42 @@ void test_property_descriptors() {
   CHECK(table.find(u"VALUE", true) == nullptr);
   CHECK(table.find(u"value", true) != nullptr);
   CHECK(table.find(u"missing") == nullptr);
+
+  // GetPropDescAndDispIDFromNodeNameNS decision rules.
+  PropertyDescriptorTable dom_table;
+  dom_table.add(PropertyDescriptor{u"href", 100, true});
+  dom_table.add(PropertyDescriptor{u"value", 200, true});
+  int expando = 5000;
+  DomPropertyLookup plain =
+      resolve_dom_property(u"href", false, false, false, dom_table, &expando);
+  CHECK(plain.descriptor != nullptr && plain.dispid == 100 && !plain.expando);
+  CHECK(expando == 5000);
+  // A prefix hides the descriptor but keeps its DISPID.
+  DomPropertyLookup prefixed = resolve_dom_property(
+      u"xlink:href", false, false, false, dom_table, &expando);
+  CHECK(prefixed.descriptor == nullptr && prefixed.dispid == 100 &&
+        !prefixed.expando);
+  // An explicit namespace argument does the same.
+  DomPropertyLookup ns = resolve_dom_property(u"href", false, false, true,
+                                              dom_table, &expando);
+  CHECK(ns.descriptor == nullptr && ns.dispid == 100 && !ns.expando);
+  // Unknown names allocate an expando DISPID.
+  DomPropertyLookup unknown = resolve_dom_property(u"data-x", false, false,
+                                                   false, dom_table, &expando);
+  CHECK(unknown.descriptor == nullptr && unknown.expando &&
+        unknown.dispid == 5000);
+  CHECK(expando == 5001);
+  // Case-sensitive XHTML rejects an uppercase spelling before lookup.
+  DomPropertyLookup upper = resolve_dom_property(u"VALUE", true, true, false,
+                                                 dom_table, &expando);
+  CHECK(upper.descriptor == nullptr && upper.expando && upper.dispid == 5001);
+  DomPropertyLookup lower = resolve_dom_property(u"value", true, true, false,
+                                                 dom_table, &expando);
+  CHECK(lower.descriptor != nullptr && lower.dispid == 200 && !lower.expando);
+  // The uppercase rule does not apply outside that path.
+  DomPropertyLookup upper_ci = resolve_dom_property(u"VALUE", false, true,
+                                                    false, dom_table, &expando);
+  CHECK(upper_ci.descriptor != nullptr && upper_ci.dispid == 200);
 }
 
 int main() {

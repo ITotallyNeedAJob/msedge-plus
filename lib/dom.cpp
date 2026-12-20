@@ -774,6 +774,35 @@ const PropertyDescriptor* PropertyDescriptorTable::find(
   return nullptr;
 }
 
+DomPropertyLookup resolve_dom_property(
+    u16string_view node_name, bool case_sensitive_attributes,
+    bool is_xhtml_element, bool has_namespace_argument,
+    const PropertyDescriptorTable& table, int* next_expando_dispid) {
+  DomPropertyLookup result;
+  const bool has_prefix = node_name.find(u':') != u16string_view::npos;
+  const u16string local = property_lookup_name(node_name);
+  const PropertyDescriptor* descriptor = table.find(local, false);
+  if (descriptor != nullptr && case_sensitive_attributes && is_xhtml_element) {
+    // The DLL requires the original name to be all lowercase before it keeps
+    // the descriptor found by the case-folded lookup.
+    for (char16_t c : node_name) {
+      if (c >= u'A' && c <= u'Z') {
+        descriptor = nullptr;
+        break;
+      }
+    }
+  }
+  result.expando = descriptor == nullptr;
+  result.dispid = descriptor != nullptr
+                      ? descriptor->dispid
+                      : (*next_expando_dispid)++;
+  // A prefix or an explicit namespace argument discards the descriptor, but
+  // the DISPID already taken from it is kept.
+  if (has_prefix || has_namespace_argument) descriptor = nullptr;
+  result.descriptor = descriptor;
+  return result;
+}
+
 // ---- Events ----------------------------------------------------------------
 
 Node::EventListenerId Node::add_event_listener(u16string_view type,

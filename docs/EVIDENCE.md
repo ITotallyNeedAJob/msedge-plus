@@ -3589,3 +3589,42 @@ is available for when the tables are extracted.
 Tests: hash values (`""` = 0, `"a"` = 0x41, `"ab"` = 0x82000042), case folding,
 seed dependence, the first-colon split (`xlink:href` -> `href`,
 `a:b:c` -> `b:c`), and case-sensitive versus case-insensitive table lookup.
+
+## 105. PROPERTYDESC name lookup decision rules
+
+Target: `edgehtml.dll` 11.00.17763.9623 (same SHA-256 as §9). Rebuilt database:
+`../source-material/ida/work/edgehtml.i64`. Dumps:
+`edgehtml.propdesc.pseudocode.txt`,
+`edgehtml.propdesclookup.pseudocode.txt`.
+
+| Function | Address | Reconstruction |
+|---|---|---|
+| `Tree::ElementNode::GetPropDescAndDispIDFromNodeNameNS` | `0x1803DCEE0` | `resolve_dom_property` in `lib/dom.cpp` |
+
+Recovered and ported:
+
+* The node name is split at the first `:`; the lookup uses the part after it.
+* In the case-sensitive XHTML path a descriptor found by the case-folded
+  lookup is rejected when the original name contains an ASCII uppercase
+  letter.
+* A namespace prefix or an explicit namespace argument discards the found
+  descriptor, but the DISPID already taken from it is kept.
+* Unknown names receive an expando DISPID from the atom-table allocator.
+
+Tests cover a plain descriptor hit, prefix and namespace-argument discarding
+(with the DISPID retained), expando allocation, the uppercase rejection and
+the case-insensitive path.
+
+Table extraction status: no VTABLEDESC/PROPERTYDESC subset is claimed. A
+structural scan (`dump_property_table.py`) of the loaded segments resolved
+about 1,370 names, but 248 of them mapped to conflicting DISPIDs and core
+names such as `value`, `href` and `id` were absent, so the result is not
+trustworthy. An anchor probe (`probe_property_anchor.py`) found only code
+xrefs for the `href` string and no `accesskey` string. The tables are not
+symbolically named, and their name pointers are not consistently reachable
+through the `VTableDescToString` path, so a reliable extraction needs a
+different approach (for example runtime instrumentation).
+
+Not ported: the SVG attribute-name adjustment, the descriptor flag checks
+(`0x180`, `0x8000`, virtual slot 200), OM-versioned descriptor selection, and
+the table data itself.
