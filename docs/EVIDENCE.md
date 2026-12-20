@@ -5417,3 +5417,24 @@ Tests: a date input with `minlength=20` and a 10-character value reports
 `too_short`, while a checked checkbox with the same minlength has no bits.
 
 The `type_id` is now computed once and shared with the pattern gate.
+
+## 170. `CInput::GetValueForValidation` confirmed
+
+One bounded IDA session (`nice -n 15`, saved `edgehtml.i64`) dumped
+`CInput::GetValueForValidation` (`0x180085F00`):
+`work/edgehtml.getvalue.pseudocode.txt`.
+
+Recovered:
+
+* checkbox (type bits `0x20`): the value is `Checked` when the checked flag
+  (`dword[91] & 0x8000`) is set;
+* radio (`0x70`): a named radio traverses its same-name group
+  (`TraverseGroup` + `GetCheckedInput`) and reports `Checked` when any member
+  is checked; an unnamed one uses its own flag;
+* every other type returns `GetValueHelper(this, a2, 1, 1, ...)` - the value
+  attribute, textarea text, etc.
+
+This is exactly what `css_parser.cpp`'s value computation already does
+(checkbox/radio branch, textarea text, otherwise the `value` attribute), so no
+code changed and no build ran; `PKGBUILD` stays at 158. The dump is kept as
+the evidence for the existing port.
