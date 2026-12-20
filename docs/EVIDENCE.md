@@ -5197,3 +5197,36 @@ the mask returned by slot 401 or `CSite::GetValidationResult`, so resolving
 The port's `ValidityState` (§160) agrees with the recovered bits it can
 express - `value_missing` (1), `too_short` (0x200), `custom_error` (0x80) -
 and keeps `too_long` unset. No code changed this turn, so no build ran.
+
+## 163. Validity error bits and the CSite vtable slots
+
+One bounded IDA session (`nice -n 15`, saved `edgehtml.i64`) dumped
+`CSite::GetValidationResult` (`0x180086CC4`, `work/edgehtml.getvalidationresult.pseudocode.txt`):
+it only calls `DoValidation` and copies the WORD at validation data `+40`.
+
+The remaining slots were then resolved with zero IDA: the CInput `CSite`
+subobject vtable is `??_7CInput@@6BCSite@@@` at `0x181164C78` (saved names
+file), read straight from `edgehtml.dll`:
+
+| Slot | Function |
+|---|---|
+| 397 | `CInput::GetMinLength` `0x180BC1D80` |
+| 399 | `CInput::ValidatePatternConstraint` `0x180085E40` |
+| 400 | `ValidateTypeConstraint` `0x1802E08A0` |
+| 401 | `ValidateNumericConstraints` `0x1800D2900` |
+| 405 | `0x18026FB20` |
+| 406 | `CInput::GetValueForValidation` `0x180085F00` |
+
+A short objdump window (zero IDA) on the `validity.tooLong` binding
+(`Trampoline_Get_tooLong` `0x180A0AE78`) shows it tests error bit `0x8`
+(`CSite::TestError`-style call at `0x1808C5F5C`), and the neighbouring
+`tooShort` binding tests `0x200` - matching §162's `0x200` tooShort.
+
+So `tooLong` is error bit `0x8`, and `DoValidation` never sets it: bits are
+only OR'd from valueMissing (1), customError (0x80), tooShort (0x200),
+slot 400 (2), slot 399 (4) and slot 401's mask. Slot 401 is
+`ValidateNumericConstraints`, so the last open carrier is that mask; all other
+paths are excluded with evidence.
+
+No code changed this turn (the port already leaves `too_long` unset), so no
+build ran; `PKGBUILD` stays at 154.
