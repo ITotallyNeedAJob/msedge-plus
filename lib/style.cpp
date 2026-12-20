@@ -79,7 +79,7 @@ bool parse_length_at(const SigTokens& toks, std::size_t& i, Length* out,
       // With a percentage component the sign depends on the basis, so only a
       // definitely negative result is rejected.
       if (!allow_negative && result.value < 0.0f &&
-          result.extra_value <= 0.0f && !result.has_percent())
+          result.max_extra_value() <= 0.0f && !result.has_percent())
         return false;
       *out = result;
       return true;
@@ -197,11 +197,7 @@ bool parse_calc_at(const SigTokens& toks, std::size_t& i, Length* out) {
       }
     }
     if (unit != Length::Unit::Number) {
-      std::size_t lengths = 0;
-      for (const auto& part : term->parts) {
-        if (part.first != Length::Unit::Number) ++lengths;
-      }
-      if (lengths >= 2) return false;  // Length has room for two units
+      // Any number of length units are allowed (per-unit stack group).
     } else if (!term->parts.empty()) {
       return false;  // a number cannot mix with a length
     }
@@ -430,16 +426,16 @@ bool parse_calc_at(const SigTokens& toks, std::size_t& i, Length* out) {
     return true;
   }
   Length result{r.parts[0].second, r.parts[0].first};
-  if (r.parts.size() > 1) {
-    result.extra_unit = r.parts[1].first;
-    result.extra_value = r.parts[1].second;
+  for (std::size_t k = 1; k < r.parts.size(); ++k) {
+    if (r.parts[k].second == 0.0f) continue;
+    result.extra_terms.push_back({r.parts[k].first, r.parts[k].second});
   }
   if (r.percent != 0.0f) {
-    if (result.value == 0.0f && result.extra_unit == Length::Unit::Auto) {
+    if (result.value == 0.0f && result.extra_terms.empty()) {
       *out = Length::percent(r.percent);
       return true;
     }
-    result.percent_value = r.percent;
+    result.extra_terms.push_back({Length::Unit::Percent, r.percent});
   }
   *out = result;
   return true;
@@ -748,7 +744,7 @@ bool parse_font_size_value(const SigTokens& toks, std::size_t& i,
   }
   Length l;
   if (!parse_length_at(toks, i, &l, false, true, false)) return false;
-  if (l.percent_value != 0.0f) {
+  if (l.has_percent()) {
     *out_px = l.resolve(parent_font_size, parent_font_size, parent_font_size,
                         parent_font_size, parent_font_size);
     ++i;
@@ -2007,8 +2003,7 @@ void finalize_style(ComputedStyle& s, const StyleContext& ctx,
                                        ctx.viewport_width,
                                        ctx.viewport_height);
     l.unit = Length::Unit::Px;
-    l.extra_unit = Length::Unit::Auto;
-    l.extra_value = 0.0f;
+    l.extra_terms.clear();
   };
   for (int k = 0; k < 4; ++k) {
     resolve_abs(s.margin[k]);
@@ -2092,14 +2087,6 @@ bool candidate_less(const Candidate& a, const Candidate& b) {
 
 // ---- Length / Color --------------------------------------------------------
 
-float Length::resolve(float basis, float font_size, float root_font_size,
-                      float viewport_width, float viewport_height) const {
-  const float base = resolve_without_percent(basis, font_size, root_font_size,
-                                            viewport_width, viewport_height);
-  if (percent_value == 0.0f) return base;
-  return base + percent_value * basis / 100.0f;
-}
-
 static float length_unit_to_px(Length::Unit unit, float value, float basis,
                                 float font_size, float root_font_size,
                                 float viewport_width, float viewport_height) {
@@ -2129,14 +2116,36 @@ static float length_unit_to_px(Length::Unit unit, float value, float basis,
   return 0.0f;
 }
 
+float Length::resolve(float basis, float font_size, float root_font_size,
+                      float viewport_width, float viewport_height) const {
+  float total = length_unit_to_px(unit, value, basis, font_size,
+                                  root_font_size, viewport_width,
+                                  viewport_height);
+  for (const Component& term : extra_terms) {
+    total += length_unit_to_px(term.unit, term.value, basis, font_size,
+                               root_font_size, viewport_width,
+                               viewport_height);
+  }
+  return total;
+}
+
+
 float Length::resolve_without_percent(float basis, float font_size,
                                       float root_font_size,
                                       float viewport_width,
                                       float viewport_height) const {
-  return length_unit_to_px(unit, value, basis, font_size, root_font_size,
-                           viewport_width, viewport_height) +
-         length_unit_to_px(extra_unit, extra_value, basis, font_size,
-                           root_font_size, viewport_width, viewport_height);
+  float total = unit == Unit::Percent
+                    ? 0.0f
+                    : length_unit_to_px(unit, value, basis, font_size,
+                                        root_font_size, viewport_width,
+                                        viewport_height);
+  for (const Component& term : extra_terms) {
+    if (term.unit == Unit::Percent) continue;
+    total += length_unit_to_px(term.unit, term.value, basis, font_size,
+                               root_font_size, viewport_width,
+                               viewport_height);
+  }
+  return total;
 }
 
 u16string Length::to_string() const {
@@ -2147,22 +2156,16 @@ u16string Length::to_string() const {
     for (const char* p = buf; *p; ++p) out.push_back(static_cast<char16_t>(*p));
     return out;
   };
-  if (percent_value != 0.0f || extra_unit != Unit::Auto) {
+  if (!extra_terms.empty()) {
     Length primary = *this;
-    primary.percent_value = 0.0f;
-    primary.extra_unit = Unit::Auto;
-    primary.extra_value = 0.0f;
+    primary.extra_terms.clear();
     u16string out = u"calc(" + primary.to_string();
-    if (extra_unit != Unit::Auto) {
-      const Length extra{extra_value >= 0.0f ? extra_value : -extra_value,
-                         extra_unit};
-      out += extra_value >= 0.0f ? u" + " : u" - ";
+    for (const Component& term : extra_terms) {
+      Length extra;
+      extra.value = term.value >= 0.0f ? term.value : -term.value;
+      extra.unit = term.unit;
+      out += term.value >= 0.0f ? u" + " : u" - ";
       out += extra.to_string();
-    }
-    if (percent_value != 0.0f) {
-      out += percent_value >= 0.0f ? u" + " : u" - ";
-      out += num(percent_value >= 0.0f ? percent_value : -percent_value) +
-             u"%";
     }
     out += u")";
     return out;

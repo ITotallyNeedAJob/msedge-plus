@@ -42,15 +42,21 @@ struct Length {
     Vmax,
     Number,
   };
+  // One component of a calc() result. EdgeHTML keeps a per-unit stack group
+  // (MergeCalcStackGroups 0x18041FA3C sorts and sums the entries), so a Length
+  // can hold any number of unit components, not just one extra.
+  struct Component {
+    Unit unit = Unit::Auto;
+    float value = 0.0f;
+  };
+  Length() = default;
+  Length(float v, Unit u) : value(v), unit(u) {}
   float value = 0.0f;
   Unit unit = Unit::Auto;
-  // Additional percentage component for mixed-unit calc() results such as
-  // calc(100% - 20px): resolved as value + percent_value% of the basis.
-  float percent_value = 0.0f;
-  // Second absolute component for calc() results such as calc(1em + 2px)
-  // (EdgeHTML keeps a per-unit stack group; MSEdge+ carries one extra unit).
-  float extra_value = 0.0f;
-  Unit extra_unit = Unit::Auto;
+  // Additional components beyond the primary unit, including percentages
+  // (a Component with Unit::Percent). calc(100% - 20px) is value -20px plus
+  // a 100% component.
+  std::vector<Component> extra_terms;
 
   static Length auto_length() { return Length{0.0f, Unit::Auto}; }
   static Length px(float v) { return Length{v, Unit::Px}; }
@@ -61,7 +67,27 @@ struct Length {
   bool is_auto() const { return unit == Unit::Auto; }
   bool is_percent() const { return unit == Unit::Percent; }
   bool has_percent() const {
-    return unit == Unit::Percent || percent_value != 0.0f;
+    if (unit == Unit::Percent) return true;
+    for (const Component& term : extra_terms) {
+      if (term.unit == Unit::Percent) return true;
+    }
+    return false;
+  }
+  // Sum of the percentage components (the primary unit included).
+  float percent_value() const {
+    float total = unit == Unit::Percent ? value : 0.0f;
+    for (const Component& term : extra_terms) {
+      if (term.unit == Unit::Percent) total += term.value;
+    }
+    return total;
+  }
+  // Largest additional component; used to prove a calc() result is negative.
+  float max_extra_value() const {
+    float maximum = 0.0f;
+    for (const Component& term : extra_terms) {
+      if (term.value > maximum) maximum = term.value;
+    }
+    return maximum;
   }
   bool is_number() const { return unit == Unit::Number; }
   bool is_fixed() const { return unit == Unit::Px; }

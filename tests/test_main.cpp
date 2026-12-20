@@ -2846,12 +2846,14 @@ void test_style_cascade() {
       u"#k15 { width: calc(1em + 2px + 50%); }"
       u"#k16 { width: calc((1em + 2px) * 2); }"
       u"#k17 { width: calc(1em + 2px + 3vw); }"
+      u"#k18 { width: calc(1em + 2px + 3vw + 50%); }"
       u"</style></head><body>"
       u"<div id=k1></div><div id=k2></div><div id=k3></div><div id=k4></div>"
       u"<div id=k5></div><div id=k6></div><div id=k7></div><div id=k8></div>"
       u"<div id=k9></div><div id=k10></div><div id=k11></div>"
       u"<div id=k12></div><div id=k13></div><div id=k14></div>"
-      u"<div id=k15></div><div id=k16></div><div id=k17></div></body></html>");
+      u"<div id=k15></div><div id=k16></div><div id=k17></div>"
+      u"<div id=k18></div></body></html>");
   StyleEngine calc_engine(ctx);
   calc_engine.add_stylesheet_text(
       calc_doc->query_selector(u"style")->text_content());
@@ -2882,7 +2884,7 @@ void test_style_cascade() {
   CHECK(calc_width(u"k11") != nullptr);
   CHECK(calc_width(u"k11")->unit == Length::Unit::Px);
   CHECK(near(calc_width(u"k11")->value, -20.0f));
-  CHECK(near(calc_width(u"k11")->percent_value, 100.0f));
+  CHECK(near(calc_width(u"k11")->percent_value(), 100.0f));
   CHECK_EQ_U16(calc_width(u"k11")->to_string(), u"calc(-20px + 100%)");
   CHECK(calc_width(u"k12") != nullptr && near(calc_width(u"k12")->value, 5.0f));
   // Two absolute units: em resolves against the font size at computed-value
@@ -2890,26 +2892,42 @@ void test_style_cascade() {
   CHECK(calc_width(u"k14") != nullptr &&
         calc_width(u"k14")->unit == Length::Unit::Px &&
         near(calc_width(u"k14")->value, 18.0f) &&
-        calc_width(u"k14")->extra_unit == Length::Unit::Auto);
+        calc_width(u"k14")->extra_terms.empty());
   // A percentage component prevents that collapse, so both units stay.
   CHECK(calc_width(u"k15") != nullptr &&
         calc_width(u"k15")->unit == Length::Unit::Em &&
         near(calc_width(u"k15")->value, 1.0f) &&
-        calc_width(u"k15")->extra_unit == Length::Unit::Px &&
-        near(calc_width(u"k15")->extra_value, 2.0f) &&
-        near(calc_width(u"k15")->percent_value, 50.0f));
+        calc_width(u"k15")->extra_terms.size() == 2 &&
+        calc_width(u"k15")->extra_terms[0].unit == Length::Unit::Px &&
+        near(calc_width(u"k15")->extra_terms[0].value, 2.0f) &&
+        calc_width(u"k15")->extra_terms[1].unit == Length::Unit::Percent &&
+        near(calc_width(u"k15")->percent_value(), 50.0f));
   CHECK_EQ_U16(calc_width(u"k15")->to_string(), u"calc(1em + 2px + 50%)");
   CHECK(calc_width(u"k16") != nullptr && near(calc_width(u"k16")->value, 36.0f));
-  // A third absolute unit exceeds the representation.
-  CHECK(calc_width(u"k17") == nullptr ||
-        calc_width(u"k17")->unit == Length::Unit::Auto);
+  // A third absolute unit is kept: all absolute terms collapse to px at
+  // computed-value time (1em = 16px, 3vw = 24px at 800px).
+  CHECK(calc_width(u"k17") != nullptr &&
+        calc_width(u"k17")->unit == Length::Unit::Px &&
+        near(calc_width(u"k17")->value, 42.0f) &&
+        calc_width(u"k17")->extra_terms.empty());
+
+  // Four components are kept, including a percentage.
+  CHECK(calc_width(u"k18") != nullptr &&
+        calc_width(u"k18")->unit == Length::Unit::Em &&
+        calc_width(u"k18")->extra_terms.size() == 3 &&
+        calc_width(u"k18")->extra_terms[0].unit == Length::Unit::Px &&
+        calc_width(u"k18")->extra_terms[1].unit == Length::Unit::Vw &&
+        calc_width(u"k18")->extra_terms[2].unit == Length::Unit::Percent);
+  CHECK_EQ_U16(calc_width(u"k18")->to_string(),
+               u"calc(1em + 2px + 3vw + 50%)");
 
   // Mixed-unit calc() resolves against the containing block in layout.
   auto calc_layout_doc = parse_html(
       u"<html><head><style>"
       u"#box { width: 300px; } #inner { width: calc(100% - 20px); }"
+      u"#inner2 { width: calc(100% - 20px + 2em); }"
       u"</style></head><body>"
-      u"<div id=box><div id=inner></div></div></body></html>");
+      u"<div id=box><div id=inner></div><div id=inner2></div></div></body></html>");
   StyleEngine cl_engine(ctx);
   cl_engine.add_stylesheet_text(
       calc_layout_doc->query_selector(u"style")->text_content());
@@ -2931,6 +2949,20 @@ void test_style_cascade() {
   find_inner(cl_result.root.get());
   CHECK(inner_box != nullptr);
   CHECK(near(inner_box->content_box.w, 280.0f));
+  // Three components resolve through the same sum: 300 - 20 + 2em (32) = 312.
+  const LayoutBox* inner2_box = nullptr;
+  Node* inner2_node = calc_layout_doc->get_element_by_id(u"inner2");
+  std::function<void(const LayoutBox*)> find_inner2 = [&](const LayoutBox* b) {
+    if (b == nullptr || inner2_box != nullptr) return;
+    if (b->node == inner2_node) {
+      inner2_box = b;
+      return;
+    }
+    for (const auto& c : b->children) find_inner2(c.get());
+  };
+  find_inner2(cl_result.root.get());
+  CHECK(inner2_box != nullptr);
+  CHECK(near(inner2_box->content_box.w, 312.0f));
 
   // Shorthands, units, colors and font shorthand.
   auto doc3 = parse_html(

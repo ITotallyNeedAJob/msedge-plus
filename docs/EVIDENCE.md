@@ -2806,10 +2806,10 @@ parentheses, nested `calc()`, `mod`, unary signs and postfix evaluation, and
 returns a `Length` when the result is single-unit. Tests cover arithmetic,
 precedence, parentheses, `mod`, nesting, negative operands and `em`.
 
-Not ported: mixed-unit results (`calc(100% - 20px)`) because `Length` stores a
-single unit, the typed-value simplification in `Css3Calc::SimplifyPostfixExpression`,
+Not ported: the typed-value simplification in `Css3Calc::SimplifyPostfixExpression`,
 the per-property calc flag `0x4000`, and the exact whitespace-sensitive
-unary/binary decision (MSEdge+ works on whitespace-stripped tokens).
+unary/binary decision (MSEdge+ works on whitespace-stripped tokens). Mixed-unit
+results are ported in §82 and arbitrary unit groups in §97.
 
 ## 82. Mixed-unit `calc()` results
 
@@ -2844,9 +2844,9 @@ Ported:
 Tests: `calc(100% - 20px)` computes as `Px -20 + 100%`, serializes as
 `calc(-20px + 100%)`, and lays out to 280px inside a 300px container.
 
-Still limited: one absolute unit plus one percentage (so `calc(1em + 2px)` is
-still rejected), no division by a percentage, and no calc for number-only
-properties.
+Still limited: no division by a percentage, and no calc for number-only
+properties. The fixed two-unit representation described here was replaced by
+arbitrary unit components in §97.
 
 ## 83. Form-scoped radio groups (`FormTraverseGroup`)
 
@@ -3266,3 +3266,40 @@ No DLL claim: the per-type default message strings are not ported
 (`validationMessage` returns the custom message only), and `ValidityState`
 exposes only `customError` and `valid`. Tests cover the DOM API and the
 Chakra script bindings.
+
+## 97. Arbitrary unit components in `calc()`
+
+Target: `edgehtml.dll` 11.00.17763.9623 (same SHA-256 as §9). Rebuilt database:
+`../source-material/ida/work/edgehtml.i64`. Dumps:
+`edgehtml.calc.pseudocode.txt`, `edgehtml.calc2.pseudocode.txt`,
+`edgehtml.calc3.pseudocode.txt`.
+
+| Function | Address | Reconstruction |
+|---|---|---|
+| `CssCalcExpressionHelpers::MergeCalcStackGroups` | `0x18041FA3C` | `Length::extra_terms` |
+| `CssCalcExpressionHelpers::ParseAndCreateExpression` | `0x1804200FC` | `parse_calc_at` |
+
+Recovered: a calc operand is a stack group of per-unit entries and
+`MergeCalcStackGroups` sorts and sums those entries; the group has one entry
+per unit, not a single value plus one extra. The grammar itself was ported in
+§81 and the typed-value model in §82.
+
+Ported:
+
+* `Length` now carries `std::vector<Component> extra_terms` instead of the
+  fixed `percent_value` / `extra_value` / `extra_unit` fields. A percentage is
+  an ordinary component with `Unit::Percent`.
+* `resolve()` sums every component through `length_unit_to_px`;
+  `resolve_without_percent()` skips percentage components.
+  `has_percent()`, `percent_value()` and `max_extra_value()` replaced the old
+  fields, and `to_string()` serializes any number of components.
+* `parse_calc_at` no longer rejects a third length unit, and its final
+  conversion copies every unit-group entry plus the percentage.
+
+Tests: `calc(1em + 2px + 3vw + 50%)` keeps four components and serializes back
+as `calc(1em + 2px + 3vw + 50%)`; `calc(1em + 2px + 3vw)` resolves to 42px at an
+800px viewport; `calc(100% - 20px + 2em)` lays out to 312px inside a 300px box.
+
+Still limited: no division by a percentage, no calc for number-only
+properties, and the typed simplification of `Css3Calc::SimplifyPostfixExpression`
+is not ported.
