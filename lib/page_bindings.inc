@@ -36,6 +36,13 @@ R"JS(
         var value = native('attr', String(id), String(name).toLowerCase());
         return value && value[0] === '+' ? value.slice(1) : null;
       },
+      getAttributeNS: function (ns, local) {
+        var value = native('attrNS', String(id), String(ns), String(local));
+        return value && value[0] === '+' ? value.slice(1) : null;
+      },
+      hasAttributeNS: function (ns, local) {
+        return native('hasAttrNS', String(id), String(ns), String(local)) === '1';
+      },
       setAttribute: function (name, value) {
         native('setAttr', String(id), String(name).toLowerCase(), String(value));
       },

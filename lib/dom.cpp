@@ -172,6 +172,32 @@ bool Node::has_attribute(u16string_view name) const {
   return get_attribute(name) != nullptr;
 }
 
+const u16string* Node::get_attribute_ns(u16string_view namespace_uri,
+                                       u16string_view local_name) const {
+  u16string wanted(local_name);
+  // HTML attribute names are lowercased by the parser, and the DOM lowercases
+  // the local name for HTML elements in HTML documents.
+  if (ns == Namespace::HTML) {
+    for (char16_t& c : wanted) {
+      if (c >= u'A' && c <= u'Z') c = static_cast<char16_t>(c + 32);
+    }
+  }
+  for (const DomAttribute& attr : attributes) {
+    u16string local = attr.name;
+    const std::size_t colon = local.find(u':');
+    if (colon != u16string::npos) local = local.substr(colon + 1);
+    if (local != wanted) continue;
+    if (attr.namespace_uri != namespace_uri) continue;
+    return &attr.value;
+  }
+  return nullptr;
+}
+
+bool Node::has_attribute_ns(u16string_view namespace_uri,
+                            u16string_view local_name) const {
+  return get_attribute_ns(namespace_uri, local_name) != nullptr;
+}
+
 void Node::set_attribute(const u16string& name, const u16string& value) {
   u16string key = (ns == Namespace::HTML) ? lower_str(name) : name;
   for (DomAttribute& attr : attributes) {

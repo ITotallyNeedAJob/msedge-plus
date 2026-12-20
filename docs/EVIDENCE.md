@@ -2940,3 +2940,31 @@ rejection of a third absolute unit.
 Still limited: `Length` holds at most two absolute units plus one percentage,
 and the exact sorted serialization order of EdgeHTML's stack entries is not
 reproduced.
+
+## 86. `getAttributeNS` / `hasAttributeNS`
+
+Target: `edgehtml.dll` 11.00.17763.9623 (same SHA-256 as §9). Rebuilt database:
+`../source-material/ida/work/edgehtml.i64`. Dumps:
+`edgehtml.attrlookup.pseudocode.txt`, `edgehtml.dom-attrs.pseudocode.txt`.
+
+| Function | Address | Reconstruction |
+|---|---|---|
+| `Tree::ElementNode::ie9_getAttributeNodeNSInternal` | `0x1800D96B8` | `Node::get_attribute_ns` in `lib/dom.cpp` |
+
+Recovered: the lookup takes a namespace URI (length), a local name (length)
+and a case-sensitivity flag. It first maps the namespace/local name to a
+`PROPERTYDESC` and DISPID; an unknown name returns S_OK with a null attribute.
+Known names go through `HasAttributeNSInternal` and
+`GetExistingAttributeNodeNS`, so attributes are identified by
+(namespace URI, local name), not by the qualified name text.
+
+Ported: `Node::get_attribute_ns` / `has_attribute_ns` split the stored
+qualified name at `:`, compare the local name (lowercased first for HTML
+elements) and the attribute's namespace URI (empty for HTML attributes). The
+native bridge exposes `attrNS` / `hasAttrNS`, and `getAttributeNS` /
+`hasAttributeNS` were added to the JS node bindings. Tests cover
+`xlink:href` vs plain `href` on SVG, `xml:lang`, a colon in an HTML attribute
+name, and the HTML lowercase rule.
+
+Not ported: the property-descriptor/DISPID mapping, and `setAttributeNS` /
+`removeAttributeNS`.

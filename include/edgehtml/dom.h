@@ -78,6 +78,13 @@ class Node {
   // ---- Element helpers ----
   const u16string* get_attribute(u16string_view name) const;
   bool has_attribute(u16string_view name) const;
+  // Namespaced lookup (ie9_getAttributeNodeNSInternal 0x1800D96B8): the
+  // namespace URI plus the local name. An empty URI matches attributes
+  // without a prefix.
+  const u16string* get_attribute_ns(u16string_view namespace_uri,
+                                    u16string_view local_name) const;
+  bool has_attribute_ns(u16string_view namespace_uri,
+                        u16string_view local_name) const;
   void set_attribute(const u16string& name, const u16string& value);
   bool remove_attribute(u16string_view name);
   u16string id() const;

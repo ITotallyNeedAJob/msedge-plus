@@ -1825,6 +1825,25 @@ void test_css_parser() {
   }
   CHECK(xlink_attr != nullptr &&
         xlink_attr->namespace_uri == u"http://www.w3.org/1999/xlink");
+  // getAttributeNS (ie9_getAttributeNodeNSInternal 0x1800D96B8): namespace
+  // URI plus local name; the empty URI selects unprefixed attributes.
+  CHECK(fa->get_attribute_ns(u"http://www.w3.org/1999/xlink", u"href") !=
+        nullptr);
+  CHECK(*fa->get_attribute_ns(u"http://www.w3.org/1999/xlink", u"href") ==
+        u"/y");
+  CHECK(fa->get_attribute_ns(u"", u"href") == nullptr);
+  CHECK(fa->has_attribute_ns(u"http://www.w3.org/XML/1998/namespace",
+                            u"lang"));
+  CHECK(!fa->has_attribute_ns(u"", u"lang"));
+  // A colon in an HTML attribute name is not a namespace.
+  CHECK(ns_a->get_attribute_ns(u"", u"href") != nullptr);
+  CHECK(ns_a->get_attribute_ns(u"http://www.w3.org/1999/xlink", u"href") ==
+        nullptr);
+  // HTML local names are lowercased before the comparison.
+  auto case_doc = parse_html(u"<div id=cd DATA-X=1></div>");
+  Node* cd = case_doc->get_element_by_id(u"cd");
+  CHECK(cd != nullptr && cd->get_attribute_ns(u"", u"DATA-X") != nullptr &&
+        *cd->get_attribute_ns(u"", u"DATA-X") == u"1");
   NamespaceContext xlink_ns;
   xlink_ns.prefixes.emplace_back(u"xlink", u"http://www.w3.org/1999/xlink");
   xlink_ns.prefixes.emplace_back(u"xml", u"http://www.w3.org/XML/1998/namespace");
