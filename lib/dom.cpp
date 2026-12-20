@@ -815,6 +815,21 @@ const PropertyDescriptorTable& html_input_text_property_table() {
   return table;
 }
 
+const PropertyDescriptorTable& html_textarea_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"maxLength", 2003, true});
+    t.add(PropertyDescriptor{u"placeholder", 2034, true});
+    t.add(PropertyDescriptor{u"minLength", 2044, true});
+    t.add(PropertyDescriptor{u"rows", 7001, true});
+    t.add(PropertyDescriptor{u"cols", 7002, true});
+    t.add(PropertyDescriptor{u"wrap", 7003, true});
+    t.add(PropertyDescriptor{u"readOnly", 7004, true});
+    return t;
+  }();
+  return table;
+}
+
 DomPropertyLookup resolve_dom_property(
     u16string_view node_name, bool case_sensitive_attributes,
     bool is_xhtml_element, bool has_namespace_argument,

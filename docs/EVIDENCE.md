@@ -3673,3 +3673,37 @@ head). Names are property names, not attribute names.
 
 Tests: table size 33, known DISPIDs, case-insensitive versus exact lookup, and
 integration with `resolve_dom_property` including the uppercase rejection.
+
+## 107. `CTextArea` interface descriptors
+
+No new DLL claim or IDA session: this mines
+`edgehtml.class_property_table.txt`, produced by §106's
+`dump_class_property_table.py` from the same `edgehtml.dll` (11.00.17763.9623,
+same SHA-256 as §9).
+
+The `CTextArea::s_classdesc` symbol has 216 resolved names; 7 of them carry a
+small positive interface DISPID:
+
+| Name | DISPID |
+|---|---|
+| `maxLength` | 2003 |
+| `placeholder` | 2034 |
+| `minLength` | 2044 |
+| `rows` | 7001 |
+| `cols` | 7002 |
+| `wrap` | 7003 |
+| `readOnly` | 7004 |
+
+`rows`..`readOnly` is the contiguous `IHTMLTextAreaElement` block 7001..7004;
+the other three are shared input/form interface entries (the same values appear
+for the text input in §106).
+
+Ported: `html_textarea_property_table()` in `lib/dom.cpp`.
+
+Tests: table size 7, every extracted DISPID, case-insensitive lookup
+(`ROWS`), exact-case rejection of a differently-cased name, and integration
+with `resolve_dom_property`.
+
+Limits are those of §106: `0x8001xxxx` DISPIDs are excluded, OM-version
+selection is not applied, and the names are property names rather than
+attribute names.

@@ -5539,6 +5539,24 @@ void test_property_descriptors() {
       u"TYPE", true, true, false, inputs, &input_expando);
   CHECK(upper_type.descriptor == nullptr && upper_type.expando &&
         upper_type.dispid == 9000);
+
+  // Real subset for CTextArea: the IHTMLTextAreaElement block plus shared
+  // input/form entries.
+  const PropertyDescriptorTable& textarea = html_textarea_property_table();
+  CHECK(textarea.size() == 7);
+  CHECK(textarea.find(u"rows")->dispid == 7001);
+  CHECK(textarea.find(u"cols")->dispid == 7002);
+  CHECK(textarea.find(u"wrap")->dispid == 7003);
+  CHECK(textarea.find(u"readonly")->dispid == 7004);
+  CHECK(textarea.find(u"maxlength")->dispid == 2003);
+  CHECK(textarea.find(u"placeholder")->dispid == 2034);
+  CHECK(textarea.find(u"minlength")->dispid == 2044);
+  CHECK(textarea.find(u"ROWS") != nullptr);
+  CHECK(textarea.find(u"ROWS", true) == nullptr);
+  int textarea_expando = 9500;
+  DomPropertyLookup textarea_rows = resolve_dom_property(
+      u"rows", false, false, false, textarea, &textarea_expando);
+  CHECK(textarea_rows.descriptor != nullptr && textarea_rows.dispid == 7001);
 }
 
 int main() {

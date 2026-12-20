@@ -79,6 +79,11 @@ class PropertyDescriptorTable {
 // IHTMLInputElement block (2000..2044) are included.
 const PropertyDescriptorTable& html_input_text_property_table();
 
+// The HTML-owned interface descriptors of the textarea class
+// (CTextArea::s_classdesc): the IHTMLTextAreaElement block 7001..7004 plus
+// the shared input/form entries 2003, 2034 and 2044.
+const PropertyDescriptorTable& html_textarea_property_table();
+
 // Models the visible rules of GetPropDescAndDispIDFromNodeNameNS: the name is
 // split at the first ':', a descriptor found for a case-sensitive XHTML element
 // is rejected when the original name contains an ASCII uppercase letter, and
