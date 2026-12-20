@@ -774,6 +774,47 @@ const PropertyDescriptor* PropertyDescriptorTable::find(
   return nullptr;
 }
 
+const PropertyDescriptorTable& html_input_text_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"accept", 2022, true});
+    t.add(PropertyDescriptor{u"alt", 2010, true});
+    t.add(PropertyDescriptor{u"border", 2012, true});
+    t.add(PropertyDescriptor{u"cache", 2021, true});
+    t.add(PropertyDescriptor{u"checked", 2008, true});
+    t.add(PropertyDescriptor{u"dynsrc", 2017, true});
+    t.add(PropertyDescriptor{u"formaction", 2036, true});
+    t.add(PropertyDescriptor{u"formenctype", 2037, true});
+    t.add(PropertyDescriptor{u"formmethod", 2038, true});
+    t.add(PropertyDescriptor{u"formnovalidate", 2039, true});
+    t.add(PropertyDescriptor{u"formtarget", 2040, true});
+    t.add(PropertyDescriptor{u"hspace", 2014, true});
+    t.add(PropertyDescriptor{u"indeterminate", 2007, true});
+    t.add(PropertyDescriptor{u"list", 2041, true});
+    t.add(PropertyDescriptor{u"loop", 2019, true});
+    t.add(PropertyDescriptor{u"lowsrc", 2015, true});
+    t.add(PropertyDescriptor{u"max", 2029, true});
+    t.add(PropertyDescriptor{u"maxLength", 2003, true});
+    t.add(PropertyDescriptor{u"min", 2028, true});
+    t.add(PropertyDescriptor{u"minLength", 2044, true});
+    t.add(PropertyDescriptor{u"multiple", 2042, true});
+    t.add(PropertyDescriptor{u"pattern", 2035, true});
+    t.add(PropertyDescriptor{u"placeholder", 2034, true});
+    t.add(PropertyDescriptor{u"readOnly", 2005, true});
+    t.add(PropertyDescriptor{u"size", 2002, true});
+    t.add(PropertyDescriptor{u"src", 2011, true});
+    t.add(PropertyDescriptor{u"start", 2020, true});
+    t.add(PropertyDescriptor{u"step", 2030, true});
+    t.add(PropertyDescriptor{u"type", 2000, true});
+    t.add(PropertyDescriptor{u"useMap", 2023, true});
+    t.add(PropertyDescriptor{u"vrml", 2016, true});
+    t.add(PropertyDescriptor{u"vspace", 2013, true});
+    t.add(PropertyDescriptor{u"webkitdirectory", 2043, true});
+    return t;
+  }();
+  return table;
+}
+
 DomPropertyLookup resolve_dom_property(
     u16string_view node_name, bool case_sensitive_attributes,
     bool is_xhtml_element, bool has_namespace_argument,

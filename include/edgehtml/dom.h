@@ -74,6 +74,11 @@ class PropertyDescriptorTable {
   std::vector<PropertyDescriptor> entries_;
 };
 
+// The HTML-owned interface descriptors of the text input class
+// (CInput::s_classdescText), extracted from edgehtml.i64. Only DISPIDs in the
+// IHTMLInputElement block (2000..2044) are included.
+const PropertyDescriptorTable& html_input_text_property_table();
+
 // Models the visible rules of GetPropDescAndDispIDFromNodeNameNS: the name is
 // split at the first ':', a descriptor found for a case-sensitive XHTML element
 // is rejected when the original name contains an ASCII uppercase letter, and

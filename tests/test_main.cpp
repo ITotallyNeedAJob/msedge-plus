@@ -5520,6 +5520,25 @@ void test_property_descriptors() {
   DomPropertyLookup upper_ci = resolve_dom_property(u"VALUE", false, true,
                                                     false, dom_table, &expando);
   CHECK(upper_ci.descriptor != nullptr && upper_ci.dispid == 200);
+
+  // Real subset extracted from edgehtml.i64: CInput::s_classdescText.
+  const PropertyDescriptorTable& inputs = html_input_text_property_table();
+  CHECK(inputs.size() == 33);
+  CHECK(inputs.find(u"type") != nullptr && inputs.find(u"type")->dispid == 2000);
+  CHECK(inputs.find(u"checked")->dispid == 2008);
+  CHECK(inputs.find(u"indeterminate")->dispid == 2007);
+  CHECK(inputs.find(u"readonly")->dispid == 2005);  // case-insensitive
+  CHECK(inputs.find(u"readOnly", true) != nullptr);
+  CHECK(inputs.find(u"readonly", true) == nullptr);
+  CHECK(inputs.find(u"nonexistent") == nullptr);
+  int input_expando = 9000;
+  DomPropertyLookup input_type = resolve_dom_property(
+      u"type", false, false, false, inputs, &input_expando);
+  CHECK(input_type.descriptor != nullptr && input_type.dispid == 2000);
+  DomPropertyLookup upper_type = resolve_dom_property(
+      u"TYPE", true, true, false, inputs, &input_expando);
+  CHECK(upper_type.descriptor == nullptr && upper_type.expando &&
+        upper_type.dispid == 9000);
 }
 
 int main() {

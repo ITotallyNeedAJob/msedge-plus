@@ -3628,3 +3628,48 @@ different approach (for example runtime instrumentation).
 Not ported: the SVG attribute-name adjustment, the descriptor flag checks
 (`0x180`, `0x8000`, virtual slot 200), OM-versioned descriptor selection, and
 the table data itself.
+
+## 106. VTABLEDESC/PROPERTYDESC extraction for `CInput`
+
+Target: `edgehtml.dll` 11.00.17763.9623 (same SHA-256 as §9). Rebuilt database:
+`../source-material/ida/work/edgehtml.i64`. Script:
+`dump_class_property_table.py`; output
+`edgehtml.class_property_table.txt`. Dumps:
+`edgehtml.classdesc.pseudocode.txt`,
+`edgehtml.propdesclookup.pseudocode.txt`.
+
+| Function | Address | Reconstruction |
+|---|---|---|
+| `CInput::GetClassDesc` | `0x18021E1D0` | anchor: `CInput::s_classdescText` and the other input class descriptors |
+| `CBase::GetStringTableAggregate` | `0x1804DF5A0` | `CLASSDESC + 40` -> pointer -> `+8` aggregate |
+| `CPtrBagVTableAggregate::GetCs` | `0x18034E170` | bag walk |
+| `VTableDescToString` | `0x18034A580` | entry name |
+| `VTABLEDESC::SlowGetPropDesc` | `0x18034A740` | owner-1 descriptor |
+| `CBase::FindPropDescFromDispID` | `0x1804DF680` | inverse lookup, same `+48` field |
+
+Recovered path: a class descriptor (one per input type from `GetClassDesc`)
+has a pointer at `+40` whose `+8` is a null-terminated array of bags. A bag holds
+the bucket array at `+0`, a `WORD` bucket count at `+10` and a `WORD` mask at
+`+12`; buckets hold `VTABLEDESC` entries. Names resolve through
+`VTableDescToString`, the HTML-owned descriptor through
+`SlowGetPropDesc(owner 1)`, and the DISPID is at `+48`. The inverse
+`FindPropDescFromDispID` reads the same field.
+
+Extraction result: 308 class descriptor symbols, 420 bags and 36,429
+name/descriptor pairs. Self-consistency: within a class no name mapped to two
+DISPIDs, and alias property pairs (`onpointermove`/`onmspointermove`,
+`onanimationend`/`onmsanimationend`) share one DISPID.
+
+Shipped subset: the 33 entries of `CInput::s_classdescText` whose DISPIDs fall
+in the contiguous input-interface block 2000..2044 (`type` 2000, `size` 2002,
+`maxLength` 2003, `readOnly` 2005, `indeterminate` 2007, `checked` 2008,
+`alt` 2010, `src` 2011, ...). They populate
+`html_input_text_property_table()` in `lib/dom.cpp`.
+
+Not shipped: entries whose DISPID is in the `0x8001xxxx` range (their meaning
+is unresolved), the other classes, and OM-version selection
+(`VTableDescToOMVersionedDesc` is not applied, so an entry is the raw bucket
+head). Names are property names, not attribute names.
+
+Tests: table size 33, known DISPIDs, case-insensitive versus exact lookup, and
+integration with `resolve_dom_property` including the uppercase rejection.
