@@ -2118,7 +2118,8 @@ void test_css_parser() {
       u"<input type=submit required><input type=reset required>"
       u"<input type=image required>"
       u"<button id=v12>Plain</button><button id=v13 type=button>x</button>"
-      u"<button id=v14 type=reset>x</button>");
+      u"<button id=v14 type=reset>x</button>"
+      u"<input id=v15 readonly required>");
   Node* v1 = val_doc->get_element_by_id(u"v1");
   Node* v2 = val_doc->get_element_by_id(u"v2");
   Node* v3 = val_doc->get_element_by_id(u"v3");
@@ -2151,6 +2152,10 @@ void test_css_parser() {
   CHECK(!matches(u":invalid", val_doc->get_element_by_id(u"v13")));
   CHECK(!matches(u":valid", val_doc->get_element_by_id(u"v14")));
   CHECK(!matches(u":invalid", val_doc->get_element_by_id(u"v14")));
+  // A read-only input is barred (§183).
+  CHECK(!matches(u":valid", val_doc->get_element_by_id(u"v15")));
+  CHECK(!matches(u":invalid", val_doc->get_element_by_id(u"v15")));
+  CHECK(validity_state(*val_doc->get_element_by_id(u"v15")).barred);
   CHECK(!matches(u":valid", v5));
   CHECK(!matches(u":invalid", v5));
   CHECK(!matches(u":valid", v6));

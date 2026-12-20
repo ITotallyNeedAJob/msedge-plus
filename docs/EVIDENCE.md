@@ -5735,3 +5735,27 @@ Tests: a plain `<button>` matches `:valid`, while `type=button` and
 
 Recorded limit: the `+368` bit is not modeled, so a control with it set would
 be treated as a candidate by the port but not by Edge.
+
+## 183. The read-only candidate flag
+
+One bounded IDA session (`nice -n 15`, saved `edgehtml.i64`) dumped
+`CInput::IsReadOnly` (`0x1801305E4`): `work/edgehtml.isreadonly.pseudocode.txt`.
+
+```c
+if (CInput::IsReadOnlyEligible(this)) return (*((_BYTE *)this + 368) & 2) != 0;
+return false;
+```
+
+This identifies the `+368` bit 2 left open in §182: it is the read-only flag.
+`CInput::IsValidationCandidate` requires it to be clear, i.e. a read-only
+input is barred from constraint validation. The zero-IDA byte scan of
+`edgehtml.dll` corroborates it: the same `test byte ptr [reg+0x170], 2` appears
+in `IsReadOnly`, `IsSpellCheckable`, `OnTextChange` and other editability
+checks, and `Init2`/`PrivateInit2` clear it.
+
+Ported: the input candidate test now also requires the absence of the
+`readonly` attribute. The button and select/textarea rules are unchanged,
+since their DLL overrides do not test the flag.
+
+Tests: `<input readonly required>` matches neither `:valid` nor `:invalid`
+and reports `barred`.
