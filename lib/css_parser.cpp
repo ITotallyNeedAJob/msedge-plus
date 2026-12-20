@@ -517,7 +517,7 @@ bool parse_compound_cursor(TokenCursor& c, CompoundSelector* out,
     if (have_name) {
       if (c.peek().type == CssTokenType::Ident) {
         out->has_type = true;
-        out->type_name = ascii_lower(c.peek().string);
+        out->type_name = c.peek().string;
       }
       ++c.pos;
       any = true;

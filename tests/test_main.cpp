@@ -1510,6 +1510,21 @@ void test_css_parser() {
 
   // A namespace prefix must be declared in the namespace context
   // (LookupNamespaceAtomAndURI returns false otherwise).
+  // SVG element names are canonicalized and foreignObject is an HTML
+  // integration point.
+  auto svg_tags_doc = parse_html(
+      u"<svg><linearGradient id=lg></linearGradient>"
+      u"<foreignObject><div id=fo>x</div></foreignObject></svg>");
+  Node* lg = svg_tags_doc->get_element_by_id(u"lg");
+  CHECK(lg != nullptr && lg->tag_name == u"linearGradient");
+  CHECK(lg->ns == Namespace::SVG);
+  CHECK(svg_tags_doc->query_selector(u"linearGradient") == lg);
+  CHECK(svg_tags_doc->query_selector(u"lineargradient") == nullptr);
+  Node* fo = svg_tags_doc->get_element_by_id(u"fo");
+  CHECK(fo != nullptr && fo->ns == Namespace::HTML && fo->tag_name == u"div");
+  Node* fo_parent = fo->parent();
+  CHECK(fo_parent != nullptr && fo_parent->tag_name == u"foreignObject" &&
+        fo_parent->ns == Namespace::SVG);
   // VerifySelector (0x18051C1E0) rejects more than 64 parts per selector.
   {
     u16string selector64 = u"div";
@@ -1887,7 +1902,7 @@ void test_css_parser() {
   CHECK(matches(u"svg[viewBox]", svg_case));
   CHECK(!matches(u"svg[viewbox]", svg_case));
   // Type selectors are case-sensitive for foreign elements, folded for HTML.
-  CHECK(matches(u"SVG", svg_case));
+  CHECK(!matches(u"SVG", svg_case));
   CHECK(matches(u"svg", svg_case));
   Node* html_case = html_p;
   CHECK(matches(u"DIV", html_case) == matches(u"div", html_case));

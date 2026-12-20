@@ -3078,3 +3078,35 @@ Not ported: `KnownNamespaceMatches` and the lookaside namespace atom (our
 elements always carry an explicit `Namespace`), composite tag-name matching,
 and SVG element-name canonicalization (camelCase names such as
 `linearGradient` are still stored lowercase).
+
+## 91. SVG element-name canonicalization and HTML integration points
+
+Target: `edgehtml.dll` 11.00.17763.9623 (same SHA-256 as §9). Rebuilt database:
+`../source-material/ida/work/edgehtml.i64`. Dump:
+`edgehtml.foreign.pseudocode.txt`.
+
+| Function | Address | Reconstruction |
+|---|---|---|
+| `CHtml5TreeConstructor::InsertAForeignElement` | `0x18018C9D0` | foreign element creation in `lib/html_parser.cpp` |
+| `CHtml5ForeignContentHelper::AdjustForeignAttributes` | `0x18018D4A0` | already ported (§67/§74) |
+
+Recovered: foreign elements are created from `EtagFromNameNS(name, len,
+namespace URI, uriLen, false, markup)`; an unknown name becomes tag `238`
+and is atomized from strings. Element identity is therefore a tag id whose
+canonical name comes from the tag tables, which is why SVG elements are
+exposed with camelCase names such as `foreignObject` and `linearGradient`
+(our `is_special` already tested `foreignObject` with that spelling).
+
+Ported:
+
+* The HTML "adjust SVG tag names" table (37 entries) is applied when inserting
+  an SVG element.
+* SVG HTML integration points (`foreignObject`, `desc`, `title`): a start tag
+  there is reprocessed once with the HTML rules (a one-shot flag prevents the
+  foreign dispatch from looping), so `<foreignObject><div>` creates an HTML
+  `div`.
+* Combined with §90, type selectors are case-sensitive for foreign elements,
+  so `linearGradient` matches and `lineargradient` does not.
+
+Tests cover the canonical element name, selector matching, and the integration
+point. SVG element names were previously stored lowercase.

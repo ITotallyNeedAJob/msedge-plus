@@ -83,6 +83,55 @@ constexpr const char16_t* kForeignAttributeNames[][2] = {
     {u"zoomandpan", u"zoomAndPan"},
 };
 
+// HTML "adjust SVG tag names": the HTML parser restores the canonical
+// camelCase spelling of SVG element names.
+constexpr const char16_t* kSvgTagNames[][2] = {
+    {u"altglyph", u"altGlyph"},
+    {u"altglyphdef", u"altGlyphDef"},
+    {u"altglyphitem", u"altGlyphItem"},
+    {u"animatecolor", u"animateColor"},
+    {u"animatemotion", u"animateMotion"},
+    {u"animatetransform", u"animateTransform"},
+    {u"clippath", u"clipPath"},
+    {u"feblend", u"feBlend"},
+    {u"fecolormatrix", u"feColorMatrix"},
+    {u"fecomponenttransfer", u"feComponentTransfer"},
+    {u"fecomposite", u"feComposite"},
+    {u"feconvolvematrix", u"feConvolveMatrix"},
+    {u"fediffuselighting", u"feDiffuseLighting"},
+    {u"fedisplacementmap", u"feDisplacementMap"},
+    {u"fedistantlight", u"feDistantLight"},
+    {u"fedropshadow", u"feDropShadow"},
+    {u"feflood", u"feFlood"},
+    {u"fefunca", u"feFuncA"},
+    {u"fefuncb", u"feFuncB"},
+    {u"fefuncg", u"feFuncG"},
+    {u"fefuncr", u"feFuncR"},
+    {u"fegaussianblur", u"feGaussianBlur"},
+    {u"feimage", u"feImage"},
+    {u"femerge", u"feMerge"},
+    {u"femergenode", u"feMergeNode"},
+    {u"femorphology", u"feMorphology"},
+    {u"feoffset", u"feOffset"},
+    {u"fepointlight", u"fePointLight"},
+    {u"fespecularlighting", u"feSpecularLighting"},
+    {u"fespotlight", u"feSpotLight"},
+    {u"fetile", u"feTile"},
+    {u"feturbulence", u"feTurbulence"},
+    {u"foreignobject", u"foreignObject"},
+    {u"glyphref", u"glyphRef"},
+    {u"lineargradient", u"linearGradient"},
+    {u"radialgradient", u"radialGradient"},
+    {u"textpath", u"textPath"},
+};
+
+u16string adjust_svg_tag_name(const u16string& name) {
+  for (const auto& entry : kSvgTagNames) {
+    if (name == entry[0]) return entry[1];
+  }
+  return name;
+}
+
 // HTML "adjust foreign attributes": the namespaced attributes of SVG and
 // MathML content.
 u16string foreign_attribute_namespace(const u16string& name) {
@@ -229,6 +278,9 @@ struct HtmlParser::Impl {
   Mode original_mode_ = Mode::Initial;
   bool scripting_ = true;
   bool frameset_ok_ = true;
+  // One-shot flag: a token at an SVG HTML integration point is reprocessed
+  // once with the HTML rules instead of the foreign-content rules.
+  bool reprocess_as_html_ = false;
   bool foster_parenting_ = false;
   bool ignore_lf_ = false;
   bool stopped_ = false;
@@ -576,7 +628,9 @@ struct HtmlParser::Impl {
   Node* insert_element_from_token(const HtmlToken& token,
                                   Namespace ns = Namespace::HTML,
                                   bool push_open = true) {
-    auto el = Node::make_element(token.data, ns);
+    u16string tag = token.data;
+    if (ns == Namespace::SVG) tag = adjust_svg_tag_name(tag);
+    auto el = Node::make_element(tag, ns);
     for (const HtmlAttribute& attr : token.attributes) {
       DomAttribute d;
       d.name = (ns == Namespace::HTML) ? attr.name
@@ -1127,8 +1181,17 @@ struct HtmlParser::Impl {
 
     // Foreign content: inherit namespace from the current node.
     Node* cur = current_node();
-    if (cur != nullptr && cur->ns != Namespace::HTML) {
+    if (cur != nullptr && cur->ns != Namespace::HTML &&
+        !reprocess_as_html_) {
       if (token.type == HtmlTokenType::StartTag) {
+        // SVG HTML integration points (foreignObject, desc, title): the
+        // token is reprocessed with the rules of the current insertion mode.
+        if (cur->ns == Namespace::SVG &&
+            (cur->tag_name == u"foreignObject" || cur->tag_name == u"desc" ||
+             cur->tag_name == u"title")) {
+          reprocess_as_html_ = true;
+          return true;
+        }
         Node* el = insert_element_from_token(token, cur->ns);
         (void)el;
         if (token.self_closing) open_elements_.pop_back();
@@ -1146,6 +1209,7 @@ struct HtmlParser::Impl {
         }
       }
     }
+    reprocess_as_html_ = false;
 
     if (token.type == HtmlTokenType::StartTag) {
       const u16string& tag = token.data;
