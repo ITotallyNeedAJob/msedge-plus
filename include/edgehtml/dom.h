@@ -188,6 +188,11 @@ const PropertyDescriptorTable& drag_event_property_table();
 // (CDOMMouseEvent::s_classdesc): exactly the shared 1001..1074 block.
 const PropertyDescriptorTable& mouse_event_property_table();
 
+// The interface descriptors of the DOM keyboard event class
+// (CDOMKeyboardEvent::s_classdesc): the Event/UIEvent block plus
+// 1151..1164 keyboard members.
+const PropertyDescriptorTable& keyboard_event_property_table();
+
 // Models the visible rules of GetPropDescAndDispIDFromNodeNameNS: the name is
 // split at the first ':', a descriptor found for a case-sensitive XHTML element
 // is rejected when the original name contains an ASCII uppercase letter, and

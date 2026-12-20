@@ -4328,3 +4328,26 @@ Ported: `mouse_event_property_table()` in `lib/dom.cpp`.
 
 Tests: table size 42, shared-block DISPIDs equal to the wheel and drag
 tables', and the absence of wheel/drag members (`deltaX`, `dataTransfer`).
+
+## 129. `CDOMKeyboardEvent` interface descriptors
+
+No new DLL claim or IDA session: this mines
+`edgehtml.class_property_table_owner0.txt` (§121, both VTABLEDESC owner
+paths) for the same `edgehtml.dll` (11.00.17763.9623, same SHA-256 as §9).
+
+`CDOMKeyboardEvent::s_classdesc` yields 32 positive entries: the
+`Event` block 1001..1015 (`bubbles`, `target`, `preventDefault`,
+`srcElement`, ...), the `UIEvent` members `view` 1026, `detail` 1027 and
+`initUIEvent` 1028, and the keyboard members `key` 1151, `location` 1152,
+`ctrlKey` 1153, `shiftKey` 1154, `altKey` 1155, `metaKey` 1156,
+`repeat` 1157, `getModifierState` 1158, `initKeyboardEvent` 1159,
+`keyCode` 1160, `charCode` 1161, `which` 1162, `ie9_char` 1163,
+`locale` 1164.
+
+The mouse members (1051..1074) are not part of this class.
+
+Ported: `keyboard_event_property_table()` in `lib/dom.cpp`.
+
+Tests: table size 32, representative DISPIDs from the Event, UIEvent and
+keyboard blocks, absence of the mouse members, and case-insensitive
+`KEYCODE` versus exact-case rejection.

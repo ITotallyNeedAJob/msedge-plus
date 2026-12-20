@@ -5919,6 +5919,24 @@ void test_property_descriptors() {
   CHECK(mouse.find(u"deltaX") == nullptr);
   CHECK(mouse.find(u"dataTransfer") == nullptr);
   CHECK(mouse.find(u"MOUSEMOVE") == nullptr);
+
+  // Real subset for CDOMKeyboardEvent.
+  const PropertyDescriptorTable& keyboard = keyboard_event_property_table();
+  CHECK(keyboard.size() == 32);
+  CHECK(keyboard.find(u"bubbles")->dispid == 1001);
+  CHECK(keyboard.find(u"srcElement")->dispid == 1015);
+  CHECK(keyboard.find(u"view")->dispid == 1026);
+  CHECK(keyboard.find(u"key")->dispid == 1151);
+  CHECK(keyboard.find(u"ctrlKey")->dispid == 1153);
+  CHECK(keyboard.find(u"getModifierState")->dispid == 1158);
+  CHECK(keyboard.find(u"initKeyboardEvent")->dispid == 1159);
+  CHECK(keyboard.find(u"keyCode")->dispid == 1160);
+  CHECK(keyboard.find(u"charCode")->dispid == 1161);
+  CHECK(keyboard.find(u"locale")->dispid == 1164);
+  // Mouse-only members are not part of this class.
+  CHECK(keyboard.find(u"clientX") == nullptr);
+  CHECK(keyboard.find(u"KEYCODE") != nullptr);
+  CHECK(keyboard.find(u"KEYCODE", true) == nullptr);
 }
 
 int main() {
