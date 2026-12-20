@@ -220,6 +220,15 @@ const PropertyDescriptorTable& dom_storage_event_property_table();
 const PropertyDescriptorTable& dom_focus_event_property_table();
 const PropertyDescriptorTable& dom_ms_manipulation_event_property_table();
 
+// CSVGUseElement, CMSPerformanceTiming, CSVGAElement, CAttribute,
+// CSVGClipPathElement and CSVGMarkerElement.
+const PropertyDescriptorTable& svg_use_property_table();
+const PropertyDescriptorTable& ms_performance_timing_property_table();
+const PropertyDescriptorTable& svg_a_property_table();
+const PropertyDescriptorTable& attribute_property_table();
+const PropertyDescriptorTable& svg_clip_path_property_table();
+const PropertyDescriptorTable& svg_marker_property_table();
+
 // The interface descriptors of the window class. CWindow::s_classdesc and
 // COmWindowProxy::s_classdesc resolve the same 58 positive entries.
 const PropertyDescriptorTable& window_property_table();

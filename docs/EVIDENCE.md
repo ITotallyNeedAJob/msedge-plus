@@ -4546,3 +4546,28 @@ Ported: `svg_zoom_event_property_table()`,
 
 Tests: per table, the size, the largest-DISPID member (values generated from
 the extracted data) and `bubbles` = 1001.
+
+## 137. Six more class descriptor tables
+
+No new DLL claim or IDA session: this mines
+`edgehtml.class_property_table_owner0.txt` (§121, both VTABLEDESC owner
+paths) for the same `edgehtml.dll` (11.00.17763.9623, same SHA-256 as §9).
+
+| Class | Entries | First / middle / last member |
+|---|---|---|
+| `CSVGUseElement` | 23 | `nearestViewportElement` 1002, `href` 1026, `animatedInstanceRoot` 1060 |
+| `CMSPerformanceTiming` | 22 | `navigationStart` 1000, `responseStart` 1011, `toString` 1021 |
+| `CSVGAElement` | 22 | `className` 1001, `hasExtension` 1016, `target` 1051 |
+| `CAttribute` | 21 | `nodeName` 1000, `lastChild` 1010, `cloneNode` 1020 |
+| `CSVGClipPathElement` | 21 | `className` 1001, `systemLanguage` 1014, `clipPathUnits` 1050 |
+| `CSVGMarkerElement` | 21 | `className` 1001, `focusable` 1035, `setOrientToAngle` 1064 |
+
+`CAttribute` is the Attr node, so its block is the shared Node interface.
+
+Ported: `svg_use_property_table()`, `ms_performance_timing_property_table()`,
+`svg_a_property_table()`, `attribute_property_table()`,
+`svg_clip_path_property_table()` and `svg_marker_property_table()` in
+`lib/dom.cpp`.
+
+Tests: per table, the size and three members (lowest, middle and highest
+DISPID), all values generated from the extracted data.

@@ -6026,6 +6026,50 @@ void test_property_descriptors() {
     CHECK(e.find(u"bubbles")->dispid == 1001);
   }
 
+  // Real subsets for six more classes.
+  {
+    const PropertyDescriptorTable& e = svg_use_property_table();
+    CHECK(e.size() == 23);
+    CHECK(e.find(u"nearestViewportElement")->dispid == 1002);
+    CHECK(e.find(u"href")->dispid == 1026);
+    CHECK(e.find(u"animatedInstanceRoot")->dispid == 1060);
+  }
+  {
+    const PropertyDescriptorTable& e = ms_performance_timing_property_table();
+    CHECK(e.size() == 22);
+    CHECK(e.find(u"navigationStart")->dispid == 1000);
+    CHECK(e.find(u"responseStart")->dispid == 1011);
+    CHECK(e.find(u"toString")->dispid == 1021);
+  }
+  {
+    const PropertyDescriptorTable& e = svg_a_property_table();
+    CHECK(e.size() == 22);
+    CHECK(e.find(u"className")->dispid == 1001);
+    CHECK(e.find(u"hasExtension")->dispid == 1016);
+    CHECK(e.find(u"target")->dispid == 1051);
+  }
+  {
+    const PropertyDescriptorTable& e = attribute_property_table();
+    CHECK(e.size() == 21);
+    CHECK(e.find(u"nodeName")->dispid == 1000);
+    CHECK(e.find(u"lastChild")->dispid == 1010);
+    CHECK(e.find(u"cloneNode")->dispid == 1020);
+  }
+  {
+    const PropertyDescriptorTable& e = svg_clip_path_property_table();
+    CHECK(e.size() == 21);
+    CHECK(e.find(u"className")->dispid == 1001);
+    CHECK(e.find(u"systemLanguage")->dispid == 1014);
+    CHECK(e.find(u"clipPathUnits")->dispid == 1050);
+  }
+  {
+    const PropertyDescriptorTable& e = svg_marker_property_table();
+    CHECK(e.size() == 21);
+    CHECK(e.find(u"className")->dispid == 1001);
+    CHECK(e.find(u"focusable")->dispid == 1035);
+    CHECK(e.find(u"setOrientToAngle")->dispid == 1064);
+  }
+
   // Real subset for CWindow / COmWindowProxy (identical tables).
   const PropertyDescriptorTable& window = window_property_table();
   CHECK(window.size() == 58);

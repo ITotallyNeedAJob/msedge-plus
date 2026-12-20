@@ -1918,6 +1918,184 @@ const PropertyDescriptorTable& media_video_property_table() {
   return table;
 }
 
+const PropertyDescriptorTable& svg_marker_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"className", 1001, true});
+    t.add(PropertyDescriptor{u"xmllang", 1017, true});
+    t.add(PropertyDescriptor{u"xmlspace", 1018, true});
+    t.add(PropertyDescriptor{u"externalResourcesRequired", 1019, true});
+    t.add(PropertyDescriptor{u"viewBox", 1021, true});
+    t.add(PropertyDescriptor{u"preserveAspectRatio", 1023, true});
+    t.add(PropertyDescriptor{u"base", 1032, true});
+    t.add(PropertyDescriptor{u"xmlbase", 1032, true});
+    t.add(PropertyDescriptor{u"ownerSVGElement", 1033, true});
+    t.add(PropertyDescriptor{u"viewportElement", 1034, true});
+    t.add(PropertyDescriptor{u"focusable", 1035, true});
+    t.add(PropertyDescriptor{u"refX", 1050, true});
+    t.add(PropertyDescriptor{u"refY", 1052, true});
+    t.add(PropertyDescriptor{u"markerUnits", 1054, true});
+    t.add(PropertyDescriptor{u"markerWidth", 1056, true});
+    t.add(PropertyDescriptor{u"markerHeight", 1058, true});
+    t.add(PropertyDescriptor{u"orient", 1060, true});
+    t.add(PropertyDescriptor{u"orientType", 1061, true});
+    t.add(PropertyDescriptor{u"orientAngle", 1062, true});
+    t.add(PropertyDescriptor{u"setOrientToAuto", 1063, true});
+    t.add(PropertyDescriptor{u"setOrientToAngle", 1064, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& svg_clip_path_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"className", 1001, true});
+    t.add(PropertyDescriptor{u"nearestViewportElement", 1002, true});
+    t.add(PropertyDescriptor{u"farthestViewportElement", 1003, true});
+    t.add(PropertyDescriptor{u"getBBox", 1004, true});
+    t.add(PropertyDescriptor{u"getCTM", 1005, true});
+    t.add(PropertyDescriptor{u"getScreenCTM", 1006, true});
+    t.add(PropertyDescriptor{u"getTransformToElement", 1007, true});
+    t.add(PropertyDescriptor{u"transform", 1008, true});
+    t.add(PropertyDescriptor{u"requiredFeatures", 1010, true});
+    t.add(PropertyDescriptor{u"requiredExtensions", 1012, true});
+    t.add(PropertyDescriptor{u"systemLanguage", 1014, true});
+    t.add(PropertyDescriptor{u"hasExtension", 1016, true});
+    t.add(PropertyDescriptor{u"xmllang", 1017, true});
+    t.add(PropertyDescriptor{u"xmlspace", 1018, true});
+    t.add(PropertyDescriptor{u"externalResourcesRequired", 1019, true});
+    t.add(PropertyDescriptor{u"base", 1032, true});
+    t.add(PropertyDescriptor{u"xmlbase", 1032, true});
+    t.add(PropertyDescriptor{u"ownerSVGElement", 1033, true});
+    t.add(PropertyDescriptor{u"viewportElement", 1034, true});
+    t.add(PropertyDescriptor{u"focusable", 1035, true});
+    t.add(PropertyDescriptor{u"clipPathUnits", 1050, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& attribute_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"nodeName", 1000, true});
+    t.add(PropertyDescriptor{u"specified", 1001, true});
+    t.add(PropertyDescriptor{u"nodeValue", 1002, true});
+    t.add(PropertyDescriptor{u"name", 1003, true});
+    t.add(PropertyDescriptor{u"value", 1004, true});
+    t.add(PropertyDescriptor{u"expando", 1005, true});
+    t.add(PropertyDescriptor{u"nodeType", 1006, true});
+    t.add(PropertyDescriptor{u"parentNode", 1007, true});
+    t.add(PropertyDescriptor{u"childNodes", 1008, true});
+    t.add(PropertyDescriptor{u"firstChild", 1009, true});
+    t.add(PropertyDescriptor{u"lastChild", 1010, true});
+    t.add(PropertyDescriptor{u"previousSibling", 1011, true});
+    t.add(PropertyDescriptor{u"nextSibling", 1012, true});
+    t.add(PropertyDescriptor{u"attributes", 1013, true});
+    t.add(PropertyDescriptor{u"ownerDocument", 1014, true});
+    t.add(PropertyDescriptor{u"insertBefore", 1015, true});
+    t.add(PropertyDescriptor{u"replaceChild", 1016, true});
+    t.add(PropertyDescriptor{u"removeChild", 1017, true});
+    t.add(PropertyDescriptor{u"appendChild", 1018, true});
+    t.add(PropertyDescriptor{u"hasChildNodes", 1019, true});
+    t.add(PropertyDescriptor{u"cloneNode", 1020, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& svg_a_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"className", 1001, true});
+    t.add(PropertyDescriptor{u"nearestViewportElement", 1002, true});
+    t.add(PropertyDescriptor{u"farthestViewportElement", 1003, true});
+    t.add(PropertyDescriptor{u"getBBox", 1004, true});
+    t.add(PropertyDescriptor{u"getCTM", 1005, true});
+    t.add(PropertyDescriptor{u"getScreenCTM", 1006, true});
+    t.add(PropertyDescriptor{u"getTransformToElement", 1007, true});
+    t.add(PropertyDescriptor{u"transform", 1008, true});
+    t.add(PropertyDescriptor{u"requiredFeatures", 1010, true});
+    t.add(PropertyDescriptor{u"requiredExtensions", 1012, true});
+    t.add(PropertyDescriptor{u"systemLanguage", 1014, true});
+    t.add(PropertyDescriptor{u"hasExtension", 1016, true});
+    t.add(PropertyDescriptor{u"xmllang", 1017, true});
+    t.add(PropertyDescriptor{u"xmlspace", 1018, true});
+    t.add(PropertyDescriptor{u"externalResourcesRequired", 1019, true});
+    t.add(PropertyDescriptor{u"href", 1026, true});
+    t.add(PropertyDescriptor{u"base", 1032, true});
+    t.add(PropertyDescriptor{u"xmlbase", 1032, true});
+    t.add(PropertyDescriptor{u"ownerSVGElement", 1033, true});
+    t.add(PropertyDescriptor{u"viewportElement", 1034, true});
+    t.add(PropertyDescriptor{u"focusable", 1035, true});
+    t.add(PropertyDescriptor{u"target", 1051, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& ms_performance_timing_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"navigationStart", 1000, true});
+    t.add(PropertyDescriptor{u"unloadEventStart", 1001, true});
+    t.add(PropertyDescriptor{u"unloadEventEnd", 1002, true});
+    t.add(PropertyDescriptor{u"redirectStart", 1003, true});
+    t.add(PropertyDescriptor{u"redirectEnd", 1004, true});
+    t.add(PropertyDescriptor{u"fetchStart", 1005, true});
+    t.add(PropertyDescriptor{u"domainLookupStart", 1006, true});
+    t.add(PropertyDescriptor{u"domainLookupEnd", 1007, true});
+    t.add(PropertyDescriptor{u"connectStart", 1008, true});
+    t.add(PropertyDescriptor{u"connectEnd", 1009, true});
+    t.add(PropertyDescriptor{u"requestStart", 1010, true});
+    t.add(PropertyDescriptor{u"responseStart", 1011, true});
+    t.add(PropertyDescriptor{u"responseEnd", 1012, true});
+    t.add(PropertyDescriptor{u"domLoading", 1013, true});
+    t.add(PropertyDescriptor{u"domInteractive", 1014, true});
+    t.add(PropertyDescriptor{u"domContentLoadedEventStart", 1015, true});
+    t.add(PropertyDescriptor{u"domContentLoadedEventEnd", 1016, true});
+    t.add(PropertyDescriptor{u"domComplete", 1017, true});
+    t.add(PropertyDescriptor{u"loadEventStart", 1018, true});
+    t.add(PropertyDescriptor{u"loadEventEnd", 1019, true});
+    t.add(PropertyDescriptor{u"msFirstPaint", 1020, true});
+    t.add(PropertyDescriptor{u"toString", 1021, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& svg_use_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"nearestViewportElement", 1002, true});
+    t.add(PropertyDescriptor{u"farthestViewportElement", 1003, true});
+    t.add(PropertyDescriptor{u"getBBox", 1004, true});
+    t.add(PropertyDescriptor{u"getCTM", 1005, true});
+    t.add(PropertyDescriptor{u"getScreenCTM", 1006, true});
+    t.add(PropertyDescriptor{u"getTransformToElement", 1007, true});
+    t.add(PropertyDescriptor{u"transform", 1008, true});
+    t.add(PropertyDescriptor{u"requiredFeatures", 1010, true});
+    t.add(PropertyDescriptor{u"requiredExtensions", 1012, true});
+    t.add(PropertyDescriptor{u"systemLanguage", 1014, true});
+    t.add(PropertyDescriptor{u"hasExtension", 1016, true});
+    t.add(PropertyDescriptor{u"href", 1026, true});
+    t.add(PropertyDescriptor{u"base", 1032, true});
+    t.add(PropertyDescriptor{u"xmlbase", 1032, true});
+    t.add(PropertyDescriptor{u"ownerSVGElement", 1033, true});
+    t.add(PropertyDescriptor{u"viewportElement", 1034, true});
+    t.add(PropertyDescriptor{u"focusable", 1035, true});
+    t.add(PropertyDescriptor{u"x", 1051, true});
+    t.add(PropertyDescriptor{u"y", 1053, true});
+    t.add(PropertyDescriptor{u"width", 1055, true});
+    t.add(PropertyDescriptor{u"height", 1057, true});
+    t.add(PropertyDescriptor{u"instanceRoot", 1059, true});
+    t.add(PropertyDescriptor{u"animatedInstanceRoot", 1060, true});
+    return t;
+  }();
+  return table;
+}
+
 const PropertyDescriptorTable& dom_ms_manipulation_event_property_table() {
   static const PropertyDescriptorTable table = [] {
     PropertyDescriptorTable t;
