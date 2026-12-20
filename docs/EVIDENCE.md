@@ -2519,8 +2519,9 @@ Recovered:
 * `DoValidation` asks vtable slot 405 for the applicable-check flags, then:
   value-missing (bit 1) when required and the value is empty; too-short
   (bit `0x200`) via slot 397 when the flags allow it; type-specific errors
-  via slot 401 when `flags & 0x170`; `pattern` via slot 400 when `flags & 2`
-  (error bit 2); custom validity via slot 399 when `flags & 4` (error bit 4).
+  via slot 401 when `flags & 0x170`; type mismatch via slot 400 when
+  `flags & 2` (error bit 2); `pattern` via slot 399 when `flags & 4`
+  (error bit 4). There is no custom-validity call in this function.
 * `IsValidationCandidate` excludes the input types whose `(flags & 0x1F0)`
   is `0x10`, `0x40` or `0x80`. The `_htmlInput` enum has button=1, hidden=4,
   reset=8, so the field is `type << 4` and the excluded set is exactly
@@ -2533,8 +2534,9 @@ Ported: the `pattern` constraint (anchored implicitly, text-like input types
 only, non-empty value, invalid patterns ignored) and candidate-set regression
 tests for submit/image (candidates) versus reset/button/hidden.
 
-Not ported: custom validity (slot 399, a script-facing API), and the exact
-JScript regular-expression dialect (`std::regex` ECMAScript is used instead).
+Not ported: the exact JScript regular-expression dialect (`std::regex`
+ECMAScript is used instead). Custom validity is a separate script-facing
+ValidityState flag, not part of `DoValidation`.
 
 ## 73. `ValidatePatternConstraint` (multiple-value pattern)
 
@@ -2866,3 +2868,36 @@ the element has a form owner (this also covers the `form=` attribute), and
 stays document-wide otherwise, exactly matching the two traversal paths. This
 closes the form-scoping gap noted in §79. Tests cover radios in separate
 forms, a `form=`-associated radio, and an unowned radio.
+
+## 84. Supported validation constraints per input type
+
+Target: `edgehtml.dll` 11.00.17763.9623 (same SHA-256 as §9). Rebuilt database:
+`../source-material/ida/work/edgehtml.i64`. Dump:
+`edgehtml.supported.pseudocode.txt`.
+
+| Function | Address | Result |
+|---|---|---|
+| `CInput::GetSupportedValidationContraints` | `0x18026FB20` | flags consumed by `DoValidation` |
+
+The type field (`(flags & 0x1F0) = type << 4`) selects a bitmask:
+
+| Type field | Input types | Mask | Checks enabled |
+|---|---|---|---|
+| `0x20`, `0x30` | checkbox, file | `1` | required |
+| `0x70` | radio | `1` | required |
+| `0x60`, `0xC0` | password, text | `0x20D` | required, type, pattern, minlength |
+| `0x100`, `0x110` | url, email | `0x20F` | the above plus type-specific |
+| `0xD0`, `0xE0` | tel, search | `0x20D` | required, type, pattern, minlength |
+| `0xF0` | range | `0x71` | required, numeric |
+| `0x120` | number | `0x171` | required, numeric, bad-input |
+| `0x150..0x190` | date-time controls | `0x71` | required, numeric |
+
+Others (hidden, button, reset, submit, image, color) get `0`.
+
+Correction to §72: the resolved vtable table in §49 is authoritative, so slot
+`399` is `ValidatePatternConstraint` (error bit 4) and slot `400` is
+`ValidateTypeConstraint` (error bit 2), with numeric constraints on slot
+`401`. There is no custom-validity call in `DoValidation`.
+
+MSEdge+ already gates `pattern`, `minlength` and numeric checks by the same
+type sets for the ported types; no code change was needed.

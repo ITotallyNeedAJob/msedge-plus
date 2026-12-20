@@ -1655,8 +1655,8 @@ bool matches_pseudo_class_impl(const PseudoClass& p, const Node& el) {
         }
         if (ok && static_cast<int>(value.size()) < min_length) invalid = true;
       }
-      // pattern (CSite::DoValidation 0x180086D18, vtable slot 400 ->
-      // CInput::ValidatePatternConstraint 0x180085E40, error bit 2). For a
+      // pattern (CSite::DoValidation 0x180086D18, vtable slot 399 ->
+      // CInput::ValidatePatternConstraint 0x180085E40, error bit 4). For a
       // control that supports `multiple` with the attribute set, each
       // comma-separated token is whitespace-stripped and checked separately
       // (empty tokens are skipped); otherwise the whole value is checked.
