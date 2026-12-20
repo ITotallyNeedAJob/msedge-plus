@@ -89,6 +89,11 @@ const PropertyDescriptorTable& html_textarea_property_table();
 // type 2000 and the form-override entries 2036..2040.
 const PropertyDescriptorTable& html_button_property_table();
 
+// The HTML-owned OMVersion-1 interface descriptors of the anchor class
+// (CAnchorElement::s_classdesc): the IHTMLAnchorElement block 1003..1029.
+// `href` resolves to DISPID 0 in the table.
+const PropertyDescriptorTable& html_anchor_property_table();
+
 // Models the visible rules of GetPropDescAndDispIDFromNodeNameNS: the name is
 // split at the first ':', a descriptor found for a case-sensitive XHTML element
 // is rejected when the original name contains an ASCII uppercase letter, and

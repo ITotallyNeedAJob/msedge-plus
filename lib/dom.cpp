@@ -1057,6 +1057,27 @@ const PropertyDescriptorTable& html_button_property_table() {
   return table;
 }
 
+const PropertyDescriptorTable& html_anchor_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"href", 0, true});
+    t.add(PropertyDescriptor{u"target", 1003, true});
+    t.add(PropertyDescriptor{u"rel", 1005, true});
+    t.add(PropertyDescriptor{u"rev", 1006, true});
+    t.add(PropertyDescriptor{u"urn", 1007, true});
+    t.add(PropertyDescriptor{u"Methods", 1008, true});
+    t.add(PropertyDescriptor{u"charset", 1023, true});
+    t.add(PropertyDescriptor{u"coords", 1024, true});
+    t.add(PropertyDescriptor{u"hreflang", 1025, true});
+    t.add(PropertyDescriptor{u"shape", 1026, true});
+    t.add(PropertyDescriptor{u"type", 1027, true});
+    t.add(PropertyDescriptor{u"download", 1028, true});
+    t.add(PropertyDescriptor{u"ping", 1029, true});
+    return t;
+  }();
+  return table;
+}
+
 DomPropertyLookup resolve_dom_property(
     u16string_view node_name, bool case_sensitive_attributes,
     bool is_xhtml_element, bool has_namespace_argument,

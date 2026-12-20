@@ -5582,6 +5582,25 @@ void test_property_descriptors() {
   DomPropertyLookup button_type = resolve_dom_property(
       u"type", false, false, false, button, &button_expando);
   CHECK(button_type.descriptor != nullptr && button_type.dispid == 2000);
+
+  // Real subset for CAnchorElement.
+  const PropertyDescriptorTable& anchor = html_anchor_property_table();
+  CHECK(anchor.size() == 13);
+  CHECK(anchor.find(u"href") != nullptr && anchor.find(u"href")->dispid == 0);
+  CHECK(anchor.find(u"target")->dispid == 1003);
+  CHECK(anchor.find(u"rel")->dispid == 1005);
+  CHECK(anchor.find(u"Methods")->dispid == 1008);
+  CHECK(anchor.find(u"charset")->dispid == 1023);
+  CHECK(anchor.find(u"hreflang")->dispid == 1025);
+  CHECK(anchor.find(u"download")->dispid == 1028);
+  CHECK(anchor.find(u"ping")->dispid == 1029);
+  // Property names keep their canonical case; lookup is case-insensitive.
+  CHECK(anchor.find(u"methods") != nullptr);
+  CHECK(anchor.find(u"methods", true) == nullptr);
+  int anchor_expando = 9700;
+  DomPropertyLookup anchor_target = resolve_dom_property(
+      u"target", false, false, false, anchor, &anchor_expando);
+  CHECK(anchor_target.descriptor != nullptr && anchor_target.dispid == 1003);
 }
 
 int main() {

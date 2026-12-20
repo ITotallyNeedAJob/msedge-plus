@@ -3782,3 +3782,42 @@ Tests: table size 246, the earlier plain DISPIDs, and `id` `0x800103EA`,
 Not resolved: the meaning of the `0x8001` group prefix itself (the low 16-bit
 interface index and the temporary-DISPID subset are documented, but the prefix
 flags are not).
+
+## 110. `CAnchorElement` interface descriptors
+
+No new DLL claim or IDA session: this mines
+`edgehtml.class_property_table.txt` (OMVersion 1, §109) for the same
+`edgehtml.dll` (11.00.17763.9623, same SHA-256 as §9).
+
+`CAnchorElement::s_classdesc` resolves 220 names. The 13 whose DISPID is a
+plain interface id are:
+
+| Name | DISPID |
+|---|---|
+| `href` | 0 |
+| `target` | 1003 |
+| `rel` | 1005 |
+| `rev` | 1006 |
+| `urn` | 1007 |
+| `Methods` | 1008 |
+| `charset` | 1023 |
+| `coords` | 1024 |
+| `hreflang` | 1025 |
+| `shape` | 1026 |
+| `type` | 1027 |
+| `download` | 1028 |
+| `ping` | 1029 |
+
+`target`..`ping` is the `IHTMLAnchorElement` interface block 1003..1029.
+`href` resolves to DISPID 0 in the table (kept as extracted; 0 is not a usable
+interface id, so the entry may be a wrapper descriptor).
+
+Ported: `html_anchor_property_table()` in `lib/dom.cpp`.
+
+Tests: table size 13, every extracted DISPID (including `href` = 0),
+case-insensitive `methods` versus exact-case rejection, and integration with
+`resolve_dom_property`.
+
+Limits are those of §106/§109: the other classes and the `0x8001` group prefix
+meaning remain open, and the names are property names rather than attribute
+names.
