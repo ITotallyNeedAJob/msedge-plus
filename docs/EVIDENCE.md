@@ -4296,3 +4296,19 @@ Ported: `wheel_event_property_table()` in `lib/dom.cpp`.
 Tests: table size 47, representative DISPIDs from the shared and
 wheel-specific blocks, case-insensitive `DELTAY` versus exact-case rejection,
 and `resolve_dom_property` integration for `deltaY`.
+
+## 127. `CDOMDragEvent` interface descriptors
+
+No new DLL claim or IDA session: this mines
+`edgehtml.class_property_table_owner0.txt` (§121, both VTABLEDESC owner
+paths) for the same `edgehtml.dll` (11.00.17763.9623, same SHA-256 as §9).
+
+`CDOMDragEvent::s_classdesc` yields 44 positive entries: the same 42-entry
+DOM `Event` + `MouseEvent` block as §126 (1001..1074), plus the drag-specific
+`dataTransfer` 1401 and `initDragEvent` 1402.
+
+Ported: `drag_event_property_table()` in `lib/dom.cpp`.
+
+Tests: table size 44, shared-block DISPIDs equal to the wheel table's,
+the two drag-specific DISPIDs, case-insensitive `DATATRANSFER` versus
+exact-case rejection.

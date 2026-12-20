@@ -5895,6 +5895,20 @@ void test_property_descriptors() {
   DomPropertyLookup wheel_delta = resolve_dom_property(
       u"deltaY", false, false, false, wheel, &wheel_expando);
   CHECK(wheel_delta.descriptor != nullptr && wheel_delta.dispid == 1102);
+
+  // Real subset for CDOMDragEvent: the shared block plus the drag members.
+  const PropertyDescriptorTable& drag = drag_event_property_table();
+  CHECK(drag.size() == 44);
+  CHECK(drag.find(u"target")->dispid == 1006);
+  CHECK(drag.find(u"which")->dispid == 1074);
+  CHECK(drag.find(u"dataTransfer")->dispid == 1401);
+  CHECK(drag.find(u"initDragEvent")->dispid == 1402);
+  // The shared part matches the wheel table exactly.
+  for (const char16_t* name : {u"bubbles", u"preventDefault", u"clientX",
+                               u"relatedTarget", u"which"})
+    CHECK(drag.find(name)->dispid == wheel.find(name)->dispid);
+  CHECK(drag.find(u"DATATRANSFER") != nullptr);
+  CHECK(drag.find(u"DATATRANSFER", true) == nullptr);
 }
 
 int main() {
