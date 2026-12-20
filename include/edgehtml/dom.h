@@ -229,6 +229,18 @@ const PropertyDescriptorTable& attribute_property_table();
 const PropertyDescriptorTable& svg_clip_path_property_table();
 const PropertyDescriptorTable& svg_marker_property_table();
 
+// CSVGDefsElement, CSVGEllipseElement, CSVGForeignObjectElement,
+// CSVGGElement, CSVGSwitchElement, CSVGCircleElement, CSVGFilterElement and
+// CSVGMaskElement.
+const PropertyDescriptorTable& svg_defs_property_table();
+const PropertyDescriptorTable& svg_ellipse_property_table();
+const PropertyDescriptorTable& svg_foreign_object_property_table();
+const PropertyDescriptorTable& svg_g_property_table();
+const PropertyDescriptorTable& svg_switch_property_table();
+const PropertyDescriptorTable& svg_circle_property_table();
+const PropertyDescriptorTable& svg_filter_property_table();
+const PropertyDescriptorTable& svg_mask_property_table();
+
 // The interface descriptors of the window class. CWindow::s_classdesc and
 // COmWindowProxy::s_classdesc resolve the same 58 positive entries.
 const PropertyDescriptorTable& window_property_table();

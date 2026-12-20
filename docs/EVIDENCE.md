@@ -4571,3 +4571,25 @@ Ported: `svg_use_property_table()`, `ms_performance_timing_property_table()`,
 
 Tests: per table, the size and three members (lowest, middle and highest
 DISPID), all values generated from the extracted data.
+
+## 138. Eight more SVG element descriptor tables
+
+No new DLL claim or IDA session: this mines
+`edgehtml.class_property_table_owner0.txt` (§121, both VTABLEDESC owner
+paths) for the same `edgehtml.dll` (11.00.17763.9623, same SHA-256 as §9).
+
+| Class | Entries | First / middle / last member |
+|---|---|---|
+| `CSVGDefsElement` | 20 | `className` 1001, `systemLanguage` 1014, `focusable` 1035 |
+| `CSVGEllipseElement` | 20 | `nearestViewportElement` 1002, `hasExtension` 1016, `ry` 1057 |
+| `CSVGForeignObjectElement` | 20 | `nearestViewportElement` 1002, `hasExtension` 1016, `height` 1053 |
+| `CSVGGElement` | 20 | `className` 1001, `systemLanguage` 1014, `focusable` 1035 |
+| `CSVGSwitchElement` | 20 | `className` 1001, `systemLanguage` 1014, `focusable` 1035 |
+| `CSVGCircleElement` | 19 | `nearestViewportElement` 1002, `systemLanguage` 1014, `r` 1055 |
+| `CSVGFilterElement` | 19 | `className` 1001, `focusable` 1035, `filterResY_Property` 1058 |
+| `CSVGMaskElement` | 19 | `className` 1001, `xmlbase` 1032, `height` 1060 |
+
+Ported: eight `svg_*_property_table()` functions in `lib/dom.cpp`.
+
+Tests: per table, the size and three members (lowest, middle and highest
+DISPID), all values generated from the extracted data.

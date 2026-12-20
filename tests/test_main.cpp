@@ -6070,6 +6070,64 @@ void test_property_descriptors() {
     CHECK(e.find(u"setOrientToAngle")->dispid == 1064);
   }
 
+  // Real subsets for eight SVG element classes.
+  {
+    const PropertyDescriptorTable& e = svg_defs_property_table();
+    CHECK(e.size() == 20);
+    CHECK(e.find(u"className")->dispid == 1001);
+    CHECK(e.find(u"systemLanguage")->dispid == 1014);
+    CHECK(e.find(u"focusable")->dispid == 1035);
+  }
+  {
+    const PropertyDescriptorTable& e = svg_ellipse_property_table();
+    CHECK(e.size() == 20);
+    CHECK(e.find(u"nearestViewportElement")->dispid == 1002);
+    CHECK(e.find(u"hasExtension")->dispid == 1016);
+    CHECK(e.find(u"ry")->dispid == 1057);
+  }
+  {
+    const PropertyDescriptorTable& e = svg_foreign_object_property_table();
+    CHECK(e.size() == 20);
+    CHECK(e.find(u"nearestViewportElement")->dispid == 1002);
+    CHECK(e.find(u"hasExtension")->dispid == 1016);
+    CHECK(e.find(u"height")->dispid == 1053);
+  }
+  {
+    const PropertyDescriptorTable& e = svg_g_property_table();
+    CHECK(e.size() == 20);
+    CHECK(e.find(u"className")->dispid == 1001);
+    CHECK(e.find(u"systemLanguage")->dispid == 1014);
+    CHECK(e.find(u"focusable")->dispid == 1035);
+  }
+  {
+    const PropertyDescriptorTable& e = svg_switch_property_table();
+    CHECK(e.size() == 20);
+    CHECK(e.find(u"className")->dispid == 1001);
+    CHECK(e.find(u"systemLanguage")->dispid == 1014);
+    CHECK(e.find(u"focusable")->dispid == 1035);
+  }
+  {
+    const PropertyDescriptorTable& e = svg_circle_property_table();
+    CHECK(e.size() == 19);
+    CHECK(e.find(u"nearestViewportElement")->dispid == 1002);
+    CHECK(e.find(u"systemLanguage")->dispid == 1014);
+    CHECK(e.find(u"r")->dispid == 1055);
+  }
+  {
+    const PropertyDescriptorTable& e = svg_filter_property_table();
+    CHECK(e.size() == 19);
+    CHECK(e.find(u"className")->dispid == 1001);
+    CHECK(e.find(u"focusable")->dispid == 1035);
+    CHECK(e.find(u"filterResY_Property")->dispid == 1058);
+  }
+  {
+    const PropertyDescriptorTable& e = svg_mask_property_table();
+    CHECK(e.size() == 19);
+    CHECK(e.find(u"className")->dispid == 1001);
+    CHECK(e.find(u"xmlbase")->dispid == 1032);
+    CHECK(e.find(u"height")->dispid == 1060);
+  }
+
   // Real subset for CWindow / COmWindowProxy (identical tables).
   const PropertyDescriptorTable& window = window_property_table();
   CHECK(window.size() == 58);
