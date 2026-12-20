@@ -111,6 +111,14 @@ Uri::Uri(u16string_view text, unsigned int flags) {
   } else {
     parse(text);
   }
+  // CUri::Init (0x180011390): an unknown scheme whose name starts with
+  // "URL" (case-insensitive, at least 3 chars) under flag 0x2000 is also
+  // reported as INET_E_SECURITY_PROBLEM. This is the legacy URL: prefix
+  // handling; the URL type constraint treats the code as valid.
+  if ((flags & 0x2000) != 0 && scheme_.size() >= 3 &&
+      scheme_.compare(0, 3, u"url") == 0) {
+    create_uri_result_ = kInetSecurityProblem;
+  }
 }
 
 void Uri::parse(u16string_view text) {

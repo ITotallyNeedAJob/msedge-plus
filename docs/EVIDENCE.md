@@ -3408,6 +3408,10 @@ Recovered:
   scheme is HTTP or HTTPS (scheme ids 2 and 11), userinfo is present, and the
   `FEATURE_HTTP_USERNAME_PASSWORD_DISABLE` check is not 1. The id-to-scheme
   mapping (2 = http, 11 = https) is inferred from that feature name.
+* It returns the same code for an unknown scheme (id 0) whose text starts with
+  `URL` (first three characters, case-insensitive) when flag `0x2000` is set.
+  The dump builds the scheme text and length into `pszStr1`/`v97` before this
+  comparison.
 * A parse result of `INET_E_INVALID_URL` (`0x800C0002`) is remapped to
   `E_INVALIDARG` (`0x80070057`).
 * `ValidateTypeConstraint` treats `E_INVALIDARG` and `0x800C0002` as invalid
@@ -3421,9 +3425,13 @@ Ported:
 * The URL type constraint implements the three-code mapping instead of
   treating every parse failure as invalid.
 
-Tests: HTTP and HTTPS userinfo report the security problem, FTP userinfo and
-plain URLs report `0`, a rejected URI carries `INET_E_INVALID_URL`, and
-`<input type=url value='http://user:secret@example.com/'>` matches `:valid`.
+* The legacy `URL:` prefix branch: `Uri` reports the security problem for a
+  scheme starting with `url` when flag `0x2000` is set.
 
-Not resolved: the second `0x800C000E` branch (unknown scheme id 0 whose name
-begins with `URL` and flag `0x2000` is set) and the feature's runtime default.
+Tests: HTTP and HTTPS userinfo report the security problem, FTP userinfo and
+plain URLs report `0`, `URL:http://example.com/` reports it only with flag
+`0x2000`, a rejected URI carries `INET_E_INVALID_URL`, and
+`<input type=url value='http://user:secret@example.com/'>` and
+`<input type=url value='URL:http://example.com/'>` match `:valid`.
+
+Still open: the runtime default of the HTTP username/password feature.

@@ -369,6 +369,14 @@ void test_uri() {
   CHECK(userinfo_ftp.create_uri_result() == 0);
   Uri plain(u"https://example.com/");
   CHECK(plain.create_uri_result() == 0);
+  // The legacy URL: prefix under flag 0x2000 is the second security-problem
+  // branch; without the flag it is an ordinary opaque URI.
+  Uri url_prefix(u"URL:http://example.com/", 0x2000);
+  CHECK(url_prefix.create_uri_result() == Uri::kInetSecurityProblem);
+  Uri url_prefix_no_flag(u"URL:http://example.com/");
+  CHECK(url_prefix_no_flag.create_uri_result() == 0);
+  Uri other_opaque(u"foo:bar", 0x2000);
+  CHECK(other_opaque.create_uri_result() == 0);
   // A rejected URI carries INET_E_INVALID_URL (remapped to E_INVALIDARG).
   int rejected_code = 0;
   try {
@@ -2197,7 +2205,8 @@ void test_css_parser() {
       u"<input id=u2 type=url value='abc'>"
       u"<input id=u3 type=url value='about:blank'>"
       u"<input id=u4 type=url value=''>"
-      u"<input id=u5 type=url value='http://user:secret@example.com/'>");
+      u"<input id=u5 type=url value='http://user:secret@example.com/'>"
+      u"<input id=u6 type=url value='URL:http://example.com/'>");
   CHECK(matches(u":valid", url_val->get_element_by_id(u"u1")));
   CHECK(matches(u":invalid", url_val->get_element_by_id(u"u2")));
   CHECK(matches(u":valid", url_val->get_element_by_id(u"u3")));
@@ -2205,6 +2214,8 @@ void test_css_parser() {
   // HTTP(S) userinfo makes CUri::Init return INET_E_SECURITY_PROBLEM, which
   // the constraint treats as valid.
   CHECK(matches(u":valid", url_val->get_element_by_id(u"u5")));
+  // The legacy URL: prefix also yields INET_E_SECURITY_PROBLEM (valid).
+  CHECK(matches(u":valid", url_val->get_element_by_id(u"u6")));
   // Numeric constraints (ValidateNumericConstraints 0x1800D2900).
   auto num_doc = parse_html(
       u"<input id=n1 type=number min=5 value=3>"
