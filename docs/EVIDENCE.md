@@ -5296,3 +5296,28 @@ documented text-like type lists, so `too_short` may be broader than Edge's
 `type == 3` condition in `DoValidation` (§162).
 
 No code changed this turn, so no build ran; `PKGBUILD` stays at 155.
+
+## 166. `CInput::GetAAtype` and the type-name table
+
+One bounded IDA session (`nice -n 15`, saved `edgehtml.i64`) dumped
+`CInput::GetAAtype` (`0x1800842F4`, `work/edgehtml.getaatype.pseudocode.txt`):
+it returns the stored enum from the `type` attribute (DISPID 2000), and
+**defaults to 12 when the attribute is absent** - so 12 is the text/default
+`htmlInput` value.
+
+A zero-IDA scan of `.rdata` found a table of type-name pointers at
+`0x181165980`, with entries `{name, flags, id}`:
+`button` 1, `checkbox` 2, `file` 3, `hidden` 4, `image` 5, `password` 6,
+`radio` 7, `reset` 8, `select-one` 9, `select-multiple` 10, `submit` 11,
+`text` 12, `textarea` 13, `htmlarea` 14, `range` 15, followed by `url`,
+`email`, `number`, `search`, `date`, `month`, `week`, `time`,
+`datetime-local`, `color`.
+
+The ids are sequential, so this is the element tag-name table, not the
+`htmlInput` enum: `text` 12 coincides with `GetAAtype`'s default, but `file`
+would be 3 - and `DoValidation`'s tooShort guard is `type == 3`, which
+would then apply minlength to file inputs only. That is implausible, so the
+alignment is not assumed.
+
+Unresolved: the `htmlInput` enum values. No code changed; `PKGBUILD` stays at
+155.
