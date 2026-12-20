@@ -451,6 +451,22 @@ const PropertyDescriptorTable& font_size_options_property_table();
 const PropertyDescriptorTable& dom_exception_property_table();
 const PropertyDescriptorTable& u_list_element_property_table();
 
+// Remaining path-segment classes, CDOMImplementation, CDOMParser,
+// CDOMXmlSerializer, CDOMChildrenCollection, CStaticNodeList, the three
+// stylesheet arrays and COMRectCollection.
+const PropertyDescriptorTable& svg_path_seg_lineto_vertical_abs_property_table();
+const PropertyDescriptorTable& svg_path_seg_lineto_horizontal_rel_property_table();
+const PropertyDescriptorTable& svg_path_seg_lineto_horizontal_abs_property_table();
+const PropertyDescriptorTable& dom_implementation_property_table();
+const PropertyDescriptorTable& dom_parser_property_table();
+const PropertyDescriptorTable& dom_xml_serializer_property_table();
+const PropertyDescriptorTable& dom_children_collection_property_table();
+const PropertyDescriptorTable& static_node_list_property_table();
+const PropertyDescriptorTable& stylesheet_array_property_table();
+const PropertyDescriptorTable& stylesheet_page_array_property_table();
+const PropertyDescriptorTable& stylesheet_rule_array_property_table();
+const PropertyDescriptorTable& om_rect_collection_property_table();
+
 // The interface descriptors of the window class. CWindow::s_classdesc and
 // COmWindowProxy::s_classdesc resolve the same 58 positive entries.
 const PropertyDescriptorTable& window_property_table();

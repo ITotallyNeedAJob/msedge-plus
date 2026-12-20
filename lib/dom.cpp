@@ -1918,6 +1918,120 @@ const PropertyDescriptorTable& media_video_property_table() {
   return table;
 }
 
+const PropertyDescriptorTable& om_rect_collection_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"length", 1500, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& stylesheet_rule_array_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"length", 1001, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& stylesheet_page_array_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"length", 1001, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& stylesheet_array_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"length", 1001, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& static_node_list_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"length", 1500, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& dom_children_collection_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"length", 1500, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& dom_xml_serializer_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"serializeToString", 1000, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& dom_parser_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"parseFromString", 1000, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& dom_implementation_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"hasFeature", 1000, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& svg_path_seg_lineto_horizontal_abs_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"pathSegType", 1000, true});
+    t.add(PropertyDescriptor{u"pathSegTypeAsLetter", 1001, true});
+    t.add(PropertyDescriptor{u"x", 1020, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& svg_path_seg_lineto_horizontal_rel_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"pathSegType", 1000, true});
+    t.add(PropertyDescriptor{u"pathSegTypeAsLetter", 1001, true});
+    t.add(PropertyDescriptor{u"x", 1020, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& svg_path_seg_lineto_vertical_abs_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"pathSegType", 1000, true});
+    t.add(PropertyDescriptor{u"pathSegTypeAsLetter", 1001, true});
+    t.add(PropertyDescriptor{u"y", 1020, true});
+    return t;
+  }();
+  return table;
+}
+
 const PropertyDescriptorTable& u_list_element_property_table() {
   static const PropertyDescriptorTable table = [] {
     PropertyDescriptorTable t;

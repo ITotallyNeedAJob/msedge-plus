@@ -7151,6 +7151,68 @@ void test_property_descriptors() {
     CHECK(e.find(u"compact")->dispid == 1001);
   }
 
+  // Real subsets for twelve more classes.
+  {
+    const PropertyDescriptorTable& e = svg_path_seg_lineto_vertical_abs_property_table();
+    CHECK(e.size() == 3);
+    CHECK(e.find(u"y")->dispid == 1020);
+  }
+  {
+    const PropertyDescriptorTable& e = svg_path_seg_lineto_horizontal_rel_property_table();
+    CHECK(e.size() == 3);
+    CHECK(e.find(u"x")->dispid == 1020);
+  }
+  {
+    const PropertyDescriptorTable& e = svg_path_seg_lineto_horizontal_abs_property_table();
+    CHECK(e.size() == 3);
+    CHECK(e.find(u"x")->dispid == 1020);
+  }
+  {
+    const PropertyDescriptorTable& e = dom_implementation_property_table();
+    CHECK(e.size() == 1);
+    CHECK(e.find(u"hasFeature")->dispid == 1000);
+  }
+  {
+    const PropertyDescriptorTable& e = dom_parser_property_table();
+    CHECK(e.size() == 1);
+    CHECK(e.find(u"parseFromString")->dispid == 1000);
+  }
+  {
+    const PropertyDescriptorTable& e = dom_xml_serializer_property_table();
+    CHECK(e.size() == 1);
+    CHECK(e.find(u"serializeToString")->dispid == 1000);
+  }
+  {
+    const PropertyDescriptorTable& e = dom_children_collection_property_table();
+    CHECK(e.size() == 1);
+    CHECK(e.find(u"length")->dispid == 1500);
+  }
+  {
+    const PropertyDescriptorTable& e = static_node_list_property_table();
+    CHECK(e.size() == 1);
+    CHECK(e.find(u"length")->dispid == 1500);
+  }
+  {
+    const PropertyDescriptorTable& e = stylesheet_array_property_table();
+    CHECK(e.size() == 1);
+    CHECK(e.find(u"length")->dispid == 1001);
+  }
+  {
+    const PropertyDescriptorTable& e = stylesheet_page_array_property_table();
+    CHECK(e.size() == 1);
+    CHECK(e.find(u"length")->dispid == 1001);
+  }
+  {
+    const PropertyDescriptorTable& e = stylesheet_rule_array_property_table();
+    CHECK(e.size() == 1);
+    CHECK(e.find(u"length")->dispid == 1001);
+  }
+  {
+    const PropertyDescriptorTable& e = om_rect_collection_property_table();
+    CHECK(e.size() == 1);
+    CHECK(e.find(u"length")->dispid == 1500);
+  }
+
   // Real subset for CWindow / COmWindowProxy (identical tables).
   const PropertyDescriptorTable& window = window_property_table();
   CHECK(window.size() == 58);
