@@ -373,6 +373,29 @@ Node* form_owner(const Node& control, const Node& document) {
   return nullptr;
 }
 
+bool form_validation_passes(const Node& document, const Node& form,
+                            const Node* submitter) {
+  // CFormElement::DoSubmit (0x1801AB474):
+  //   a2 == nullptr || GetFormNoValidate(this, a2) ||
+  //   (ValidateSubmittableControls(this, true, &all_valid) == 0 && all_valid)
+  if (submitter == nullptr) return true;
+  if (form.has_attribute(u"novalidate") ||
+      submitter->has_attribute(u"formnovalidate"))
+    return true;
+  // A barred control is valid (CSite::IsValueValid 0x180086B20). The
+  // original validates the form's elements collection and focuses the first
+  // invalid control; focusing is not ported.
+  for (const Node* control : document.get_elements_by_tag_name(u"*")) {
+    if (!control->is_element() || form_owner(*control, document) != &form)
+      continue;
+    if (control->tag_name != u"input" && control->tag_name != u"select" &&
+        control->tag_name != u"textarea")
+      continue;
+    if (!validity_state(*control).is_value_valid()) return false;
+  }
+  return true;
+}
+
 bool is_submit_control(const Node& node) {
   if (!node.is_element() || node.ns != Namespace::HTML || control_disabled(node))
     return false;

@@ -4394,6 +4394,25 @@ void test_form_submission() {
   CHECK(script_submit.valid &&
         script_submit.url == "https://example.test/form?i=new&c=on&s=b&t=next");
 #endif
+  // CFormElement::DoSubmit (0x1801AB474): submit validates the controls
+  // unless novalidate / formnovalidate.
+  auto val_doc = parser.parse(
+      u"<form id=f1><input id=a1 required><input id=a2 value=x></form>"
+      u"<form id=f2 novalidate><input id=b1 required></form>"
+      u"<form id=f3><input id=c1 required><button id=c2 formnovalidate>go</button></form>"
+      u"<form id=f4><input id=d1 required disabled></form>"
+      u"<form id=f5><input id=e1 required value=y></form>");
+  Node* vf1 = val_doc->get_element_by_id(u"f1");
+  Node* vf2 = val_doc->get_element_by_id(u"f2");
+  Node* vf3 = val_doc->get_element_by_id(u"f3");
+  Node* vf4 = val_doc->get_element_by_id(u"f4");
+  Node* vf5 = val_doc->get_element_by_id(u"f5");
+  CHECK(!form_validation_passes(*val_doc, *vf1, val_doc->get_element_by_id(u"a2")));
+  CHECK(form_validation_passes(*val_doc, *vf1, nullptr));
+  CHECK(form_validation_passes(*val_doc, *vf2, val_doc->get_element_by_id(u"b1")));
+  CHECK(form_validation_passes(*val_doc, *vf3, val_doc->get_element_by_id(u"c2")));
+  CHECK(form_validation_passes(*val_doc, *vf4, val_doc->get_element_by_id(u"d1")));
+  CHECK(form_validation_passes(*val_doc, *vf5, val_doc->get_element_by_id(u"e1")));
 }
 
 void test_cookie_session() {

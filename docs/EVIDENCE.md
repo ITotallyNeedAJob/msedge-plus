@@ -5438,3 +5438,40 @@ This is exactly what `css_parser.cpp`'s value computation already does
 (checkbox/radio branch, textarea text, otherwise the `value` attribute), so no
 code changed and no build ran; `PKGBUILD` stays at 158. The dump is kept as
 the evidence for the existing port.
+
+## 171. Validation before form submission
+
+One bounded IDA session (`nice -n 15`, saved `edgehtml.i64`) dumped
+`CFormElement::DoSubmit` (`0x1801AB474`) and `CFormElement::submit`
+(`0x180E78150`): `work/edgehtml.dosubmit.pseudocode.txt`.
+
+The submission guard in `DoSubmit` is:
+
+```c
+if (a2 == nullptr || CFormElement::GetFormNoValidate(this, a2) ||
+    (ValidateSubmittableControls(this, true, &all_valid) == 0 && all_valid)) {
+  ... proceed with the submission ...
+}
+```
+
+So a user-initiated submit (a2 = the submitter) is canceled when a control
+fails validation, unless the form has `novalidate` or the submitter has
+`formnovalidate`.
+
+Ported:
+
+* `form_validation_passes(document, form, submitter)` in `form.h`/`form.cpp`:
+  no submitter is always allowed; `novalidate`/`formnovalidate` bypass;
+  otherwise every `input`/`select`/`textarea` owned by the form is checked
+  with `validity_state(...).is_value_valid()` (a barred control is valid,
+  §167).
+* `browser_tab.cpp` calls it on a clicked submit control and cancels the
+  navigation when it fails.
+
+Tests: a required empty input blocks the submit; `novalidate`,
+`formnovalidate`, a disabled required control and a filled required control
+all pass; a null submitter passes.
+
+Not ported: focusing or reporting the first invalid control, and the rest of
+the `DoSubmit` pipeline (post data, target, CSP checks), which needs further
+sessions.

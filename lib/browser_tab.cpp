@@ -432,6 +432,10 @@ bool BrowserTab::click(float x, float y) {
             image_y = static_cast<int>(std::floor(y - box.y));
           }
         }
+        if (!form_validation_passes(*document_, *form, submit)) {
+          if (dirty) repaint();
+          return true;
+        }
         const auto* before = document_.get();
         const auto submission = build_form_submission(*document_, *form, submit, url_,
                                                       image_x, image_y);

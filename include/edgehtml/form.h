@@ -58,6 +58,12 @@ FormSubmission build_form_submission(const Node& document, const Node& form,
 // isolated helper before any HTTP request is issued. Rejects credentials,
 // non-HTTP(S) targets, cross-origin targets, unsupported methods/content
 // types, malformed URL-encoded bodies and oversize fields.
+// CFormElement::DoSubmit (0x1801AB474) validates the form's controls before
+// submitting, unless the form has novalidate or the submitter has
+// formnovalidate. Returns false when the submission must be canceled.
+bool form_validation_passes(const Node& document, const Node& form,
+                            const Node* submitter);
+
 bool validate_form_submission(const FormSubmission& submission,
                               const std::string& document_url,
                               std::string* error = nullptr);
