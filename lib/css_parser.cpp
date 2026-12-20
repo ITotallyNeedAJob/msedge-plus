@@ -254,7 +254,9 @@ bool parse_attribute_selector(TokenCursor& c, AttributeSelector* out,
   }
   c.skip_ws();
   if (c.at_end() || c.peek().type != CssTokenType::Ident) return false;
-  out->name = ascii_lower(c.peek().string);
+  // Keep the case: attribute names are case-sensitive for non-HTML elements
+  // (IsCaseSensitiveForAttributes) and folded only when matching HTML.
+  out->name = c.peek().string;
   ++c.pos;
   c.skip_ws();
   if (!c.at_end() && c.peek().type == CssTokenType::RBracket) {
@@ -1908,7 +1910,9 @@ bool matches_compound(const CompoundSelector& compound, const Node& element) {
         prefix = local.substr(0, colon);
         local = local.substr(colon + 1);
       }
-      if (!equals_ci(local, attr.name)) continue;
+      const bool case_sensitive = element.ns != Namespace::HTML;
+      if (case_sensitive ? local != attr.name : !equals_ci(local, attr.name))
+        continue;
       if (attr.namespace_kind == 0 && !prefix.empty()) continue;
       if (attr.namespace_kind == 2 && !prefix.empty()) continue;
       if (attr.namespace_kind == 3) {

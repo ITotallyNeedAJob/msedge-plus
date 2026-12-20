@@ -1868,6 +1868,16 @@ void test_css_parser() {
   CHECK(nm->get_attribute_ns(u"", u"href") != nullptr);
   // A prefix without a namespace is rejected.
   CHECK(!nm->set_attribute_ns(u"", u"xlink:href", u"/4"));
+  // Attribute-name case: case-sensitive for SVG (IsCaseSensitiveForAttributes
+  // in CAttributeSelectorPart::Match 0x18033CBF0), folded for HTML.
+  auto svg_case_doc = parse_html(u"<svg viewBox='0 0 1 1'></svg>");
+  Node* svg_case = svg_case_doc->query_selector(u"svg");
+  CHECK(svg_case != nullptr);
+  CHECK(matches(u"svg[viewBox]", svg_case));
+  CHECK(!matches(u"svg[viewbox]", svg_case));
+  SelectorList case_list;
+  CHECK(parse_selector_list(u"[viewBox]", &case_list));
+  CHECK_EQ_U16(case_list.to_string(), u"[viewBox]");
   NamespaceContext xlink_ns;
   xlink_ns.prefixes.emplace_back(u"xlink", u"http://www.w3.org/1999/xlink");
   xlink_ns.prefixes.emplace_back(u"xml", u"http://www.w3.org/XML/1998/namespace");

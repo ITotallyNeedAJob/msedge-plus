@@ -2998,3 +2998,33 @@ empty-namespace attributes and prefix rejection.
 
 Not ported: mutation observers and `DOMAttrModified` dispatch, and the
 `PROPERTYDESC`/DISPID mapping.
+
+## 88. Attribute-selector namespace and case matching
+
+Target: `edgehtml.dll` 11.00.17763.9623 (same SHA-256 as §9). Rebuilt database:
+`../source-material/ida/work/edgehtml.i64`. Dump:
+`edgehtml.attrmatch.pseudocode.txt`.
+
+| Function | Address | Reconstruction |
+|---|---|---|
+| `CAttributeSelectorPart::Match` | `0x18033CBF0` | attribute matching in `lib/css_parser.cpp` |
+
+Recovered:
+
+* A candidate attribute matches when the part's "any namespace" flag
+  (`+28` bit 3, set by `*|attr`) is set, or the selector's namespace atom
+  equals the attribute's namespace atom, or the selector's namespace atom is
+  negative (no prefix written) and the attribute has namespace atom 0.
+  So `[attr]` matches attributes without a namespace, `[|attr]` likewise,
+  and `[*|attr]` matches any namespace.
+* The local name comparison is case-sensitive unless
+  `IsCaseSensitiveForAttributes(element)` is false (HTML elements), where the
+  lowercase atoms are compared.
+* The value comparison uses `MatchValueCI` or `MatchValueCS` depending on
+  `CHTML5AttributeSelectorCI::ShouldMatchCI(element, attribute)`.
+
+Ported: attribute selector names are no longer lowercased while parsing, and
+matching now compares them case-sensitively for non-HTML elements and
+case-insensitively for HTML ones. Tests cover `[viewBox]` matching an SVG
+`viewBox` attribute, `[viewbox]` not matching, and the existing HTML
+`[DATA]` case. The namespace rules matched the existing implementation.
