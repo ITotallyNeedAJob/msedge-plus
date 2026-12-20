@@ -2367,6 +2367,30 @@ void test_css_parser() {
   CHECK(!reason(u"z1").is_value_valid());
   // Bit 0x8 (tooLong) has no producer in the recovered validation path.
   CHECK(!reason(u"z10").too_long);
+  // The htmlInput enum (s_propdescCInputtype's table at 0x181165980) and the
+  // CInput::GetSupportedValidationContraints (0x18026FB20) masks.
+  CHECK(input_type_id(u"text") == kInputTypeText);
+  CHECK(input_type_id(u"TEXT") == kInputTypeText);
+  CHECK(input_type_id(u"datetime-local") == kInputTypeDatetimeLocal);
+  CHECK(input_type_id(u"color") == kInputTypeColor);
+  CHECK(input_type_id(u"tel") == kInputTypeTel);
+  CHECK(input_type_id(u"") == 0);
+  CHECK(input_type_id(u"bogus") == 0);
+  CHECK(supported_validation_constraints(kInputTypeText) == 0x20D);
+  CHECK(supported_validation_constraints(kInputTypePassword) == 0x20D);
+  CHECK(supported_validation_constraints(kInputTypeUrl) == 0x20F);
+  CHECK(supported_validation_constraints(kInputTypeEmail) == 0x20F);
+  CHECK(supported_validation_constraints(kInputTypeNumber) == 0x171);
+  CHECK(supported_validation_constraints(kInputTypeRange) == 0x71);
+  CHECK(supported_validation_constraints(kInputTypeCheckbox) == 0x1);
+  CHECK(supported_validation_constraints(kInputTypeFile) == 0x1);
+  CHECK(supported_validation_constraints(kInputTypeRadio) == 0x1);
+  CHECK(supported_validation_constraints(kInputTypeHidden) == 0);
+  CHECK(supported_validation_constraints(kInputTypeButton) == 0);
+  CHECK(supported_validation_constraints(kInputTypeDate) == 0x20D);
+  for (const char16_t* t : {u"text", u"search", u"url", u"tel", u"email", u"password"})
+    CHECK((supported_validation_constraints(input_type_id(t)) & 0x4) != 0);
+  CHECK((supported_validation_constraints(kInputTypeNumber) & 0x4) == 0);
   // CSite::ValidateMaxLength (0x1808C65B0) truth table: error for a
   // negative length or one below a present companion limit.
   CHECK(max_length_attribute_error(-1, 5));

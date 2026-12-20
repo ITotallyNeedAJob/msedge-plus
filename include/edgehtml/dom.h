@@ -33,6 +33,43 @@ struct DomAttribute {
 class Node;
 
 // ---- Constraint validation ----
+// The htmlInput enum from s_propdescCInputtype (0x181190AA0): the enum table
+// at +0x48 (0x181165980) maps names to ids, and +0x18 holds the default 12
+// (text). GetAAtype (0x1800842F4) returns 12 when the type attribute is absent.
+constexpr int kInputTypeButton = 1;
+constexpr int kInputTypeCheckbox = 2;
+constexpr int kInputTypeFile = 3;
+constexpr int kInputTypeHidden = 4;
+constexpr int kInputTypeImage = 5;
+constexpr int kInputTypePassword = 6;
+constexpr int kInputTypeRadio = 7;
+constexpr int kInputTypeReset = 8;
+constexpr int kInputTypeSelectOne = 9;
+constexpr int kInputTypeSelectMultiple = 10;
+constexpr int kInputTypeSubmit = 11;
+constexpr int kInputTypeText = 12;
+constexpr int kInputTypeTextarea = 13;
+constexpr int kInputTypeHtmlarea = 14;
+constexpr int kInputTypeRange = 15;
+constexpr int kInputTypeUrl = 16;
+constexpr int kInputTypeEmail = 17;
+constexpr int kInputTypeNumber = 18;
+constexpr int kInputTypeTel = 19;
+constexpr int kInputTypeSearch = 20;
+constexpr int kInputTypeDate = 21;
+constexpr int kInputTypeMonth = 22;
+constexpr int kInputTypeWeek = 23;
+constexpr int kInputTypeTime = 24;
+constexpr int kInputTypeDatetimeLocal = 25;
+constexpr int kInputTypeColor = 26;
+
+// The enum id for a type name (0 when unknown); the attribute default is text.
+int input_type_id(u16string_view type);
+// CInput::GetSupportedValidationContraints (0x18026FB20): the capability
+// mask for an enum id. Bits used by DoValidation: 0x1 required, 0x2 type
+// constraint, 0x4 pattern, 0x200 too-short, 0x71 numeric constraint set.
+int supported_validation_constraints(int type_id);
+
 // Validity error bits as CSite::DoValidation (0x180086D18) accumulates them;
 // the fast-DOM getters test the same bits (validity.tooLong -> 0x8,
 // tooShort -> 0x200; §162/§163/§164).

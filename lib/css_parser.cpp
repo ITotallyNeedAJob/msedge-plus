@@ -1691,10 +1691,11 @@ ValidityState compute_validity_state(const Node& el) {
   // the HTML spec anchors the pattern implicitly and an invalid pattern
   // is ignored.
   const u16string* pattern_attr = el.get_attribute(u"pattern");
+  // The type gate is the capability mask bit 0x4 (GetSupportedValidation
+  // Contraints 0x18026FB20); an absent type is the default text enum 12.
+  const int type_id = type.empty() ? kInputTypeText : input_type_id(type);
   if (state.valid() && is_input && pattern_attr != nullptr && !value.empty() &&
-      (type.empty() || type == u"text" || type == u"search" ||
-       type == u"url" || type == u"tel" || type == u"email" ||
-       type == u"password")) {
+      (supported_validation_constraints(type_id) & 0x4) != 0) {
     auto pattern_matches = [&](const u16string& text) {
       try {
         const std::regex re(

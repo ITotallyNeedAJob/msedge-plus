@@ -578,6 +578,67 @@ void Node::set_custom_validity(u16string_view message) {
   custom_validity_message_.assign(message.begin(), message.end());
 }
 
+namespace {
+struct InputTypeName {
+  const char16_t* name;
+  int id;
+};
+// The enum table of s_propdescCInputtype (0x181165980), in id order.
+constexpr InputTypeName kInputTypeNames[] = {
+    {u"button", kInputTypeButton}, {u"checkbox", kInputTypeCheckbox},
+    {u"file", kInputTypeFile}, {u"hidden", kInputTypeHidden},
+    {u"image", kInputTypeImage}, {u"password", kInputTypePassword},
+    {u"radio", kInputTypeRadio}, {u"reset", kInputTypeReset},
+    {u"select-one", kInputTypeSelectOne},
+    {u"select-multiple", kInputTypeSelectMultiple},
+    {u"submit", kInputTypeSubmit}, {u"text", kInputTypeText},
+    {u"textarea", kInputTypeTextarea}, {u"htmlarea", kInputTypeHtmlarea},
+    {u"range", kInputTypeRange}, {u"url", kInputTypeUrl},
+    {u"email", kInputTypeEmail}, {u"number", kInputTypeNumber},
+    {u"tel", kInputTypeTel}, {u"search", kInputTypeSearch},
+    {u"date", kInputTypeDate}, {u"month", kInputTypeMonth},
+    {u"week", kInputTypeWeek}, {u"time", kInputTypeTime},
+    {u"datetime-local", kInputTypeDatetimeLocal},
+    {u"color", kInputTypeColor},
+};
+}  // namespace
+
+int input_type_id(u16string_view type) {
+  for (const InputTypeName& entry : kInputTypeNames)
+    if (equals_case_insensitive(type, entry.name)) return entry.id;
+  return 0;
+}
+
+int supported_validation_constraints(int type_id) {
+  // CInput::GetSupportedValidationContraints (0x18026FB20), switch on
+  // (type << 4) & 0x1F0.
+  switch (type_id) {
+    case kInputTypeCheckbox:
+    case kInputTypeFile:
+    case kInputTypeRadio:
+      return 0x1;
+    case kInputTypePassword:
+    case kInputTypeTel:
+    case kInputTypeText:
+    case kInputTypeSearch:
+    case kInputTypeDate:
+    case kInputTypeMonth:
+    case kInputTypeWeek:
+    case kInputTypeTime:
+    case kInputTypeDatetimeLocal:
+      return 0x20D;
+    case kInputTypeUrl:
+    case kInputTypeEmail:
+      return 0x20F;
+    case kInputTypeNumber:
+      return 0x171;
+    case kInputTypeRange:
+      return 0x71;
+    default:
+      return 0;
+  }
+}
+
 int ValidityState::error_bits() const {
   int bits = 0;
   if (value_missing) bits |= kValidityValueMissing;

@@ -5352,3 +5352,46 @@ invalid required control is not valid, and the page-script fixture checks
 
 Ported: `is_value_valid` in `dom.h`, `isValueValid` in `page_script.cpp`,
 the binding in `page_bindings.inc`.
+
+## 168. The `htmlInput` enum and the validation capability mask
+
+No new IDA session this turn: the enum anchor was found in the DLL directly
+and verified against §166's `GetAAtype` dump.
+
+`s_propdescCInputtype` (`0x181190AA0`) has `PROPERTYDESC::HandleEnumProperty`
+at `+0`, the default value `12` at `+0x18`, DISPID 2000, and at `+0x48` the
+enum table at `0x181165980`. Its entries are `{name, flags, id}`:
+
+`button` 1, `checkbox` 2, `file` 3, `hidden` 4, `image` 5, `password` 6,
+`radio` 7, `reset` 8, `select-one` 9, `select-multiple` 10, `submit` 11,
+`text` 12, `textarea` 13, `htmlarea` 14, `range` 15, `url` 16, `email` 17,
+`number` 18, `tel` 19, `search` 20, `date` 21, `month` 22, `week` 23,
+`time` 24, `datetime-local` 25, `color` 26 (`_Last` = 26).
+
+`text` = 12 matches `GetAAtype`'s default (§166), which anchors the table to
+the `htmlInput` enum rather than to the tag table (the tag table is a
+different run with its own ids).
+
+Ported: the `kInputType*` constants, `input_type_id` and
+`supported_validation_constraints` in `dom.h`/`dom.cpp`, from
+`CInput::GetSupportedValidationContraints` (`0x18026FB20`):
+
+| Type ids | Mask |
+|---|---|
+| checkbox, file, radio (2, 3, 7) | `0x1` |
+| password, tel, text, search, date, month, week, time, datetime-local (6, 12, 19, 20, 21..25) | `0x20D` |
+| url, email (16, 17) | `0x20F` |
+| number (18) | `0x171` |
+| range (15) | `0x71` |
+| hidden, button and the rest | `0` |
+
+The pattern gate in `css_parser.cpp` now uses mask bit `0x4` instead of a
+hand-written type list (an absent type is the default text id 12), which is
+the same set but expressed as the DLL does it.
+
+Tests: every name-to-id pair used, case-insensitive lookup, unknown names 0,
+the mask for each class of type, and the pattern-gate bit.
+
+Open: the `tooShort` gate (`0x200`) is set for the `0x20D` and `0x20F` groups,
+which includes the date/time types that the port's minlength list omits;
+aligning it is a separate change.
