@@ -436,6 +436,21 @@ const PropertyDescriptorTable& svg_animated_string_property_table();
 const PropertyDescriptorTable& svg_animated_rect_property_table();
 const PropertyDescriptorTable& svg_animated_preserve_aspect_ratio_property_table();
 
+// The CSVGAnimated* value classes, CProgressElement, CFontSizeOptions,
+// CDOMException and CUListElement.
+const PropertyDescriptorTable& svg_animated_number_list_property_table();
+const PropertyDescriptorTable& svg_animated_number_property_table();
+const PropertyDescriptorTable& svg_animated_length_list_property_table();
+const PropertyDescriptorTable& svg_animated_length_property_table();
+const PropertyDescriptorTable& svg_animated_integer_property_table();
+const PropertyDescriptorTable& svg_animated_enumeration_property_table();
+const PropertyDescriptorTable& svg_animated_boolean_property_table();
+const PropertyDescriptorTable& svg_animated_angle_property_table();
+const PropertyDescriptorTable& progress_element_property_table();
+const PropertyDescriptorTable& font_size_options_property_table();
+const PropertyDescriptorTable& dom_exception_property_table();
+const PropertyDescriptorTable& u_list_element_property_table();
+
 // The interface descriptors of the window class. CWindow::s_classdesc and
 // COmWindowProxy::s_classdesc resolve the same 58 positive entries.
 const PropertyDescriptorTable& window_property_table();

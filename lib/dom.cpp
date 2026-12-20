@@ -1918,6 +1918,125 @@ const PropertyDescriptorTable& media_video_property_table() {
   return table;
 }
 
+const PropertyDescriptorTable& u_list_element_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"compact", 1001, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& dom_exception_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"code", 1000, true});
+    t.add(PropertyDescriptor{u"message", 1001, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& font_size_options_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"length", 1502, true});
+    t.add(PropertyDescriptor{u"forFont", 1503, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& progress_element_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"max", 1000, true});
+    t.add(PropertyDescriptor{u"position", 1001, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& svg_animated_angle_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"baseVal", 1000, true});
+    t.add(PropertyDescriptor{u"animVal", 1001, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& svg_animated_boolean_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"baseVal", 1000, true});
+    t.add(PropertyDescriptor{u"animVal", 1001, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& svg_animated_enumeration_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"baseVal", 1000, true});
+    t.add(PropertyDescriptor{u"animVal", 1001, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& svg_animated_integer_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"baseVal", 1000, true});
+    t.add(PropertyDescriptor{u"animVal", 1001, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& svg_animated_length_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"baseVal", 1000, true});
+    t.add(PropertyDescriptor{u"animVal", 1001, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& svg_animated_length_list_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"baseVal", 1000, true});
+    t.add(PropertyDescriptor{u"animVal", 1001, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& svg_animated_number_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"baseVal", 1000, true});
+    t.add(PropertyDescriptor{u"animVal", 1001, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& svg_animated_number_list_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"baseVal", 1000, true});
+    t.add(PropertyDescriptor{u"animVal", 1001, true});
+    return t;
+  }();
+  return table;
+}
+
 const PropertyDescriptorTable& svg_animated_preserve_aspect_ratio_property_table() {
   static const PropertyDescriptorTable table = [] {
     PropertyDescriptorTable t;
