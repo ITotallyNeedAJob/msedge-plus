@@ -334,6 +334,31 @@ void test_uri() {
   CHECK_EQ_U16(m.first_value_by_name(u"url"), u"https://example.com");
   CHECK_EQ_U16(m.first_value_by_name(u"launchContext1"), u"abc");
 
+  // CreateUri preprocesses HTML URIs (PreProcessHTMLURI, 0x1800327B8):
+  // leading/trailing controls and spaces are trimmed and tab/LF/CR removed.
+  Uri ws(u"  \thttp://example.com/a b\r\n  ");
+  CHECK_EQ_U16(ws.scheme(), u"http");
+  CHECK_EQ_U16(ws.host(), u"example.com");
+  CHECK_EQ_U16(ws.path(), u"/a b");
+  // Bit 0x1000 disables the preprocessing.
+  bool raw_threw = false;
+  try {
+    Uri raw(u" http://example.com ", 0x1000);
+  } catch (const Uri::UriFormatError&) {
+    raw_threw = true;
+  }
+  CHECK(raw_threw);
+  // Mutually exclusive flag groups are rejected (CreateUriPriv).
+  bool flags_threw = false;
+  try {
+    Uri bad(u"http://example.com", 0x110);
+  } catch (const Uri::UriFormatError&) {
+    flags_threw = true;
+  }
+  CHECK(flags_threw);
+  Uri valid_flags(u"http://example.com", 0x3002B80);
+  CHECK_EQ_U16(valid_flags.host(), u"example.com");
+
   Uri o(u"microsoft-edge:about:flags?correlationId=abc");
   CHECK_EQ_U16(o.path(), u"about:flags");
   CHECK_EQ_U16(o.first_value_by_name(u"correlationId"), u"abc");

@@ -31,7 +31,10 @@ namespace edgehtml {
 class Uri {
  public:
   // Throws UriFormatError for inputs that WinRT's Uri constructor rejects.
-  explicit Uri(u16string_view text);
+  // flags are the urlmon CreateUri flags: bit 0x1000 disables the HTML URI
+  // preprocessing, and mutually exclusive flag groups are rejected like
+  // CreateUriPriv does.
+  explicit Uri(u16string_view text, unsigned int flags = 0);
 
   const u16string& scheme() const { return scheme_; }
   const u16string& host() const { return host_; }

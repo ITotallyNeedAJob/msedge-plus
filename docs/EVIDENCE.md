@@ -2610,7 +2610,8 @@ requires a scheme), so `http://example.com/` and `about:blank` are valid while
 `abc` is invalid; empty values are skipped. Tests cover all four cases.
 
 Not ported: urlmon's exact `CreateUri` acceptance rules and its per-HRESULT
-error mapping.
+error mapping; §99 ports the forwarding chain, flag validation and HTML URI
+preprocessing.
 
 ## 76. Duplicate `html`/`body` start tags and nested `button`
 
@@ -3349,3 +3350,43 @@ JS listeners, because the binding layer has no native-to-JS callback channel.
 Tests cover capture/target/bubble order, attrChange and prev/new values,
 namespaced name and URI, listener removal, `stopPropagation()` at the target,
 a non-bubbling event, and the `preventDefault()` return value.
+
+## 99. CreateUri forwarding, flag validation and HTML URI preprocessing
+
+Target: `urlmon.dll` / `iertutil.dll` from the same system image. Saved
+databases: `../source-material/ida/work/urlmon.i64`,
+`../source-material/ida/work/iertutil.i64`. Dumps:
+`urlmon.createuri2.pseudocode.txt`, `iertutil.createuri.pseudocode.txt`,
+`iertutil.preprocesshtmluri.pseudocode.txt`.
+
+| Function | Address | Reconstruction |
+|---|---|---|
+| `urlmon!CreateUri` (export 165) | `0x18006AD40` | jump thunk through IAT `0x180132a78` |
+| `iertutil!CreateUri` (export 116) | `0x180012020` | implementation entry |
+| `iertutil!CreateUriPriv` | `0x180012060` | flag validation / preprocessing gate |
+| `PreProcessHTMLURI` | `0x1800327B8` | `preprocess_html_uri` in `lib/uri.cpp` |
+
+Recovered:
+
+* `urlmon!CreateUri` is only a forwarder: it jumps through the IAT to
+  `iertutil!CreateUri` (`CreateUriPriv` in turn).
+* `CreateUriPriv` rejects mutually exclusive flag groups with
+  `E_INVALIDARG`: both bits of `0x110`, `0xC0`, `0x600`, `0x1800` or `0x6000`,
+  or any bit in `0xFC0000`. Missing group bits receive defaults
+  (`0x100`, `0x40`, `0x200`, `0x800`, `0x4000`).
+* When bit `0x1000` is clear, a URI with leading/trailing code units `<= 0x20`
+  or an embedded tab/LF/CR is copied and passed through `PreProcessHTMLURI`:
+  trim leading and trailing `<= 0x20`, drop tab (9), LF (10) and CR (13), then
+  parse the cleaned string.
+* `CInput::ValidateTypeConstraint` (`0x1802E08A0`) treats `E_INVALIDARG`
+  (`0x80070057`) and `0x800C0002` as invalid and `0x800C000E` as valid for the
+  URL type; other failures propagate.
+
+Ported: `Uri(text, flags = 0)` validates the flag groups and applies
+`preprocess_html_uri` when bit `0x1000` is clear. Tests cover trimming and
+tab/CR/LF removal, the `0x1000` opt-out, a rejected flag group, and the URL
+validation flag set `0x3002B80`.
+
+Not ported: which inputs make `CreateUri` return `0x800C000E` (the
+validation code accepts that code, but the producing branch inside
+`CUri::Init` is not resolved), and the rest of `CUri::Init`.

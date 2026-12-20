@@ -73,7 +73,45 @@ u16string www_form_decode(u16string_view input) {
   return utf8_to_utf16(bytes);
 }
 
-Uri::Uri(u16string_view text) { parse(text); }
+namespace {
+
+// CreateUriPriv (iertutil 0x180012060) rejects these mutually exclusive flag
+// groups with E_INVALIDARG before parsing.
+bool create_uri_flags_valid(unsigned int flags) {
+  return (flags & 0x110) != 0x110 && (flags & 0xC0) != 0xC0 &&
+         (flags & 0x600) != 0x600 && (flags & 0x1800) != 0x1800 &&
+         (flags & 0x6000) != 0x6000 && (flags & 0xFC0000) == 0;
+}
+
+// PreProcessHTMLURI (iertutil 0x1800327B8): skip leading and trailing code
+// units <= 0x20, then drop tab (9), LF (10) and CR (13).
+u16string preprocess_html_uri(u16string_view text) {
+  std::size_t start = 0;
+  std::size_t end = text.size();
+  while (start < end && static_cast<unsigned int>(text[start]) <= 0x20) ++start;
+  while (end > start && static_cast<unsigned int>(text[end - 1]) <= 0x20) --end;
+  u16string out;
+  out.reserve(end - start);
+  for (std::size_t i = start; i < end; ++i) {
+    const char16_t c = text[i];
+    if (c == u'\t' || c == u'\n' || c == u'\r') continue;
+    out.push_back(c);
+  }
+  return out;
+}
+
+}  // namespace
+
+Uri::Uri(u16string_view text, unsigned int flags) {
+  if (!create_uri_flags_valid(flags))
+    throw UriFormatError("invalid CreateUri flags");
+  if ((flags & 0x1000) == 0) {
+    const u16string cleaned = preprocess_html_uri(text);
+    parse(cleaned);
+  } else {
+    parse(text);
+  }
+}
 
 void Uri::parse(u16string_view text) {
   if (text.empty()) throw UriFormatError("empty URI");
