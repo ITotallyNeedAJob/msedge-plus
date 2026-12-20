@@ -3961,3 +3961,41 @@ real interface DISPID 1005 (§110's caveat).
 
 Limits are those of §106/§109: entries whose names don't resolve are absent,
 and the names are property names rather than attribute names.
+
+## 115. `CFormElement` interface descriptors
+
+No new DLL claim or IDA session: this mines
+`edgehtml.class_property_table.txt` (OMVersion 1) for the same `edgehtml.dll`
+(11.00.17763.9623, same SHA-256 as §9).
+
+`CFormElement::s_classdesc` resolves 213 names; 6 carry plain interface
+DISPIDs:
+
+| DISPID | Name |
+|---|---|
+| 1001 | `action` |
+| 1003 | `encType` |
+| 1004 | `method` |
+| 1006 | `target` |
+| 1011 | `accept-charset` |
+| 1015 | `novalidate` |
+
+Ported: `html_form_property_table()` in `lib/dom.cpp`.
+
+Tests: table size, every DISPID, case-insensitive `enctype` versus exact-case
+rejection, and `resolve_dom_property` integration for `method`.
+
+Limits are those of §106/§109: entries whose names don't resolve are absent,
+and the names are property names rather than attribute names.
+
+## 116. `COptionElement` interface descriptors
+
+Same dump and target as §115.
+
+`COptionElement::s_classdesc` resolves 209 names; 3 carry plain interface
+DISPIDs: `selected` 1001, `value` 1002, `label` 1007.
+
+Ported: `html_option_property_table()` in `lib/dom.cpp`.
+
+Tests: table size, every DISPID, case-insensitive `SELECTED` versus exact-case
+rejection. Limits as above.

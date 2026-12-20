@@ -5689,6 +5689,31 @@ void test_property_descriptors() {
   CHECK(link_href.descriptor != nullptr && link_href.dispid == 1005);
   // Unlike the anchor class, the link class's href has a real interface DISPID.
   CHECK(anchor.find(u"href")->dispid == 0);
+
+  // Real subset for CFormElement.
+  const PropertyDescriptorTable& form = html_form_property_table();
+  CHECK(form.size() == 6);
+  CHECK(form.find(u"action")->dispid == 1001);
+  CHECK(form.find(u"encType")->dispid == 1003);
+  CHECK(form.find(u"method")->dispid == 1004);
+  CHECK(form.find(u"target")->dispid == 1006);
+  CHECK(form.find(u"accept-charset")->dispid == 1011);
+  CHECK(form.find(u"novalidate")->dispid == 1015);
+  CHECK(form.find(u"enctype") != nullptr);
+  CHECK(form.find(u"enctype", true) == nullptr);
+  int form_expando = 9900;
+  DomPropertyLookup form_method = resolve_dom_property(
+      u"method", false, false, false, form, &form_expando);
+  CHECK(form_method.descriptor != nullptr && form_method.dispid == 1004);
+
+  // Real subset for COptionElement.
+  const PropertyDescriptorTable& option = html_option_property_table();
+  CHECK(option.size() == 3);
+  CHECK(option.find(u"selected")->dispid == 1001);
+  CHECK(option.find(u"value")->dispid == 1002);
+  CHECK(option.find(u"label")->dispid == 1007);
+  CHECK(option.find(u"SELECTED") != nullptr);
+  CHECK(option.find(u"SELECTED", true) == nullptr);
 }
 
 int main() {

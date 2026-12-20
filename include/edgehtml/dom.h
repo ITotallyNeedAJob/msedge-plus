@@ -127,6 +127,14 @@ const PropertyDescriptorTable& html_image_property_table();
 // (CLinkElement::s_classdesc): the IHTMLLinkElement block (1005..1022).
 const PropertyDescriptorTable& html_link_property_table();
 
+// The HTML-owned OMVersion-1 interface descriptors of the form class
+// (CFormElement::s_classdesc): the IHTMLFormElement block.
+const PropertyDescriptorTable& html_form_property_table();
+
+// The HTML-owned OMVersion-1 interface descriptors of the option class
+// (COptionElement::s_classdesc): selected, value and label.
+const PropertyDescriptorTable& html_option_property_table();
+
 // Models the visible rules of GetPropDescAndDispIDFromNodeNameNS: the name is
 // split at the first ':', a descriptor found for a case-sensitive XHTML element
 // is rejected when the original name contains an ASCII uppercase letter, and

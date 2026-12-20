@@ -1143,6 +1143,31 @@ const PropertyDescriptorTable& html_link_property_table() {
   return table;
 }
 
+const PropertyDescriptorTable& html_form_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"action", 1001, true});
+    t.add(PropertyDescriptor{u"encType", 1003, true});
+    t.add(PropertyDescriptor{u"method", 1004, true});
+    t.add(PropertyDescriptor{u"target", 1006, true});
+    t.add(PropertyDescriptor{u"accept-charset", 1011, true});
+    t.add(PropertyDescriptor{u"novalidate", 1015, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& html_option_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"selected", 1001, true});
+    t.add(PropertyDescriptor{u"value", 1002, true});
+    t.add(PropertyDescriptor{u"label", 1007, true});
+    return t;
+  }();
+  return table;
+}
+
 DomPropertyLookup resolve_dom_property(
     u16string_view node_name, bool case_sensitive_attributes,
     bool is_xhtml_element, bool has_namespace_argument,
