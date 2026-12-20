@@ -157,6 +157,10 @@ const PropertyDescriptorTable& html5_attribute_selector_property_table();
 // (VTABLEDESC::SlowGetPropDesc 0x18034A740, owner enum 0).
 const PropertyDescriptorTable& html_select_property_table();
 
+// The interface descriptors of the document class (CDocument::s_classdesc):
+// the 87 positive IHTMLDocument members, 1001..1141.
+const PropertyDescriptorTable& html_document_property_table();
+
 // Models the visible rules of GetPropDescAndDispIDFromNodeNameNS: the name is
 // split at the first ':', a descriptor found for a case-sensitive XHTML element
 // is rejected when the original name contains an ASCII uppercase letter, and

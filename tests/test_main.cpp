@@ -5798,6 +5798,26 @@ void test_property_descriptors() {
   DomPropertyLookup select_index = resolve_dom_property(
       u"selectedIndex", false, false, false, select, &select_expando);
   CHECK(select_index.descriptor != nullptr && select_index.dispid == 1010);
+
+  // Real subset for CDocument.
+  const PropertyDescriptorTable& document = html_document_property_table();
+  CHECK(document.size() == 87);
+  CHECK(document.find(u"Script")->dispid == 1001);
+  CHECK(document.find(u"all")->dispid == 1003);
+  CHECK(document.find(u"body")->dispid == 1004);
+  CHECK(document.find(u"title")->dispid == 1012);
+  CHECK(document.find(u"URL")->dispid == 1025);
+  CHECK(document.find(u"cookie")->dispid == 1030);
+  CHECK(document.find(u"write")->dispid == 1054);
+  CHECK(document.find(u"getElementById")->dispid == 1088);
+  CHECK(document.find(u"documentElement")->dispid == 1075);
+  CHECK(document.find(u"documentMode")->dispid == 1104);
+  CHECK(document.find(u"GETELEMENTBYID") != nullptr);
+  CHECK(document.find(u"GETELEMENTBYID", true) == nullptr);
+  int document_expando = 9997;
+  DomPropertyLookup document_cookie = resolve_dom_property(
+      u"cookie", false, false, false, document, &document_expando);
+  CHECK(document_cookie.descriptor != nullptr && document_cookie.dispid == 1030);
 }
 
 int main() {

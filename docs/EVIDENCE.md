@@ -4151,3 +4151,29 @@ different descriptor sharing the name.
 Tests: updated table sizes (251, 11, 8, 23, 30, 12, 18, 7, 12, 28, 12) and new
 spot checks for owner-0-only entries in the anchor, image, form, table and
 select tables.
+
+## 122. `CDocument` interface descriptors
+
+No new DLL claim or IDA session: this mines
+`edgehtml.class_property_table_owner0.txt` (§121, both VTABLEDESC owner
+paths) for the same `edgehtml.dll` (11.00.17763.9623, same SHA-256 as §9).
+
+`CDocument::s_classdesc` yields 87 positive interface DISPIDs, 1001..1141 -
+the classic `IHTMLDocument2` surface: `Script` 1001, `all` 1003, `body` 1004,
+`activeElement` 1005, `anchors` 1007, `links` 1009, `forms` 1010,
+`images` 1011, `title` 1012, `designMode` 1014, `selection` 1017,
+`readyState` 1018, `frames` 1019, `URL` 1025, `location` 1026,
+`referrer` 1027, `domain` 1029, `cookie` 1030, `charset` 1032,
+`parentWindow` 1034, `write` 1054, `writeln` 1055, `open` 1056,
+`execCommand` 1065, `createElement` 1067, `createTextNode` 1074,
+`documentElement` 1075, `getElementsByName` 1086,
+`getElementsByTagName` 1087, `getElementById` 1088, `focus` 1089,
+`createEventObject` 1094, `URLUnencoded` 1097, `doctype` 1098,
+`createAttribute` 1100, `createComment` 1101, `compatMode` 1102,
+`documentMode` 1104 and `msCapsLockWarningOff` 1141.
+
+Ported: `html_document_property_table()` in `lib/dom.cpp`.
+
+Tests: table size 87, representative DISPIDs from the start, middle and end,
+case-insensitive `GETELEMENTBYID` versus exact-case rejection, and
+`resolve_dom_property` integration for `cookie`.
