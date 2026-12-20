@@ -5069,8 +5069,13 @@ paths) for the same `edgehtml.dll` (11.00.17763.9623, same SHA-256 as §9).
 | `CLIElement` | `value` 1001 | | `CDListElement` | `compact` 1001 |
 | `CHtmlElement` | `version` 1001 | | | |
 
-With this batch every `s_classdesc` symbol in the saved names list has a
-corresponding `PropertyDescriptorTable`.
+Correction to the scope of this batch: variant classdescs are separate symbols
+and are not all covered yet. `s_classdescText@CInput` and
+`s_classdescTagButton@CButton` are shipped, but the other input variants
+(`s_classdescBtn`, `Checkbox`, `File`, `Hidden`, `Image`, `Password`, `Range`,
+`Reset`, `Submit`; 38 positive entries each) and the other button variants
+(`s_classdescButtonSubmit`, `s_classdescButtonReset`; 8 each) are still
+unshipped - 11 classdescs.
 
 Also checked this turn (no DLL claim changes): `edgehtml.dll`'s resource
 section has no `STRINGTABLE` (6) or `MESSAGETABLE` (11) resources - its types
