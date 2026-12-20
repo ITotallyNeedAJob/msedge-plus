@@ -69,6 +69,9 @@ struct ValidityState {
              too_short || range_underflow || range_overflow ||
              step_mismatch || bad_input || custom_error);
   }
+  // CSite::IsValueValid (0x180086B20): a barred control is valid; otherwise
+  // the error WORD decides.
+  bool is_value_valid() const { return barred || valid(); }
   // The EdgeHTML error WORD for the same state.
   int error_bits() const;
 };

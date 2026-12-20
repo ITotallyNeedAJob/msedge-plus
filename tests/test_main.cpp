@@ -2360,6 +2360,11 @@ void test_css_parser() {
   CHECK(reason(u"z9").error_bits() == kValidityTypeMismatch);
   CHECK(reason(u"z10").error_bits() == 0);
   CHECK(reason(u"z11").error_bits() == 0);
+  // CSite::IsValueValid (0x180086B20): barred controls are valid, even though
+  // :valid/:invalid match neither of them.
+  CHECK(reason(u"z10").is_value_valid());
+  CHECK(reason(u"z11").is_value_valid());
+  CHECK(!reason(u"z1").is_value_valid());
   // Bit 0x8 (tooLong) has no producer in the recovered validation path.
   CHECK(!reason(u"z10").too_long);
   // CSite::ValidateMaxLength (0x1808C65B0) truth table: error for a
@@ -4995,7 +5000,8 @@ void test_page_scripts() {
       <p id="result">initial</p><p id="timer">waiting</p>
       <input id="validity" value="x"><p id="vresult">-</p><p id="v2">-</p>
       <input id="evt" value="a"><p id="evtresult">-</p><p id="native">-</p>
-      <input id="vshort" minlength="5" value="ab"><input id="vmiss" required><p id="vbits">-</p>
+      <input id="vshort" minlength="5" value="ab"><input id="vmiss" required>
+      <input id="vbarred" required disabled><p id="vbits">-</p>
       <button id="replaced" onclick="this.textContent = 'Changed';">Change</button>
       <a id="stay" href="https://example.test/should-not-load">Stay</a>
       <script>
@@ -5024,7 +5030,8 @@ void test_page_scripts() {
       const vs = document.getElementById('vshort'), vm = document.getElementById('vmiss');
       document.getElementById('vbits').textContent =
         vs.validity.tooShort + '|' + vs.validity.tooLong + '|' +
-        vm.validity.valueMissing + '|' + vs.validity.valid;
+        vm.validity.valueMissing + '|' + vs.validity.valid + '|' +
+        document.getElementById('vbarred').validity.valid;
       const evtField = document.getElementById('evt');
       const evtLog = [];
       evtField.addEventListener('DOMAttrModified', e => {
@@ -5053,7 +5060,7 @@ void test_page_scripts() {
   CHECK(read(u"result") == u"ready");
   CHECK_EQ_U16(read(u"vresult"), u"true|false|bad value");
   CHECK_EQ_U16(read(u"v2"), u"false|true|");
-  CHECK_EQ_U16(read(u"vbits"), u"true|false|true|false");
+  CHECK_EQ_U16(read(u"vbits"), u"true|false|true|false|true");
   CHECK_EQ_U16(read(u"evtresult"),
                u"value:1:a>b,value:3:b>,q:2:>1,q:3:1>");
   CHECK(tab.frame().layout_root && click_text(tab, *tab.frame().layout_root, u"Clickme"));

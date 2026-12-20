@@ -357,6 +357,7 @@ struct PageScript::Impl {
       return handle(n.is_element() ? form_owner(n, document) : nullptr);
     if (op == "customError") return n.custom_error() ? "1" : "0";
     if (op == "validityBits") return std::to_string(validity_state(n).error_bits());
+    if (op == "isValueValid") return validity_state(n).is_value_valid() ? "1" : "0";
     // A barred control is valid: :invalid is false for non-candidates.
     if (op == "validityValid") return n.matches(u":invalid") ? "0" : "1";
     if (op == "validationMessage")

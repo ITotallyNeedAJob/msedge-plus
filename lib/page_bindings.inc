@@ -82,7 +82,7 @@ R"JS(
           get customError() { return (bits() & 128) !== 0; },
           get badInput() { return (bits() & 256) !== 0; },
           get tooShort() { return (bits() & 512) !== 0; },
-          get valid() { return native('validityValid', String(id)) === '1'; }
+          get valid() { return native('isValueValid', String(id)) === '1'; }
         };
       },
       get validationMessage() { return native('validationMessage', String(id)); },

@@ -5321,3 +5321,34 @@ alignment is not assumed.
 
 Unresolved: the `htmlInput` enum values. No code changed; `PKGBUILD` stays at
 155.
+
+## 167. `validity.valid` follows `CSite::IsValueValid`
+
+No new DLL claim or IDA session: this uses §162's dump of
+`CSite::IsValueValid` (`0x180086B20`):
+
+```c
+if (slot404(this) != 0 || a2 == 0) {          // candidate, or forced check
+  CSite::GetValidationResult(this, &word, true);
+  if (word != 0) return false;
+}
+return true;
+```
+
+A barred control (not a validation candidate) skips the check and is
+therefore valid - unlike `:valid`/`:invalid`, which `MatchValidOrInvalidSelector`
+(`0x1808C6090`) returns false for on both sides of a barred control.
+
+Previously the page binding computed `validity.valid` from `:invalid`, so a
+disabled required input reported `valid: false`. Now:
+
+* `ValidityState::is_value_valid()` (`barred || valid()`) in `dom.h`;
+* the `isValueValid` host operation in `page_script.cpp`;
+* `validity.valid` in `page_bindings.inc` uses it.
+
+Tests: a barred control is valid while `:valid` still does not match it, an
+invalid required control is not valid, and the page-script fixture checks
+`validity.valid` for a disabled required input (`true`).
+
+Ported: `is_value_valid` in `dom.h`, `isValueValid` in `page_script.cpp`,
+the binding in `page_bindings.inc`.
