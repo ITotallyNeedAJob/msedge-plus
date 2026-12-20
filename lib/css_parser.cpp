@@ -402,6 +402,9 @@ bool parse_pseudo(TokenCursor& c, CompoundSelector* out,
   }
   if (t.type == CssTokenType::Function) {
     u16string name = ascii_lower(t.string);
+    // HandlePseudoSelector (0x18034E2F0) accepts -ms-lang as an alias of
+    // :lang().
+    if (name == u"-ms-lang") name = u"lang";
     if (is_unrecognized_by_edgehtml(name)) return false;
     std::vector<CssToken> args;
     if (!collect_function_args(c, &args)) return false;

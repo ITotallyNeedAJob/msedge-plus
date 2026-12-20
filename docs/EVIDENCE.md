@@ -1490,7 +1490,7 @@ Target: `edgehtml.dll` 11.00.17763.9623 (same SHA-256 as §9). Reused database:
 | Function | Address | Observation |
 |---|---|---|
 | `CssSelectorParser::HandleAttributeSelector` | `0x180437890` | after the attribute name and operator, the value token must be a string (`23`) or identifier (`1`); after the value only whitespace may precede `]`. There is no `i`/`s` case flag. Namespace prefixes go through `GetNamespaceAndLocalName` / `LookupNamespaceAtomAndURI`. `[id=value]` is folded into the selector id via `SetIdOnSelector`. |
-| `CssSelectorParser::HandlePseudoSelector` | `0x18034E2F0` | dumped for reference; not yet compared in detail. |
+| `CssSelectorParser::HandlePseudoSelector` | `0x18034E2F0` | compared in §65 (`:not()` grammar) and §93 (`-ms-lang` alias). |
 | `CssSelectorParser::HandleNthPseudoSelector` | `0x180469468` | accumulates only number, identifier (only directly after a number), `+`/`-`, dimension and whitespace tokens, then calls `CNthSelectorPart::LoadParam` on the text; `of S` cannot be expressed. |
 | `CssSelectorParser::HandleLangPseudoSelector` | `0x1804F39E8` | dumped for reference; not yet compared in detail. |
 | `CssSelectorParser::HandleSimpleSelectorSequenceAfterPseudoElement` | `0x1804E05B0` | dumped for reference; not yet compared in detail. |
@@ -3126,3 +3126,22 @@ extending the SVG integration points of §91.
 The integration-point test is now one helper covering SVG and MathML.
 Tests check an HTML `div` inside `mtext`, `mglyph` staying MathML, and
 `annotation-xml` with `text/html` versus `application/xml`.
+
+## 93. `-ms-lang` pseudo-class alias
+
+Target: `edgehtml.dll` 11.00.17763.9623 (same SHA-256 as §9). Rebuilt database:
+`../source-material/ida/work/edgehtml.i64`. Dump:
+`edgehtml.css-selectors.pseudocode.txt`.
+
+| Function | Address | Reconstruction |
+|---|---|---|
+| `CssSelectorParser::HandlePseudoSelector` | `0x18034E2F0` | `parse_pseudo` in `lib/css_parser.cpp` |
+
+Recovered: for a function token the identifier is compared against
+`-ms-lang` first, then `lang`, `not` and (when the legacy XPath flag is set)
+`-xpath-any`. `-ms-lang(...)` therefore builds the same language selector as
+`lang(...)`.
+
+Ported: `-ms-lang` is normalized to `lang` while parsing, so it shares the
+matching, the comma-list grammar and the duplicate-`:lang()` rejection. Tests
+cover matching and non-matching language values.

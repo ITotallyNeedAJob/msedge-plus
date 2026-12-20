@@ -1932,6 +1932,8 @@ void test_css_parser() {
   // Without a context the prefix is still compared literally.
   CHECK(matches(u"a[xlink|href]", fa));
   CHECK(matches(u"a:lang(en)", link_p));
+  CHECK(matches(u"a:-ms-lang(en)", link_p));
+  CHECK(!matches(u"a:-ms-lang(fr)", link_p));
   CHECK(!matches(u"a:lang(fr)", link_p));
   // EdgeHTML keeps a comma-separated :lang() range list, and rejects a
   // duplicate :lang() in one compound selector (HandleLangPseudoSelector).
