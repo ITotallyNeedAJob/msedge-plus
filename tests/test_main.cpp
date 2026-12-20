@@ -6708,6 +6708,64 @@ void test_property_descriptors() {
     CHECK(e.find(u"chOff")->dispid == 1003);
   }
 
+  // Real subsets for eight more classes.
+  {
+    const PropertyDescriptorTable& e = base_element_property_table();
+    CHECK(e.size() == 2);
+    CHECK(e.find(u"href")->dispid == 1003);
+    CHECK(e.find(u"target")->dispid == 1004);
+    CHECK(e.find(u"target")->dispid == 1004);
+  }
+  {
+    const PropertyDescriptorTable& e = generic_element_property_table();
+    CHECK(e.size() == 2);
+    CHECK(e.find(u"recordset")->dispid == 1001);
+    CHECK(e.find(u"namedRecordset")->dispid == 1002);
+    CHECK(e.find(u"namedRecordset")->dispid == 1002);
+  }
+  {
+    const PropertyDescriptorTable& e = block_element_property_table();
+    CHECK(e.size() == 2);
+    CHECK(e.find(u"cite")->dispid == 1001);
+    CHECK(e.find(u"width")->dispid == 1002);
+    CHECK(e.find(u"width")->dispid == 1002);
+  }
+  {
+    const PropertyDescriptorTable& e = header_element_property_table();
+    CHECK(e.size() == 2);
+    CHECK(e.find(u"cite")->dispid == 1001);
+    CHECK(e.find(u"width")->dispid == 1002);
+    CHECK(e.find(u"width")->dispid == 1002);
+  }
+  {
+    const PropertyDescriptorTable& e = o_list_element_property_table();
+    CHECK(e.size() == 2);
+    CHECK(e.find(u"compact")->dispid == 1001);
+    CHECK(e.find(u"start")->dispid == 1003);
+    CHECK(e.find(u"start")->dispid == 1003);
+  }
+  {
+    const PropertyDescriptorTable& e = para_element_property_table();
+    CHECK(e.size() == 2);
+    CHECK(e.find(u"cite")->dispid == 1001);
+    CHECK(e.find(u"width")->dispid == 1002);
+    CHECK(e.find(u"width")->dispid == 1002);
+  }
+  {
+    const PropertyDescriptorTable& e = phrase_element_property_table();
+    CHECK(e.size() == 2);
+    CHECK(e.find(u"cite")->dispid == 1001);
+    CHECK(e.find(u"dateTime")->dispid == 1002);
+    CHECK(e.find(u"dateTime")->dispid == 1002);
+  }
+  {
+    const PropertyDescriptorTable& e = processing_instruction_property_table();
+    CHECK(e.size() == 2);
+    CHECK(e.find(u"target")->dispid == 1000);
+    CHECK(e.find(u"data")->dispid == 1001);
+    CHECK(e.find(u"data")->dispid == 1001);
+  }
+
   // Real subset for CWindow / COmWindowProxy (identical tables).
   const PropertyDescriptorTable& window = window_property_table();
   CHECK(window.size() == 58);

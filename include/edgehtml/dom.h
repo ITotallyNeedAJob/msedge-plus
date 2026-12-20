@@ -356,6 +356,17 @@ const PropertyDescriptorTable& ms_performance_navigation_property_table();
 const PropertyDescriptorTable& label_element_property_table();
 const PropertyDescriptorTable& table_col_property_table();
 
+// CBaseElement, CGenericElement, CBlockElement, CHeaderElement, COListElement,
+// CParaElement, CPhraseElement and CProcessingInstruction.
+const PropertyDescriptorTable& base_element_property_table();
+const PropertyDescriptorTable& generic_element_property_table();
+const PropertyDescriptorTable& block_element_property_table();
+const PropertyDescriptorTable& header_element_property_table();
+const PropertyDescriptorTable& o_list_element_property_table();
+const PropertyDescriptorTable& para_element_property_table();
+const PropertyDescriptorTable& phrase_element_property_table();
+const PropertyDescriptorTable& processing_instruction_property_table();
+
 // The interface descriptors of the window class. CWindow::s_classdesc and
 // COmWindowProxy::s_classdesc resolve the same 58 positive entries.
 const PropertyDescriptorTable& window_property_table();

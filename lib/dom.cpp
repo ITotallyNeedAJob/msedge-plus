@@ -1918,6 +1918,86 @@ const PropertyDescriptorTable& media_video_property_table() {
   return table;
 }
 
+const PropertyDescriptorTable& processing_instruction_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"target", 1000, true});
+    t.add(PropertyDescriptor{u"data", 1001, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& phrase_element_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"cite", 1001, true});
+    t.add(PropertyDescriptor{u"dateTime", 1002, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& para_element_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"cite", 1001, true});
+    t.add(PropertyDescriptor{u"width", 1002, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& o_list_element_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"compact", 1001, true});
+    t.add(PropertyDescriptor{u"start", 1003, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& header_element_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"cite", 1001, true});
+    t.add(PropertyDescriptor{u"width", 1002, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& block_element_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"cite", 1001, true});
+    t.add(PropertyDescriptor{u"width", 1002, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& generic_element_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"recordset", 1001, true});
+    t.add(PropertyDescriptor{u"namedRecordset", 1002, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& base_element_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"href", 1003, true});
+    t.add(PropertyDescriptor{u"target", 1004, true});
+    return t;
+  }();
+  return table;
+}
+
 const PropertyDescriptorTable& table_col_property_table() {
   static const PropertyDescriptorTable table = [] {
     PropertyDescriptorTable t;
