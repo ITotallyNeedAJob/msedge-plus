@@ -174,6 +174,16 @@ bool parse_length_at(const SigTokens& toks, std::size_t& i, Length* out,
   return false;
 }
 
+// AreCloseF (0x1803B3010): equal within 1% relative, with an absolute
+// 1e-4 floor for values near zero.
+bool are_close_f(float a, float b) {
+  const float aa = std::fabs(a);
+  const float bb = std::fabs(b);
+  if (aa < 0.0001f && bb < 0.0001f) return true;
+  const float magnitude = std::max(aa, bb);
+  return magnitude * 0.01f > std::fabs(a - b);
+}
+
 // calc() expression evaluator. Recovered precedence from
 // CssCalcExpressionHelpers::HandleOp (0x180420524): '(' = 1, '+' = 2, '-' = 3,
 // '*' = 4, '/' = 5, 'mod' = 6, left-associative, popped while the stack top is
@@ -251,21 +261,15 @@ bool parse_calc_at(const SigTokens& toks, std::size_t& i, Length* out) {
       op = 2;
     }
     if (op == 2) {  // +
-      Term r;
-      if (a.parts.empty()) {
-        r = b;
-        r.percent += a.percent;
-      } else if (b.parts.empty()) {
-        r = a;
-        r.percent += b.percent;
-      } else {
-        if (a.is_number() != b.is_number()) return false;
-        r = a;
-        for (const auto& part : b.parts) {
-          if (!add_part(&r, part.first, part.second)) return false;
-        }
-        r.percent += b.percent;
+      // SimplifyBinaryOp requires both operands to agree on number-ness. A
+      // percentage-only group is not a number (its CTypedValue type is 9), so
+      // "100% + 2" is invalid while "100% + 2px" merges.
+      if (a.is_number() != b.is_number()) return false;
+      Term r = a;
+      for (const auto& part : b.parts) {
+        if (!add_part(&r, part.first, part.second)) return false;
       }
+      r.percent += b.percent;
       normalize(&r);
       values.push_back(r);
       return true;
@@ -292,35 +296,19 @@ bool parse_calc_at(const SigTokens& toks, std::size_t& i, Length* out) {
       // must be a number group, its float sum must be nonzero (AreCloseF
       // against 0), and ApplyScalarToCalcStackGroup (0x18041F804) applies the
       // scalar to every entry of the left group, percentages included.
-      Term r;
-      const bool numeric_right =
-          b.is_number() && b.percent == 0.0f &&
-          std::fabs(b.parts[0].second) > 1e-6f;  // AreCloseF tolerance unknown
-      if (numeric_right) {
-        r = a;
-        for (auto& part : r.parts) {
-          part.second = op == 5 ? part.second / b.parts[0].second
-                                : std::fmod(part.second, b.parts[0].second);
-        }
-        r.percent = op == 5 ? r.percent / b.parts[0].second
-                            : std::fmod(r.percent, b.parts[0].second);
-      } else if (a.parts.size() == 1 && b.parts.size() == 1 &&
-                 a.parts[0].first == b.parts[0].first && a.percent == 0.0f &&
-                 b.percent == 0.0f && b.parts[0].second != 0.0f) {
-        // Same-unit fallback: IsCalcStackGroupANumber's element types
-        // (12/13) are not resolved, so this case is kept rather than
-        // dropping behaviour the earlier grammar dump exercised.
-        if (op == 5) {
-          r.parts.emplace_back(Length::Unit::Number,
-                               a.parts[0].second / b.parts[0].second);
-        } else {
-          r.parts.emplace_back(
-              a.parts[0].first,
-              std::fmod(a.parts[0].second, b.parts[0].second));
-        }
-      } else {
-        return false;
+      // The CTypedValue type table (qword_1812B1B60) shows px is type 8 and
+      // percent is type 9, while IsCalcStackGroupANumber accepts only types
+      // 12/13, so a dimension group is never a number operand.
+      if (!b.is_number() || b.percent != 0.0f) return false;
+      const float divisor = b.parts[0].second;
+      if (are_close_f(divisor, 0.0f)) return false;
+      Term r = a;
+      for (auto& part : r.parts) {
+        part.second = op == 5 ? part.second / divisor
+                              : std::fmod(part.second, divisor);
       }
+      r.percent = op == 5 ? r.percent / divisor
+                          : std::fmod(r.percent, divisor);
       normalize(&r);
       values.push_back(r);
       return true;

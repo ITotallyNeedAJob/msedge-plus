@@ -3473,8 +3473,8 @@ Tests: `calc(10px + 2em mod 3)` is `42px` (`mod` binds tighter than `+`),
 `calc(10px / 4)` is `2.5px`, and a zero `mod` divisor or a group/group
 division is not a valid length.
 
-Not resolved: which units the `CTypedValue` types 12/13 cover, so the
-same-unit `/` and `mod` fallbacks are kept rather than dropped.
+The `CTypedValue` types 12/13 and the `AreCloseF` tolerance are resolved in
+§103; the same-unit `/` and `mod` fallbacks were then removed.
 
 ## 102. Legacy `:-xpath-any()` selector
 
@@ -3508,3 +3508,42 @@ Tests: rejection by default, acceptance with the flag, matching against
 `div` and `.x`, an empty list matching nothing, a combinator rejected, and a
 trailing comma accepted. The flag's setter in the DLL is not identified, so
 callers opt in explicitly.
+
+## 103. `CTypedValue` type table and `AreCloseF`
+
+Target: `edgehtml.dll` 11.00.17763.9623 (same SHA-256 as §9). Rebuilt database:
+`../source-material/ida/work/edgehtml.i64`. Dumps:
+`edgehtml.typedvalue.pseudocode.txt`; the type table is
+`edgehtml.typedvalue_types.txt`, read by `dump_typedvalue_table.py` from
+`0x1812B1B60`.
+
+| Function | Address | Reconstruction |
+|---|---|---|
+| `AreCloseF` | `0x1803B3010` | `are_close_f` in `lib/style.cpp` |
+| `CTypedValue::GetFloatValueInternal` | `0x1803DBBB0` | type/scale model |
+| `CTypedValue::SetFloatValueHelper` | `0x18052E450` | type/scale model |
+| `CTypedValue::GetValueHelper` | `0x180508F80` | type/scale model |
+| `CTypedValue::IsEqualHelper` | `0x1804FB4B0` | type equality |
+
+Recovered:
+
+* `CTypedValue` is `{int value; byte type; byte is_float}`. When `is_float` is
+  not set, `GetFloatValueInternal` divides the integer by a per-type scale from
+  the table at `0x1812B1B60`.
+* The table names its entries: `pt`, `pc`, `in`, `cm`, `mm`, `em`, `ex`, `zzz`,
+  `px`, `%`, `*`, `float`, then viewport/font/angle/time units. `px` is type 8
+  and `%` is type 9. The entries accepted by `IsCalcStackGroupANumber`, types
+  12 and 13, are unnamed dimensionless entries (scales 10000 and 1), so a
+  dimension or percentage group is never a number operand.
+* `AreCloseF(a, b)` is true when both absolute values are below `1e-4`, and
+  otherwise when `|a - b| < 1%` of `max(|a|, |b|)`.
+
+Ported:
+
+* `are_close_f` is now exact and used for the `calc()` divisor check.
+* `/` and `mod` no longer accept a dimension right operand (the same-unit
+  fallbacks are removed).
+* `+`/`-` no longer merge a number with a percentage-only group.
+
+Tests: `10px mod 4px` and `100% + 2` are invalid, `10px / 0.00005` is invalid
+while `10px / 0.001` is 10000px, and `100% / 4` is 25%.

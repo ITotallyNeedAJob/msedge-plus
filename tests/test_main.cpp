@@ -2940,6 +2940,10 @@ void test_style_cascade() {
       u"#k20 { width: calc(10px / 4); }"
       u"#k21 { width: calc(10px / 2px); }"
       u"#k22 { width: calc(10px mod 0); }"
+      u"#k23 { width: calc(100% + 2); }"
+      u"#k24 { width: calc(10px / 0.00005); }"
+      u"#k25 { width: calc(100% / 4); }"
+      u"#k26 { width: calc(10px / 0.001); }"
       u"</style></head><body>"
       u"<div id=k1></div><div id=k2></div><div id=k3></div><div id=k4></div>"
       u"<div id=k5></div><div id=k6></div><div id=k7></div><div id=k8></div>"
@@ -2947,7 +2951,8 @@ void test_style_cascade() {
       u"<div id=k12></div><div id=k13></div><div id=k14></div>"
       u"<div id=k15></div><div id=k16></div><div id=k17></div>"
       u"<div id=k18></div><div id=k19></div><div id=k20></div>"
-      u"<div id=k21></div><div id=k22></div></body></html>");
+      u"<div id=k21></div><div id=k22></div><div id=k23></div>"
+      u"<div id=k24></div><div id=k25></div><div id=k26></div></body></html>");
   StyleEngine calc_engine(ctx);
   calc_engine.add_stylesheet_text(
       calc_doc->query_selector(u"style")->text_content());
@@ -2965,7 +2970,9 @@ void test_style_cascade() {
   CHECK(calc_width(u"k4") != nullptr && near(calc_width(u"k4")->value, 16.0f));
   CHECK(calc_width(u"k5") != nullptr && near(calc_width(u"k5")->value, 24.0f));
   CHECK(calc_width(u"k6") != nullptr && near(calc_width(u"k6")->value, 7.0f));
-  CHECK(calc_width(u"k7") != nullptr && near(calc_width(u"k7")->value, 2.0f));
+  // A dimension group is not a number operand, so "10px mod 4px" fails.
+  CHECK(calc_width(u"k7") == nullptr ||
+        calc_width(u"k7")->unit == Length::Unit::Auto);
   CHECK(calc_width(u"k8") != nullptr && near(calc_width(u"k8")->value, 14.0f));
   CHECK(calc_width(u"k9") != nullptr && near(calc_width(u"k9")->value, 5.0f));
   // em resolves against the font size at computed-value time, so compare
@@ -3028,6 +3035,18 @@ void test_style_cascade() {
         calc_width(u"k21")->unit == Length::Unit::Auto);
   CHECK(calc_width(u"k22") == nullptr ||
         calc_width(u"k22")->unit == Length::Unit::Auto);
+  // A number cannot merge with a percentage group (types 12/13 vs 9).
+  CHECK(calc_width(u"k23") == nullptr ||
+        calc_width(u"k23")->unit == Length::Unit::Auto);
+  // AreCloseF (0x1803B3010): 5e-5 is close to zero, 1e-3 is not.
+  CHECK(calc_width(u"k24") == nullptr ||
+        calc_width(u"k24")->unit == Length::Unit::Auto);
+  CHECK(calc_width(u"k25") != nullptr &&
+        calc_width(u"k25")->unit == Length::Unit::Percent &&
+        near(calc_width(u"k25")->value, 25.0f));
+  CHECK(calc_width(u"k26") != nullptr &&
+        calc_width(u"k26")->unit == Length::Unit::Px &&
+        near(calc_width(u"k26")->value, 10000.0f));
 
   // Mixed-unit calc() resolves against the containing block in layout.
   auto calc_layout_doc = parse_html(
