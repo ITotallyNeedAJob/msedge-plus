@@ -2310,7 +2310,9 @@ void test_css_parser() {
       u"<input id=z8 type=url value='abc'>"
       u"<input id=z9 type=email value=@b>"
       u"<input id=z10 value=x>"
-      u"<input id=z11 disabled required>");
+      u"<input id=z11 disabled required>"
+      u"<input id=z12 type=date minlength=20 value=2020-01-01>"
+      u"<input id=z13 type=checkbox minlength=20 checked value=ab>");
   const auto reason = [&](const char16_t* id) {
     return validity_state(*reasons_doc->get_element_by_id(id));
   };
@@ -2360,6 +2362,10 @@ void test_css_parser() {
   CHECK(reason(u"z9").error_bits() == kValidityTypeMismatch);
   CHECK(reason(u"z10").error_bits() == 0);
   CHECK(reason(u"z11").error_bits() == 0);
+  // The 0x200 gate follows the capability mask: date inputs support it,
+  // checkbox does not.
+  CHECK(reason(u"z12").too_short);
+  CHECK(reason(u"z13").valid());
   // CSite::IsValueValid (0x180086B20): barred controls are valid, even though
   // :valid/:invalid match neither of them.
   CHECK(reason(u"z10").is_value_valid());

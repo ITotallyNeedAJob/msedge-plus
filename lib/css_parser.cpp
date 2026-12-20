@@ -1664,13 +1664,16 @@ ValidityState compute_validity_state(const Node& el) {
   }
   // CSite::DoValidation (0x180086D18): value-missing.
   if (el.has_attribute(u"required") && value.empty()) state.value_missing = true;
-  // too-short, from CInput::GetMinLength (0x180BC1D80); the original
-  // applies it only when the type supports it.
+  // The htmlInput enum (12 = text) gates the type-specific constraints.
+  const int type_id = type.empty() ? kInputTypeText : input_type_id(type);
+  // too-short, from CInput::GetMinLength (0x180BC1D80); DoValidation applies
+  // it only when the control's capability mask has bit 0x200
+  // (GetSupportedValidationContraints 0x18026FB20).
   const u16string* min_attr = el.get_attribute(u"minlength");
   if (state.valid() && min_attr != nullptr && !value.empty() &&
-      (equals_ci(el.tag_name, u"textarea") || type.empty() ||
-       type == u"text" || type == u"search" || type == u"url" ||
-       type == u"tel" || type == u"email" || type == u"password")) {
+      (equals_ci(el.tag_name, u"textarea") ||
+       (is_input &&
+        (supported_validation_constraints(type_id) & 0x200) != 0))) {
     int min_length = 0;
     bool ok = !min_attr->empty();
     for (char16_t ch : *min_attr) {
@@ -1691,9 +1694,7 @@ ValidityState compute_validity_state(const Node& el) {
   // the HTML spec anchors the pattern implicitly and an invalid pattern
   // is ignored.
   const u16string* pattern_attr = el.get_attribute(u"pattern");
-  // The type gate is the capability mask bit 0x4 (GetSupportedValidation
-  // Contraints 0x18026FB20); an absent type is the default text enum 12.
-  const int type_id = type.empty() ? kInputTypeText : input_type_id(type);
+  // The type gate is the capability mask bit 0x4.
   if (state.valid() && is_input && pattern_attr != nullptr && !value.empty() &&
       (supported_validation_constraints(type_id) & 0x4) != 0) {
     auto pattern_matches = [&](const u16string& text) {

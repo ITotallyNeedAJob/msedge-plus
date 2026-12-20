@@ -5395,3 +5395,25 @@ the mask for each class of type, and the pattern-gate bit.
 Open: the `tooShort` gate (`0x200`) is set for the `0x20D` and `0x20F` groups,
 which includes the date/time types that the port's minlength list omits;
 aligning it is a separate change.
+
+## 169. Aligning the tooShort gate with the capability mask
+
+No new DLL claim or IDA session: this closes §168's open item using the mask
+from `CInput::GetSupportedValidationContraints` (`0x18026FB20`) and the enum
+table at `0x181165980`.
+
+`cs_parser.cpp`'s minlength check now requires the control's mask to have bit
+`0x200`, exactly as `CSite::DoValidation` (`0x180086D18`) does:
+
+* textarea keeps its own branch (tag 113);
+* input elements use `supported_validation_constraints(type_id) & 0x200`, with
+  an absent type mapped to the default text id 12.
+
+The practical difference: date/time types now participate in too-short
+(their mask is `0x20D`), while checkbox/file/radio (`0x1`), number
+(`0x171`) and range (`0x71`) do not.
+
+Tests: a date input with `minlength=20` and a 10-character value reports
+`too_short`, while a checked checkbox with the same minlength has no bits.
+
+The `type_id` is now computed once and shared with the pattern gate.
