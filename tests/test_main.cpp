@@ -4312,8 +4312,8 @@ void test_form_submission() {
   std::vector<SeenRequest> seen;
   BrowserTab tab;
   tab.resize(420, 320);
-  tab.fetcher().set_transport([&](const std::string& url, const NetRequestOptions& options,
-                                  NetResponse* out) {
+  const auto transport = [&](const std::string& url, const NetRequestOptions& options,
+                             NetResponse* out) {
     std::string content_type;
     for (const auto& h : options.headers)
       if (h.name == "Content-Type") content_type = h.value;
@@ -4339,7 +4339,8 @@ void test_form_submission() {
       out->body = "<title>Unexpected</title>";
     }
     return true;
-  });
+  };
+  tab.fetcher().set_transport(transport);
   CHECK(tab.navigate("https://example.test/form"));
   auto* get_button = tab.document()->get_element_by_id(u"get");
   CHECK(get_button && tab.frame().layout_root && click_box(tab, *tab.frame().layout_root, *get_button));
@@ -4356,6 +4357,26 @@ void test_form_submission() {
   CHECK(seen.back().content_type == "application/x-www-form-urlencoded");
   CHECK(tab.url() == "https://example.test/post" && tab.title() == "POST result");
   CHECK(tab.back() && tab.title() == "Form page");
+  // form-action CSP blocks the submission before any navigation
+  // (CFormElement::DoSubmit 0x1801AB474).
+  {
+    ContentSecurityPolicy form_csp("https://example.test/form",
+                                   "form-action 'none'");
+    BrowserOptions csp_options;
+    csp_options.csp = &form_csp;
+    BrowserTab csp_tab(csp_options);
+    csp_tab.resize(420, 320);
+    csp_tab.fetcher().set_transport(transport);
+    CHECK(csp_tab.navigate("https://example.test/form"));
+    auto* csp_get = csp_tab.document()->get_element_by_id(u"get");
+    const std::string before_url = csp_tab.url();
+    const std::size_t before_seen = seen.size();
+    CHECK(csp_get && csp_tab.frame().layout_root &&
+          click_box(csp_tab, *csp_tab.frame().layout_root, *csp_get));
+    CHECK(csp_tab.url() == before_url);
+    CHECK(seen.size() == before_seen);
+    CHECK(csp_tab.error() == "Blocked by Content Security Policy: form-action");
+  }
   const auto requests_before_bad = seen.size();
   auto* bad_button = tab.document()->get_element_by_id(u"bad");
   CHECK(bad_button && tab.frame().layout_root && click_box(tab, *tab.frame().layout_root, *bad_button));

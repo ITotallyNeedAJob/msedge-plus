@@ -5525,7 +5525,10 @@ Ported:
 
 Tests: `form-action 'self' https://pay.test` allows same-origin and
 `pay.test` URLs and blocks another origin; a policy with only
-`default-src 'none'` still allows form actions.
+`default-src 'none'` still allows form actions. A click-through test drives
+`BrowserTab` with `form-action 'none'`: clicking the submit button issues no
+network request, keeps the URL, and sets
+`Blocked by Content Security Policy: form-action`.
 
 ## 174. `CFormElement::GetActionUri` and `GetFormNoValidate`
 
