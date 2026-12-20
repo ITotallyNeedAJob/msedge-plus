@@ -4736,3 +4736,25 @@ Ported: eight new `*_property_table()` functions in `lib/dom.cpp`.
 
 Tests: per table, the size and three members (lowest, middle and highest
 DISPID), all values generated from the extracted data.
+
+## 145. Eight more class descriptor tables
+
+No new DLL claim or IDA session: this mines
+`edgehtml.class_property_table_owner0.txt` (§121, both VTABLEDESC owner
+paths) for the same `edgehtml.dll` (11.00.17763.9623, same SHA-256 as §9).
+
+| Class | Entries | First / middle / last member |
+|---|---|---|
+| `CTableCell` | 9 | `rowSpan` 2001, `axis` 2005, `scope` 2009 |
+| `TextNode` | 9 | `data` 1000, `substringData` 1004, `replaceData` 1008 |
+| `CCommentElement` | 9 | `text` 1001, `substringData` 1005, `replaceData` 1009 |
+| `COpsProfile` | 9 | `addRequest` 1, `setAttribute` 5, `doWriteRequest` 9 |
+| `CTableRow` | 7 | `rowIndex` 1000, `insertCell` 1003, `chOff` 1010 |
+| `CStorage` | 7 | `length` 1001, `setItem` 1004, `clear` 1007 |
+| `CRulesAppliedCollection` | 7 | `length` 1001, `propertyCount` 1004, `propertyInheritedTraceLength` 1007 |
+| `CTraversalNodeIterator` | 7 | `root` 1000, `expandEntityReferences` 1003, `detach` 1012 |
+
+Ported: eight new `*_property_table()` functions in `lib/dom.cpp`.
+
+Tests: per table, the size and three members (lowest, middle and highest
+DISPID), all values generated from the extracted data.

@@ -311,6 +311,17 @@ const PropertyDescriptorTable& screen_property_table();
 const PropertyDescriptorTable& location_property_table();
 const PropertyDescriptorTable& marquee_property_table();
 
+// CTableCell, TextNode, CCommentElement, COpsProfile, CTableRow, CStorage,
+// CRulesAppliedCollection and CTraversalNodeIterator.
+const PropertyDescriptorTable& table_cell_property_table();
+const PropertyDescriptorTable& text_node_property_table();
+const PropertyDescriptorTable& comment_element_property_table();
+const PropertyDescriptorTable& ops_profile_property_table();
+const PropertyDescriptorTable& table_row_property_table();
+const PropertyDescriptorTable& storage_property_table();
+const PropertyDescriptorTable& rules_applied_collection_property_table();
+const PropertyDescriptorTable& traversal_node_iterator_property_table();
+
 // The interface descriptors of the window class. CWindow::s_classdesc and
 // COmWindowProxy::s_classdesc resolve the same 58 positive entries.
 const PropertyDescriptorTable& window_property_table();

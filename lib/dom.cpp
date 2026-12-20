@@ -1918,6 +1918,134 @@ const PropertyDescriptorTable& media_video_property_table() {
   return table;
 }
 
+const PropertyDescriptorTable& traversal_node_iterator_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"root", 1000, true});
+    t.add(PropertyDescriptor{u"whatToShow", 1001, true});
+    t.add(PropertyDescriptor{u"filter", 1002, true});
+    t.add(PropertyDescriptor{u"expandEntityReferences", 1003, true});
+    t.add(PropertyDescriptor{u"nextNode", 1010, true});
+    t.add(PropertyDescriptor{u"previousNode", 1011, true});
+    t.add(PropertyDescriptor{u"detach", 1012, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& rules_applied_collection_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"length", 1001, true});
+    t.add(PropertyDescriptor{u"element", 1002, true});
+    t.add(PropertyDescriptor{u"propertyInheritedFrom", 1003, true});
+    t.add(PropertyDescriptor{u"propertyCount", 1004, true});
+    t.add(PropertyDescriptor{u"property", 1005, true});
+    t.add(PropertyDescriptor{u"propertyInheritedTrace", 1006, true});
+    t.add(PropertyDescriptor{u"propertyInheritedTraceLength", 1007, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& storage_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"length", 1001, true});
+    t.add(PropertyDescriptor{u"remainingSpace", 1002, true});
+    t.add(PropertyDescriptor{u"getItem", 1003, true});
+    t.add(PropertyDescriptor{u"setItem", 1004, true});
+    t.add(PropertyDescriptor{u"removeItem", 1005, true});
+    t.add(PropertyDescriptor{u"key", 1006, true});
+    t.add(PropertyDescriptor{u"clear", 1007, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& table_row_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"rowIndex", 1000, true});
+    t.add(PropertyDescriptor{u"sectionRowIndex", 1001, true});
+    t.add(PropertyDescriptor{u"cells", 1002, true});
+    t.add(PropertyDescriptor{u"insertCell", 1003, true});
+    t.add(PropertyDescriptor{u"deleteCell", 1004, true});
+    t.add(PropertyDescriptor{u"ch", 1009, true});
+    t.add(PropertyDescriptor{u"chOff", 1010, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& ops_profile_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"addRequest", 1, true});
+    t.add(PropertyDescriptor{u"clearRequest", 2, true});
+    t.add(PropertyDescriptor{u"doRequest", 3, true});
+    t.add(PropertyDescriptor{u"getAttribute", 4, true});
+    t.add(PropertyDescriptor{u"setAttribute", 5, true});
+    t.add(PropertyDescriptor{u"commitChanges", 6, true});
+    t.add(PropertyDescriptor{u"addReadRequest", 7, true});
+    t.add(PropertyDescriptor{u"doReadRequest", 8, true});
+    t.add(PropertyDescriptor{u"doWriteRequest", 9, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& comment_element_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"text", 1001, true});
+    t.add(PropertyDescriptor{u"atomic", 1002, true});
+    t.add(PropertyDescriptor{u"data", 1003, true});
+    t.add(PropertyDescriptor{u"length", 1004, true});
+    t.add(PropertyDescriptor{u"substringData", 1005, true});
+    t.add(PropertyDescriptor{u"appendData", 1006, true});
+    t.add(PropertyDescriptor{u"insertData", 1007, true});
+    t.add(PropertyDescriptor{u"deleteData", 1008, true});
+    t.add(PropertyDescriptor{u"replaceData", 1009, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& text_node_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"data", 1000, true});
+    t.add(PropertyDescriptor{u"toString", 1001, true});
+    t.add(PropertyDescriptor{u"length", 1002, true});
+    t.add(PropertyDescriptor{u"splitText", 1003, true});
+    t.add(PropertyDescriptor{u"substringData", 1004, true});
+    t.add(PropertyDescriptor{u"appendData", 1005, true});
+    t.add(PropertyDescriptor{u"insertData", 1006, true});
+    t.add(PropertyDescriptor{u"deleteData", 1007, true});
+    t.add(PropertyDescriptor{u"replaceData", 1008, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& table_cell_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"rowSpan", 2001, true});
+    t.add(PropertyDescriptor{u"colSpan", 2002, true});
+    t.add(PropertyDescriptor{u"cellIndex", 2003, true});
+    t.add(PropertyDescriptor{u"abbr", 2004, true});
+    t.add(PropertyDescriptor{u"axis", 2005, true});
+    t.add(PropertyDescriptor{u"ch", 2006, true});
+    t.add(PropertyDescriptor{u"chOff", 2007, true});
+    t.add(PropertyDescriptor{u"headers", 2008, true});
+    t.add(PropertyDescriptor{u"scope", 2009, true});
+    return t;
+  }();
+  return table;
+}
+
 const PropertyDescriptorTable& marquee_property_table() {
   static const PropertyDescriptorTable table = [] {
     PropertyDescriptorTable t;

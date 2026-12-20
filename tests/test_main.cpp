@@ -6476,6 +6476,64 @@ void test_property_descriptors() {
     CHECK(e.find(u"stop")->dispid == 6011);
   }
 
+  // Real subsets for eight more classes.
+  {
+    const PropertyDescriptorTable& e = table_cell_property_table();
+    CHECK(e.size() == 9);
+    CHECK(e.find(u"rowSpan")->dispid == 2001);
+    CHECK(e.find(u"axis")->dispid == 2005);
+    CHECK(e.find(u"scope")->dispid == 2009);
+  }
+  {
+    const PropertyDescriptorTable& e = text_node_property_table();
+    CHECK(e.size() == 9);
+    CHECK(e.find(u"data")->dispid == 1000);
+    CHECK(e.find(u"substringData")->dispid == 1004);
+    CHECK(e.find(u"replaceData")->dispid == 1008);
+  }
+  {
+    const PropertyDescriptorTable& e = comment_element_property_table();
+    CHECK(e.size() == 9);
+    CHECK(e.find(u"text")->dispid == 1001);
+    CHECK(e.find(u"substringData")->dispid == 1005);
+    CHECK(e.find(u"replaceData")->dispid == 1009);
+  }
+  {
+    const PropertyDescriptorTable& e = ops_profile_property_table();
+    CHECK(e.size() == 9);
+    CHECK(e.find(u"addRequest")->dispid == 1);
+    CHECK(e.find(u"setAttribute")->dispid == 5);
+    CHECK(e.find(u"doWriteRequest")->dispid == 9);
+  }
+  {
+    const PropertyDescriptorTable& e = table_row_property_table();
+    CHECK(e.size() == 7);
+    CHECK(e.find(u"rowIndex")->dispid == 1000);
+    CHECK(e.find(u"insertCell")->dispid == 1003);
+    CHECK(e.find(u"chOff")->dispid == 1010);
+  }
+  {
+    const PropertyDescriptorTable& e = storage_property_table();
+    CHECK(e.size() == 7);
+    CHECK(e.find(u"length")->dispid == 1001);
+    CHECK(e.find(u"setItem")->dispid == 1004);
+    CHECK(e.find(u"clear")->dispid == 1007);
+  }
+  {
+    const PropertyDescriptorTable& e = rules_applied_collection_property_table();
+    CHECK(e.size() == 7);
+    CHECK(e.find(u"length")->dispid == 1001);
+    CHECK(e.find(u"propertyCount")->dispid == 1004);
+    CHECK(e.find(u"propertyInheritedTraceLength")->dispid == 1007);
+  }
+  {
+    const PropertyDescriptorTable& e = traversal_node_iterator_property_table();
+    CHECK(e.size() == 7);
+    CHECK(e.find(u"root")->dispid == 1000);
+    CHECK(e.find(u"expandEntityReferences")->dispid == 1003);
+    CHECK(e.find(u"detach")->dispid == 1012);
+  }
+
   // Real subset for CWindow / COmWindowProxy (identical tables).
   const PropertyDescriptorTable& window = window_property_table();
   CHECK(window.size() == 58);
