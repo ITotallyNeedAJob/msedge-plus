@@ -1844,6 +1844,30 @@ void test_css_parser() {
   Node* cd = case_doc->get_element_by_id(u"cd");
   CHECK(cd != nullptr && cd->get_attribute_ns(u"", u"DATA-X") != nullptr &&
         *cd->get_attribute_ns(u"", u"DATA-X") == u"1");
+  // setAttributeNS / removeAttributeNS (0x1800487C4 / 0x180047268): keyed by
+  // (namespace URI, local name), with a prefix carried in the qualified name.
+  auto ns_mut = parse_html(u"<svg><a id=nm></a></svg>");
+  Node* nm = ns_mut->get_element_by_id(u"nm");
+  CHECK(nm != nullptr);
+  const u16string xlink_uri = u"http://www.w3.org/1999/xlink";
+  CHECK(nm->set_attribute_ns(xlink_uri, u"xlink:href", u"/1"));
+  CHECK(nm->get_attribute(u"xlink:href") != nullptr &&
+        *nm->get_attribute(u"xlink:href") == u"/1");
+  CHECK(nm->get_attribute_ns(xlink_uri, u"href") != nullptr &&
+        *nm->get_attribute_ns(xlink_uri, u"href") == u"/1");
+  // Setting the same (namespace, local) updates in place.
+  CHECK(nm->set_attribute_ns(xlink_uri, u"xlink:href", u"/2"));
+  CHECK(*nm->get_attribute_ns(xlink_uri, u"href") == u"/2");
+  CHECK(nm->set_attribute_ns(xlink_uri, u"xlink:title", u"t"));
+  CHECK(nm->get_attribute_ns(xlink_uri, u"href") != nullptr);
+  CHECK(nm->remove_attribute_ns(xlink_uri, u"href"));
+  CHECK(nm->get_attribute_ns(xlink_uri, u"href") == nullptr);
+  CHECK(!nm->remove_attribute_ns(xlink_uri, u"href"));
+  // The empty namespace is a valid key.
+  CHECK(nm->set_attribute_ns(u"", u"href", u"/3"));
+  CHECK(nm->get_attribute_ns(u"", u"href") != nullptr);
+  // A prefix without a namespace is rejected.
+  CHECK(!nm->set_attribute_ns(u"", u"xlink:href", u"/4"));
   NamespaceContext xlink_ns;
   xlink_ns.prefixes.emplace_back(u"xlink", u"http://www.w3.org/1999/xlink");
   xlink_ns.prefixes.emplace_back(u"xml", u"http://www.w3.org/XML/1998/namespace");

@@ -85,6 +85,15 @@ class Node {
                                     u16string_view local_name) const;
   bool has_attribute_ns(u16string_view namespace_uri,
                         u16string_view local_name) const;
+  // Namespaced mutation (ie9_removeAttributeNSInternal 0x180047268,
+  // CreateDOMAttributeNS 0x1800487C4): attributes are keyed by
+  // (namespace URI, local name); the qualified name carries the prefix.
+  // Returns false for an invalid prefix/namespace combination.
+  bool set_attribute_ns(u16string_view namespace_uri,
+                        const u16string& qualified_name,
+                        const u16string& value);
+  bool remove_attribute_ns(u16string_view namespace_uri,
+                           u16string_view local_name);
   void set_attribute(const u16string& name, const u16string& value);
   bool remove_attribute(u16string_view name);
   u16string id() const;

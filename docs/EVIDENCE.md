@@ -2968,3 +2968,33 @@ name, and the HTML lowercase rule.
 
 Not ported: the property-descriptor/DISPID mapping, and `setAttributeNS` /
 `removeAttributeNS`.
+
+## 87. `setAttributeNS` / `removeAttributeNS`
+
+Target: `edgehtml.dll` 11.00.17763.9623 (same SHA-256 as §9). Rebuilt database:
+`../source-material/ida/work/edgehtml.i64`. Dump:
+`edgehtml.attrns.pseudocode.txt`.
+
+| Function | Address | Reconstruction |
+|---|---|---|
+| `Tree::ElementNode::ie9_removeAttributeNSInternal` | `0x180047268` | `Node::remove_attribute_ns` |
+| `Tree::ElementNode::CreateDOMAttributeNS` | `0x1800487C4` | `Node::set_attribute_ns` |
+| `Tree::ElementNode::GetExistingAttributeNodeNS` | `0x180046BE0` | existing-attribute update |
+
+Recovered: attributes are identified by (namespace URI, local name). Removal
+finds the namespaced attribute (`CAttrArray::PrivateFindNSEx`) and removes it
+through its `PROPERTYDESC`, queueing a mutation record and dispatching
+`DOMAttrModified` when observers/events are active. Creation builds a
+`CAttribute` from the property descriptor and stores the prefix/namespace on
+the attribute node; an existing (namespace, local name) is updated in place.
+
+Ported: `Node::set_attribute_ns` / `remove_attribute_ns` (prefix split from
+the qualified name, HTML qualified-name lowercasing, in-place update, and the
+DOM namespace validation for a prefix without a namespace, `xml` and
+`xmlns`), plus native ops `setAttrNS` / `removeAttrNS` and the
+`setAttributeNS` / `removeAttributeNS` JS bindings. Tests cover insertion,
+lookup by namespace and by qualified name, in-place update, removal,
+empty-namespace attributes and prefix rejection.
+
+Not ported: mutation observers and `DOMAttrModified` dispatch, and the
+`PROPERTYDESC`/DISPID mapping.

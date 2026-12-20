@@ -198,6 +198,69 @@ bool Node::has_attribute_ns(u16string_view namespace_uri,
   return get_attribute_ns(namespace_uri, local_name) != nullptr;
 }
 
+bool Node::set_attribute_ns(u16string_view namespace_uri,
+                            const u16string& qualified_name,
+                            const u16string& value) {
+  u16string name(qualified_name);
+  // HTML elements in HTML documents lowercase the qualified name.
+  if (ns == Namespace::HTML) {
+    for (char16_t& c : name) {
+      if (c >= u'A' && c <= u'Z') c = static_cast<char16_t>(c + 32);
+    }
+  }
+  const std::size_t colon = name.find(u':');
+  const u16string prefix =
+      colon == u16string::npos ? u16string() : name.substr(0, colon);
+  const u16string local =
+      colon == u16string::npos ? name : name.substr(colon + 1);
+  // DOM namespace validation.
+  if (!prefix.empty() && namespace_uri.empty()) return false;
+  if (prefix == u"xml" &&
+      namespace_uri != u"http://www.w3.org/XML/1998/namespace")
+    return false;
+  if ((name == u"xmlns" || prefix == u"xmlns") &&
+      namespace_uri != u"http://www.w3.org/2000/xmlns/")
+    return false;
+  for (DomAttribute& attr : attributes) {
+    u16string attr_local = attr.name;
+    const std::size_t c = attr_local.find(u':');
+    if (c != u16string::npos) attr_local = attr_local.substr(c + 1);
+    if (attr_local != local) continue;
+    if (attr.namespace_uri != namespace_uri) continue;
+    attr.name = name;
+    attr.has_prefix = !prefix.empty();
+    attr.value = value;
+    return true;
+  }
+  DomAttribute attr;
+  attr.name = name;
+  attr.value = value;
+  attr.has_prefix = !prefix.empty();
+  attr.namespace_uri = u16string(namespace_uri);
+  attributes.push_back(std::move(attr));
+  return true;
+}
+
+bool Node::remove_attribute_ns(u16string_view namespace_uri,
+                               u16string_view local_name) {
+  u16string wanted(local_name);
+  if (ns == Namespace::HTML) {
+    for (char16_t& c : wanted) {
+      if (c >= u'A' && c <= u'Z') c = static_cast<char16_t>(c + 32);
+    }
+  }
+  for (auto it = attributes.begin(); it != attributes.end(); ++it) {
+    u16string local = it->name;
+    const std::size_t colon = local.find(u':');
+    if (colon != u16string::npos) local = local.substr(colon + 1);
+    if (local != wanted) continue;
+    if (it->namespace_uri != namespace_uri) continue;
+    attributes.erase(it);
+    return true;
+  }
+  return false;
+}
+
 void Node::set_attribute(const u16string& name, const u16string& value) {
   u16string key = (ns == Namespace::HTML) ? lower_str(name) : name;
   for (DomAttribute& attr : attributes) {

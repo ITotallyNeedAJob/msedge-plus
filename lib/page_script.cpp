@@ -288,6 +288,18 @@ struct PageScript::Impl {
       auto* value = n.get_attribute(arg);
       return value ? "+" + utf16_to_utf8(*value) : std::string{};
     }
+    if (op == "setAttrNS" && args.size() >= 5 && args[3].size() <= 256 * 1024 &&
+        args[4].size() <= 256 * 1024) {
+      if (n.set_attribute_ns(arg, utf8_to_utf16(args[3]),
+                             utf8_to_utf16(args[4])))
+        dirty = true;
+      return {};
+    }
+    if (op == "removeAttrNS" && args.size() >= 4 &&
+        args[3].size() <= 256 * 1024) {
+      dirty = n.remove_attribute_ns(arg, utf8_to_utf16(args[3])) || dirty;
+      return {};
+    }
     if ((op == "attrNS" || op == "hasAttrNS") && args.size() >= 4 &&
         args[3].size() <= 256 * 1024) {
       const auto local = utf8_to_utf16(args[3]);

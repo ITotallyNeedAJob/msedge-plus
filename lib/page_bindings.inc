@@ -43,6 +43,12 @@ R"JS(
       hasAttributeNS: function (ns, local) {
         return native('hasAttrNS', String(id), String(ns), String(local)) === '1';
       },
+      setAttributeNS: function (ns, name, value) {
+        native('setAttrNS', String(id), String(ns), String(name), String(value));
+      },
+      removeAttributeNS: function (ns, local) {
+        native('removeAttrNS', String(id), String(ns), String(local));
+      },
       setAttribute: function (name, value) {
         native('setAttr', String(id), String(name).toLowerCase(), String(value));
       },
