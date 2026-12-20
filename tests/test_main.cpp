@@ -5748,6 +5748,23 @@ void test_property_descriptors() {
   CHECK(tbl.find(u"summary")->dispid == 1039);
   CHECK(tbl.find(u"cellspacing") != nullptr);
   CHECK(tbl.find(u"cellspacing", true) == nullptr);
+
+  // Real subset for CHTML5AttributeSelectorCI: the contiguous 1001..1046 block.
+  const PropertyDescriptorTable& sel = html5_attribute_selector_property_table();
+  CHECK(sel.size() == 46);
+  CHECK(sel.find(u"accept")->dispid == 1001);
+  CHECK(sel.find(u"checked")->dispid == 1008);
+  CHECK(sel.find(u"http-equiv")->dispid == 1022);
+  CHECK(sel.find(u"multiple")->dispid == 1028);
+  CHECK(sel.find(u"selected")->dispid == 1039);
+  CHECK(sel.find(u"type")->dispid == 1043);
+  CHECK(sel.find(u"vlink")->dispid == 1046);
+  CHECK(sel.find(u"ACCEPT") != nullptr);
+  CHECK(sel.find(u"ACCEPT", true) == nullptr);
+  int sel_expando = 9990;
+  DomPropertyLookup sel_type = resolve_dom_property(
+      u"type", false, false, false, sel, &sel_expando);
+  CHECK(sel_type.descriptor != nullptr && sel_type.dispid == 1043);
 }
 
 int main() {

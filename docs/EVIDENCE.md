@@ -4038,3 +4038,34 @@ Ported: `html_table_property_table()` in `lib/dom.cpp`.
 
 Tests: table size, every DISPID, case-insensitive `cellspacing` versus
 exact-case rejection. Limits as above.
+
+## 119. `CHTML5AttributeSelectorCI` descriptors
+
+No new DLL claim or IDA session: this mines
+`edgehtml.class_property_table.txt` (OMVersion 1) for the same `edgehtml.dll`
+(11.00.17763.9623, same SHA-256 as §9).
+
+`CHTML5AttributeSelectorCI::s_classdesc` (the classdesc type is `1`, not
+`ElementNode`) resolves 46 names, and its plain interface DISPIDs are exactly
+the contiguous range 1001..1046 - one entry per known HTML attribute name:
+
+`accept` 1001, `accept-charset` 1002, `align` 1003, `alink` 1004, `axis` 1005,
+`bgcolor` 1006, `charset` 1007, `checked` 1008, `clear` 1009, `codetype` 1010,
+`color` 1011, `compact` 1012, `declare` 1013, `defer` 1014, `dir` 1015,
+`direction` 1016, `disabled` 1017, `enctype` 1018, `face` 1019, `frame` 1020,
+`hreflang` 1021, `http-equiv` 1022, `lang` 1023, `language` 1024, `link` 1025,
+`media` 1026, `method` 1027, `multiple` 1028, `nohref` 1029, `noresize` 1030,
+`noshade` 1031, `nowrap` 1032, `readonly` 1033, `rel` 1034, `rev` 1035,
+`rules` 1036, `scope` 1037, `scrolling` 1038, `selected` 1039, `shape` 1040,
+`target` 1041, `text` 1042, `type` 1043, `valign` 1044, `valuetype` 1045,
+`vlink` 1046.
+
+Ported: `html5_attribute_selector_property_table()` in `lib/dom.cpp`.
+
+Tests: table size 46, the range endpoints, entries from the middle of each
+decade, case-insensitive `ACCEPT` versus exact-case rejection, and
+`resolve_dom_property` integration for `type` (1043 here, unlike the image
+class's 2000-block `type`).
+
+Limits are those of §106/§109: these are property names, not attribute names,
+and the class is a selector helper rather than a DOM element.

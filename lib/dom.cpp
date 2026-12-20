@@ -1186,6 +1186,60 @@ const PropertyDescriptorTable& html_script_property_table() {
   return table;
 }
 
+const PropertyDescriptorTable& html5_attribute_selector_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"accept", 1001, true});
+    t.add(PropertyDescriptor{u"accept-charset", 1002, true});
+    t.add(PropertyDescriptor{u"align", 1003, true});
+    t.add(PropertyDescriptor{u"alink", 1004, true});
+    t.add(PropertyDescriptor{u"axis", 1005, true});
+    t.add(PropertyDescriptor{u"bgcolor", 1006, true});
+    t.add(PropertyDescriptor{u"charset", 1007, true});
+    t.add(PropertyDescriptor{u"checked", 1008, true});
+    t.add(PropertyDescriptor{u"clear", 1009, true});
+    t.add(PropertyDescriptor{u"codetype", 1010, true});
+    t.add(PropertyDescriptor{u"color", 1011, true});
+    t.add(PropertyDescriptor{u"compact", 1012, true});
+    t.add(PropertyDescriptor{u"declare", 1013, true});
+    t.add(PropertyDescriptor{u"defer", 1014, true});
+    t.add(PropertyDescriptor{u"dir", 1015, true});
+    t.add(PropertyDescriptor{u"direction", 1016, true});
+    t.add(PropertyDescriptor{u"disabled", 1017, true});
+    t.add(PropertyDescriptor{u"enctype", 1018, true});
+    t.add(PropertyDescriptor{u"face", 1019, true});
+    t.add(PropertyDescriptor{u"frame", 1020, true});
+    t.add(PropertyDescriptor{u"hreflang", 1021, true});
+    t.add(PropertyDescriptor{u"http-equiv", 1022, true});
+    t.add(PropertyDescriptor{u"lang", 1023, true});
+    t.add(PropertyDescriptor{u"language", 1024, true});
+    t.add(PropertyDescriptor{u"link", 1025, true});
+    t.add(PropertyDescriptor{u"media", 1026, true});
+    t.add(PropertyDescriptor{u"method", 1027, true});
+    t.add(PropertyDescriptor{u"multiple", 1028, true});
+    t.add(PropertyDescriptor{u"nohref", 1029, true});
+    t.add(PropertyDescriptor{u"noresize", 1030, true});
+    t.add(PropertyDescriptor{u"noshade", 1031, true});
+    t.add(PropertyDescriptor{u"nowrap", 1032, true});
+    t.add(PropertyDescriptor{u"readonly", 1033, true});
+    t.add(PropertyDescriptor{u"rel", 1034, true});
+    t.add(PropertyDescriptor{u"rev", 1035, true});
+    t.add(PropertyDescriptor{u"rules", 1036, true});
+    t.add(PropertyDescriptor{u"scope", 1037, true});
+    t.add(PropertyDescriptor{u"scrolling", 1038, true});
+    t.add(PropertyDescriptor{u"selected", 1039, true});
+    t.add(PropertyDescriptor{u"shape", 1040, true});
+    t.add(PropertyDescriptor{u"target", 1041, true});
+    t.add(PropertyDescriptor{u"text", 1042, true});
+    t.add(PropertyDescriptor{u"type", 1043, true});
+    t.add(PropertyDescriptor{u"valign", 1044, true});
+    t.add(PropertyDescriptor{u"valuetype", 1045, true});
+    t.add(PropertyDescriptor{u"vlink", 1046, true});
+    return t;
+  }();
+  return table;
+}
+
 const PropertyDescriptorTable& html_table_property_table() {
   static const PropertyDescriptorTable table = [] {
     PropertyDescriptorTable t;

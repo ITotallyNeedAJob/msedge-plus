@@ -143,6 +143,11 @@ const PropertyDescriptorTable& html_script_property_table();
 // (CTable::s_classdesc): the IHTMLTable block.
 const PropertyDescriptorTable& html_table_property_table();
 
+// The interface descriptors of the HTML5 attribute-selector class
+// (CHTML5AttributeSelectorCI::s_classdesc): the contiguous 1001..1046 block of
+// known HTML attribute names.
+const PropertyDescriptorTable& html5_attribute_selector_property_table();
+
 // Models the visible rules of GetPropDescAndDispIDFromNodeNameNS: the name is
 // split at the first ':', a descriptor found for a case-sensitive XHTML element
 // is rejected when the original name contains an ASCII uppercase letter, and
