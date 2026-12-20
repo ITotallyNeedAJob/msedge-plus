@@ -1918,6 +1918,183 @@ const PropertyDescriptorTable& media_video_property_table() {
   return table;
 }
 
+const PropertyDescriptorTable& svg_fe_spot_light_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"base", 1032, true});
+    t.add(PropertyDescriptor{u"xmlbase", 1032, true});
+    t.add(PropertyDescriptor{u"ownerSVGElement", 1033, true});
+    t.add(PropertyDescriptor{u"viewportElement", 1034, true});
+    t.add(PropertyDescriptor{u"focusable", 1035, true});
+    t.add(PropertyDescriptor{u"x", 1050, true});
+    t.add(PropertyDescriptor{u"y", 1051, true});
+    t.add(PropertyDescriptor{u"z", 1052, true});
+    t.add(PropertyDescriptor{u"pointsAtX", 1053, true});
+    t.add(PropertyDescriptor{u"pointsAtY", 1054, true});
+    t.add(PropertyDescriptor{u"pointsAtZ", 1055, true});
+    t.add(PropertyDescriptor{u"specularExponent", 1056, true});
+    t.add(PropertyDescriptor{u"limitingConeAngle", 1057, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& svg_fe_offset_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"base", 1032, true});
+    t.add(PropertyDescriptor{u"xmlbase", 1032, true});
+    t.add(PropertyDescriptor{u"ownerSVGElement", 1033, true});
+    t.add(PropertyDescriptor{u"viewportElement", 1034, true});
+    t.add(PropertyDescriptor{u"focusable", 1035, true});
+    t.add(PropertyDescriptor{u"x", 1050, true});
+    t.add(PropertyDescriptor{u"y", 1051, true});
+    t.add(PropertyDescriptor{u"width", 1052, true});
+    t.add(PropertyDescriptor{u"height", 1053, true});
+    t.add(PropertyDescriptor{u"result", 1054, true});
+    t.add(PropertyDescriptor{u"in", 1055, true});
+    t.add(PropertyDescriptor{u"dx", 1056, true});
+    t.add(PropertyDescriptor{u"dy", 1057, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& svg_fe_image_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"externalResourcesRequired", 1019, true});
+    t.add(PropertyDescriptor{u"viewBox", 1021, true});
+    t.add(PropertyDescriptor{u"preserveAspectRatio", 1023, true});
+    t.add(PropertyDescriptor{u"base", 1032, true});
+    t.add(PropertyDescriptor{u"xmlbase", 1032, true});
+    t.add(PropertyDescriptor{u"ownerSVGElement", 1033, true});
+    t.add(PropertyDescriptor{u"viewportElement", 1034, true});
+    t.add(PropertyDescriptor{u"focusable", 1035, true});
+    t.add(PropertyDescriptor{u"x", 1050, true});
+    t.add(PropertyDescriptor{u"y", 1051, true});
+    t.add(PropertyDescriptor{u"width", 1052, true});
+    t.add(PropertyDescriptor{u"height", 1053, true});
+    t.add(PropertyDescriptor{u"result", 1054, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& svg_fe_color_matrix_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"base", 1032, true});
+    t.add(PropertyDescriptor{u"xmlbase", 1032, true});
+    t.add(PropertyDescriptor{u"ownerSVGElement", 1033, true});
+    t.add(PropertyDescriptor{u"viewportElement", 1034, true});
+    t.add(PropertyDescriptor{u"focusable", 1035, true});
+    t.add(PropertyDescriptor{u"x", 1050, true});
+    t.add(PropertyDescriptor{u"y", 1051, true});
+    t.add(PropertyDescriptor{u"width", 1052, true});
+    t.add(PropertyDescriptor{u"height", 1053, true});
+    t.add(PropertyDescriptor{u"result", 1054, true});
+    t.add(PropertyDescriptor{u"in", 1055, true});
+    t.add(PropertyDescriptor{u"type", 1056, true});
+    t.add(PropertyDescriptor{u"values", 1057, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& svg_fe_blend_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"base", 1032, true});
+    t.add(PropertyDescriptor{u"xmlbase", 1032, true});
+    t.add(PropertyDescriptor{u"ownerSVGElement", 1033, true});
+    t.add(PropertyDescriptor{u"viewportElement", 1034, true});
+    t.add(PropertyDescriptor{u"focusable", 1035, true});
+    t.add(PropertyDescriptor{u"x", 1050, true});
+    t.add(PropertyDescriptor{u"y", 1051, true});
+    t.add(PropertyDescriptor{u"width", 1052, true});
+    t.add(PropertyDescriptor{u"height", 1053, true});
+    t.add(PropertyDescriptor{u"result", 1054, true});
+    t.add(PropertyDescriptor{u"in", 1055, true});
+    t.add(PropertyDescriptor{u"in2", 1056, true});
+    t.add(PropertyDescriptor{u"mode", 1057, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& svg_matrix_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"a", 1000, true});
+    t.add(PropertyDescriptor{u"b", 1001, true});
+    t.add(PropertyDescriptor{u"c", 1002, true});
+    t.add(PropertyDescriptor{u"d", 1003, true});
+    t.add(PropertyDescriptor{u"e", 1004, true});
+    t.add(PropertyDescriptor{u"f", 1005, true});
+    t.add(PropertyDescriptor{u"multiply", 1006, true});
+    t.add(PropertyDescriptor{u"inverse", 1007, true});
+    t.add(PropertyDescriptor{u"translate", 1008, true});
+    t.add(PropertyDescriptor{u"scale", 1009, true});
+    t.add(PropertyDescriptor{u"scaleNonUniform", 1010, true});
+    t.add(PropertyDescriptor{u"rotate", 1011, true});
+    t.add(PropertyDescriptor{u"rotateFromVector", 1012, true});
+    t.add(PropertyDescriptor{u"flipX", 1013, true});
+    t.add(PropertyDescriptor{u"flipY", 1014, true});
+    t.add(PropertyDescriptor{u"skewX", 1015, true});
+    t.add(PropertyDescriptor{u"skewY", 1016, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& svg_radial_gradient_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"className", 1001, true});
+    t.add(PropertyDescriptor{u"externalResourcesRequired", 1019, true});
+    t.add(PropertyDescriptor{u"href", 1026, true});
+    t.add(PropertyDescriptor{u"base", 1032, true});
+    t.add(PropertyDescriptor{u"xmlbase", 1032, true});
+    t.add(PropertyDescriptor{u"ownerSVGElement", 1033, true});
+    t.add(PropertyDescriptor{u"viewportElement", 1034, true});
+    t.add(PropertyDescriptor{u"focusable", 1035, true});
+    t.add(PropertyDescriptor{u"gradientUnits", 1050, true});
+    t.add(PropertyDescriptor{u"gradientTransform", 1052, true});
+    t.add(PropertyDescriptor{u"spreadMethod", 1054, true});
+    t.add(PropertyDescriptor{u"cx", 1070, true});
+    t.add(PropertyDescriptor{u"cy", 1072, true});
+    t.add(PropertyDescriptor{u"r", 1074, true});
+    t.add(PropertyDescriptor{u"fx", 1076, true});
+    t.add(PropertyDescriptor{u"fy", 1078, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& svg_linear_gradient_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"className", 1001, true});
+    t.add(PropertyDescriptor{u"externalResourcesRequired", 1019, true});
+    t.add(PropertyDescriptor{u"href", 1026, true});
+    t.add(PropertyDescriptor{u"base", 1032, true});
+    t.add(PropertyDescriptor{u"xmlbase", 1032, true});
+    t.add(PropertyDescriptor{u"ownerSVGElement", 1033, true});
+    t.add(PropertyDescriptor{u"viewportElement", 1034, true});
+    t.add(PropertyDescriptor{u"focusable", 1035, true});
+    t.add(PropertyDescriptor{u"gradientUnits", 1050, true});
+    t.add(PropertyDescriptor{u"gradientTransform", 1052, true});
+    t.add(PropertyDescriptor{u"spreadMethod", 1054, true});
+    t.add(PropertyDescriptor{u"x1", 1070, true});
+    t.add(PropertyDescriptor{u"y1", 1072, true});
+    t.add(PropertyDescriptor{u"x2", 1074, true});
+    t.add(PropertyDescriptor{u"y2", 1076, true});
+    return t;
+  }();
+  return table;
+}
+
 const PropertyDescriptorTable& svg_mask_property_table() {
   static const PropertyDescriptorTable table = [] {
     PropertyDescriptorTable t;

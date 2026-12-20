@@ -241,6 +241,18 @@ const PropertyDescriptorTable& svg_circle_property_table();
 const PropertyDescriptorTable& svg_filter_property_table();
 const PropertyDescriptorTable& svg_mask_property_table();
 
+// CSVGLinearGradientElement, CSVGRadialGradientElement, CSVGMatrix,
+// CSVGFEBlendElement, CSVGFEColorMatrixElement, CSVGFEImageElement,
+// CSVGFEOffsetElement and CSVGFESpotLightElement.
+const PropertyDescriptorTable& svg_linear_gradient_property_table();
+const PropertyDescriptorTable& svg_radial_gradient_property_table();
+const PropertyDescriptorTable& svg_matrix_property_table();
+const PropertyDescriptorTable& svg_fe_blend_property_table();
+const PropertyDescriptorTable& svg_fe_color_matrix_property_table();
+const PropertyDescriptorTable& svg_fe_image_property_table();
+const PropertyDescriptorTable& svg_fe_offset_property_table();
+const PropertyDescriptorTable& svg_fe_spot_light_property_table();
+
 // The interface descriptors of the window class. CWindow::s_classdesc and
 // COmWindowProxy::s_classdesc resolve the same 58 positive entries.
 const PropertyDescriptorTable& window_property_table();

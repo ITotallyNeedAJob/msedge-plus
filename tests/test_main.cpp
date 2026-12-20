@@ -6128,6 +6128,64 @@ void test_property_descriptors() {
     CHECK(e.find(u"height")->dispid == 1060);
   }
 
+  // Real subsets for eight more SVG element classes.
+  {
+    const PropertyDescriptorTable& e = svg_linear_gradient_property_table();
+    CHECK(e.size() == 15);
+    CHECK(e.find(u"className")->dispid == 1001);
+    CHECK(e.find(u"focusable")->dispid == 1035);
+    CHECK(e.find(u"y2")->dispid == 1076);
+  }
+  {
+    const PropertyDescriptorTable& e = svg_radial_gradient_property_table();
+    CHECK(e.size() == 16);
+    CHECK(e.find(u"className")->dispid == 1001);
+    CHECK(e.find(u"gradientUnits")->dispid == 1050);
+    CHECK(e.find(u"fy")->dispid == 1078);
+  }
+  {
+    const PropertyDescriptorTable& e = svg_matrix_property_table();
+    CHECK(e.size() == 17);
+    CHECK(e.find(u"a")->dispid == 1000);
+    CHECK(e.find(u"translate")->dispid == 1008);
+    CHECK(e.find(u"skewY")->dispid == 1016);
+  }
+  {
+    const PropertyDescriptorTable& e = svg_fe_blend_property_table();
+    CHECK(e.size() == 13);
+    CHECK(e.find(u"base")->dispid == 1032);
+    CHECK(e.find(u"y")->dispid == 1051);
+    CHECK(e.find(u"mode")->dispid == 1057);
+  }
+  {
+    const PropertyDescriptorTable& e = svg_fe_color_matrix_property_table();
+    CHECK(e.size() == 13);
+    CHECK(e.find(u"base")->dispid == 1032);
+    CHECK(e.find(u"y")->dispid == 1051);
+    CHECK(e.find(u"values")->dispid == 1057);
+  }
+  {
+    const PropertyDescriptorTable& e = svg_fe_image_property_table();
+    CHECK(e.size() == 13);
+    CHECK(e.find(u"externalResourcesRequired")->dispid == 1019);
+    CHECK(e.find(u"viewportElement")->dispid == 1034);
+    CHECK(e.find(u"result")->dispid == 1054);
+  }
+  {
+    const PropertyDescriptorTable& e = svg_fe_offset_property_table();
+    CHECK(e.size() == 13);
+    CHECK(e.find(u"base")->dispid == 1032);
+    CHECK(e.find(u"y")->dispid == 1051);
+    CHECK(e.find(u"dy")->dispid == 1057);
+  }
+  {
+    const PropertyDescriptorTable& e = svg_fe_spot_light_property_table();
+    CHECK(e.size() == 13);
+    CHECK(e.find(u"base")->dispid == 1032);
+    CHECK(e.find(u"y")->dispid == 1051);
+    CHECK(e.find(u"limitingConeAngle")->dispid == 1057);
+  }
+
   // Real subset for CWindow / COmWindowProxy (identical tables).
   const PropertyDescriptorTable& window = window_property_table();
   CHECK(window.size() == 58);
