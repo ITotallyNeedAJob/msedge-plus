@@ -4615,3 +4615,25 @@ Ported: eight `svg_*_property_table()` functions in `lib/dom.cpp`.
 
 Tests: per table, the size and three members (lowest, middle and highest
 DISPID), all values generated from the extracted data.
+
+## 140. Eight more SVG class descriptor tables
+
+No new DLL claim or IDA session: this mines
+`edgehtml.class_property_table_owner0.txt` (§121, both VTABLEDESC owner
+paths) for the same `edgehtml.dll` (11.00.17763.9623, same SHA-256 as §9).
+
+| Class | Entries | First / middle / last member |
+|---|---|---|
+| `CSVGElement` | 5 | `base` 1032, `ownerSVGElement` 1033, `focusable` 1035 |
+| `CSVGStyleElement` | 9 | `xmllang` 1017, `ownerSVGElement` 1033, `media` 1052 |
+| `CSVGSymbolElement` | 11 | `className` 1001, `preserveAspectRatio` 1023, `focusable` 1035 |
+| `CSVGViewElement` | 10 | `externalResourcesRequired` 1019, `xmlbase` 1032, `viewTarget` 1051 |
+| `CSVGGradientElement` | 11 | `className` 1001, `ownerSVGElement` 1033, `spreadMethod` 1054 |
+| `CSVGTitleElement` | 8 | `className` 1001, `xmlbase` 1032, `focusable` 1035 |
+| `CSVGScriptElement` | 8 | `externalResourcesRequired` 1019, `ownerSVGElement` 1033, `type` 1051 |
+| `CSVGDescElement` | 8 | `className` 1001, `xmlbase` 1032, `focusable` 1035 |
+
+Ported: eight `svg_*_property_table()` functions in `lib/dom.cpp`.
+
+Tests: per table, the size and three members (lowest, middle and highest
+DISPID), all values generated from the extracted data.
