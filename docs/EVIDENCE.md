@@ -3475,3 +3475,36 @@ division is not a valid length.
 
 Not resolved: which units the `CTypedValue` types 12/13 cover, so the
 same-unit `/` and `mod` fallbacks are kept rather than dropped.
+
+## 102. Legacy `:-xpath-any()` selector
+
+Target: `edgehtml.dll` 11.00.17763.9623 (same SHA-256 as §9). Rebuilt database:
+`../source-material/ida/work/edgehtml.i64`. Dump:
+`edgehtml.xpathany.pseudocode.txt`.
+
+| Function | Address | Reconstruction |
+|---|---|---|
+| `CssSelectorParser::HandleXPathAnySelectorPart` | `0x180843CDC` | `parse_pseudo` in `lib/css_parser.cpp` |
+| `CssSelectorParser::HandlePseudoSelector` | `0x18034E2F0` | the `this+74` gate |
+
+Recovered: the function is only reached when the parser byte at `+74` is set.
+It allocates a `CAnySelectorPart` holding an array of `CStyleSelector`, skips
+whitespace, and repeatedly parses one simple selector sequence
+(`CreateSimpleSelector`). After each item the current token must be a comma
+(then commas and whitespace are skipped) or `)`, otherwise it fails with
+`E_FAIL`. An empty argument list is valid and yields an empty any-part, which
+matches nothing; a trailing comma is accepted.
+
+Ported:
+
+* `SelectorParseOptions::legacy_xpath_any` is threaded from the public parse
+  functions down to `parse_pseudo`.
+* `:-xpath-any(...)` parses each comma-separated item as a compound selector
+  and stores them in a `SelectorList` on an `Is`-kind pseudo-class
+  (`CAnySelectorPart` matches any listed selector). Complex selectors are
+  rejected, and the default options keep the pseudo rejected.
+
+Tests: rejection by default, acceptance with the flag, matching against
+`div` and `.x`, an empty list matching nothing, a combinator rejected, and a
+trailing comma accepted. The flag's setter in the DLL is not identified, so
+callers opt in explicitly.
