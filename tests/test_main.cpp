@@ -1600,6 +1600,36 @@ void test_css_parser() {
     CHECK(many.selectors.size() == 1 && many.selectors[0].parts.size() == 64);
     CHECK(!parse_selector_list(selector65, &many));
   }
+  // :-xpath-any() is gated by the legacy XPath flag
+  // (HandleXPathAnySelectorPart 0x180843CDC) and takes a comma-separated list
+  // of simple selectors.
+  {
+    SelectorParseOptions xpath_options;
+    SelectorList any_list;
+    CHECK(!parse_selector_list(u":-xpath-any(div)", &any_list));
+    xpath_options.legacy_xpath_any = true;
+    CHECK(parse_selector_list(u":-xpath-any(div, .x)", &any_list, nullptr,
+                              xpath_options));
+    CHECK(any_list.selectors.size() == 1 &&
+          any_list.selectors[0].parts[0].compound.pseudo_classes.size() == 1);
+    CHECK(parse_selector_list(u":-xpath-any()", &any_list, nullptr,
+                              xpath_options));
+    CHECK(!parse_selector_list(u":-xpath-any(div > p)", &any_list, nullptr,
+                               xpath_options));
+    // A trailing comma is accepted (the loop skips it and sees ')').
+    CHECK(parse_selector_list(u":-xpath-any(div,)", &any_list, nullptr,
+                              xpath_options));
+    auto any_doc = parse_html(u"<div id=d></div><p id=p class=x></p>");
+    SelectorList any_sel;
+    CHECK(parse_selector_list(u":-xpath-any(div, .x)", &any_sel, nullptr,
+                              xpath_options));
+    CHECK(matches_selector_list(any_sel, *any_doc->get_element_by_id(u"d")));
+    CHECK(matches_selector_list(any_sel, *any_doc->get_element_by_id(u"p")));
+    CHECK(!matches_selector_list(any_sel, *any_doc->query_selector(u"html")));
+    CHECK(parse_selector_list(u":-xpath-any()", &any_sel, nullptr,
+                              xpath_options) &&
+          !matches_selector_list(any_sel, *any_doc->get_element_by_id(u"d")));
+  }
   NamespaceContext svg_ns;
   svg_ns.prefixes.emplace_back(u"svg", u"http://www.w3.org/2000/svg");
   CHECK(!parse_complex_selector(u"svg|rect", &sel));

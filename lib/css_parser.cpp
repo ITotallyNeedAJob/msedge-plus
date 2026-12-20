@@ -305,7 +305,8 @@ const PseudoPartEntry* find_pseudo_part(const u16string& name) {
 }
 
 bool parse_selector_list_cursor(TokenCursor& c, SelectorList* out,
-                                const NamespaceContext* namespaces);
+                                const NamespaceContext* namespaces,
+                                const SelectorParseOptions& options);
 
 bool parse_attribute_selector(TokenCursor& c, AttributeSelector* out,
                                const NamespaceContext* namespaces) {
@@ -425,10 +426,12 @@ bool edge_validate_email(const u16string& text) {
 }
 
 bool parse_compound_cursor(TokenCursor& c, CompoundSelector* out,
-                           const NamespaceContext* namespaces);
+                           const NamespaceContext* namespaces,
+                           const SelectorParseOptions& options);
 
 bool parse_pseudo(TokenCursor& c, CompoundSelector* out,
-                  const NamespaceContext* namespaces) {
+                  const NamespaceContext* namespaces,
+                  const SelectorParseOptions& options) {
   // Current token is ':'.
   ++c.pos;
   if (c.at_end()) return false;
@@ -480,6 +483,37 @@ bool parse_pseudo(TokenCursor& c, CompoundSelector* out,
     // HandlePseudoSelector (0x18034E2F0) accepts -ms-lang as an alias of
     // :lang().
     if (name == u"-ms-lang") name = u"lang";
+    // Legacy :-xpath-any(): only with the XPath flag (this+74). It builds a
+    // CAnySelectorPart from a comma-separated list of simple selectors;
+    // an empty list is valid and matches nothing.
+    if (name == u"-xpath-any") {
+      if (!options.legacy_xpath_any) return false;
+      std::vector<CssToken> args;
+      if (!collect_function_args(c, &args)) return false;
+      auto list = std::make_shared<SelectorList>();
+      TokenCursor sub{args, 0, args.size()};
+      sub.skip_ws();
+      while (!sub.at_end()) {
+        CompoundSelector compound;
+        if (!parse_compound_cursor(sub, &compound, namespaces, options))
+          return false;
+        ComplexSelector complex;
+        complex.parts.push_back(
+            SelectorPart{std::move(compound), SelectorCombinator::None});
+        list->selectors.push_back(std::move(complex));
+        sub.skip_ws();
+        if (sub.at_end()) break;
+        if (sub.peek().type != CssTokenType::Comma) return false;
+        ++sub.pos;
+        sub.skip_ws();
+      }
+      PseudoClass p;
+      p.name = name;
+      p.kind = PseudoClassKind::Is;
+      p.selectors = list;
+      out->pseudo_classes.push_back(std::move(p));
+      return true;
+    }
     // HandlePseudoSelector only builds parts for these function forms;
     // every other function pseudo is an error (E_FAIL).
     if (name != u"lang" && name != u"not" && name != u"nth-child" &&
@@ -511,7 +545,7 @@ bool parse_pseudo(TokenCursor& c, CompoundSelector* out,
           // HandlePseudoSelector (0x18034E2F0) parses exactly one simple
           // selector sequence inside :not(): no comma list, no combinator.
           CompoundSelector compound;
-          if (!parse_compound_cursor(sub, &compound, namespaces)) return false;
+          if (!parse_compound_cursor(sub, &compound, namespaces, options)) return false;
           sub.skip_ws();
           if (!sub.at_end()) return false;
           auto list = std::make_shared<SelectorList>();
@@ -522,7 +556,7 @@ bool parse_pseudo(TokenCursor& c, CompoundSelector* out,
           p.selectors = list;
         } else {
           auto list = std::make_shared<SelectorList>();
-          if (parse_selector_list_cursor(sub, list.get(), namespaces))
+          if (parse_selector_list_cursor(sub, list.get(), namespaces, options))
             p.selectors = list;
         }
         break;
@@ -562,7 +596,8 @@ bool parse_pseudo(TokenCursor& c, CompoundSelector* out,
 }
 
 bool parse_compound_cursor(TokenCursor& c, CompoundSelector* out,
-                           const NamespaceContext* namespaces) {
+                           const NamespaceContext* namespaces,
+                           const SelectorParseOptions& options) {
   *out = CompoundSelector{};
   bool any = false;
   c.skip_ws();
@@ -658,7 +693,7 @@ bool parse_compound_cursor(TokenCursor& c, CompoundSelector* out,
         any = true;
         continue;
       }
-      if (!parse_pseudo(c, out, namespaces)) return false;
+      if (!parse_pseudo(c, out, namespaces, options)) return false;
       any = true;
     } else {
       break;
@@ -668,12 +703,13 @@ bool parse_compound_cursor(TokenCursor& c, CompoundSelector* out,
 }
 
 bool parse_complex_cursor(TokenCursor& c, ComplexSelector* out,
-                          const NamespaceContext* namespaces) {
+                          const NamespaceContext* namespaces,
+                          const SelectorParseOptions& options) {
   out->parts.clear();
   c.skip_ws();
   if (c.at_end()) return false;
   CompoundSelector first;
-  if (!parse_compound_cursor(c, &first, namespaces)) return false;
+  if (!parse_compound_cursor(c, &first, namespaces, options)) return false;
   out->parts.push_back(SelectorPart{std::move(first), SelectorCombinator::None});
 
   while (true) {
@@ -697,7 +733,7 @@ bool parse_complex_cursor(TokenCursor& c, ComplexSelector* out,
     }
     if (c.at_end() || c.peek().type == CssTokenType::Comma) return false;
     CompoundSelector next;
-    if (!parse_compound_cursor(c, &next, namespaces)) return false;
+    if (!parse_compound_cursor(c, &next, namespaces, options)) return false;
     out->parts.push_back(SelectorPart{std::move(next), comb});
     // VerifySelector (0x18051C1E0) walks at most 0x40 parts per complex
     // selector and returns E_FAIL beyond that.
@@ -707,13 +743,14 @@ bool parse_complex_cursor(TokenCursor& c, ComplexSelector* out,
 }
 
 bool parse_selector_list_cursor(TokenCursor& c, SelectorList* out,
-                                const NamespaceContext* namespaces) {
+                                const NamespaceContext* namespaces,
+                                const SelectorParseOptions& options) {
   out->selectors.clear();
   c.skip_ws();
   if (c.at_end()) return false;
   while (true) {
     ComplexSelector sel;
-    if (!parse_complex_cursor(c, &sel, namespaces)) return false;
+    if (!parse_complex_cursor(c, &sel, namespaces, options)) return false;
     out->selectors.push_back(std::move(sel));
     c.skip_ws();
     if (!c.at_end() && c.peek().type == CssTokenType::Comma) {
@@ -1441,29 +1478,31 @@ u16string SelectorList::to_string() const {
   return out;
 }
 
-bool parse_selector_list_tokens(const std::vector<CssToken>& tokens,
-                                std::size_t begin, std::size_t end,
-                                SelectorList* out,
-                                const NamespaceContext* namespaces) {
+bool parse_selector_list_tokens(
+    const std::vector<CssToken>& tokens, std::size_t begin, std::size_t end,
+    SelectorList* out, const NamespaceContext* namespaces,
+    const SelectorParseOptions& options) {
   if (out == nullptr) return false;
   TokenCursor cursor{tokens, begin, std::min(end, tokens.size())};
-  return parse_selector_list_cursor(cursor, out, namespaces);
+  return parse_selector_list_cursor(cursor, out, namespaces, options);
 }
 
 bool parse_selector_list(u16string_view text, SelectorList* out,
-                         const NamespaceContext* namespaces) {
+                         const NamespaceContext* namespaces,
+                         const SelectorParseOptions& options) {
   if (out == nullptr) return false;
   CssTokenizer tokenizer;
   std::vector<CssToken> tokens = tokenizer.tokenize(text);
   return parse_selector_list_tokens(tokens, 0, tokens.size(), out,
-                                    namespaces);
+                                    namespaces, options);
 }
 
 bool parse_complex_selector(u16string_view text, ComplexSelector* out,
-                            const NamespaceContext* namespaces) {
+                            const NamespaceContext* namespaces,
+                            const SelectorParseOptions& options) {
   if (out == nullptr) return false;
   SelectorList list;
-  if (!parse_selector_list(text, &list, namespaces)) return false;
+  if (!parse_selector_list(text, &list, namespaces, options)) return false;
   if (list.selectors.size() != 1) return false;
   *out = std::move(list.selectors[0]);
   return true;

@@ -187,18 +187,28 @@ struct SelectorList {
 
 // ---- Parsing ---------------------------------------------------------------
 
+struct SelectorParseOptions {
+  // HandlePseudoSelector (0x18034E2F0) accepts :-xpath-any() only when the
+  // parser's legacy XPath flag (this+74) is set.
+  bool legacy_xpath_any = false;
+};
+
 // Parses a selector list from CSS text. When a namespace context is given,
 // @namespace-style prefixes and the default namespace are resolved.
-bool parse_selector_list(u16string_view text, SelectorList* out,
-                         const NamespaceContext* namespaces = nullptr);
-bool parse_complex_selector(u16string_view text, ComplexSelector* out,
-                            const NamespaceContext* namespaces = nullptr);
+bool parse_selector_list(
+    u16string_view text, SelectorList* out,
+    const NamespaceContext* namespaces = nullptr,
+    const SelectorParseOptions& options = SelectorParseOptions());
+bool parse_complex_selector(
+    u16string_view text, ComplexSelector* out,
+    const NamespaceContext* namespaces = nullptr,
+    const SelectorParseOptions& options = SelectorParseOptions());
 
 // Parses a selector list from an existing token slice [begin, end).
-bool parse_selector_list_tokens(const std::vector<CssToken>& tokens,
-                                std::size_t begin, std::size_t end,
-                                SelectorList* out,
-                                const NamespaceContext* namespaces = nullptr);
+bool parse_selector_list_tokens(
+    const std::vector<CssToken>& tokens, std::size_t begin, std::size_t end,
+    SelectorList* out, const NamespaceContext* namespaces = nullptr,
+    const SelectorParseOptions& options = SelectorParseOptions());
 
 // Parses `an+b` / `odd` / `even` syntax.
 bool parse_nth_expression(u16string_view text, int* a, int* b);
