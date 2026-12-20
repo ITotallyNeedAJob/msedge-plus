@@ -7213,6 +7213,63 @@ void test_property_descriptors() {
     CHECK(e.find(u"length")->dispid == 1500);
   }
 
+  // Real subsets for the last eleven classdescs.
+  {
+    const PropertyDescriptorTable& e = svg_number_property_table();
+    CHECK(e.size() == 1);
+    CHECK(e.find(u"value")->dispid == 1000);
+  }
+  {
+    const PropertyDescriptorTable& e = map_element_property_table();
+    CHECK(e.size() == 1);
+    CHECK(e.find(u"areas")->dispid == 1002);
+  }
+  {
+    const PropertyDescriptorTable& e = ms_html_web_view_element_property_table();
+    CHECK(e.size() == 1);
+    CHECK(e.find(u"src")->dispid == 1001);
+  }
+  {
+    const PropertyDescriptorTable& e = list_element_property_table();
+    CHECK(e.size() == 1);
+    CHECK(e.find(u"compact")->dispid == 1001);
+  }
+  {
+    const PropertyDescriptorTable& e = li_element_property_table();
+    CHECK(e.size() == 1);
+    CHECK(e.find(u"value")->dispid == 1001);
+  }
+  {
+    const PropertyDescriptorTable& e = html_element_property_table();
+    CHECK(e.size() == 1);
+    CHECK(e.find(u"version")->dispid == 1001);
+  }
+  {
+    const PropertyDescriptorTable& e = head_element_property_table();
+    CHECK(e.size() == 1);
+    CHECK(e.find(u"profile")->dispid == 1001);
+  }
+  {
+    const PropertyDescriptorTable& e = hr_element_property_table();
+    CHECK(e.size() == 1);
+    CHECK(e.find(u"noShade")->dispid == 1001);
+  }
+  {
+    const PropertyDescriptorTable& e = font_name_options_property_table();
+    CHECK(e.size() == 1);
+    CHECK(e.find(u"length")->dispid == 1501);
+  }
+  {
+    const PropertyDescriptorTable& e = div_element_property_table();
+    CHECK(e.size() == 1);
+    CHECK(e.find(u"nofocusrect")->dispid == 1000);
+  }
+  {
+    const PropertyDescriptorTable& e = d_list_element_property_table();
+    CHECK(e.size() == 1);
+    CHECK(e.find(u"compact")->dispid == 1001);
+  }
+
   // Real subset for CWindow / COmWindowProxy (identical tables).
   const PropertyDescriptorTable& window = window_property_table();
   CHECK(window.size() == 58);

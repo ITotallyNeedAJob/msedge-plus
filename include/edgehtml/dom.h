@@ -467,6 +467,22 @@ const PropertyDescriptorTable& stylesheet_page_array_property_table();
 const PropertyDescriptorTable& stylesheet_rule_array_property_table();
 const PropertyDescriptorTable& om_rect_collection_property_table();
 
+// The last remaining classdescs: CSVGNumber, CMapElement,
+// CMSHTMLWebViewElement, CListElement, CLIElement, CHtmlElement,
+// CHeadElement, CHRElement, CFontNameOptions, CDivElement and
+// CDListElement.
+const PropertyDescriptorTable& svg_number_property_table();
+const PropertyDescriptorTable& map_element_property_table();
+const PropertyDescriptorTable& ms_html_web_view_element_property_table();
+const PropertyDescriptorTable& list_element_property_table();
+const PropertyDescriptorTable& li_element_property_table();
+const PropertyDescriptorTable& html_element_property_table();
+const PropertyDescriptorTable& head_element_property_table();
+const PropertyDescriptorTable& hr_element_property_table();
+const PropertyDescriptorTable& font_name_options_property_table();
+const PropertyDescriptorTable& div_element_property_table();
+const PropertyDescriptorTable& d_list_element_property_table();
+
 // The interface descriptors of the window class. CWindow::s_classdesc and
 // COmWindowProxy::s_classdesc resolve the same 58 positive entries.
 const PropertyDescriptorTable& window_property_table();

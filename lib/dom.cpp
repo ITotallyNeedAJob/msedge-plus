@@ -1918,6 +1918,105 @@ const PropertyDescriptorTable& media_video_property_table() {
   return table;
 }
 
+const PropertyDescriptorTable& d_list_element_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"compact", 1001, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& div_element_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"nofocusrect", 1000, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& font_name_options_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"length", 1501, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& hr_element_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"noShade", 1001, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& head_element_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"profile", 1001, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& html_element_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"version", 1001, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& li_element_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"value", 1001, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& list_element_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"compact", 1001, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& ms_html_web_view_element_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"src", 1001, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& map_element_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"areas", 1002, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& svg_number_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"value", 1000, true});
+    return t;
+  }();
+  return table;
+}
+
 const PropertyDescriptorTable& om_rect_collection_property_table() {
   static const PropertyDescriptorTable table = [] {
     PropertyDescriptorTable t;
