@@ -6302,6 +6302,64 @@ void test_property_descriptors() {
     CHECK(e.find(u"in")->dispid == 1055);
   }
 
+  // Real subsets for eight SVG list/path-segment classes.
+  {
+    const PropertyDescriptorTable& e = svg_number_list_property_table();
+    CHECK(e.size() == 8);
+    CHECK(e.find(u"numberOfItems")->dispid == 1000);
+    CHECK(e.find(u"insertItemBefore")->dispid == 1004);
+    CHECK(e.find(u"appendItem")->dispid == 1007);
+  }
+  {
+    const PropertyDescriptorTable& e = svg_point_list_property_table();
+    CHECK(e.size() == 8);
+    CHECK(e.find(u"numberOfItems")->dispid == 1000);
+    CHECK(e.find(u"insertItemBefore")->dispid == 1004);
+    CHECK(e.find(u"appendItem")->dispid == 1007);
+  }
+  {
+    const PropertyDescriptorTable& e = svg_length_list_property_table();
+    CHECK(e.size() == 8);
+    CHECK(e.find(u"numberOfItems")->dispid == 1000);
+    CHECK(e.find(u"insertItemBefore")->dispid == 1004);
+    CHECK(e.find(u"appendItem")->dispid == 1007);
+  }
+  {
+    const PropertyDescriptorTable& e = svg_string_list_property_table();
+    CHECK(e.size() == 8);
+    CHECK(e.find(u"numberOfItems")->dispid == 1000);
+    CHECK(e.find(u"insertItemBefore")->dispid == 1004);
+    CHECK(e.find(u"appendItem")->dispid == 1007);
+  }
+  {
+    const PropertyDescriptorTable& e = svg_path_seg_list_property_table();
+    CHECK(e.size() == 8);
+    CHECK(e.find(u"numberOfItems")->dispid == 1000);
+    CHECK(e.find(u"insertItemBefore")->dispid == 1004);
+    CHECK(e.find(u"appendItem")->dispid == 1007);
+  }
+  {
+    const PropertyDescriptorTable& e = svg_path_seg_arc_abs_property_table();
+    CHECK(e.size() == 9);
+    CHECK(e.find(u"pathSegType")->dispid == 1000);
+    CHECK(e.find(u"r1")->dispid == 1022);
+    CHECK(e.find(u"sweepFlag")->dispid == 1026);
+  }
+  {
+    const PropertyDescriptorTable& e = svg_path_seg_arc_rel_property_table();
+    CHECK(e.size() == 9);
+    CHECK(e.find(u"pathSegType")->dispid == 1000);
+    CHECK(e.find(u"r1")->dispid == 1022);
+    CHECK(e.find(u"sweepFlag")->dispid == 1026);
+  }
+  {
+    const PropertyDescriptorTable& e = svg_element_instance_property_table();
+    CHECK(e.size() == 8);
+    CHECK(e.find(u"correspondingElement")->dispid == 1000);
+    CHECK(e.find(u"firstChild")->dispid == 1004);
+    CHECK(e.find(u"nextSibling")->dispid == 1007);
+  }
+
   // Real subset for CWindow / COmWindowProxy (identical tables).
   const PropertyDescriptorTable& window = window_property_table();
   CHECK(window.size() == 58);

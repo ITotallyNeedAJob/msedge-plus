@@ -278,6 +278,18 @@ const PropertyDescriptorTable& svg_fe_morphology_property_table();
 const PropertyDescriptorTable& svg_fe_gaussian_blur_property_table();
 const PropertyDescriptorTable& svg_fe_component_transfer_property_table();
 
+// SVG list and path-segment classes: CSVGNumberList, CSVGPointList,
+// CSVGLengthList, CSVGStringList, CSVGPathSegList, CSVGPathSegArcAbs,
+// CSVGPathSegArcRel and CSVGElementInstance.
+const PropertyDescriptorTable& svg_number_list_property_table();
+const PropertyDescriptorTable& svg_point_list_property_table();
+const PropertyDescriptorTable& svg_length_list_property_table();
+const PropertyDescriptorTable& svg_string_list_property_table();
+const PropertyDescriptorTable& svg_path_seg_list_property_table();
+const PropertyDescriptorTable& svg_path_seg_arc_abs_property_table();
+const PropertyDescriptorTable& svg_path_seg_arc_rel_property_table();
+const PropertyDescriptorTable& svg_element_instance_property_table();
+
 // The interface descriptors of the window class. CWindow::s_classdesc and
 // COmWindowProxy::s_classdesc resolve the same 58 positive entries.
 const PropertyDescriptorTable& window_property_table();

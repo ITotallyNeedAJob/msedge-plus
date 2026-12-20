@@ -1918,6 +1918,136 @@ const PropertyDescriptorTable& media_video_property_table() {
   return table;
 }
 
+const PropertyDescriptorTable& svg_element_instance_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"correspondingElement", 1000, true});
+    t.add(PropertyDescriptor{u"correspondingUseElement", 1001, true});
+    t.add(PropertyDescriptor{u"parentNode", 1002, true});
+    t.add(PropertyDescriptor{u"childNodes", 1003, true});
+    t.add(PropertyDescriptor{u"firstChild", 1004, true});
+    t.add(PropertyDescriptor{u"lastChild", 1005, true});
+    t.add(PropertyDescriptor{u"previousSibling", 1006, true});
+    t.add(PropertyDescriptor{u"nextSibling", 1007, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& svg_path_seg_arc_rel_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"pathSegType", 1000, true});
+    t.add(PropertyDescriptor{u"pathSegTypeAsLetter", 1001, true});
+    t.add(PropertyDescriptor{u"x", 1020, true});
+    t.add(PropertyDescriptor{u"y", 1021, true});
+    t.add(PropertyDescriptor{u"r1", 1022, true});
+    t.add(PropertyDescriptor{u"r2", 1023, true});
+    t.add(PropertyDescriptor{u"angle", 1024, true});
+    t.add(PropertyDescriptor{u"largeArcFlag", 1025, true});
+    t.add(PropertyDescriptor{u"sweepFlag", 1026, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& svg_path_seg_arc_abs_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"pathSegType", 1000, true});
+    t.add(PropertyDescriptor{u"pathSegTypeAsLetter", 1001, true});
+    t.add(PropertyDescriptor{u"x", 1020, true});
+    t.add(PropertyDescriptor{u"y", 1021, true});
+    t.add(PropertyDescriptor{u"r1", 1022, true});
+    t.add(PropertyDescriptor{u"r2", 1023, true});
+    t.add(PropertyDescriptor{u"angle", 1024, true});
+    t.add(PropertyDescriptor{u"largeArcFlag", 1025, true});
+    t.add(PropertyDescriptor{u"sweepFlag", 1026, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& svg_path_seg_list_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"numberOfItems", 1000, true});
+    t.add(PropertyDescriptor{u"clear", 1001, true});
+    t.add(PropertyDescriptor{u"initialize", 1002, true});
+    t.add(PropertyDescriptor{u"getItem", 1003, true});
+    t.add(PropertyDescriptor{u"insertItemBefore", 1004, true});
+    t.add(PropertyDescriptor{u"replaceItem", 1005, true});
+    t.add(PropertyDescriptor{u"removeItem", 1006, true});
+    t.add(PropertyDescriptor{u"appendItem", 1007, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& svg_string_list_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"numberOfItems", 1000, true});
+    t.add(PropertyDescriptor{u"clear", 1001, true});
+    t.add(PropertyDescriptor{u"initialize", 1002, true});
+    t.add(PropertyDescriptor{u"getItem", 1003, true});
+    t.add(PropertyDescriptor{u"insertItemBefore", 1004, true});
+    t.add(PropertyDescriptor{u"replaceItem", 1005, true});
+    t.add(PropertyDescriptor{u"removeItem", 1006, true});
+    t.add(PropertyDescriptor{u"appendItem", 1007, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& svg_length_list_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"numberOfItems", 1000, true});
+    t.add(PropertyDescriptor{u"clear", 1001, true});
+    t.add(PropertyDescriptor{u"initialize", 1002, true});
+    t.add(PropertyDescriptor{u"getItem", 1003, true});
+    t.add(PropertyDescriptor{u"insertItemBefore", 1004, true});
+    t.add(PropertyDescriptor{u"replaceItem", 1005, true});
+    t.add(PropertyDescriptor{u"removeItem", 1006, true});
+    t.add(PropertyDescriptor{u"appendItem", 1007, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& svg_point_list_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"numberOfItems", 1000, true});
+    t.add(PropertyDescriptor{u"clear", 1001, true});
+    t.add(PropertyDescriptor{u"initialize", 1002, true});
+    t.add(PropertyDescriptor{u"getItem", 1003, true});
+    t.add(PropertyDescriptor{u"insertItemBefore", 1004, true});
+    t.add(PropertyDescriptor{u"replaceItem", 1005, true});
+    t.add(PropertyDescriptor{u"removeItem", 1006, true});
+    t.add(PropertyDescriptor{u"appendItem", 1007, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& svg_number_list_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"numberOfItems", 1000, true});
+    t.add(PropertyDescriptor{u"clear", 1001, true});
+    t.add(PropertyDescriptor{u"initialize", 1002, true});
+    t.add(PropertyDescriptor{u"getItem", 1003, true});
+    t.add(PropertyDescriptor{u"insertItemBefore", 1004, true});
+    t.add(PropertyDescriptor{u"replaceItem", 1005, true});
+    t.add(PropertyDescriptor{u"removeItem", 1006, true});
+    t.add(PropertyDescriptor{u"appendItem", 1007, true});
+    return t;
+  }();
+  return table;
+}
+
 const PropertyDescriptorTable& svg_fe_component_transfer_property_table() {
   static const PropertyDescriptorTable table = [] {
     PropertyDescriptorTable t;

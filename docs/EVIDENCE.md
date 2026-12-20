@@ -4659,3 +4659,29 @@ Ported: eight `svg_fe_*_property_table()` functions in `lib/dom.cpp`.
 
 Tests: per table, the size and three members (lowest, middle and highest
 DISPID), all values generated from the extracted data.
+
+## 142. Eight SVG list and path-segment descriptor tables
+
+No new DLL claim or IDA session: this mines
+`edgehtml.class_property_table_owner0.txt` (§121, both VTABLEDESC owner
+paths) for the same `edgehtml.dll` (11.00.17763.9623, same SHA-256 as §9).
+
+| Class | Entries | First / middle / last member |
+|---|---|---|
+| `CSVGNumberList` | 8 | `numberOfItems` 1000, `insertItemBefore` 1004, `appendItem` 1007 |
+| `CSVGPointList` | 8 | same list interface |
+| `CSVGLengthList` | 8 | same list interface |
+| `CSVGStringList` | 8 | same list interface |
+| `CSVGPathSegList` | 8 | same list interface |
+| `CSVGPathSegArcAbs` | 9 | `pathSegType` 1000, `r1` 1022, `sweepFlag` 1026 |
+| `CSVGPathSegArcRel` | 9 | `pathSegType` 1000, `r1` 1022, `sweepFlag` 1026 |
+| `CSVGElementInstance` | 8 | `correspondingElement` 1000, `firstChild` 1004, `nextSibling` 1007 |
+
+The five list classes share the SVG list interface (`numberOfItems` 1000,
+`clear` 1001, `initialize` 1002, `getItem` 1003, `insertItemBefore` 1004,
+`replaceItem` 1005, `removeItem` 1006, `appendItem` 1007).
+
+Ported: eight `svg_*_property_table()` functions in `lib/dom.cpp`.
+
+Tests: per table, the size and three members (lowest, middle and highest
+DISPID), all values generated from the extracted data.
