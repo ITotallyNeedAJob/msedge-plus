@@ -1918,6 +1918,130 @@ const PropertyDescriptorTable& media_video_property_table() {
   return table;
 }
 
+const PropertyDescriptorTable& svg_path_seg_moveto_abs_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"pathSegType", 1000, true});
+    t.add(PropertyDescriptor{u"pathSegTypeAsLetter", 1001, true});
+    t.add(PropertyDescriptor{u"x", 1020, true});
+    t.add(PropertyDescriptor{u"y", 1021, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& svg_path_seg_lineto_rel_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"pathSegType", 1000, true});
+    t.add(PropertyDescriptor{u"pathSegTypeAsLetter", 1001, true});
+    t.add(PropertyDescriptor{u"x", 1020, true});
+    t.add(PropertyDescriptor{u"y", 1021, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& svg_path_seg_lineto_abs_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"pathSegType", 1000, true});
+    t.add(PropertyDescriptor{u"pathSegTypeAsLetter", 1001, true});
+    t.add(PropertyDescriptor{u"x", 1020, true});
+    t.add(PropertyDescriptor{u"y", 1021, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& svg_path_seg_curveto_quadratic_rel_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"pathSegType", 1000, true});
+    t.add(PropertyDescriptor{u"pathSegTypeAsLetter", 1001, true});
+    t.add(PropertyDescriptor{u"x", 1020, true});
+    t.add(PropertyDescriptor{u"y", 1021, true});
+    t.add(PropertyDescriptor{u"x1", 1022, true});
+    t.add(PropertyDescriptor{u"y1", 1023, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& svg_path_seg_curveto_quadratic_abs_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"pathSegType", 1000, true});
+    t.add(PropertyDescriptor{u"pathSegTypeAsLetter", 1001, true});
+    t.add(PropertyDescriptor{u"x", 1020, true});
+    t.add(PropertyDescriptor{u"y", 1021, true});
+    t.add(PropertyDescriptor{u"x1", 1022, true});
+    t.add(PropertyDescriptor{u"y1", 1023, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& svg_path_seg_curveto_cubic_rel_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"pathSegType", 1000, true});
+    t.add(PropertyDescriptor{u"pathSegTypeAsLetter", 1001, true});
+    t.add(PropertyDescriptor{u"x", 1020, true});
+    t.add(PropertyDescriptor{u"y", 1021, true});
+    t.add(PropertyDescriptor{u"x1", 1022, true});
+    t.add(PropertyDescriptor{u"y1", 1023, true});
+    t.add(PropertyDescriptor{u"x2", 1024, true});
+    t.add(PropertyDescriptor{u"y2", 1025, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& svg_path_seg_curveto_cubic_abs_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"pathSegType", 1000, true});
+    t.add(PropertyDescriptor{u"pathSegTypeAsLetter", 1001, true});
+    t.add(PropertyDescriptor{u"x", 1020, true});
+    t.add(PropertyDescriptor{u"y", 1021, true});
+    t.add(PropertyDescriptor{u"x1", 1022, true});
+    t.add(PropertyDescriptor{u"y1", 1023, true});
+    t.add(PropertyDescriptor{u"x2", 1024, true});
+    t.add(PropertyDescriptor{u"y2", 1025, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& navigator_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"appCodeName", 1, true});
+    t.add(PropertyDescriptor{u"appName", 2, true});
+    t.add(PropertyDescriptor{u"appVersion", 3, true});
+    t.add(PropertyDescriptor{u"userAgent", 4, true});
+    t.add(PropertyDescriptor{u"javaEnabled", 5, true});
+    t.add(PropertyDescriptor{u"taintEnabled", 6, true});
+    t.add(PropertyDescriptor{u"mimeTypes", 7, true});
+    t.add(PropertyDescriptor{u"plugins", 8, true});
+    t.add(PropertyDescriptor{u"cookieEnabled", 9, true});
+    t.add(PropertyDescriptor{u"opsProfile", 10, true});
+    t.add(PropertyDescriptor{u"toString", 11, true});
+    t.add(PropertyDescriptor{u"cpuClass", 12, true});
+    t.add(PropertyDescriptor{u"systemLanguage", 13, true});
+    t.add(PropertyDescriptor{u"browserLanguage", 14, true});
+    t.add(PropertyDescriptor{u"userLanguage", 15, true});
+    t.add(PropertyDescriptor{u"platform", 16, true});
+    t.add(PropertyDescriptor{u"appMinorVersion", 17, true});
+    t.add(PropertyDescriptor{u"connectionSpeed", 18, true});
+    t.add(PropertyDescriptor{u"onLine", 19, true});
+    t.add(PropertyDescriptor{u"userProfile", 20, true});
+    return t;
+  }();
+  return table;
+}
+
 const PropertyDescriptorTable& svg_element_instance_property_table() {
   static const PropertyDescriptorTable table = [] {
     PropertyDescriptorTable t;

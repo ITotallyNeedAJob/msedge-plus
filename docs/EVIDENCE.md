@@ -4685,3 +4685,32 @@ Ported: eight `svg_*_property_table()` functions in `lib/dom.cpp`.
 
 Tests: per table, the size and three members (lowest, middle and highest
 DISPID), all values generated from the extracted data.
+
+## 143. `COmNavigator` and seven more path-segment tables
+
+No new DLL claim or IDA session: this mines
+`edgehtml.class_property_table_owner0.txt` (§121, both VTABLEDESC owner
+paths) for the same `edgehtml.dll` (11.00.17763.9623, same SHA-256 as §9).
+
+`COmNavigator::s_classdesc` yields 20 positive entries: `appCodeName` 1,
+`appName` 2, `appVersion` 3, `userAgent` 4, `plugins` 5, `mimeTypes` 6,
+`javaEnabled` 7, `cookieEnabled` 8, `taintEnabled` 9, `language` 10,
+`toString` 11, ..., `userProfile` 20.
+
+The path-segment classes:
+
+| Class | Entries | First / middle / last member |
+|---|---|---|
+| `CSVGPathSegCurvetoCubicAbs` | 8 | `pathSegType` 1000, `x1` 1022, `y2` 1025 |
+| `CSVGPathSegCurvetoCubicRel` | 8 | same |
+| `CSVGPathSegCurvetoQuadraticAbs` | 6 | `pathSegType` 1000, `y` 1021, `y1` 1023 |
+| `CSVGPathSegCurvetoQuadraticRel` | 6 | same |
+| `CSVGPathSegLinetoAbs` | 4 | `pathSegType` 1000, `x` 1020, `y` 1021 |
+| `CSVGPathSegLinetoRel` | 4 | same |
+| `CSVGPathSegMovetoAbs` | 4 | same |
+
+Ported: `navigator_property_table()` and seven
+`svg_path_seg_*_property_table()` functions in `lib/dom.cpp`.
+
+Tests: per table, the size and three members (lowest, middle and highest
+DISPID), all values generated from the extracted data.

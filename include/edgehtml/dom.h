@@ -290,6 +290,16 @@ const PropertyDescriptorTable& svg_path_seg_arc_abs_property_table();
 const PropertyDescriptorTable& svg_path_seg_arc_rel_property_table();
 const PropertyDescriptorTable& svg_element_instance_property_table();
 
+// COmNavigator and further SVG path-segment classes.
+const PropertyDescriptorTable& navigator_property_table();
+const PropertyDescriptorTable& svg_path_seg_curveto_cubic_abs_property_table();
+const PropertyDescriptorTable& svg_path_seg_curveto_cubic_rel_property_table();
+const PropertyDescriptorTable& svg_path_seg_curveto_quadratic_abs_property_table();
+const PropertyDescriptorTable& svg_path_seg_curveto_quadratic_rel_property_table();
+const PropertyDescriptorTable& svg_path_seg_lineto_abs_property_table();
+const PropertyDescriptorTable& svg_path_seg_lineto_rel_property_table();
+const PropertyDescriptorTable& svg_path_seg_moveto_abs_property_table();
+
 // The interface descriptors of the window class. CWindow::s_classdesc and
 // COmWindowProxy::s_classdesc resolve the same 58 positive entries.
 const PropertyDescriptorTable& window_property_table();

@@ -6360,6 +6360,64 @@ void test_property_descriptors() {
     CHECK(e.find(u"nextSibling")->dispid == 1007);
   }
 
+  // Real subsets for the navigator and seven more path-segment classes.
+  {
+    const PropertyDescriptorTable& e = navigator_property_table();
+    CHECK(e.size() == 20);
+    CHECK(e.find(u"appCodeName")->dispid == 1);
+    CHECK(e.find(u"toString")->dispid == 11);
+    CHECK(e.find(u"userProfile")->dispid == 20);
+  }
+  {
+    const PropertyDescriptorTable& e = svg_path_seg_curveto_cubic_abs_property_table();
+    CHECK(e.size() == 8);
+    CHECK(e.find(u"pathSegType")->dispid == 1000);
+    CHECK(e.find(u"x1")->dispid == 1022);
+    CHECK(e.find(u"y2")->dispid == 1025);
+  }
+  {
+    const PropertyDescriptorTable& e = svg_path_seg_curveto_cubic_rel_property_table();
+    CHECK(e.size() == 8);
+    CHECK(e.find(u"pathSegType")->dispid == 1000);
+    CHECK(e.find(u"x1")->dispid == 1022);
+    CHECK(e.find(u"y2")->dispid == 1025);
+  }
+  {
+    const PropertyDescriptorTable& e = svg_path_seg_curveto_quadratic_abs_property_table();
+    CHECK(e.size() == 6);
+    CHECK(e.find(u"pathSegType")->dispid == 1000);
+    CHECK(e.find(u"y")->dispid == 1021);
+    CHECK(e.find(u"y1")->dispid == 1023);
+  }
+  {
+    const PropertyDescriptorTable& e = svg_path_seg_curveto_quadratic_rel_property_table();
+    CHECK(e.size() == 6);
+    CHECK(e.find(u"pathSegType")->dispid == 1000);
+    CHECK(e.find(u"y")->dispid == 1021);
+    CHECK(e.find(u"y1")->dispid == 1023);
+  }
+  {
+    const PropertyDescriptorTable& e = svg_path_seg_lineto_abs_property_table();
+    CHECK(e.size() == 4);
+    CHECK(e.find(u"pathSegType")->dispid == 1000);
+    CHECK(e.find(u"x")->dispid == 1020);
+    CHECK(e.find(u"y")->dispid == 1021);
+  }
+  {
+    const PropertyDescriptorTable& e = svg_path_seg_lineto_rel_property_table();
+    CHECK(e.size() == 4);
+    CHECK(e.find(u"pathSegType")->dispid == 1000);
+    CHECK(e.find(u"x")->dispid == 1020);
+    CHECK(e.find(u"y")->dispid == 1021);
+  }
+  {
+    const PropertyDescriptorTable& e = svg_path_seg_moveto_abs_property_table();
+    CHECK(e.size() == 4);
+    CHECK(e.find(u"pathSegType")->dispid == 1000);
+    CHECK(e.find(u"x")->dispid == 1020);
+    CHECK(e.find(u"y")->dispid == 1021);
+  }
+
   // Real subset for CWindow / COmWindowProxy (identical tables).
   const PropertyDescriptorTable& window = window_property_table();
   CHECK(window.size() == 58);
