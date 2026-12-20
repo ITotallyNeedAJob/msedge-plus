@@ -4890,3 +4890,25 @@ Ported: eight new `*_property_table()` functions in `lib/dom.cpp`.
 
 Tests: per table, the size and three members (lowest, middle and highest
 DISPID), all values generated from the extracted data.
+
+## 152. Eight more class descriptor tables
+
+No new DLL claim or IDA session: this mines
+`edgehtml.class_property_table_owner0.txt` (§121, both VTABLEDESC owner
+paths) for the same `edgehtml.dll` (11.00.17763.9623, same SHA-256 as §9).
+
+| Class | Entries | First / middle / last member |
+|---|---|---|
+| `CSVGFETileElement` | 11 | `base` 1032, `x` 1050, `in` 1055 |
+| `CSVGFEMergeElement` | 10 | `base` 1032, `x` 1050, `result` 1054 |
+| `CSVGFEFloodElement` | 10 | `base` 1032, `x` 1050, `result` 1054 |
+| `CSVGFEPointLightElement` | 8 | `base` 1032, `focusable` 1035, `z` 1052 |
+| `CSVGStopElement` | 7 | `className` 1001, `ownerSVGElement` 1033, `offset` 1050 |
+| `CSVGFEDistantLightElement` | 7 | `base` 1032, `viewportElement` 1034, `elevation` 1051 |
+| `CSVGPathSegCurvetoCubicSmoothRel` | 6 | `pathSegType` 1000, `y` 1021, `y2` 1023 |
+| `CSVGPathSegCurvetoCubicSmoothAbs` | 6 | same |
+
+Ported: eight new `*_property_table()` functions in `lib/dom.cpp`.
+
+Tests: per table, the size and three members (lowest, middle and highest
+DISPID), all values generated from the extracted data.

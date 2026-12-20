@@ -390,6 +390,18 @@ const PropertyDescriptorTable& svg_fe_func_g_property_table();
 const PropertyDescriptorTable& svg_fe_func_b_property_table();
 const PropertyDescriptorTable& svg_fe_func_a_property_table();
 
+// CSVGFETileElement, CSVGFEMergeElement, CSVGFEFloodElement,
+// CSVGFEPointLightElement, CSVGStopElement, CSVGFEDistantLightElement and two
+// more path-segment classes.
+const PropertyDescriptorTable& svg_fe_tile_property_table();
+const PropertyDescriptorTable& svg_fe_merge_property_table();
+const PropertyDescriptorTable& svg_fe_flood_property_table();
+const PropertyDescriptorTable& svg_fe_point_light_property_table();
+const PropertyDescriptorTable& svg_stop_element_property_table();
+const PropertyDescriptorTable& svg_fe_distant_light_property_table();
+const PropertyDescriptorTable& svg_path_seg_curveto_cubic_smooth_rel_property_table();
+const PropertyDescriptorTable& svg_path_seg_curveto_cubic_smooth_abs_property_table();
+
 // The interface descriptors of the window class. CWindow::s_classdesc and
 // COmWindowProxy::s_classdesc resolve the same 58 positive entries.
 const PropertyDescriptorTable& window_property_table();
