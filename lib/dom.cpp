@@ -728,6 +728,18 @@ bool is_valid_number(u16string_view text, bool strict, double* value,
   return true;
 }
 
+u16string strip_char_space_w(u16string_view text) {
+  // IsCharSpaceW: CRT iswspace in the C locale.
+  auto is_char_space_w = [](char16_t c) {
+    return c == u' ' || (c >= u'\t' && c <= u'\r');
+  };
+  std::size_t begin = 0;
+  std::size_t end = text.size();
+  while (begin < end && is_char_space_w(text[begin])) ++begin;
+  while (end > begin && is_char_space_w(text[end - 1])) --end;
+  return u16string(text.substr(begin, end - begin));
+}
+
 int print_margin_inches(int stored_thousandths) {
   // get_marginTop/Bottom/Left/Right (0x180B08210/0x180B08150/0x180B08190/
   // 0x180B081D0): *out = stored / 1000, C integer division (truncating).

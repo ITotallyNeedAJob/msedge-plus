@@ -157,6 +157,13 @@ bool is_valid_number(u16string_view text, bool strict, double* value,
 // whitespace runs, and with `multiple` also drops whitespace next to commas.
 void sanitize_email_value(u16string& value, bool multiple);
 
+// CCharPreprocess::StripWhiteSpace (0x180BC66E4): trims IsCharSpaceW from
+// both ends. IsCharSpaceW is imported from api-ms-win-core-shlwapi-legacy
+// and is the CRT isspace set in the C locale: 0x09..0x0D and 0x20 (note the
+// vertical tab, unlike HTML/CSS whitespace). Unlike the DLL it returns the
+// trimmed string instead of copying into a caller buffer.
+u16string strip_char_space_w(u16string_view text);
+
 // One queued DOMAttrModified notification for the page-script bridge. The
 // C++ DOM dispatches synchronously; scripts are drained from the root
 // document's queue on the next binding call.

@@ -5868,3 +5868,43 @@ rule.
 Recorded limit (unchanged): the RegExp engine is approximated with
 `std::regex` ECMAScript; anchoring `^(?:...)$` follows the HTML rule, which is
 an inference since `EnsurePatternRegex` has not been dumped.
+
+## 188. EnsurePatternRegex and StripWhiteSpace
+
+One bounded IDA session (`nice -n 15`, saved `edgehtml.i64`) dumped
+`CCharPreprocess::StripWhiteSpace` (`0x180BC66E4`) and the two
+`StringStripWhitespace` helpers: `work/edgehtml.stripws.pseudocode.txt`.
+`EnsurePatternRegex` (`0x1808C5454`) came from the existing
+`work/edgehtml.pattern_regex.pseudocode.txt`.
+
+EnsurePatternRegex:
+* compiles the pattern **as-is with flags 0** through the script engine
+  (`vtable+528`) and caches the result in the site's validation data;
+* a missing script engine leaves the pattern uncompiled and the value valid;
+* on success it adds a reference to the cached regex.
+
+The match itself is a dispatch through the engine object's vtable slot
+`0x218` with `(regex, context, string, 1, &count)`, and the value is accepted
+when `count == 1`. The vtable target is not statically resolvable (the call
+goes through a `jmp *%rax` guard stub), so whether that call anchors the match
+is **not resolved**. The port's `^(?:...)$` follows the HTML rule and remains
+an inference. Compile failure leaving the value valid is ported.
+
+StripWhiteSpace:
+* allocates `max(64, length + 1)` WCHARs (reusing the caller buffer), scans
+  `IsCharSpaceW` from both ends and copies the remaining range, NUL-terminated;
+* `IsCharSpaceW` is imported from
+  `api-ms-win-core-shlwapi-legacy-l1-1-0.dll` (objdump: `iswspace` at
+  `0x18106BD28` jumps through that IAT slot), i.e. CRT `isspace` in the C
+  locale: `0x09..0x0D` and `0x20` - including the vertical tab, unlike
+  HTML/CSS whitespace.
+
+Ported: `strip_char_space_w` in `dom.h`/`dom.cpp`, now used for the
+`multiple` pattern tokens (previously the CSS whitespace set, which omitted
+`0x0B`).
+
+Tests: vertical-tab trimming, mixed whitespace, all-whitespace and empty
+strings, and NBSP left intact.
+
+Also resolved with zero IDA: the `get_orientation` string call (§186) is
+`OLEAUT32!SysAllocString` (ordinal 2), confirming that getter returns a BSTR.

@@ -2488,6 +2488,15 @@ void test_css_parser() {
     sanitize_email_value(email_value, true);
     CHECK(email_value.empty());
   }
+  // CCharPreprocess::StripWhiteSpace: IsCharSpaceW = CRT isspace in the C
+  // locale (0x09..0x0D and 0x20, including the vertical tab).
+  CHECK(strip_char_space_w(u"\va@b.com\v") == u"a@b.com");
+  CHECK(strip_char_space_w(u" \t\r\n\f\v x \v") == u"x");
+  CHECK(strip_char_space_w(u"\v\v") == u"");
+  CHECK(strip_char_space_w(u"") == u"");
+  CHECK(strip_char_space_w(u"none") == u"none");
+  // NBSP is not a space in the C locale.
+  CHECK(strip_char_space_w(u"\u00a0x\u00a0") == u"\u00a0x\u00a0");
   // CTemplatePrinter margin getters: stored thousandths / 1000.
   CHECK(print_margin_inches(2540) == 2);
   CHECK(print_margin_inches(1000) == 1);

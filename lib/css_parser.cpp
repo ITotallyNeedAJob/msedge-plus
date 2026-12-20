@@ -1741,10 +1741,10 @@ ValidityState compute_validity_state(const Node& el) {
       while (start <= value.size()) {
         std::size_t comma = value.find(u',', start);
         if (comma == u16string::npos) comma = value.size();
-        u16string part = value.substr(start, comma - start);
-        // CCharPreprocess::StripWhiteSpace.
-        while (!part.empty() && is_ws(part.front())) part.erase(part.begin());
-        while (!part.empty() && is_ws(part.back())) part.pop_back();
+        // CCharPreprocess::StripWhiteSpace (0x180BC66E4): IsCharSpaceW,
+        // which includes the vertical tab.
+        const u16string part =
+            strip_char_space_w(value.substr(start, comma - start));
         if (!part.empty() && !pattern_matches(part)) {
           state.pattern_mismatch = true;
           break;
