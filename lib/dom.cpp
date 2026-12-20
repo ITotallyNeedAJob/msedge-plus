@@ -522,6 +522,10 @@ void Node::set_text_content(u16string_view text) {
   if (!text.empty()) append_child(make_text(text));
 }
 
+void Node::set_custom_validity(u16string_view message) {
+  custom_validity_message_.assign(message.begin(), message.end());
+}
+
 void Node::set_data(u16string_view text) {
   MutationRecord record;
   record.type = u"characterData";
@@ -655,6 +659,12 @@ std::vector<Node*> Node::query_selector_all(
   };
   walk(this);
   return out;
+}
+
+bool Node::matches(u16string_view selector_list) const {
+  SelectorList selectors;
+  if (!parse_selector_list(selector_list, &selectors)) return false;
+  return matches_selector_list(selectors, *this);
 }
 
 Node* Node::query_selector(u16string_view selector_list) const {

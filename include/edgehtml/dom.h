@@ -116,6 +116,20 @@ class Node {
 
   u16string text_content() const;
   void set_text_content(u16string_view text);
+  // ---- Constraint validation ----
+  // CSite keeps a 16-bit validity bitfield; GetValidationResult
+  // (0x180086CC4) returns it and IsValueValid (0x180086B20) treats any
+  // nonzero bit as invalid. DoValidation (0x180086D18) sets a bit when the
+  // stored custom message is non-empty, so a custom error makes the control
+  // invalid. Default per-type messages are not ported.
+  void set_custom_validity(u16string_view message);
+  bool custom_error() const { return !custom_validity_message_.empty(); }
+  const u16string& custom_validity_message() const {
+    return custom_validity_message_;
+  }
+  u16string validation_message() const { return custom_validity_message_; }
+  // True when the element matches the selector list (matches_selector_list).
+  bool matches(u16string_view selector_list) const;
   // Character-data mutation (Text/Comment). Direct writes to `data` bypass
   // mutation observers; the DOM and the tree constructor use this method.
   void set_data(u16string_view text);
@@ -147,6 +161,7 @@ class Node {
   NodeType type_;
   Node* parent_ = nullptr;
   std::vector<std::unique_ptr<Node>> children_;
+  u16string custom_validity_message_;
 };
 
 // ---- Mutation observers ----

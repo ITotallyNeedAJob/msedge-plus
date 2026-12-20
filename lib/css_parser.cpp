@@ -1871,6 +1871,10 @@ bool matches_pseudo_class_impl(const PseudoClass& p, const Node& el) {
           invalid = true;
         }
       }
+      // A custom validity error is one more validity bit (DoValidation
+      // 0x180086D18 sets it from the stored message), so it makes the
+      // control invalid regardless of the other constraints.
+      if (el.custom_error()) invalid = true;
       if (p.kind == PseudoClassKind::Invalid) return invalid;
       return !invalid;
     }

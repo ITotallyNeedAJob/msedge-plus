@@ -275,6 +275,11 @@ struct PageScript::Impl {
       return n.is_element() ? utf16_to_utf8(form_control_value(n)) : std::string{};
     if (op == "formOwner")
       return handle(n.is_element() ? form_owner(n, document) : nullptr);
+    if (op == "customError") return n.custom_error() ? "1" : "0";
+    // A barred control is valid: :invalid is false for non-candidates.
+    if (op == "validityValid") return n.matches(u":invalid") ? "0" : "1";
+    if (op == "validationMessage")
+      return utf16_to_utf8(n.validation_message());
     if (op == "tag") {
       auto tag = utf16_to_utf8(n.tag_name);
       if (n.ns == Namespace::HTML) for (auto& c : tag) if (c >= 'a' && c <= 'z') c -= 'a' - 'A';
@@ -306,6 +311,12 @@ struct PageScript::Impl {
       auto* value = n.get_attribute_ns(arg, local);
       if (op == "hasAttrNS") return value != nullptr ? "1" : "0";
       return value ? "+" + utf16_to_utf8(*value) : std::string{};
+    }
+    if (op == "setCustomValidity" && args.size() >= 3 &&
+        args[2].size() <= 64 * 1024) {
+      n.set_custom_validity(utf8_to_utf16(args[2]));
+      dirty = true;
+      return {};
     }
     if (op == "setAttr" && args.size() == 4 && args[3].size() <= 256 * 1024 && !arg.empty()) {
       n.set_attribute(arg, utf8_to_utf16(args[3]));

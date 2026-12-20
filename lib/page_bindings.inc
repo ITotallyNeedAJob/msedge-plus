@@ -53,6 +53,16 @@ R"JS(
         native('setAttr', String(id), String(name).toLowerCase(), String(value));
       },
       removeAttribute: function (name) { native('removeAttr', String(id), String(name).toLowerCase()); },
+      setCustomValidity: function (message) {
+        native('setCustomValidity', String(id), message == null ? '' : String(message));
+      },
+      get validity() {
+        return {
+          get customError() { return native('customError', String(id)) === '1'; },
+          get valid() { return native('validityValid', String(id)) === '1'; }
+        };
+      },
+      get validationMessage() { return native('validationMessage', String(id)); },
       querySelector: function (selector) { return node(native('query', String(id), String(selector))); },
       addEventListener: function (type, callback) { add(n, type, callback); },
       removeEventListener: function (type, callback) { remove(n, type, callback); },

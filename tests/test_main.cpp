@@ -4758,6 +4758,7 @@ void test_page_scripts() {
   const std::string other = "edgehtml untrusted script test.html";
   auto fixture = R"HTML(<a href="#unused" id="button"><b>Clickme</b></a>
       <p id="result">initial</p><p id="timer">waiting</p>
+      <input id="validity" value="x"><p id="vresult">-</p><p id="v2">-</p>
       <button id="replaced" onclick="this.textContent = 'Changed';">Change</button>
       <a id="stay" href="https://example.test/should-not-load">Stay</a>
       <script>
@@ -4775,6 +4776,13 @@ void test_page_scripts() {
         }, 20);
       });
       document.getElementById('stay').onclick = e => { e.preventDefault(); };
+      const vfield = document.getElementById('validity');
+      vfield.setCustomValidity('bad value');
+      document.getElementById('vresult').textContent =
+        vfield.validity.customError + '|' + vfield.validity.valid + '|' + vfield.validationMessage;
+      vfield.setCustomValidity('');
+      document.getElementById('v2').textContent =
+        vfield.validity.customError + '|' + vfield.validity.valid + '|' + vfield.validationMessage;
       </script>)HTML";
   std::ofstream(trusted) << fixture;
   std::ofstream(other) << fixture;
@@ -4789,6 +4797,8 @@ void test_page_scripts() {
     return node ? node->text_content() : u16string{};
   };
   CHECK(read(u"result") == u"ready");
+  CHECK_EQ_U16(read(u"vresult"), u"true|false|bad value");
+  CHECK_EQ_U16(read(u"v2"), u"false|true|");
   CHECK(tab.frame().layout_root && click_text(tab, *tab.frame().layout_root, u"Clickme"));
   CHECK(read(u"result") == u"B clicked");
   CHECK(tab.url().find('#') == std::string::npos);
@@ -5162,6 +5172,33 @@ void test_mutation_observers() {
   }
 }
 
+void test_custom_validity() {
+  auto doc = parse_html(u"<form><input id=i value=x><input id=r required></form>");
+  Node* input = doc->query_selector(u"#i");
+  Node* required = doc->query_selector(u"#r");
+  CHECK(input != nullptr && required != nullptr);
+  CHECK(input->matches(u":valid"));
+  CHECK(!input->matches(u":invalid"));
+  CHECK(!input->custom_error());
+  CHECK(input->validation_message().empty());
+  input->set_custom_validity(u"nope");
+  CHECK(input->custom_error());
+  CHECK_EQ_U16(input->validation_message(), u"nope");
+  CHECK(!input->matches(u":valid"));
+  CHECK(input->matches(u":invalid"));
+  // Clearing the message clears the validity bit.
+  input->set_custom_validity(u"");
+  CHECK(!input->custom_error());
+  CHECK(input->validation_message().empty());
+  CHECK(input->matches(u":valid"));
+  // A value-missing error is independent of the custom error.
+  CHECK(required->matches(u":invalid"));
+  required->set_custom_validity(u"also");
+  CHECK(required->matches(u":invalid"));
+  required->set_custom_validity(u"");
+  CHECK(required->matches(u":invalid"));
+}
+
 int main() {
   test_guid_and_strings();
   test_command_line_tokenizer();
@@ -5179,6 +5216,7 @@ int main() {
   test_css_parser();
   test_html_parser();
   test_mutation_observers();
+  test_custom_validity();
   test_style_cascade();
   test_system_font_rendering();
   test_layout_engine();
