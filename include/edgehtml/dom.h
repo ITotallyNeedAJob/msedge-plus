@@ -173,6 +173,12 @@ const PropertyDescriptorTable& window_property_table();
 // (CEventObj::s_classdesc): the IHTMLEventObj members 1001..1058.
 const PropertyDescriptorTable& event_object_property_table();
 
+// The interface descriptors of the DOM wheel event class
+// (CDOMWheelEvent::s_classdesc). The 1001..1074 block is the DOM
+// Event + MouseEvent interface shared with CDOMMouseEvent and CDOMDragEvent;
+// 1101..1105 are the wheel-specific members.
+const PropertyDescriptorTable& wheel_event_property_table();
+
 // Models the visible rules of GetPropDescAndDispIDFromNodeNameNS: the name is
 // split at the first ':', a descriptor found for a case-sensitive XHTML element
 // is rejected when the original name contains an ASCII uppercase letter, and

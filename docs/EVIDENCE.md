@@ -4263,3 +4263,36 @@ Ported: `event_object_property_table()` in `lib/dom.cpp`.
 Tests: table size 51, representative DISPIDs across the range,
 case-insensitive `SRCELEMENT` versus exact-case rejection, and
 `resolve_dom_property` integration for `keyCode`.
+
+## 126. `CDOMWheelEvent` interface descriptors
+
+No new DLL claim or IDA session: this mines
+`edgehtml.class_property_table_owner0.txt` (§121, both VTABLEDESC owner
+paths) for the same `edgehtml.dll` (11.00.17763.9623, same SHA-256 as §9).
+
+`CDOMWheelEvent::s_classdesc` yields 47 positive entries. 42 of them
+(1001..1074) are the DOM Level 3 `Event` + `MouseEvent` interface and are
+identical to `CDOMMouseEvent`'s 42 entries and to the common part of
+`CDOMDragEvent` (44 = the same 42 plus 2 drag members):
+
+`bubbles` 1001, `cancelable` 1002, `currentTarget` 1003,
+`defaultPrevented` 1004, `eventPhase` 1005, `target` 1006,
+`timeStamp` 1007, `type` 1008, `initEvent` 1009, `preventDefault` 1010,
+`stopPropagation` 1011, `stopImmediatePropagation` 1012, `isTrusted` 1013,
+`cancelBubble` 1014, `srcElement` 1015, `view` 1026, `detail` 1027,
+`initUIEvent` 1028, `screenX` 1051, `screenY` 1052, `clientX` 1053,
+`clientY` 1054, `ctrlKey` 1055, `shiftKey` 1056, `altKey` 1057,
+`metaKey` 1058, `button` 1059, `relatedTarget` 1060,
+`initMouseEvent` 1061, `getModifierState` 1062, `buttons` 1063,
+`fromElement` 1064, `toElement` 1065, `x` 1066, `y` 1067,
+`offsetX` 1068, `offsetY` 1069, `pageX` 1070, `pageY` 1071,
+`layerX` 1072, `layerY` 1073, `which` 1074.
+
+The wheel-specific members are `deltaX` 1101, `deltaY` 1102, `deltaZ` 1103,
+`deltaMode` 1104 and `initWheelEvent` 1105.
+
+Ported: `wheel_event_property_table()` in `lib/dom.cpp`.
+
+Tests: table size 47, representative DISPIDs from the shared and
+wheel-specific blocks, case-insensitive `DELTAY` versus exact-case rejection,
+and `resolve_dom_property` integration for `deltaY`.

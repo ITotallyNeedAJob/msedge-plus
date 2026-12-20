@@ -5875,6 +5875,26 @@ void test_property_descriptors() {
   DomPropertyLookup evt_key = resolve_dom_property(
       u"keyCode", false, false, false, evt, &evt_expando);
   CHECK(evt_key.descriptor != nullptr && evt_key.dispid == 1011);
+
+  // Real subset for CDOMWheelEvent (shared DOM Event+MouseEvent block).
+  const PropertyDescriptorTable& wheel = wheel_event_property_table();
+  CHECK(wheel.size() == 47);
+  CHECK(wheel.find(u"bubbles")->dispid == 1001);
+  CHECK(wheel.find(u"target")->dispid == 1006);
+  CHECK(wheel.find(u"preventDefault")->dispid == 1010);
+  CHECK(wheel.find(u"srcElement")->dispid == 1015);
+  CHECK(wheel.find(u"clientX")->dispid == 1053);
+  CHECK(wheel.find(u"metaKey")->dispid == 1058);
+  CHECK(wheel.find(u"relatedTarget")->dispid == 1060);
+  CHECK(wheel.find(u"which")->dispid == 1074);
+  CHECK(wheel.find(u"deltaX")->dispid == 1101);
+  CHECK(wheel.find(u"initWheelEvent")->dispid == 1105);
+  CHECK(wheel.find(u"DELTAY") != nullptr);
+  CHECK(wheel.find(u"DELTAY", true) == nullptr);
+  int wheel_expando = 9994;
+  DomPropertyLookup wheel_delta = resolve_dom_property(
+      u"deltaY", false, false, false, wheel, &wheel_expando);
+  CHECK(wheel_delta.descriptor != nullptr && wheel_delta.dispid == 1102);
 }
 
 int main() {
