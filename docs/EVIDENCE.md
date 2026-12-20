@@ -5526,3 +5526,28 @@ Ported:
 Tests: `form-action 'self' https://pay.test` allows same-origin and
 `pay.test` URLs and blocks another origin; a policy with only
 `default-src 'none'` still allows form actions.
+
+## 174. `CFormElement::GetActionUri` and `GetFormNoValidate`
+
+One bounded IDA session (`nice -n 15`, saved `edgehtml.i64`) dumped
+`CFormElement::GetActionUri` (`0x1801ABDF4`) and
+`CFormElement::GetFormNoValidate` (`0x180E769C0`):
+`work/edgehtml.actionuri.pseudocode.txt`.
+
+Recovered:
+
+* `GetActionUri` starts from the form's `action`, lets an input (tag 61) or
+  button (tag 20) submitter override it with `formaction` when
+  `ControlSupportsFormAttributes` says so, and if the result is non-empty
+  calls `CreateUri(action, 0x3002B81, ...)`; an empty/absent action falls
+  back to the markup's own URI (`CMarkup::GetUri`).
+* The `0x3002B81` flags differ from the URL type constraint's `0x3002B80` by
+  the lowest bit, consistent with the action being allowed to stay relative
+  until `CMarkup::ExpandUri` resolves it (an inference, not a named flag).
+* `GetFormNoValidate` is true when `novalidate` is VARIANT_TRUE or the
+  submitter has `formnovalidate`.
+
+This matches what the port already does in `build_form_submission`
+(submitter `formaction` override, action resolved against the document URL)
+and `form_validation_passes` (§171), so no code changed and no build ran;
+`PKGBUILD` stays at 161. The saved dump is the evidence for the existing port.
