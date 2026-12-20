@@ -2264,7 +2264,9 @@ void test_css_parser() {
       u"<input id=n6 type=range value=150>"
       u"<input id=n7 type=range value=50>"
       u"<input id=n8 type=number step=any value=3.7>"
-      u"<input id=n9 type=number value=abc>");
+      u"<input id=n9 type=number value=abc>"
+      u"<input id=n10 type=number min=' 5' value=3>"
+      u"<input id=n11 type=number step='2 ' value=3>");
   Node* n1 = num_doc->get_element_by_id(u"n1");
   Node* n2 = num_doc->get_element_by_id(u"n2");
   Node* n3 = num_doc->get_element_by_id(u"n3");
@@ -2283,6 +2285,10 @@ void test_css_parser() {
   CHECK(matches(u":valid", n7));
   CHECK(matches(u":valid", n8));
   CHECK(matches(u":invalid", n9));
+  // The helpers parse min/max/step non-strictly (§181): a padded attribute is
+  // ignored, so these are not constrained.
+  CHECK(matches(u":valid", num_doc->get_element_by_id(u"n10")));
+  CHECK(matches(u":valid", num_doc->get_element_by_id(u"n11")));
   // Email type mismatch (ValidateEmail 0x1802E099C): note that a dotless
   // domain is accepted by EdgeHTML.
   auto email_doc = parse_html(

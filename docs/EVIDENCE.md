@@ -5690,3 +5690,24 @@ which the port keeps).
 Tests: `" a@b , c@d "` -> `a@b,c@d` (multiple), `" a@b  c "` -> `a@b  c`
 (single, run preserved), `"a , b"` -> `a , b` (single), `"a \t, b"` ->
 `a,b` (multiple), and an all-space value -> empty.
+
+## 181. Min/max/step attribute parsing
+
+No new IDA session: reads the §179-era dump
+`work/edgehtml.validationhelpers.pseudocode.txt` for
+`CInput::GetMinimumHelper` (`0x1800D2E5C`), `GetMaximumHelper`
+(`0x1800D2EF4`) and `GetStepHelper` (`0x1800D2FA0`).
+
+The value itself is parsed strictly (`IsValidNumber(value, true)` from
+`ValidateNumericConstraints`), but the three attributes are parsed
+non-strictly (`IsValidNumber(attr, false)`): a leading or trailing space makes
+the attribute invalid and it is ignored. Range defaults are min `0`, max
+`100`; `step=any` (case-insensitive) disables the step check, and a step is
+used only when it parses and is positive.
+
+Ported: `css_parser.cpp` now uses a non-strict `parse_attribute_number` for
+`min`, `max` and `step`.
+
+Tests: `type=number min=' 5' value=3` and `type=number step='2 ' value=3` are
+valid (the padded attributes are ignored), while the existing min/max/step
+cases still fail as before.

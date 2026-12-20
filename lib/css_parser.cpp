@@ -1740,6 +1740,11 @@ ValidityState compute_validity_state(const Node& el) {
       // CInput::IsValidNumber (0x1800D30E8): trailing spaces allowed.
       return is_valid_number(text, true, out);
     };
+    // GetMinimum/Maximum/StepHelper (0x1800D2E5C/0x1800D2EF4/0x1800D2FA0)
+    // parse the attributes non-strictly: no leading or trailing spaces.
+    auto parse_attribute_number = [](const u16string& text, double* out) {
+      return is_valid_number(text, false, out);
+    };
     double number = 0.0;
     if (!parse_number(value, &number)) {
       state.bad_input = true;  // badInput
@@ -1749,10 +1754,10 @@ ValidityState compute_validity_state(const Node& el) {
       double minimum = type == u"range" ? 0.0 : 0.0;
       double maximum = 100.0;
       const u16string* min_attr = el.get_attribute(u"min");
-      if (min_attr != nullptr && parse_number(*min_attr, &minimum))
+      if (min_attr != nullptr && parse_attribute_number(*min_attr, &minimum))
         has_min = true;
       const u16string* max_attr = el.get_attribute(u"max");
-      if (max_attr != nullptr && parse_number(*max_attr, &maximum))
+      if (max_attr != nullptr && parse_attribute_number(*max_attr, &maximum))
         has_max = true;
       if (has_min && number < minimum) state.range_underflow = true;
       if (has_max && number > maximum) state.range_overflow = true;
@@ -1762,7 +1767,7 @@ ValidityState compute_validity_state(const Node& el) {
         if (equals_ci(*step_attr, u"any"))
           step = 0.0;
         else
-          parse_number(*step_attr, &step);
+          parse_attribute_number(*step_attr, &step);
       }
       if (state.valid() && step > 0.0) {
         const double base = has_min ? minimum : 0.0;
