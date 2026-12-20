@@ -2722,3 +2722,39 @@ case variant of the name, an unchecked group, and unnamed radios.
 
 Not ported: form-scoped traversal (`CFormElement::FormTraverseGroup`) and the
 walk's layout/visibility filter.
+
+## 80. Read-write matching, pattern regex and the calc gate
+
+Target: `edgehtml.dll` 11.00.17763.9623 (same SHA-256 as §9). Rebuilt database:
+`../source-material/ida/work/edgehtml.i64`. Dumps:
+`edgehtml.pattern_rw.pseudocode.txt`,
+`edgehtml.pattern_regex.pseudocode.txt`,
+`edgehtml.readonly.pseudocode.txt`,
+`edgehtml.calc.pseudocode.txt`.
+
+| Function | Address | Result |
+|---|---|---|
+| `CWritableSelectorPart::MatchReadWriteOrReadOnlySelector` | `0x18084E30C` | matches MSEdge+ |
+| `CInput::IsReadOnly` | `0x1801305E4` | eligible && flag bit 1 |
+| `CInput::GetAAreadOnly` | `0x180083508` | reads the `readonly` attribute |
+| `CSite::ValidatePatternHelper` | `0x180085728` | matches MSEdge+ (engine approximated) |
+| `CSite::EnsurePatternRegex` | `0x18008C5454` | caches the compiled regex |
+| `CCss3CalcUnitValue::FromTokenizer` | `0x18005DD90` | `calc()` gate |
+
+Recovered:
+
+* The read-write matcher returns `(want_writable == writable)`. For `input`,
+  writable requires `IsReadOnlyEligible` and a clear read-only flag
+  (`+368` bit 1); for `textarea`, a clear flag (`+284` bit 5); other elements
+  use content editability. `IsReadOnly` is eligibility and the same flag.
+* `ValidatePatternHelper` compiles the raw pattern once per element
+  (`EnsurePatternRegex`, cached in the validation data) and runs the markup
+  regex engine against the value; the anchoring is not applied in these
+  functions.
+* `calc()` / `-webkit-calc()` is accepted only when the property descriptor
+  has flag `0x4000`, and is then parsed by `Css3Calc::Create`
+  (`0x18080B6EC`); otherwise the token is read as a plain unit value.
+
+No code change: the read-write, read-only and pattern behavior matches
+MSEdge+. Not implemented: `calc()` expressions (`Css3Calc`), which MSEdge+
+currently rejects as invalid values.
