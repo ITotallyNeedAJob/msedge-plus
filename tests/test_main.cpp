@@ -2691,6 +2691,60 @@ void test_style_cascade() {
   CHECK(lp != nullptr && near(lp->color.g, 128 / 255.0f) &&
         near(lp->color.r, 0.0f));
 
+  // calc() expressions (Css3Calc 0x18080B6EC, precedence from HandleOp
+  // 0x180420524). Mixed-unit expressions are not supported yet.
+  auto calc_doc = parse_html(
+      u"<html><head><style>"
+      u"#k1 { width: calc(10px + 5px); }"
+      u"#k2 { width: calc(2 * 3px); }"
+      u"#k3 { width: calc(100px / 4); }"
+      u"#k4 { width: calc(10px + 2 * 3px); }"
+      u"#k5 { width: calc((10px + 2px) * 2); }"
+      u"#k6 { width: calc(10px - 3px); }"
+      u"#k7 { width: calc(10px mod 4px); }"
+      u"#k8 { width: calc(10px + calc(2px * 2)); }"
+      u"#k9 { width: calc(-5px + 10px); }"
+      u"#k10 { width: calc(1em + 2em); }"
+      u"#k11 { width: calc(100% - 20px); }"
+      u"#k12 { width: calc(10px + -5px); }"
+      u"#k13 { width: 3em; }"
+      u"</style></head><body>"
+      u"<div id=k1></div><div id=k2></div><div id=k3></div><div id=k4></div>"
+      u"<div id=k5></div><div id=k6></div><div id=k7></div><div id=k8></div>"
+      u"<div id=k9></div><div id=k10></div><div id=k11></div>"
+      u"<div id=k12></div><div id=k13></div></body></html>");
+  StyleEngine calc_engine(ctx);
+  calc_engine.add_stylesheet_text(
+      calc_doc->query_selector(u"style")->text_content());
+  calc_engine.compute(calc_doc.get());
+  auto calc_width = [&](const char16_t* id) -> const Length* {
+    const ComputedStyle* cs =
+        calc_engine.style_for(calc_doc->get_element_by_id(id));
+    return cs != nullptr ? &cs->width : nullptr;
+  };
+  CHECK(calc_width(u"k1") != nullptr &&
+        calc_width(u"k1")->unit == Length::Unit::Px &&
+        near(calc_width(u"k1")->value, 15.0f));
+  CHECK(calc_width(u"k2") != nullptr && near(calc_width(u"k2")->value, 6.0f));
+  CHECK(calc_width(u"k3") != nullptr && near(calc_width(u"k3")->value, 25.0f));
+  CHECK(calc_width(u"k4") != nullptr && near(calc_width(u"k4")->value, 16.0f));
+  CHECK(calc_width(u"k5") != nullptr && near(calc_width(u"k5")->value, 24.0f));
+  CHECK(calc_width(u"k6") != nullptr && near(calc_width(u"k6")->value, 7.0f));
+  CHECK(calc_width(u"k7") != nullptr && near(calc_width(u"k7")->value, 2.0f));
+  CHECK(calc_width(u"k8") != nullptr && near(calc_width(u"k8")->value, 14.0f));
+  CHECK(calc_width(u"k9") != nullptr && near(calc_width(u"k9")->value, 5.0f));
+  // em resolves against the font size at computed-value time, so compare
+  // against a plain 3em declaration instead of a unit.
+  CHECK(calc_width(u"k10") != nullptr);
+  CHECK(calc_width(u"k13") != nullptr);
+  CHECK(calc_width(u"k10")->unit == calc_width(u"k13")->unit);
+  CHECK(near(calc_width(u"k10")->value, calc_width(u"k13")->value));
+  // Mixed units are rejected (width stays auto); a signed operand token is
+  // just a negative value.
+  CHECK(calc_width(u"k11") == nullptr ||
+        calc_width(u"k11")->unit == Length::Unit::Auto);
+  CHECK(calc_width(u"k12") != nullptr && near(calc_width(u"k12")->value, 5.0f));
+
   // Shorthands, units, colors and font shorthand.
   auto doc3 = parse_html(
       u"<html><head><style>"

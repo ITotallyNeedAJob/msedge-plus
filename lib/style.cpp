@@ -58,10 +58,29 @@ SigTokens significant_tokens(const std::vector<CssToken>& value) {
   return out;
 }
 
+bool parse_calc_at(const SigTokens& toks, std::size_t& i, Length* out);
+
 bool parse_length_at(const SigTokens& toks, std::size_t& i, Length* out,
                      bool allow_auto, bool allow_percent = true,
                      bool allow_negative = true, bool border_keywords = false) {
   if (i >= toks.size()) return false;
+  // calc() / -webkit-calc(): Css3Calc::Create (0x18080B6EC) and the
+  // CssCalcExpressionHelpers grammar (0x1804200FC).
+  if (toks[i]->type == CssTokenType::Function) {
+    const u16string calc_name = lower_u16(toks[i]->string);
+    if (calc_name == u"calc" || calc_name == u"-webkit-calc") {
+      Length result;
+      if (!parse_calc_at(toks, i, &result)) return false;
+      if (result.unit == Length::Unit::Number) {
+        if (result.value != 0.0f) return false;
+        result = Length::px(0.0f);
+      }
+      if (!allow_percent && result.unit == Length::Unit::Percent) return false;
+      if (!allow_negative && result.value < 0.0f) return false;
+      *out = result;
+      return true;
+    }
+  }
   std::size_t start = i;
   int sign = 1;
   if (toks[i]->type == CssTokenType::Minus) {
@@ -149,6 +168,173 @@ bool parse_length_at(const SigTokens& toks, std::size_t& i, Length* out,
   }
   i = start;
   return false;
+}
+
+// calc() expression evaluator. Recovered precedence from
+// CssCalcExpressionHelpers::HandleOp (0x180420524): '(' = 1, '+' = 2, '-' = 3,
+// '*' = 4, '/' = 5, 'mod' = 6, left-associative, popped while the stack top is
+// >= the new operator (never popping '('). MSEdge+ evaluates only expressions
+// whose result has a single unit, because Length stores one unit.
+bool parse_calc_at(const SigTokens& toks, std::size_t& i, Length* out) {
+  const std::size_t start = i;
+  const auto operand = [&](const CssToken& t, Length* value) {
+    if (t.type == CssTokenType::Number) {
+      *value = Length{static_cast<float>(t.get_numeric_double()),
+                      Length::Unit::Number};
+      return true;
+    }
+    if (t.type == CssTokenType::Percentage ||
+        t.type == CssTokenType::Dimension) {
+      SigTokens one{&t};
+      std::size_t idx = 0;
+      return parse_length_at(one, idx, value, false, true, true, false);
+    }
+    return false;
+  };
+  std::vector<int> ops;
+  std::vector<Length> values;
+  const auto apply = [&](int op) {
+    if (values.size() < 2) return false;
+    const Length b = values.back();
+    values.pop_back();
+    const Length a = values.back();
+    values.pop_back();
+    Length r;
+    switch (op) {
+      case 2:  // +
+      case 3:  // -
+        if (a.unit != b.unit) return false;
+        r.unit = a.unit;
+        r.value = op == 2 ? a.value + b.value : a.value - b.value;
+        break;
+      case 4:  // *
+        if (a.unit == Length::Unit::Number) {
+          r = b;
+          r.value = b.value * a.value;
+        } else if (b.unit == Length::Unit::Number) {
+          r = a;
+          r.value = a.value * b.value;
+        } else {
+          return false;
+        }
+        break;
+      case 5:  // /
+        if (b.value == 0.0f) return false;
+        if (b.unit == Length::Unit::Number) {
+          r = a;
+          r.value = a.value / b.value;
+        } else if (a.unit == b.unit) {
+          r = Length{a.value / b.value, Length::Unit::Number};
+        } else {
+          return false;
+        }
+        break;
+      case 6:  // mod (non-standard operator accepted by EdgeHTML)
+        if (a.unit != b.unit || b.value == 0.0f) return false;
+        r.unit = a.unit;
+        r.value = std::fmod(a.value, b.value);
+        break;
+      default: return false;
+    }
+    values.push_back(r);
+    return true;
+  };
+  const auto push_op = [&](int op) {
+    // HandleOp never pops when the new operator is '(' (op == 1).
+    while (!ops.empty() && ops.back() != 1 && op != 1 && ops.back() >= op) {
+      if (!apply(ops.back())) return false;
+      ops.pop_back();
+    }
+    ops.push_back(op);
+    return true;
+  };
+
+  int depth = 1;  // the opening calc(
+  bool finished = false;
+  bool prev_operand = false;
+  for (i = start + 1; i < toks.size(); ++i) {
+    const CssToken& t = *toks[i];
+    switch (t.type) {
+      case CssTokenType::Number:
+      case CssTokenType::Percentage:
+      case CssTokenType::Dimension: {
+        Length value;
+        if (!operand(t, &value)) return false;
+        values.push_back(value);  // values go straight to the postfix stack
+        prev_operand = true;
+        break;
+      }
+      case CssTokenType::Star:
+        if (!push_op(4)) return false;
+        prev_operand = false;
+        break;
+      case CssTokenType::Slash:
+        if (!push_op(5)) return false;
+        prev_operand = false;
+        break;
+      case CssTokenType::Ident:
+        if (lower_u16(t.string) != u"mod" || !push_op(6)) return false;
+        prev_operand = false;
+        break;
+      case CssTokenType::Minus:
+      case CssTokenType::Plus: {
+        const int op = t.type == CssTokenType::Minus ? 3 : 2;
+        if (prev_operand) {
+          if (!push_op(op)) return false;
+          prev_operand = false;
+        } else {
+          // Unary sign: the next value token carries it.
+          const float sign = t.type == CssTokenType::Minus ? -1.0f : 1.0f;
+          if (i + 1 >= toks.size()) return false;
+          Length value;
+          if (!operand(*toks[++i], &value)) return false;
+          value.value *= sign;
+          values.push_back(value);
+          prev_operand = true;
+        }
+        break;
+      }
+      case CssTokenType::LParen:
+        if (!push_op(1)) return false;
+        ++depth;
+        prev_operand = false;
+        break;
+      case CssTokenType::Function: {
+        const u16string name = lower_u16(t.string);
+        if (name != u"calc" && name != u"-webkit-calc") return false;
+        if (!push_op(1)) return false;
+        ++depth;
+        prev_operand = false;
+        break;
+      }
+      case CssTokenType::RParen:
+        --depth;
+        if (depth == 0) {
+          finished = true;
+          ++i;
+          break;
+        }
+        while (!ops.empty() && ops.back() != 1) {
+          if (!apply(ops.back())) return false;
+          ops.pop_back();
+        }
+        if (ops.empty()) return false;
+        ops.pop_back();
+        prev_operand = true;
+        break;
+      default: return false;
+    }
+    if (finished) break;
+  }
+  if (!finished || depth != 0) return false;
+  while (!ops.empty()) {
+    if (ops.back() == 1) return false;  // unmatched '('
+    if (!apply(ops.back())) return false;
+    ops.pop_back();
+  }
+  if (values.size() != 1) return false;
+  *out = values.front();
+  return true;
 }
 
 bool parse_number_at(const SigTokens& toks, std::size_t& i, float* out) {

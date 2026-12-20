@@ -2758,3 +2758,52 @@ Recovered:
 No code change: the read-write, read-only and pattern behavior matches
 MSEdge+. Not implemented: `calc()` expressions (`Css3Calc`), which MSEdge+
 currently rejects as invalid values.
+
+## 81. `calc()` expression grammar (`Css3Calc`)
+
+Target: `edgehtml.dll` 11.00.17763.9623 (same SHA-256 as §9). Rebuilt database:
+`../source-material/ida/work/edgehtml.i64`. Dumps:
+`edgehtml.calc.pseudocode.txt`, `edgehtml.calc2.pseudocode.txt`,
+`edgehtml.calc3.pseudocode.txt`.
+
+| Function | Address | Reconstruction |
+|---|---|---|
+| `CCss3CalcUnitValue::FromTokenizer` | `0x18005DD90` | `calc()` gate in `lib/style.cpp` |
+| `Css3Calc::Create` | `0x18080B6EC` | `parse_calc_at` |
+| `Css3Calc::ParseFunction` | `0x18041F724`, `0x180420664` | token loop |
+| `CssCalcExpressionHelpers::ParseAndCreateExpression` | `0x1804200FC` | shunting-yard loop |
+| `CssCalcExpressionHelpers::HandleValue` | `0x1804202F8` | operand handling |
+| `CssCalcExpressionHelpers::HandleUnit` | `0x180420400` | unit operands |
+| `CssCalcExpressionHelpers::HandlePossibleUnaryOp` | `0x180420498` | unary sign rule |
+| `CssCalcExpressionHelpers::HandleOp` | `0x180420524` | operator precedence |
+| `CssCalcExpressionHelpers::HandleRParen` | `0x1802D4788` | parenthesis popping |
+| `CssCalcExpressionHelpers::PopRemainingOps` | `0x1804205D8` | final pop |
+| `CssCalcExpressionHelpers::HandleNumber` | `0x1802DCC90` | numeric operand |
+| `Css3Calc::ValidatePostfixExpression` | `0x18041F780` | result type checks |
+
+Recovered:
+
+* Operands are number, percentage and dimension tokens; `CssTokenType` values
+  match MSEdge+'s tokenizer (`2` number, `37` percentage, `38` dimension).
+* Operators and precedence in `HandleOp`: `(` = 1, `+` = 2, `-` = 3, `*` = 4,
+  `/` = 5, `mod` = 6 (a bare `mod` identifier). The stack is popped while the
+  top is `>=` the new operator and the new operator is not `(`, so the result
+  is left-associative with `mod` binding tightest.
+* Parentheses and nested `calc()` both push `(`; `)` pops to the matching `(`;
+  the expression ends at the `)` that closes the outer `calc()`.
+* `+`/`-` are unary when the token stream has no following whitespace, in which
+  case the sign is folded into the operand text (so `-5px` parses negative),
+  and binary otherwise.
+* `ValidatePostfixExpression` checks the result against the property's
+  "number allowed" / "number required" treatment flags.
+
+Ported: `parse_calc_at` in `lib/style.cpp`, called from `parse_length_at` for
+`calc()` and `-webkit-calc()`. It implements the token set, precedence,
+parentheses, nested `calc()`, `mod`, unary signs and postfix evaluation, and
+returns a `Length` when the result is single-unit. Tests cover arithmetic,
+precedence, parentheses, `mod`, nesting, negative operands and `em`.
+
+Not ported: mixed-unit results (`calc(100% - 20px)`) because `Length` stores a
+single unit, the typed-value simplification in `Css3Calc::SimplifyPostfixExpression`,
+the per-property calc flag `0x4000`, and the exact whitespace-sensitive
+unary/binary decision (MSEdge+ works on whitespace-stripped tokens).
