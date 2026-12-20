@@ -32,6 +32,38 @@ struct DomAttribute {
 
 class Node;
 
+// ---- Property descriptors ----
+// Edge maps a node name to a PROPERTYDESC through a VTABLEDESC hash bag
+// (GetPropDescAndDispIDFromNodeNameNS 0x1803DCEE0, FindPropDescForName
+// 0x18034A320). The bag data is not extracted yet; this models the lookup.
+struct PropertyDescriptor {
+  u16string name;
+  int dispid = 0;
+  bool html_owner = true;  // VTABLEDESC_OWNERENUM 1
+};
+
+// HashStringCi (0x1803501C0): per code unit, (c & 0xDF) + rotate-right 7.
+std::uint32_t hash_string_ci(u16string_view text, std::uint32_t seed = 0);
+
+// The name used for the lookup: GetPropDescAndDispIDFromNodeNameNS splits a
+// qualified name at the first ':' and looks up the part after it.
+u16string property_lookup_name(u16string_view node_name);
+
+// Case-sensitive lookup uses the node-name comparison mode of the element
+// (EnsureCaseSensitiveForAttributesChecked); case-insensitive is the default.
+class PropertyDescriptorTable {
+ public:
+  void add(PropertyDescriptor descriptor) {
+    entries_.push_back(std::move(descriptor));
+  }
+  const PropertyDescriptor* find(u16string_view name,
+                                 bool case_sensitive = false) const;
+  std::size_t size() const { return entries_.size(); }
+
+ private:
+  std::vector<PropertyDescriptor> entries_;
+};
+
 // ---- Events ----
 // MutationEvent attrChange values (DOM Level 2). The removed-attribute path
 // in ie9_removeAttributeNSInternal (0x180047268) dispatches DOMAttrModified

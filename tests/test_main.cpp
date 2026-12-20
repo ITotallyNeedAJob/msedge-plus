@@ -5457,6 +5457,35 @@ void test_dom_events() {
   CHECK(custom.default_prevented && custom.phase == EventPhase::None);
 }
 
+void test_property_descriptors() {
+  // HashStringCi (0x1803501C0): (c & 0xDF) + rotate-right 7 per code unit.
+  CHECK(hash_string_ci(u"") == 0);
+  CHECK(hash_string_ci(u"a") == 0x41);
+  // 'a': rot(0,7)=0 -> 0x41; 'b': rot(0x41,7)=0x82000000 -> 0x82000042.
+  CHECK(hash_string_ci(u"ab") == 0x82000042);
+  CHECK(hash_string_ci(u"VALUE") == hash_string_ci(u"value"));
+  CHECK(hash_string_ci(u"ab", 1) != hash_string_ci(u"ab", 0));
+  CHECK(hash_string_ci(u"value") != hash_string_ci(u"other"));
+
+  // GetPropDescAndDispIDFromNodeNameNS splits at the first ':'.
+  CHECK_EQ_U16(property_lookup_name(u"href"), u"href");
+  CHECK_EQ_U16(property_lookup_name(u"xlink:href"), u"href");
+  CHECK_EQ_U16(property_lookup_name(u"a:b:c"), u"b:c");
+  CHECK_EQ_U16(property_lookup_name(u":empty"), u"empty");
+
+  // The table lookup is case-insensitive unless the element's attribute mode
+  // is case-sensitive.
+  PropertyDescriptorTable table;
+  table.add(PropertyDescriptor{u"value", 100, true});
+  table.add(PropertyDescriptor{u"checked", 101, true});
+  CHECK(table.size() == 2);
+  const PropertyDescriptor* found = table.find(u"VALUE");
+  CHECK(found != nullptr && found->dispid == 100 && found->html_owner);
+  CHECK(table.find(u"VALUE", true) == nullptr);
+  CHECK(table.find(u"value", true) != nullptr);
+  CHECK(table.find(u"missing") == nullptr);
+}
+
 int main() {
   test_guid_and_strings();
   test_command_line_tokenizer();
@@ -5476,6 +5505,7 @@ int main() {
   test_mutation_observers();
   test_custom_validity();
   test_dom_events();
+  test_property_descriptors();
   test_style_cascade();
   test_system_font_rendering();
   test_layout_engine();

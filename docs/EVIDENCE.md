@@ -3547,3 +3547,45 @@ Ported:
 
 Tests: `10px mod 4px` and `100% + 2` are invalid, `10px / 0.00005` is invalid
 while `10px / 0.001` is 10000px, and `100% / 4` is 25%.
+
+## 104. PROPERTYDESC lookup mechanism
+
+Target: `edgehtml.dll` 11.00.17763.9623 (same SHA-256 as §9). Rebuilt database:
+`../source-material/ida/work/edgehtml.i64`. Dumps:
+`edgehtml.propdesc.pseudocode.txt`,
+`edgehtml.propdesclookup.pseudocode.txt`.
+
+| Function | Address | Reconstruction |
+|---|---|---|
+| `Tree::ElementNode::GetPropDescAndDispIDFromNodeNameNS` | `0x1803DCEE0` | name split and case mode |
+| `CBase::FindPropDescForName` | `0x18034A320` | `PropertyDescriptorTable::find` |
+| `VTableDescToString` | `0x18034A580` | descriptor name |
+| `VTABLEDESC::SlowGetPropDesc` | `0x18034A740` | owner selection |
+| `CPtrBagVTableAggregate::GetCs` | `0x18034E170` | bag lookup |
+| `HashStringCi` | `0x1803501C0` | `hash_string_ci` in `lib/dom.cpp` |
+
+Recovered:
+
+* A node name is split at the first `:`, and the part after it is looked up.
+* Lookup walks `CPtrBagVTableAggregate` bags, open-addressed hash tables keyed
+  by `HashStringCi`: per code unit `(c & 0xDF) + rotate-right 7`. The same
+  folded hash is used for the case-insensitive probe.
+* `VTABLEDESC` entries carry owner flags; `SlowGetPropDesc(owner 1)` selects
+  the HTML-owned descriptor, and `VTableDescToString` resolves the entry name
+  from the pointed structure (slot 1 or 2 depending on the flags).
+* The element decides whether node names are compared case-sensitively
+  (`EnsureCaseSensitiveForAttributesChecked`, flag bit 4).
+* `PROPERTYDESC` stores flags at `+44` and the DISPID at `+48`.
+
+Ported: `hash_string_ci`, `property_lookup_name` and
+`PropertyDescriptorTable` (owner-tagged descriptors, case-sensitive or
+case-insensitive lookup) in `include/edgehtml/dom.h` / `lib/dom.cpp`.
+
+Not ported: the VTABLEDESC/PROPERTYDESC tables themselves (large static data
+that has not been extracted), the OM-versioned descriptor selection
+(`VTableDescToOMVersionedDesc`) and the vtable-bag layout. The lookup algorithm
+is available for when the tables are extracted.
+
+Tests: hash values (`""` = 0, `"a"` = 0x41, `"ab"` = 0x82000042), case folding,
+seed dependence, the first-colon split (`xlink:href` -> `href`,
+`a:b:c` -> `b:c`), and case-sensitive versus case-insensitive table lookup.

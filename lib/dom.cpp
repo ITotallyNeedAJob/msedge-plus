@@ -748,6 +748,32 @@ std::unique_ptr<Node> Node::make_doctype(const u16string& name,
   return node;
 }
 
+// ---- Property descriptors --------------------------------------------------
+
+std::uint32_t hash_string_ci(u16string_view text, std::uint32_t seed) {
+  for (char16_t c : text) {
+    const std::uint32_t folded =
+        static_cast<std::uint32_t>(c) & 0xFFFFFFDFu;
+    seed = folded + ((seed >> 7) | (seed << 25));
+  }
+  return seed;
+}
+
+u16string property_lookup_name(u16string_view node_name) {
+  const std::size_t colon = node_name.find(u':');
+  if (colon == u16string_view::npos) return u16string(node_name);
+  return u16string(node_name.substr(colon + 1));
+}
+
+const PropertyDescriptor* PropertyDescriptorTable::find(
+    u16string_view name, bool case_sensitive) const {
+  for (const PropertyDescriptor& entry : entries_) {
+    if (case_sensitive ? entry.name == name : ieq(entry.name, name))
+      return &entry;
+  }
+  return nullptr;
+}
+
 // ---- Events ----------------------------------------------------------------
 
 Node::EventListenerId Node::add_event_listener(u16string_view type,
