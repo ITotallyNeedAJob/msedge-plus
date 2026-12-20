@@ -2901,3 +2901,42 @@ Correction to §72: the resolved vtable table in §49 is authoritative, so slot
 
 MSEdge+ already gates `pattern`, `minlength` and numeric checks by the same
 type sets for the ported types; no code change was needed.
+
+## 85. Multi-unit calc stack groups
+
+Target: `edgehtml.dll` 11.00.17763.9623 (same SHA-256 as §9). Rebuilt database:
+`../source-material/ida/work/edgehtml.i64`. Dumps:
+`edgehtml.simplify.pseudocode.txt`, `edgehtml.simplify2.pseudocode.txt`.
+
+| Function | Address | Reconstruction |
+|---|---|---|
+| `Css3Calc::SimplifyPostfixExpression` | `0x18041FF18` | calc postfix evaluation |
+| `CssCalcExpressionHelpers::SimplifyBinaryOp` | `0x18041F8A0` | binary operator rules |
+| `CssCalcExpressionHelpers::MergeCalcStackGroups` | `0x18041FA3C` | per-unit component merge |
+| `CssCalcExpressionHelpers::ApplyScalarToCalcStackGroup` | `0x18041F804` | multiply/divide by a scalar |
+| `CssCalcExpressionHelpers::IsCalcStackGroupANumber` | `0x18041F9AC` | number test |
+| `CssCalcExpressionHelpers::IsCalcStackGroupValid` | `0x18041F9D8` | stack shape validation |
+
+Recovered:
+
+* A calc stack group is a list of 16-byte entries `{unit byte, CTypedValue float}`.
+  `MergeCalcStackGroups` sorts them by unit and sums entries with the same
+  unit, producing one entry per distinct unit, so EdgeHTML supports any number
+  of absolute units plus a percentage component.
+* `+`/`-` merge two groups (subtraction negates the right group); `*`/`/`
+  apply a scalar to a group and require the other side to be a number (or
+  divide equal single-unit groups); `mod` requires matching single-unit
+  groups. `IsCalcStackGroupValid` checks the postfix shape (one value group
+  followed by operator entries).
+
+Ported: `Length` gained a second absolute component (`extra_unit`,
+`extra_value`) and `parse_calc_at` now evaluates per-unit component lists,
+merging units for `+`/`-` and scaling all components for `*`/`/`. `resolve()`
+sums every component, and `finalize_style` collapses absolute components when
+no percentage remains. Tests: `calc(1em + 2px)` (18px), the same expression
+with `50%` (kept as `Em 1 + Px 2 + 50%`), `calc((1em + 2px) * 2)` (36px), and
+rejection of a third absolute unit.
+
+Still limited: `Length` holds at most two absolute units plus one percentage,
+and the exact sorted serialization order of EdgeHTML's stack entries is not
+reproduced.

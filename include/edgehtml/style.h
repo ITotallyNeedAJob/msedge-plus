@@ -47,6 +47,10 @@ struct Length {
   // Additional percentage component for mixed-unit calc() results such as
   // calc(100% - 20px): resolved as value + percent_value% of the basis.
   float percent_value = 0.0f;
+  // Second absolute component for calc() results such as calc(1em + 2px)
+  // (EdgeHTML keeps a per-unit stack group; MSEdge+ carries one extra unit).
+  float extra_value = 0.0f;
+  Unit extra_unit = Unit::Auto;
 
   static Length auto_length() { return Length{0.0f, Unit::Auto}; }
   static Length px(float v) { return Length{v, Unit::Px}; }

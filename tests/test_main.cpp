@@ -2720,11 +2720,16 @@ void test_style_cascade() {
       u"#k11 { width: calc(100% - 20px); }"
       u"#k12 { width: calc(10px + -5px); }"
       u"#k13 { width: 3em; }"
+      u"#k14 { width: calc(1em + 2px); }"
+      u"#k15 { width: calc(1em + 2px + 50%); }"
+      u"#k16 { width: calc((1em + 2px) * 2); }"
+      u"#k17 { width: calc(1em + 2px + 3vw); }"
       u"</style></head><body>"
       u"<div id=k1></div><div id=k2></div><div id=k3></div><div id=k4></div>"
       u"<div id=k5></div><div id=k6></div><div id=k7></div><div id=k8></div>"
       u"<div id=k9></div><div id=k10></div><div id=k11></div>"
-      u"<div id=k12></div><div id=k13></div></body></html>");
+      u"<div id=k12></div><div id=k13></div><div id=k14></div>"
+      u"<div id=k15></div><div id=k16></div><div id=k17></div></body></html>");
   StyleEngine calc_engine(ctx);
   calc_engine.add_stylesheet_text(
       calc_doc->query_selector(u"style")->text_content());
@@ -2758,6 +2763,24 @@ void test_style_cascade() {
   CHECK(near(calc_width(u"k11")->percent_value, 100.0f));
   CHECK_EQ_U16(calc_width(u"k11")->to_string(), u"calc(-20px + 100%)");
   CHECK(calc_width(u"k12") != nullptr && near(calc_width(u"k12")->value, 5.0f));
+  // Two absolute units: em resolves against the font size at computed-value
+  // time, so the components collapse to px (1em = 16px).
+  CHECK(calc_width(u"k14") != nullptr &&
+        calc_width(u"k14")->unit == Length::Unit::Px &&
+        near(calc_width(u"k14")->value, 18.0f) &&
+        calc_width(u"k14")->extra_unit == Length::Unit::Auto);
+  // A percentage component prevents that collapse, so both units stay.
+  CHECK(calc_width(u"k15") != nullptr &&
+        calc_width(u"k15")->unit == Length::Unit::Em &&
+        near(calc_width(u"k15")->value, 1.0f) &&
+        calc_width(u"k15")->extra_unit == Length::Unit::Px &&
+        near(calc_width(u"k15")->extra_value, 2.0f) &&
+        near(calc_width(u"k15")->percent_value, 50.0f));
+  CHECK_EQ_U16(calc_width(u"k15")->to_string(), u"calc(1em + 2px + 50%)");
+  CHECK(calc_width(u"k16") != nullptr && near(calc_width(u"k16")->value, 36.0f));
+  // A third absolute unit exceeds the representation.
+  CHECK(calc_width(u"k17") == nullptr ||
+        calc_width(u"k17")->unit == Length::Unit::Auto);
 
   // Mixed-unit calc() resolves against the containing block in layout.
   auto calc_layout_doc = parse_html(

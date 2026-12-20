@@ -78,7 +78,8 @@ bool parse_length_at(const SigTokens& toks, std::size_t& i, Length* out,
       if (!allow_percent && result.has_percent()) return false;
       // With a percentage component the sign depends on the basis, so only a
       // definitely negative result is rejected.
-      if (!allow_negative && result.value < 0.0f && !result.has_percent())
+      if (!allow_negative && result.value < 0.0f &&
+          result.extra_value <= 0.0f && !result.has_percent())
         return false;
       *out = result;
       return true;
@@ -176,38 +177,66 @@ bool parse_length_at(const SigTokens& toks, std::size_t& i, Length* out,
 // calc() expression evaluator. Recovered precedence from
 // CssCalcExpressionHelpers::HandleOp (0x180420524): '(' = 1, '+' = 2, '-' = 3,
 // '*' = 4, '/' = 5, 'mod' = 6, left-associative, popped while the stack top is
-// >= the new operator (never popping '('). A calc term carries one primary
-// unit plus a percentage component, so `calc(100% - 20px)` becomes
-// `-20px + 100%`, which Length represents as value/unit/percent_value.
+// >= the new operator (never popping '('). EdgeHTML keeps each operand as a
+// stack group of per-unit entries (MergeCalcStackGroups 0x18041FA3C sorts and
+// sums them); Length carries one primary unit, one extra unit and a percentage
+// component, so an expression with more than two absolute units is rejected.
 bool parse_calc_at(const SigTokens& toks, std::size_t& i, Length* out) {
   struct Term {
-    Length::Unit unit = Length::Unit::Number;
-    float value = 0.0f;
+    std::vector<std::pair<Length::Unit, float>> parts;  // one value per unit
     float percent = 0.0f;
-    bool is_pure_percent() const {
-      return value == 0.0f && percent != 0.0f &&
-             unit != Length::Unit::Number;
+    bool is_number() const {
+      return parts.size() == 1 && parts[0].first == Length::Unit::Number;
+    }
+  };
+  const auto add_part = [](Term* term, Length::Unit unit, float value) {
+    for (auto& part : term->parts) {
+      if (part.first == unit) {
+        part.second += value;
+        return true;
+      }
+    }
+    if (unit != Length::Unit::Number) {
+      std::size_t lengths = 0;
+      for (const auto& part : term->parts) {
+        if (part.first != Length::Unit::Number) ++lengths;
+      }
+      if (lengths >= 2) return false;  // Length has room for two units
+    } else if (!term->parts.empty()) {
+      return false;  // a number cannot mix with a length
+    }
+    for (const auto& part : term->parts) {
+      if (part.first == Length::Unit::Number && unit != Length::Unit::Number)
+        return false;
+    }
+    term->parts.emplace_back(unit, value);
+    return true;
+  };
+  const auto normalize = [](Term* term) {
+    for (std::size_t k = term->parts.size(); k > 1; --k) {
+      if (term->parts[k - 1].second == 0.0f)
+        term->parts.erase(term->parts.begin() +
+                          static_cast<std::ptrdiff_t>(k - 1));
     }
   };
   const std::size_t start = i;
   const auto operand = [&](const CssToken& t, Term* term) {
     if (t.type == CssTokenType::Number) {
-      *term = Term{Length::Unit::Number,
-                   static_cast<float>(t.get_numeric_double()), 0.0f};
+      term->parts.emplace_back(Length::Unit::Number,
+                               static_cast<float>(t.get_numeric_double()));
       return true;
     }
-    Length value;
     if (t.type == CssTokenType::Percentage) {
-      *term = Term{Length::Unit::Px, 0.0f,
-                   static_cast<float>(t.get_numeric_double())};
+      term->percent = static_cast<float>(t.get_numeric_double());
       return true;
     }
     if (t.type == CssTokenType::Dimension) {
       SigTokens one{&t};
       std::size_t idx = 0;
+      Length value;
       if (!parse_length_at(one, idx, &value, false, true, true, false))
         return false;
-      *term = Term{value.unit, value.value, 0.0f};
+      term->parts.emplace_back(value.unit, value.value);
       return true;
     }
     return false;
@@ -216,66 +245,84 @@ bool parse_calc_at(const SigTokens& toks, std::size_t& i, Length* out) {
   std::vector<Term> values;
   const auto apply = [&](int op) {
     if (values.size() < 2) return false;
-    const Term b = values.back();
+    Term b = values.back();
     values.pop_back();
-    const Term a = values.back();
+    Term a = values.back();
     values.pop_back();
-    Term r;
-    switch (op) {
-      case 2:  // +
-      case 3:  // -
-        if (a.unit == b.unit) {
-          r.unit = a.unit;
-          r.value = op == 2 ? a.value + b.value : a.value - b.value;
-          r.percent = op == 2 ? a.percent + b.percent : a.percent - b.percent;
-        } else if (a.is_pure_percent() && b.unit != Length::Unit::Number) {
-          r = b;
-          r.percent = op == 2 ? b.percent + a.percent : b.percent - a.percent;
-        } else if (b.is_pure_percent() && a.unit != Length::Unit::Number) {
-          r = a;
-          r.percent = op == 2 ? a.percent + b.percent : a.percent - b.percent;
-        } else {
-          // Mixed absolute units (em + px) need a multi-component Length.
-          return false;
-        }
-        break;
-      case 4:  // *
-        if (a.unit == Length::Unit::Number && a.percent == 0.0f) {
-          r = b;
-          r.value = b.value * a.value;
-          r.percent = b.percent * a.value;
-        } else if (b.unit == Length::Unit::Number && b.percent == 0.0f) {
-          r = a;
-          r.value = a.value * b.value;
-          r.percent = a.percent * b.value;
-        } else {
-          return false;
-        }
-        break;
-      case 5:  // /
-        if (b.unit == Length::Unit::Number && b.value != 0.0f) {
-          r = a;
-          r.value = a.value / b.value;
-          r.percent = a.percent / b.value;
-        } else if (a.unit == b.unit && b.value != 0.0f && a.percent == 0.0f &&
-                   b.percent == 0.0f) {
-          r = Term{Length::Unit::Number, a.value / b.value, 0.0f};
-        } else {
-          return false;
-        }
-        break;
-      case 6:  // mod (non-standard operator accepted by EdgeHTML)
-        if (a.unit != b.unit || b.value == 0.0f || a.percent != 0.0f ||
-            b.percent != 0.0f) {
-          return false;
-        }
-        r.unit = a.unit;
-        r.value = std::fmod(a.value, b.value);
-        break;
-      default: return false;
+    if (op == 3) {  // subtraction negates the right operand
+      for (auto& part : b.parts) part.second = -part.second;
+      b.percent = -b.percent;
+      op = 2;
     }
-    values.push_back(r);
-    return true;
+    if (op == 2) {  // +
+      Term r;
+      if (a.parts.empty()) {
+        r = b;
+        r.percent += a.percent;
+      } else if (b.parts.empty()) {
+        r = a;
+        r.percent += b.percent;
+      } else {
+        if (a.is_number() != b.is_number()) return false;
+        r = a;
+        for (const auto& part : b.parts) {
+          if (!add_part(&r, part.first, part.second)) return false;
+        }
+        r.percent += b.percent;
+      }
+      normalize(&r);
+      values.push_back(r);
+      return true;
+    }
+    if (op == 4) {  // *
+      Term r;
+      if (a.is_number() && a.percent == 0.0f) {
+        r = b;
+        for (auto& part : r.parts) part.second *= a.parts[0].second;
+        r.percent *= a.parts[0].second;
+      } else if (b.is_number() && b.percent == 0.0f) {
+        r = a;
+        for (auto& part : r.parts) part.second *= b.parts[0].second;
+        r.percent *= b.parts[0].second;
+      } else {
+        return false;
+      }
+      normalize(&r);
+      values.push_back(r);
+      return true;
+    }
+    if (op == 5) {  // /
+      Term r;
+      if (b.is_number() && b.parts[0].second != 0.0f) {
+        r = a;
+        for (auto& part : r.parts) part.second /= b.parts[0].second;
+        r.percent /= b.parts[0].second;
+      } else if (a.parts.size() == 1 && b.parts.size() == 1 &&
+                 a.parts[0].first == b.parts[0].first &&
+                 a.percent == 0.0f && b.percent == 0.0f &&
+                 b.parts[0].second != 0.0f) {
+        r.parts.emplace_back(Length::Unit::Number,
+                             a.parts[0].second / b.parts[0].second);
+      } else {
+        return false;
+      }
+      normalize(&r);
+      values.push_back(r);
+      return true;
+    }
+    if (op == 6) {  // mod (non-standard operator accepted by EdgeHTML)
+      if (a.parts.size() != 1 || b.parts.size() != 1 ||
+          a.parts[0].first != b.parts[0].first || a.percent != 0.0f ||
+          b.percent != 0.0f || b.parts[0].second == 0.0f) {
+        return false;
+      }
+      Term r;
+      r.parts.emplace_back(a.parts[0].first,
+                           std::fmod(a.parts[0].second, b.parts[0].second));
+      values.push_back(r);
+      return true;
+    }
+    return false;
   };
   const auto push_op = [&](int op) {
     // HandleOp never pops when the new operator is '(' (op == 1).
@@ -326,7 +373,7 @@ bool parse_calc_at(const SigTokens& toks, std::size_t& i, Length* out) {
           if (i + 1 >= toks.size()) return false;
           Term value;
           if (!operand(*toks[++i], &value)) return false;
-          value.value *= sign;
+          for (auto& part : value.parts) part.second *= sign;
           value.percent *= sign;
           values.push_back(value);
           prev_operand = true;
@@ -373,17 +420,28 @@ bool parse_calc_at(const SigTokens& toks, std::size_t& i, Length* out) {
   }
   if (values.size() != 1) return false;
   const Term& r = values.front();
-  if (r.percent == 0.0f) {
-    *out = Length{r.value, r.unit};
-  } else if (r.unit == Length::Unit::Number) {
-    return false;
-  } else if (r.value == 0.0f) {
-    *out = Length::percent(r.percent);  // preserve the plain-percent form
-  } else {
-    Length result{r.value, r.unit};
-    result.percent_value = r.percent;
-    *out = result;
+  if (r.parts.empty()) {
+    *out = r.percent == 0.0f ? Length::number(0.0f) : Length::percent(r.percent);
+    return true;
   }
+  if (r.is_number()) {
+    if (r.percent != 0.0f) return false;
+    *out = Length{r.parts[0].second, Length::Unit::Number};
+    return true;
+  }
+  Length result{r.parts[0].second, r.parts[0].first};
+  if (r.parts.size() > 1) {
+    result.extra_unit = r.parts[1].first;
+    result.extra_value = r.parts[1].second;
+  }
+  if (r.percent != 0.0f) {
+    if (result.value == 0.0f && result.extra_unit == Length::Unit::Auto) {
+      *out = Length::percent(r.percent);
+      return true;
+    }
+    result.percent_value = r.percent;
+  }
+  *out = result;
   return true;
 }
 
@@ -1945,9 +2003,12 @@ void finalize_style(ComputedStyle& s, const StyleContext& ctx,
         l.unit == Length::Unit::Number) {
       return;
     }
-    l.value = l.resolve(0.0f, s.font_size, root_font_size,
-                        ctx.viewport_width, ctx.viewport_height);
+    l.value = l.resolve_without_percent(0.0f, s.font_size, root_font_size,
+                                       ctx.viewport_width,
+                                       ctx.viewport_height);
     l.unit = Length::Unit::Px;
+    l.extra_unit = Length::Unit::Auto;
+    l.extra_value = 0.0f;
   };
   for (int k = 0; k < 4; ++k) {
     resolve_abs(s.margin[k]);
@@ -2039,10 +2100,10 @@ float Length::resolve(float basis, float font_size, float root_font_size,
   return base + percent_value * basis / 100.0f;
 }
 
-float Length::resolve_without_percent(float basis, float font_size,
-                                      float root_font_size,
-                                      float viewport_width,
-                                      float viewport_height) const {
+static float length_unit_to_px(Length::Unit unit, float value, float basis,
+                                float font_size, float root_font_size,
+                                float viewport_width, float viewport_height) {
+  using Unit = Length::Unit;
   switch (unit) {
     case Unit::Auto: return 0.0f;
     case Unit::Px: return value;
@@ -2068,6 +2129,16 @@ float Length::resolve_without_percent(float basis, float font_size,
   return 0.0f;
 }
 
+float Length::resolve_without_percent(float basis, float font_size,
+                                      float root_font_size,
+                                      float viewport_width,
+                                      float viewport_height) const {
+  return length_unit_to_px(unit, value, basis, font_size, root_font_size,
+                           viewport_width, viewport_height) +
+         length_unit_to_px(extra_unit, extra_value, basis, font_size,
+                           root_font_size, viewport_width, viewport_height);
+}
+
 u16string Length::to_string() const {
   auto num = [](float v) {
     char buf[32];
@@ -2076,12 +2147,23 @@ u16string Length::to_string() const {
     for (const char* p = buf; *p; ++p) out.push_back(static_cast<char16_t>(*p));
     return out;
   };
-  if (percent_value != 0.0f && unit != Unit::Percent) {
+  if (percent_value != 0.0f || extra_unit != Unit::Auto) {
     Length primary = *this;
     primary.percent_value = 0.0f;
+    primary.extra_unit = Unit::Auto;
+    primary.extra_value = 0.0f;
     u16string out = u"calc(" + primary.to_string();
-    out += percent_value >= 0.0f ? u" + " : u" - ";
-    out += num(percent_value >= 0.0f ? percent_value : -percent_value) + u"%";
+    if (extra_unit != Unit::Auto) {
+      const Length extra{extra_value >= 0.0f ? extra_value : -extra_value,
+                         extra_unit};
+      out += extra_value >= 0.0f ? u" + " : u" - ";
+      out += extra.to_string();
+    }
+    if (percent_value != 0.0f) {
+      out += percent_value >= 0.0f ? u" + " : u" - ";
+      out += num(percent_value >= 0.0f ? percent_value : -percent_value) +
+             u"%";
+    }
     out += u")";
     return out;
   }
