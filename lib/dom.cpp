@@ -1311,6 +1311,74 @@ const PropertyDescriptorTable& html_select_property_table() {
   return table;
 }
 
+const PropertyDescriptorTable& svg_svg_element_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"className", 1001, true});
+    t.add(PropertyDescriptor{u"nearestViewportElement", 1002, true});
+    t.add(PropertyDescriptor{u"farthestViewportElement", 1003, true});
+    t.add(PropertyDescriptor{u"getBBox", 1004, true});
+    t.add(PropertyDescriptor{u"getCTM", 1005, true});
+    t.add(PropertyDescriptor{u"getScreenCTM", 1006, true});
+    t.add(PropertyDescriptor{u"getTransformToElement", 1007, true});
+    t.add(PropertyDescriptor{u"requiredFeatures", 1010, true});
+    t.add(PropertyDescriptor{u"requiredExtensions", 1012, true});
+    t.add(PropertyDescriptor{u"systemLanguage", 1014, true});
+    t.add(PropertyDescriptor{u"hasExtension", 1016, true});
+    t.add(PropertyDescriptor{u"xmllang", 1017, true});
+    t.add(PropertyDescriptor{u"xmlspace", 1018, true});
+    t.add(PropertyDescriptor{u"externalResourcesRequired", 1019, true});
+    t.add(PropertyDescriptor{u"viewBox", 1021, true});
+    t.add(PropertyDescriptor{u"preserveAspectRatio", 1023, true});
+    t.add(PropertyDescriptor{u"zoomAndPan", 1025, true});
+    t.add(PropertyDescriptor{u"base", 1032, true});
+    t.add(PropertyDescriptor{u"xmlbase", 1032, true});
+    t.add(PropertyDescriptor{u"ownerSVGElement", 1033, true});
+    t.add(PropertyDescriptor{u"viewportElement", 1034, true});
+    t.add(PropertyDescriptor{u"focusable", 1035, true});
+    t.add(PropertyDescriptor{u"x", 1051, true});
+    t.add(PropertyDescriptor{u"y", 1053, true});
+    t.add(PropertyDescriptor{u"width", 1055, true});
+    t.add(PropertyDescriptor{u"height", 1057, true});
+    t.add(PropertyDescriptor{u"contentScriptType", 1059, true});
+    t.add(PropertyDescriptor{u"contentStyleType", 1060, true});
+    t.add(PropertyDescriptor{u"viewport", 1061, true});
+    t.add(PropertyDescriptor{u"pixelUnitToMillimeterX", 1062, true});
+    t.add(PropertyDescriptor{u"pixelUnitToMillimeterY", 1063, true});
+    t.add(PropertyDescriptor{u"screenPixelToMillimeterX", 1064, true});
+    t.add(PropertyDescriptor{u"screenPixelToMillimeterY", 1065, true});
+    t.add(PropertyDescriptor{u"useCurrentView", 1066, true});
+    t.add(PropertyDescriptor{u"currentView", 1067, true});
+    t.add(PropertyDescriptor{u"currentScale", 1068, true});
+    t.add(PropertyDescriptor{u"currentTranslate", 1069, true});
+    t.add(PropertyDescriptor{u"suspendRedraw", 1070, true});
+    t.add(PropertyDescriptor{u"unsuspendRedraw", 1071, true});
+    t.add(PropertyDescriptor{u"unsuspendRedrawAll", 1072, true});
+    t.add(PropertyDescriptor{u"forceRedraw", 1073, true});
+    t.add(PropertyDescriptor{u"pauseAnimations", 1074, true});
+    t.add(PropertyDescriptor{u"unpauseAnimations", 1075, true});
+    t.add(PropertyDescriptor{u"animationsPaused", 1076, true});
+    t.add(PropertyDescriptor{u"getCurrentTime", 1077, true});
+    t.add(PropertyDescriptor{u"setCurrentTime", 1078, true});
+    t.add(PropertyDescriptor{u"getIntersectionList", 1079, true});
+    t.add(PropertyDescriptor{u"getEnclosureList", 1080, true});
+    t.add(PropertyDescriptor{u"checkIntersection", 1081, true});
+    t.add(PropertyDescriptor{u"checkEnclosure", 1082, true});
+    t.add(PropertyDescriptor{u"deselectAll", 1083, true});
+    t.add(PropertyDescriptor{u"createSVGNumber", 1084, true});
+    t.add(PropertyDescriptor{u"createSVGLength", 1085, true});
+    t.add(PropertyDescriptor{u"createSVGAngle", 1086, true});
+    t.add(PropertyDescriptor{u"createSVGPoint", 1087, true});
+    t.add(PropertyDescriptor{u"createSVGMatrix", 1088, true});
+    t.add(PropertyDescriptor{u"createSVGRect", 1089, true});
+    t.add(PropertyDescriptor{u"createSVGTransform", 1090, true});
+    t.add(PropertyDescriptor{u"createSVGTransformFromMatrix", 1091, true});
+    t.add(PropertyDescriptor{u"getElementById", 1092, true});
+    return t;
+  }();
+  return table;
+}
+
 const PropertyDescriptorTable& html_document_property_table() {
   static const PropertyDescriptorTable table = [] {
     PropertyDescriptorTable t;

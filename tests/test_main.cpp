@@ -5818,6 +5818,26 @@ void test_property_descriptors() {
   DomPropertyLookup document_cookie = resolve_dom_property(
       u"cookie", false, false, false, document, &document_expando);
   CHECK(document_cookie.descriptor != nullptr && document_cookie.dispid == 1030);
+
+  // Real subset for CSVGSVGElement.
+  const PropertyDescriptorTable& svg = svg_svg_element_property_table();
+  CHECK(svg.size() == 60);
+  CHECK(svg.find(u"className")->dispid == 1001);
+  CHECK(svg.find(u"getBBox")->dispid == 1004);
+  CHECK(svg.find(u"viewBox")->dispid == 1021);
+  CHECK(svg.find(u"preserveAspectRatio")->dispid == 1023);
+  // An alias pair shares one DISPID.
+  CHECK(svg.find(u"base")->dispid == 1032);
+  CHECK(svg.find(u"xmlbase")->dispid == 1032);
+  CHECK(svg.find(u"width")->dispid == 1055);
+  CHECK(svg.find(u"currentScale")->dispid == 1068);
+  CHECK(svg.find(u"getElementById")->dispid == 1092);
+  CHECK(svg.find(u"VIEWBOX") != nullptr);
+  CHECK(svg.find(u"VIEWBOX", true) == nullptr);
+  int svg_expando = 9999;
+  DomPropertyLookup svg_viewbox = resolve_dom_property(
+      u"viewBox", false, false, false, svg, &svg_expando);
+  CHECK(svg_viewbox.descriptor != nullptr && svg_viewbox.dispid == 1021);
 }
 
 int main() {

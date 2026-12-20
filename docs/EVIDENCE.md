@@ -4177,3 +4177,27 @@ Ported: `html_document_property_table()` in `lib/dom.cpp`.
 Tests: table size 87, representative DISPIDs from the start, middle and end,
 case-insensitive `GETELEMENTBYID` versus exact-case rejection, and
 `resolve_dom_property` integration for `cookie`.
+
+## 123. `CSVGSVGElement` interface descriptors
+
+No new DLL claim or IDA session: this mines
+`edgehtml.class_property_table_owner0.txt` (§121, both VTABLEDESC owner
+paths) for the same `edgehtml.dll` (11.00.17763.9623, same SHA-256 as §9).
+
+`CSVGSVGElement::s_classdesc` yields 60 positive interface DISPIDs,
+1001..1092 - the `SVGSVGElement` surface: `className` 1001,
+`nearestViewportElement` 1002, `getBBox` 1004, `getCTM` 1005,
+`getScreenCTM` 1006, `requiredFeatures` 1010, `xmllang` 1017,
+`viewBox` 1021, `preserveAspectRatio` 1023, `zoomAndPan` 1025, `base` and
+`xmlbase` 1032 (alias pair), `ownerSVGElement` 1033, `focusable` 1035,
+`x` 1051, `width` 1055, `height` 1057, `contentScriptType` 1059,
+`pixelUnitToMillimeterX` 1062, `currentScale` 1068,
+`currentTranslate` 1069, `suspendRedraw` 1070, `pauseAnimations` 1074,
+`getCurrentTime` 1077, `getIntersectionList` 1079, `createSVGPoint` 1087,
+`createSVGMatrix` 1088, `createSVGNumber` 1084 and `getElementById` 1092.
+
+Ported: `svg_svg_element_property_table()` in `lib/dom.cpp`.
+
+Tests: table size 60, representative DISPIDs from across the range, the
+`base`/`xmlbase` alias sharing 1032, case-insensitive `VIEWBOX` versus
+exact-case rejection, and `resolve_dom_property` integration for `viewBox`.
