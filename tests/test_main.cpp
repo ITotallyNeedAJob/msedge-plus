@@ -6592,6 +6592,64 @@ void test_property_descriptors() {
     CHECK(e.find(u"media")->dispid == 1006);
   }
 
+  // Real subsets for eight more classes.
+  {
+    const PropertyDescriptorTable& e = body_element_property_table();
+    CHECK(e.size() == 6);
+    CHECK(e.find(u"link")->dispid == 2010);
+    CHECK(e.find(u"createTextRange")->dispid == 2013);
+    CHECK(e.find(u"marginHeight")->dispid == 2015);
+  }
+  {
+    const PropertyDescriptorTable& e = meta_element_property_table();
+    CHECK(e.size() == 6);
+    CHECK(e.find(u"http-equiv")->dispid == 1001);
+    CHECK(e.find(u"url")->dispid == 1003);
+    CHECK(e.find(u"scheme")->dispid == 1020);
+  }
+  {
+    const PropertyDescriptorTable& e = document_type_property_table();
+    CHECK(e.size() == 6);
+    CHECK(e.find(u"name")->dispid == 1000);
+    CHECK(e.find(u"publicId")->dispid == 1003);
+    CHECK(e.find(u"internalSubset")->dispid == 1005);
+  }
+  {
+    const PropertyDescriptorTable& e = frame_set_site_property_table();
+    CHECK(e.size() == 6);
+    CHECK(e.find(u"rows")->dispid == 1000);
+    CHECK(e.find(u"borderColor")->dispid == 1003);
+    CHECK(e.find(u"frameSpacing")->dispid == 1005);
+  }
+  {
+    const PropertyDescriptorTable& e = source_element_property_table();
+    CHECK(e.size() == 6);
+    CHECK(e.find(u"src")->dispid == 1000);
+    CHECK(e.find(u"msKeySystem")->dispid == 1003);
+    CHECK(e.find(u"sizes")->dispid == 1005);
+  }
+  {
+    const PropertyDescriptorTable& e = table_section_property_table();
+    CHECK(e.size() == 6);
+    CHECK(e.find(u"rows")->dispid == 1000);
+    CHECK(e.find(u"moveRow")->dispid == 1003);
+    CHECK(e.find(u"chOff")->dispid == 1005);
+  }
+  {
+    const PropertyDescriptorTable& e = selection_object_property_table();
+    CHECK(e.size() == 6);
+    CHECK(e.find(u"createRange")->dispid == 1001);
+    CHECK(e.find(u"type")->dispid == 1004);
+    CHECK(e.find(u"typeDetail")->dispid == 1006);
+  }
+  {
+    const PropertyDescriptorTable& e = rules_applied_property_table();
+    CHECK(e.size() == 6);
+    CHECK(e.find(u"element")->dispid == 1001);
+    CHECK(e.find(u"propertyIsInline")->dispid == 1004);
+    CHECK(e.find(u"hasInheritableProperty")->dispid == 1006);
+  }
+
   // Real subset for CWindow / COmWindowProxy (identical tables).
   const PropertyDescriptorTable& window = window_property_table();
   CHECK(window.size() == 58);

@@ -333,6 +333,17 @@ const PropertyDescriptorTable& param_element_property_table();
 const PropertyDescriptorTable& span_element_property_table();
 const PropertyDescriptorTable& style_element_property_table();
 
+// CBodyElement, CMetaElement, CDocumentType, CFrameSetSite, CSourceElement,
+// CTableSection, CSelectionObject and CRulesApplied.
+const PropertyDescriptorTable& body_element_property_table();
+const PropertyDescriptorTable& meta_element_property_table();
+const PropertyDescriptorTable& document_type_property_table();
+const PropertyDescriptorTable& frame_set_site_property_table();
+const PropertyDescriptorTable& source_element_property_table();
+const PropertyDescriptorTable& table_section_property_table();
+const PropertyDescriptorTable& selection_object_property_table();
+const PropertyDescriptorTable& rules_applied_property_table();
+
 // The interface descriptors of the window class. CWindow::s_classdesc and
 // COmWindowProxy::s_classdesc resolve the same 58 positive entries.
 const PropertyDescriptorTable& window_property_table();

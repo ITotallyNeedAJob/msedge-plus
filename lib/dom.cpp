@@ -1918,6 +1918,118 @@ const PropertyDescriptorTable& media_video_property_table() {
   return table;
 }
 
+const PropertyDescriptorTable& rules_applied_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"element", 1001, true});
+    t.add(PropertyDescriptor{u"inlineStyles", 1002, true});
+    t.add(PropertyDescriptor{u"appliedRules", 1003, true});
+    t.add(PropertyDescriptor{u"propertyIsInline", 1004, true});
+    t.add(PropertyDescriptor{u"propertyIsInheritable", 1005, true});
+    t.add(PropertyDescriptor{u"hasInheritableProperty", 1006, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& selection_object_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"createRange", 1001, true});
+    t.add(PropertyDescriptor{u"empty", 1002, true});
+    t.add(PropertyDescriptor{u"clear", 1003, true});
+    t.add(PropertyDescriptor{u"type", 1004, true});
+    t.add(PropertyDescriptor{u"createRangeCollection", 1005, true});
+    t.add(PropertyDescriptor{u"typeDetail", 1006, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& table_section_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"rows", 1000, true});
+    t.add(PropertyDescriptor{u"insertRow", 1001, true});
+    t.add(PropertyDescriptor{u"deleteRow", 1002, true});
+    t.add(PropertyDescriptor{u"moveRow", 1003, true});
+    t.add(PropertyDescriptor{u"ch", 1004, true});
+    t.add(PropertyDescriptor{u"chOff", 1005, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& source_element_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"src", 1000, true});
+    t.add(PropertyDescriptor{u"type", 1001, true});
+    t.add(PropertyDescriptor{u"media", 1002, true});
+    t.add(PropertyDescriptor{u"msKeySystem", 1003, true});
+    t.add(PropertyDescriptor{u"srcset", 1004, true});
+    t.add(PropertyDescriptor{u"sizes", 1005, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& frame_set_site_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"rows", 1000, true});
+    t.add(PropertyDescriptor{u"cols", 1001, true});
+    t.add(PropertyDescriptor{u"border", 1002, true});
+    t.add(PropertyDescriptor{u"borderColor", 1003, true});
+    t.add(PropertyDescriptor{u"frameBorder", 1004, true});
+    t.add(PropertyDescriptor{u"frameSpacing", 1005, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& document_type_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"name", 1000, true});
+    t.add(PropertyDescriptor{u"entities", 1001, true});
+    t.add(PropertyDescriptor{u"notations", 1002, true});
+    t.add(PropertyDescriptor{u"publicId", 1003, true});
+    t.add(PropertyDescriptor{u"systemId", 1004, true});
+    t.add(PropertyDescriptor{u"internalSubset", 1005, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& meta_element_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"http-equiv", 1001, true});
+    t.add(PropertyDescriptor{u"httpEquiv", 1001, true});
+    t.add(PropertyDescriptor{u"content", 1002, true});
+    t.add(PropertyDescriptor{u"url", 1003, true});
+    t.add(PropertyDescriptor{u"charset", 1013, true});
+    t.add(PropertyDescriptor{u"scheme", 1020, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& body_element_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"link", 2010, true});
+    t.add(PropertyDescriptor{u"aLink", 2011, true});
+    t.add(PropertyDescriptor{u"vLink", 2012, true});
+    t.add(PropertyDescriptor{u"createTextRange", 2013, true});
+    t.add(PropertyDescriptor{u"marginWidth", 2014, true});
+    t.add(PropertyDescriptor{u"marginHeight", 2015, true});
+    return t;
+  }();
+  return table;
+}
+
 const PropertyDescriptorTable& style_element_property_table() {
   static const PropertyDescriptorTable table = [] {
     PropertyDescriptorTable t;
