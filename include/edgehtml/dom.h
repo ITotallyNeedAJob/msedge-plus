@@ -202,6 +202,13 @@ const PropertyDescriptorTable& svg_text_path_property_table();
 const PropertyDescriptorTable& svg_rect_property_table();
 const PropertyDescriptorTable& svg_line_property_table();
 
+// CSVGFEConvolveMatrixElement, CSVGTextContentElement, CSVGImageElement and
+// CSVGPatternElement.
+const PropertyDescriptorTable& svg_fe_convolve_matrix_property_table();
+const PropertyDescriptorTable& svg_text_content_property_table();
+const PropertyDescriptorTable& svg_image_property_table();
+const PropertyDescriptorTable& svg_pattern_property_table();
+
 // The interface descriptors of the window class. CWindow::s_classdesc and
 // COmWindowProxy::s_classdesc resolve the same 58 positive entries.
 const PropertyDescriptorTable& window_property_table();

@@ -5958,6 +5958,30 @@ void test_property_descriptors() {
   CHECK(svg_rect.find(u"RX") != nullptr);
   CHECK(svg_rect.find(u"RX", true) == nullptr);
 
+  // Real subsets for four more SVG element classes.
+  const PropertyDescriptorTable& convolve = svg_fe_convolve_matrix_property_table();
+  CHECK(convolve.size() == 24);
+  CHECK(convolve.find(u"base")->dispid == 1032);
+  CHECK(convolve.find(u"orderX_Property")->dispid == 1057);
+  CHECK(convolve.find(u"preserveAlpha")->dispid == 1069);
+  const PropertyDescriptorTable& text_content = svg_text_content_property_table();
+  CHECK(text_content.size() == 24);
+  CHECK(text_content.find(u"className")->dispid == 1001);
+  CHECK(text_content.find(u"focusable")->dispid == 1035);
+  CHECK(text_content.find(u"selectSubString")->dispid == 1062);
+  const PropertyDescriptorTable& svg_image = svg_image_property_table();
+  CHECK(svg_image.size() == 23);
+  CHECK(svg_image.find(u"nearestViewportElement")->dispid == 1002);
+  CHECK(svg_image.find(u"viewBox")->dispid == 1021);
+  CHECK(svg_image.find(u"height")->dispid == 1056);
+  const PropertyDescriptorTable& svg_pattern = svg_pattern_property_table();
+  CHECK(svg_pattern.size() == 23);
+  CHECK(svg_pattern.find(u"className")->dispid == 1001);
+  CHECK(svg_pattern.find(u"base")->dispid == 1032);
+  CHECK(svg_pattern.find(u"height")->dispid == 1062);
+  CHECK(svg_pattern.find(u"HEIGHT") != nullptr);
+  CHECK(svg_pattern.find(u"HEIGHT", true) == nullptr);
+
   // Real subset for CWindow / COmWindowProxy (identical tables).
   const PropertyDescriptorTable& window = window_property_table();
   CHECK(window.size() == 58);

@@ -4497,3 +4497,24 @@ Ported: `svg_tspan_property_table()`, `svg_text_path_property_table()`,
 
 Tests: each table size, specific members, the shared `getBBox` DISPID equal
 across all SVG tables, and case-insensitive `RX` versus exact-case rejection.
+
+## 135. Four more SVG element interface descriptors
+
+No new DLL claim or IDA session: this mines
+`edgehtml.class_property_table_owner0.txt` (§121, both VTABLEDESC owner
+paths) for the same `edgehtml.dll` (11.00.17763.9623, same SHA-256 as §9).
+
+| Class | Entries | Representative members |
+|---|---|---|
+| `CSVGFEConvolveMatrixElement` | 24 | `base` 1032, `orderX_Property` 1057, `preserveAlpha` 1069 |
+| `CSVGTextContentElement` | 24 | `className` 1001, `focusable` 1035, `selectSubString` 1062 |
+| `CSVGImageElement` | 23 | `nearestViewportElement` 1002, `viewBox` 1021, `height` 1056 |
+| `CSVGPatternElement` | 23 | `className` 1001, `base` 1032, `height` 1062 |
+
+Ported: `svg_fe_convolve_matrix_property_table()`,
+`svg_text_content_property_table()`, `svg_image_property_table()` and
+`svg_pattern_property_table()` in `lib/dom.cpp`.
+
+Tests: each table size and the representative DISPIDs above (taken from the
+extracted data, not assumed), plus case-insensitive `HEIGHT` versus
+exact-case rejection on the pattern table.
