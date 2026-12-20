@@ -44,6 +44,9 @@ struct Length {
   };
   float value = 0.0f;
   Unit unit = Unit::Auto;
+  // Additional percentage component for mixed-unit calc() results such as
+  // calc(100% - 20px): resolved as value + percent_value% of the basis.
+  float percent_value = 0.0f;
 
   static Length auto_length() { return Length{0.0f, Unit::Auto}; }
   static Length px(float v) { return Length{v, Unit::Px}; }
@@ -53,11 +56,18 @@ struct Length {
 
   bool is_auto() const { return unit == Unit::Auto; }
   bool is_percent() const { return unit == Unit::Percent; }
+  bool has_percent() const {
+    return unit == Unit::Percent || percent_value != 0.0f;
+  }
   bool is_number() const { return unit == Unit::Number; }
   bool is_fixed() const { return unit == Unit::Px; }
 
   float resolve(float basis, float font_size, float root_font_size,
                 float viewport_width, float viewport_height) const;
+  // resolve() for the primary unit only, without the percent component.
+  float resolve_without_percent(float basis, float font_size,
+                                float root_font_size, float viewport_width,
+                                float viewport_height) const;
   u16string to_string() const;
 };
 

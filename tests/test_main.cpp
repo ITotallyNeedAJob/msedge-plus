@@ -2739,11 +2739,41 @@ void test_style_cascade() {
   CHECK(calc_width(u"k13") != nullptr);
   CHECK(calc_width(u"k10")->unit == calc_width(u"k13")->unit);
   CHECK(near(calc_width(u"k10")->value, calc_width(u"k13")->value));
-  // Mixed units are rejected (width stays auto); a signed operand token is
-  // just a negative value.
-  CHECK(calc_width(u"k11") == nullptr ||
-        calc_width(u"k11")->unit == Length::Unit::Auto);
+  // Mixed units are kept as a primary unit plus a percent component.
+  CHECK(calc_width(u"k11") != nullptr);
+  CHECK(calc_width(u"k11")->unit == Length::Unit::Px);
+  CHECK(near(calc_width(u"k11")->value, -20.0f));
+  CHECK(near(calc_width(u"k11")->percent_value, 100.0f));
+  CHECK_EQ_U16(calc_width(u"k11")->to_string(), u"calc(-20px + 100%)");
   CHECK(calc_width(u"k12") != nullptr && near(calc_width(u"k12")->value, 5.0f));
+
+  // Mixed-unit calc() resolves against the containing block in layout.
+  auto calc_layout_doc = parse_html(
+      u"<html><head><style>"
+      u"#box { width: 300px; } #inner { width: calc(100% - 20px); }"
+      u"</style></head><body>"
+      u"<div id=box><div id=inner></div></div></body></html>");
+  StyleEngine cl_engine(ctx);
+  cl_engine.add_stylesheet_text(
+      calc_layout_doc->query_selector(u"style")->text_content());
+  cl_engine.compute(calc_layout_doc.get());
+  LayoutEngine cl_layout;
+  LayoutResult cl_result =
+      cl_layout.layout(calc_layout_doc.get(), cl_engine, Viewport{800, 600});
+  CHECK(cl_result.root != nullptr);
+  const LayoutBox* inner_box = nullptr;
+  Node* inner_node = calc_layout_doc->get_element_by_id(u"inner");
+  std::function<void(const LayoutBox*)> find_inner = [&](const LayoutBox* b) {
+    if (b == nullptr || inner_box != nullptr) return;
+    if (b->node == inner_node) {
+      inner_box = b;
+      return;
+    }
+    for (const auto& c : b->children) find_inner(c.get());
+  };
+  find_inner(cl_result.root.get());
+  CHECK(inner_box != nullptr);
+  CHECK(near(inner_box->content_box.w, 280.0f));
 
   // Shorthands, units, colors and font shorthand.
   auto doc3 = parse_html(

@@ -75,8 +75,11 @@ bool parse_length_at(const SigTokens& toks, std::size_t& i, Length* out,
         if (result.value != 0.0f) return false;
         result = Length::px(0.0f);
       }
-      if (!allow_percent && result.unit == Length::Unit::Percent) return false;
-      if (!allow_negative && result.value < 0.0f) return false;
+      if (!allow_percent && result.has_percent()) return false;
+      // With a percentage component the sign depends on the basis, so only a
+      // definitely negative result is rejected.
+      if (!allow_negative && result.value < 0.0f && !result.has_percent())
+        return false;
       *out = result;
       return true;
     }
@@ -173,64 +176,99 @@ bool parse_length_at(const SigTokens& toks, std::size_t& i, Length* out,
 // calc() expression evaluator. Recovered precedence from
 // CssCalcExpressionHelpers::HandleOp (0x180420524): '(' = 1, '+' = 2, '-' = 3,
 // '*' = 4, '/' = 5, 'mod' = 6, left-associative, popped while the stack top is
-// >= the new operator (never popping '('). MSEdge+ evaluates only expressions
-// whose result has a single unit, because Length stores one unit.
+// >= the new operator (never popping '('). A calc term carries one primary
+// unit plus a percentage component, so `calc(100% - 20px)` becomes
+// `-20px + 100%`, which Length represents as value/unit/percent_value.
 bool parse_calc_at(const SigTokens& toks, std::size_t& i, Length* out) {
+  struct Term {
+    Length::Unit unit = Length::Unit::Number;
+    float value = 0.0f;
+    float percent = 0.0f;
+    bool is_pure_percent() const {
+      return value == 0.0f && percent != 0.0f &&
+             unit != Length::Unit::Number;
+    }
+  };
   const std::size_t start = i;
-  const auto operand = [&](const CssToken& t, Length* value) {
+  const auto operand = [&](const CssToken& t, Term* term) {
     if (t.type == CssTokenType::Number) {
-      *value = Length{static_cast<float>(t.get_numeric_double()),
-                      Length::Unit::Number};
+      *term = Term{Length::Unit::Number,
+                   static_cast<float>(t.get_numeric_double()), 0.0f};
       return true;
     }
-    if (t.type == CssTokenType::Percentage ||
-        t.type == CssTokenType::Dimension) {
+    Length value;
+    if (t.type == CssTokenType::Percentage) {
+      *term = Term{Length::Unit::Px, 0.0f,
+                   static_cast<float>(t.get_numeric_double())};
+      return true;
+    }
+    if (t.type == CssTokenType::Dimension) {
       SigTokens one{&t};
       std::size_t idx = 0;
-      return parse_length_at(one, idx, value, false, true, true, false);
+      if (!parse_length_at(one, idx, &value, false, true, true, false))
+        return false;
+      *term = Term{value.unit, value.value, 0.0f};
+      return true;
     }
     return false;
   };
   std::vector<int> ops;
-  std::vector<Length> values;
+  std::vector<Term> values;
   const auto apply = [&](int op) {
     if (values.size() < 2) return false;
-    const Length b = values.back();
+    const Term b = values.back();
     values.pop_back();
-    const Length a = values.back();
+    const Term a = values.back();
     values.pop_back();
-    Length r;
+    Term r;
     switch (op) {
       case 2:  // +
       case 3:  // -
-        if (a.unit != b.unit) return false;
-        r.unit = a.unit;
-        r.value = op == 2 ? a.value + b.value : a.value - b.value;
+        if (a.unit == b.unit) {
+          r.unit = a.unit;
+          r.value = op == 2 ? a.value + b.value : a.value - b.value;
+          r.percent = op == 2 ? a.percent + b.percent : a.percent - b.percent;
+        } else if (a.is_pure_percent() && b.unit != Length::Unit::Number) {
+          r = b;
+          r.percent = op == 2 ? b.percent + a.percent : b.percent - a.percent;
+        } else if (b.is_pure_percent() && a.unit != Length::Unit::Number) {
+          r = a;
+          r.percent = op == 2 ? a.percent + b.percent : a.percent - b.percent;
+        } else {
+          // Mixed absolute units (em + px) need a multi-component Length.
+          return false;
+        }
         break;
       case 4:  // *
-        if (a.unit == Length::Unit::Number) {
+        if (a.unit == Length::Unit::Number && a.percent == 0.0f) {
           r = b;
           r.value = b.value * a.value;
-        } else if (b.unit == Length::Unit::Number) {
+          r.percent = b.percent * a.value;
+        } else if (b.unit == Length::Unit::Number && b.percent == 0.0f) {
           r = a;
           r.value = a.value * b.value;
+          r.percent = a.percent * b.value;
         } else {
           return false;
         }
         break;
       case 5:  // /
-        if (b.value == 0.0f) return false;
-        if (b.unit == Length::Unit::Number) {
+        if (b.unit == Length::Unit::Number && b.value != 0.0f) {
           r = a;
           r.value = a.value / b.value;
-        } else if (a.unit == b.unit) {
-          r = Length{a.value / b.value, Length::Unit::Number};
+          r.percent = a.percent / b.value;
+        } else if (a.unit == b.unit && b.value != 0.0f && a.percent == 0.0f &&
+                   b.percent == 0.0f) {
+          r = Term{Length::Unit::Number, a.value / b.value, 0.0f};
         } else {
           return false;
         }
         break;
       case 6:  // mod (non-standard operator accepted by EdgeHTML)
-        if (a.unit != b.unit || b.value == 0.0f) return false;
+        if (a.unit != b.unit || b.value == 0.0f || a.percent != 0.0f ||
+            b.percent != 0.0f) {
+          return false;
+        }
         r.unit = a.unit;
         r.value = std::fmod(a.value, b.value);
         break;
@@ -258,7 +296,7 @@ bool parse_calc_at(const SigTokens& toks, std::size_t& i, Length* out) {
       case CssTokenType::Number:
       case CssTokenType::Percentage:
       case CssTokenType::Dimension: {
-        Length value;
+        Term value;
         if (!operand(t, &value)) return false;
         values.push_back(value);  // values go straight to the postfix stack
         prev_operand = true;
@@ -286,9 +324,10 @@ bool parse_calc_at(const SigTokens& toks, std::size_t& i, Length* out) {
           // Unary sign: the next value token carries it.
           const float sign = t.type == CssTokenType::Minus ? -1.0f : 1.0f;
           if (i + 1 >= toks.size()) return false;
-          Length value;
+          Term value;
           if (!operand(*toks[++i], &value)) return false;
           value.value *= sign;
+          value.percent *= sign;
           values.push_back(value);
           prev_operand = true;
         }
@@ -333,7 +372,18 @@ bool parse_calc_at(const SigTokens& toks, std::size_t& i, Length* out) {
     ops.pop_back();
   }
   if (values.size() != 1) return false;
-  *out = values.front();
+  const Term& r = values.front();
+  if (r.percent == 0.0f) {
+    *out = Length{r.value, r.unit};
+  } else if (r.unit == Length::Unit::Number) {
+    return false;
+  } else if (r.value == 0.0f) {
+    *out = Length::percent(r.percent);  // preserve the plain-percent form
+  } else {
+    Length result{r.value, r.unit};
+    result.percent_value = r.percent;
+    *out = result;
+  }
   return true;
 }
 
@@ -640,6 +690,12 @@ bool parse_font_size_value(const SigTokens& toks, std::size_t& i,
   }
   Length l;
   if (!parse_length_at(toks, i, &l, false, true, false)) return false;
+  if (l.percent_value != 0.0f) {
+    *out_px = l.resolve(parent_font_size, parent_font_size, parent_font_size,
+                        parent_font_size, parent_font_size);
+    ++i;
+    return true;
+  }
   switch (l.unit) {
     case Length::Unit::Percent:
       *out_px = parent_font_size * l.value / 100.0f;
@@ -1276,11 +1332,11 @@ void apply_property(ComputedStyle& s, const u16string& prop,
     Length vals[4];
     if (parse_four_lengths(toks, vals, false, true, false)) {
       for (int k = 0; k < 4; ++k) {
-        s.border_radius[k] =
-            vals[k].is_percent() ? 0.0f : vals[k].resolve(0, s.font_size,
-                                                          root_font_size,
-                                                          ctx.viewport_width,
-                                                          ctx.viewport_height);
+        // The field is a float: a percentage part cannot be kept, but the
+        // absolute part of a mixed calc() still counts.
+        s.border_radius[k] = vals[k].resolve(0, s.font_size, root_font_size,
+                                            ctx.viewport_width,
+                                            ctx.viewport_height);
       }
     }
     return;
@@ -1885,7 +1941,7 @@ void apply_property(ComputedStyle& s, const u16string& prop,
 void finalize_style(ComputedStyle& s, const StyleContext& ctx,
                     float root_font_size) {
   auto resolve_abs = [&](Length& l) {
-    if (l.unit == Length::Unit::Auto || l.unit == Length::Unit::Percent ||
+    if (l.unit == Length::Unit::Auto || l.has_percent() ||
         l.unit == Length::Unit::Number) {
       return;
     }
@@ -1977,6 +2033,16 @@ bool candidate_less(const Candidate& a, const Candidate& b) {
 
 float Length::resolve(float basis, float font_size, float root_font_size,
                       float viewport_width, float viewport_height) const {
+  const float base = resolve_without_percent(basis, font_size, root_font_size,
+                                            viewport_width, viewport_height);
+  if (percent_value == 0.0f) return base;
+  return base + percent_value * basis / 100.0f;
+}
+
+float Length::resolve_without_percent(float basis, float font_size,
+                                      float root_font_size,
+                                      float viewport_width,
+                                      float viewport_height) const {
   switch (unit) {
     case Unit::Auto: return 0.0f;
     case Unit::Px: return value;
@@ -2010,6 +2076,15 @@ u16string Length::to_string() const {
     for (const char* p = buf; *p; ++p) out.push_back(static_cast<char16_t>(*p));
     return out;
   };
+  if (percent_value != 0.0f && unit != Unit::Percent) {
+    Length primary = *this;
+    primary.percent_value = 0.0f;
+    u16string out = u"calc(" + primary.to_string();
+    out += percent_value >= 0.0f ? u" + " : u" - ";
+    out += num(percent_value >= 0.0f ? percent_value : -percent_value) + u"%";
+    out += u")";
+    return out;
+  }
   switch (unit) {
     case Unit::Auto: return u"auto";
     case Unit::Px: return num(value) + u"px";

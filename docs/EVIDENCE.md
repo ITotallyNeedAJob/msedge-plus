@@ -2807,3 +2807,40 @@ Not ported: mixed-unit results (`calc(100% - 20px)`) because `Length` stores a
 single unit, the typed-value simplification in `Css3Calc::SimplifyPostfixExpression`,
 the per-property calc flag `0x4000`, and the exact whitespace-sensitive
 unary/binary decision (MSEdge+ works on whitespace-stripped tokens).
+
+## 82. Mixed-unit `calc()` results
+
+Target: `edgehtml.dll` 11.00.17763.9623 (same SHA-256 as §9). Grammar from
+§81 (`edgehtml.calc2/calc3.pseudocode.txt`); the typed-value model comes from
+`Css3Calc::ValidatePostfixExpression` (`0x18041F780`) and
+`Css3Calc::SimplifyPostfixExpression`.
+
+EdgeHTML keeps calc operands as typed values with a unit component and a
+percentage component, and validates the postfix result against the property's
+number treatment flags. MSEdge+ previously could only return single-unit
+results.
+
+Ported:
+
+* `Length` gained `percent_value`; `resolve()` returns the primary unit
+  resolved plus `percent_value%` of the basis (`resolve_without_percent` keeps
+  the old switch).
+* `parse_calc_at` now works on terms `{unit, value, percent}`: percentages
+  become a percent component, `+`/`-` combine equal units or merge a pure
+  percentage with a length unit, `*`/`/` scale both components by a pure
+  number (or divide equal units to a number), `mod` stays single-unit.
+  A pure-percent result is still stored as `Unit::Percent`.
+* Percentage-aware consumers use `has_percent()`: `allow_percent`
+  enforcement, `finalize_style` (leaves the length for layout), border-radius
+  (keeps the absolute part) and font-size (resolves against the parent font
+  size).
+* `Length::to_string()` serializes a mixed value as `calc(-20px + 100%)`.
+* The negative-value check for properties such as `width` only rejects a
+  definitely negative result (no percentage component).
+
+Tests: `calc(100% - 20px)` computes as `Px -20 + 100%`, serializes as
+`calc(-20px + 100%)`, and lays out to 280px inside a 300px container.
+
+Still limited: one absolute unit plus one percentage (so `calc(1em + 2px)` is
+still rejected), no division by a percentage, and no calc for number-only
+properties.
