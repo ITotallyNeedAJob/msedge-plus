@@ -1042,7 +1042,12 @@ const PropertyDescriptorTable& html_input_text_property_table() {
     t.add(PropertyDescriptor{u"width", static_cast<int>(0x80010005u), true});
     t.add(PropertyDescriptor{u"x-ms-acceleratorkey", static_cast<int>(0x80010512u), true});
     t.add(PropertyDescriptor{u"x-ms-aria-flowfrom", static_cast<int>(0x80010513u), true});
-    return t;
+      t.add(PropertyDescriptor{u"status", 2001, true});
+    t.add(PropertyDescriptor{u"select", 2004, true});
+    t.add(PropertyDescriptor{u"createTextRange", 2006, true});
+    t.add(PropertyDescriptor{u"defaultChecked", 2008, true});
+    t.add(PropertyDescriptor{u"complete", 2018, true});
+  return t;
   }();
   return table;
 }
@@ -1057,7 +1062,11 @@ const PropertyDescriptorTable& html_textarea_property_table() {
     t.add(PropertyDescriptor{u"cols", 7002, true});
     t.add(PropertyDescriptor{u"wrap", 7003, true});
     t.add(PropertyDescriptor{u"readOnly", 7004, true});
-    return t;
+      t.add(PropertyDescriptor{u"type", 2000, true});
+    t.add(PropertyDescriptor{u"status", 2001, true});
+    t.add(PropertyDescriptor{u"select", 7005, true});
+    t.add(PropertyDescriptor{u"createTextRange", 7006, true});
+  return t;
   }();
   return table;
 }
@@ -1071,7 +1080,9 @@ const PropertyDescriptorTable& html_button_property_table() {
     t.add(PropertyDescriptor{u"formmethod", 2038, true});
     t.add(PropertyDescriptor{u"formnovalidate", 2039, true});
     t.add(PropertyDescriptor{u"formtarget", 2040, true});
-    return t;
+      t.add(PropertyDescriptor{u"status", 8001, true});
+    t.add(PropertyDescriptor{u"createTextRange", 8002, true});
+  return t;
   }();
   return table;
 }
@@ -1092,7 +1103,17 @@ const PropertyDescriptorTable& html_anchor_property_table() {
     t.add(PropertyDescriptor{u"type", 1027, true});
     t.add(PropertyDescriptor{u"download", 1028, true});
     t.add(PropertyDescriptor{u"ping", 1029, true});
-    return t;
+      t.add(PropertyDescriptor{u"host", 1012, true});
+    t.add(PropertyDescriptor{u"hostname", 1013, true});
+    t.add(PropertyDescriptor{u"pathname", 1014, true});
+    t.add(PropertyDescriptor{u"port", 1015, true});
+    t.add(PropertyDescriptor{u"protocol", 1016, true});
+    t.add(PropertyDescriptor{u"search", 1017, true});
+    t.add(PropertyDescriptor{u"hash", 1018, true});
+    t.add(PropertyDescriptor{u"mimeType", 1030, true});
+    t.add(PropertyDescriptor{u"protocolLong", 1031, true});
+    t.add(PropertyDescriptor{u"nameProp", 1032, true});
+  return t;
   }();
   return table;
 }
@@ -1119,7 +1140,18 @@ const PropertyDescriptorTable& html_image_property_table() {
     t.add(PropertyDescriptor{u"isMap", 2002, true});
     t.add(PropertyDescriptor{u"useMap", 2008, true});
     t.add(PropertyDescriptor{u"longDesc", 2019, true});
-    return t;
+      t.add(PropertyDescriptor{u"complete", 1010, true});
+    t.add(PropertyDescriptor{u"msPlayToDisabled", 1157, true});
+    t.add(PropertyDescriptor{u"msPlayToPrimary", 1158, true});
+    t.add(PropertyDescriptor{u"mimeType", 2010, true});
+    t.add(PropertyDescriptor{u"fileSize", 2011, true});
+    t.add(PropertyDescriptor{u"fileCreatedDate", 2012, true});
+    t.add(PropertyDescriptor{u"fileModifiedDate", 2013, true});
+    t.add(PropertyDescriptor{u"fileUpdatedDate", 2014, true});
+    t.add(PropertyDescriptor{u"protocol", 2015, true});
+    t.add(PropertyDescriptor{u"href", 2016, true});
+    t.add(PropertyDescriptor{u"nameProp", 2017, true});
+  return t;
   }();
   return table;
 }
@@ -1138,7 +1170,8 @@ const PropertyDescriptorTable& html_link_property_table() {
     t.add(PropertyDescriptor{u"integrity", 1020, true});
     t.add(PropertyDescriptor{u"crossorigin", 1021, true});
     t.add(PropertyDescriptor{u"as", 1022, true});
-    return t;
+      t.add(PropertyDescriptor{u"styleSheet", 1014, true});
+  return t;
   }();
   return table;
 }
@@ -1152,7 +1185,19 @@ const PropertyDescriptorTable& html_form_property_table() {
     t.add(PropertyDescriptor{u"target", 1006, true});
     t.add(PropertyDescriptor{u"accept-charset", 1011, true});
     t.add(PropertyDescriptor{u"novalidate", 1015, true});
-    return t;
+      t.add(PropertyDescriptor{u"encoding", 1003, true});
+    t.add(PropertyDescriptor{u"elements", 1005, true});
+    t.add(PropertyDescriptor{u"submit", 1009, true});
+    t.add(PropertyDescriptor{u"reset", 1010, true});
+    t.add(PropertyDescriptor{u"acceptCharset", 1011, true});
+    t.add(PropertyDescriptor{u"appendNameValuePair", 1012, true});
+    t.add(PropertyDescriptor{u"appendNameFilePair", 1013, true});
+    t.add(PropertyDescriptor{u"appendItemSeparator", 1014, true});
+    t.add(PropertyDescriptor{u"length", 1500, true});
+    t.add(PropertyDescriptor{u"tags", 1502, true});
+    t.add(PropertyDescriptor{u"urns", 1505, true});
+    t.add(PropertyDescriptor{u"namedItem", 1506, true});
+  return t;
   }();
   return table;
 }
@@ -1163,7 +1208,11 @@ const PropertyDescriptorTable& html_option_property_table() {
     t.add(PropertyDescriptor{u"selected", 1001, true});
     t.add(PropertyDescriptor{u"value", 1002, true});
     t.add(PropertyDescriptor{u"label", 1007, true});
-    return t;
+      t.add(PropertyDescriptor{u"defaultSelected", 1003, true});
+    t.add(PropertyDescriptor{u"text", 1004, true});
+    t.add(PropertyDescriptor{u"index", 1005, true});
+    t.add(PropertyDescriptor{u"form", 1006, true});
+  return t;
   }();
   return table;
 }
@@ -1181,7 +1230,9 @@ const PropertyDescriptorTable& html_script_property_table() {
     t.add(PropertyDescriptor{u"crossorigin", 1013, true});
     t.add(PropertyDescriptor{u"integrity", 1014, true});
     t.add(PropertyDescriptor{u"nomodule", 1015, true});
-    return t;
+      t.add(PropertyDescriptor{u"htmlFor", 1004, true});
+    t.add(PropertyDescriptor{u"text", 1006, true});
+  return t;
   }();
   return table;
 }
@@ -1252,7 +1303,10 @@ const PropertyDescriptorTable& html_select_property_table() {
     t.add(PropertyDescriptor{u"length", 1500, true});
     t.add(PropertyDescriptor{u"add", 1503, true});
     t.add(PropertyDescriptor{u"remove", 1504, true});
-    return t;
+      t.add(PropertyDescriptor{u"tags", 1502, true});
+    t.add(PropertyDescriptor{u"urns", 1505, true});
+    t.add(PropertyDescriptor{u"namedItem", 1506, true});
+  return t;
   }();
   return table;
 }
@@ -1268,7 +1322,27 @@ const PropertyDescriptorTable& html_table_property_table() {
     t.add(PropertyDescriptor{u"cellPadding", 1006, true});
     t.add(PropertyDescriptor{u"dataPageSize", 1017, true});
     t.add(PropertyDescriptor{u"summary", 1039, true});
-    return t;
+      t.add(PropertyDescriptor{u"refresh", 1015, true});
+    t.add(PropertyDescriptor{u"rows", 1016, true});
+    t.add(PropertyDescriptor{u"nextPage", 1018, true});
+    t.add(PropertyDescriptor{u"previousPage", 1019, true});
+    t.add(PropertyDescriptor{u"tHead", 1020, true});
+    t.add(PropertyDescriptor{u"tFoot", 1021, true});
+    t.add(PropertyDescriptor{u"tBodies", 1024, true});
+    t.add(PropertyDescriptor{u"caption", 1025, true});
+    t.add(PropertyDescriptor{u"createTHead", 1026, true});
+    t.add(PropertyDescriptor{u"deleteTHead", 1027, true});
+    t.add(PropertyDescriptor{u"createTFoot", 1028, true});
+    t.add(PropertyDescriptor{u"deleteTFoot", 1029, true});
+    t.add(PropertyDescriptor{u"createCaption", 1030, true});
+    t.add(PropertyDescriptor{u"deleteCaption", 1031, true});
+    t.add(PropertyDescriptor{u"insertRow", 1032, true});
+    t.add(PropertyDescriptor{u"deleteRow", 1033, true});
+    t.add(PropertyDescriptor{u"firstPage", 1035, true});
+    t.add(PropertyDescriptor{u"lastPage", 1036, true});
+    t.add(PropertyDescriptor{u"cells", 1037, true});
+    t.add(PropertyDescriptor{u"moveRow", 1038, true});
+  return t;
   }();
   return table;
 }

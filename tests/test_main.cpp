@@ -5561,7 +5561,7 @@ void test_property_descriptors() {
 
   // Real subset extracted from edgehtml.i64: CInput::s_classdescText.
   const PropertyDescriptorTable& inputs = html_input_text_property_table();
-  CHECK(inputs.size() == 246);
+  CHECK(inputs.size() == 251);
   CHECK(inputs.find(u"type") != nullptr && inputs.find(u"type")->dispid == 2000);
   CHECK(inputs.find(u"checked")->dispid == 2008);
   CHECK(inputs.find(u"indeterminate")->dispid == 2007);
@@ -5601,7 +5601,7 @@ void test_property_descriptors() {
   // Real subset for CTextArea: the IHTMLTextAreaElement block plus shared
   // input/form entries.
   const PropertyDescriptorTable& textarea = html_textarea_property_table();
-  CHECK(textarea.size() == 7);
+  CHECK(textarea.size() == 11);
   CHECK(textarea.find(u"rows")->dispid == 7001);
   CHECK(textarea.find(u"cols")->dispid == 7002);
   CHECK(textarea.find(u"wrap")->dispid == 7003);
@@ -5619,7 +5619,7 @@ void test_property_descriptors() {
   // Real subset for CButton: shared by the tag, submit and reset class
   // descriptors.
   const PropertyDescriptorTable& button = html_button_property_table();
-  CHECK(button.size() == 6);
+  CHECK(button.size() == 8);
   CHECK(button.find(u"type")->dispid == 2000);
   CHECK(button.find(u"formaction")->dispid == 2036);
   CHECK(button.find(u"formenctype")->dispid == 2037);
@@ -5635,7 +5635,7 @@ void test_property_descriptors() {
 
   // Real subset for CAnchorElement.
   const PropertyDescriptorTable& anchor = html_anchor_property_table();
-  CHECK(anchor.size() == 13);
+  CHECK(anchor.size() == 23);
   CHECK(anchor.find(u"href") != nullptr && anchor.find(u"href")->dispid == 0);
   CHECK(anchor.find(u"target")->dispid == 1003);
   CHECK(anchor.find(u"rel")->dispid == 1005);
@@ -5644,12 +5644,16 @@ void test_property_descriptors() {
   CHECK(anchor.find(u"hreflang")->dispid == 1025);
   CHECK(anchor.find(u"download")->dispid == 1028);
   CHECK(anchor.find(u"ping")->dispid == 1029);
+  // Owner-0-only entries (VTABLEDESC::SlowGetPropDesc owner enum 0).
+  CHECK(anchor.find(u"host")->dispid == 1012);
+  CHECK(anchor.find(u"pathname")->dispid == 1014);
+  CHECK(anchor.find(u"hash")->dispid == 1018);
   // Property names keep their canonical case; lookup is case-insensitive.
   CHECK(anchor.find(u"methods") != nullptr);
   CHECK(anchor.find(u"methods", true) == nullptr);
   // Real subset for CImgElement.
   const PropertyDescriptorTable& image = html_image_property_table();
-  CHECK(image.size() == 19);
+  CHECK(image.size() == 30);
   CHECK(image.find(u"alt")->dispid == 1002);
   CHECK(image.find(u"src")->dispid == 1003);
   CHECK(image.find(u"loop")->dispid == 1011);
@@ -5662,6 +5666,9 @@ void test_property_descriptors() {
   CHECK(image.find(u"longdesc")->dispid == 2019);
   CHECK(image.find(u"ismap", true) == nullptr);
   CHECK(image.find(u"isMap", true) != nullptr);
+  CHECK(image.find(u"complete")->dispid == 1010);
+  CHECK(image.find(u"msPlayToDisabled")->dispid == 1157);
+  CHECK(image.find(u"href")->dispid == 2016);
   int anchor_expando = 9700;
   DomPropertyLookup anchor_target = resolve_dom_property(
       u"target", false, false, false, anchor, &anchor_expando);
@@ -5669,7 +5676,7 @@ void test_property_descriptors() {
 
   // Real subset for CLinkElement.
   const PropertyDescriptorTable& link = html_link_property_table();
-  CHECK(link.size() == 11);
+  CHECK(link.size() == 12);
   CHECK(link.find(u"href")->dispid == 1005);
   CHECK(link.find(u"rel")->dispid == 1006);
   CHECK(link.find(u"rev")->dispid == 1007);
@@ -5692,13 +5699,16 @@ void test_property_descriptors() {
 
   // Real subset for CFormElement.
   const PropertyDescriptorTable& form = html_form_property_table();
-  CHECK(form.size() == 6);
+  CHECK(form.size() == 18);
   CHECK(form.find(u"action")->dispid == 1001);
   CHECK(form.find(u"encType")->dispid == 1003);
   CHECK(form.find(u"method")->dispid == 1004);
   CHECK(form.find(u"target")->dispid == 1006);
   CHECK(form.find(u"accept-charset")->dispid == 1011);
   CHECK(form.find(u"novalidate")->dispid == 1015);
+  CHECK(form.find(u"elements")->dispid == 1005);
+  CHECK(form.find(u"submit")->dispid == 1009);
+  CHECK(form.find(u"length")->dispid == 1500);
   CHECK(form.find(u"enctype") != nullptr);
   CHECK(form.find(u"enctype", true) == nullptr);
   int form_expando = 9900;
@@ -5708,7 +5718,7 @@ void test_property_descriptors() {
 
   // Real subset for COptionElement.
   const PropertyDescriptorTable& option = html_option_property_table();
-  CHECK(option.size() == 3);
+  CHECK(option.size() == 7);
   CHECK(option.find(u"selected")->dispid == 1001);
   CHECK(option.find(u"value")->dispid == 1002);
   CHECK(option.find(u"label")->dispid == 1007);
@@ -5717,7 +5727,7 @@ void test_property_descriptors() {
 
   // Real subset for CScriptElement.
   const PropertyDescriptorTable& script = html_script_property_table();
-  CHECK(script.size() == 10);
+  CHECK(script.size() == 12);
   CHECK(script.find(u"src")->dispid == 1001);
   CHECK(script.find(u"for")->dispid == 1004);
   CHECK(script.find(u"event")->dispid == 1005);
@@ -5737,7 +5747,7 @@ void test_property_descriptors() {
 
   // Real subset for CTable.
   const PropertyDescriptorTable& tbl = html_table_property_table();
-  CHECK(tbl.size() == 8);
+  CHECK(tbl.size() == 28);
   CHECK(tbl.find(u"cols")->dispid == 1001);
   CHECK(tbl.find(u"border")->dispid == 1002);
   CHECK(tbl.find(u"rules")->dispid == 1003);
@@ -5746,6 +5756,9 @@ void test_property_descriptors() {
   CHECK(tbl.find(u"cellPadding")->dispid == 1006);
   CHECK(tbl.find(u"dataPageSize")->dispid == 1017);
   CHECK(tbl.find(u"summary")->dispid == 1039);
+  CHECK(tbl.find(u"rows")->dispid == 1016);
+  CHECK(tbl.find(u"caption")->dispid == 1025);
+  CHECK(tbl.find(u"cells")->dispid == 1037);
   CHECK(tbl.find(u"cellspacing") != nullptr);
   CHECK(tbl.find(u"cellspacing", true) == nullptr);
 
@@ -5768,7 +5781,7 @@ void test_property_descriptors() {
 
   // Real subset for CSelectElement (owner-0 VTABLEDESC entries).
   const PropertyDescriptorTable& select = html_select_property_table();
-  CHECK(select.size() == 9);
+  CHECK(select.size() == 12);
   CHECK(select.find(u"size")->dispid == 1002);
   CHECK(select.find(u"multiple")->dispid == 1003);
   CHECK(select.find(u"options")->dispid == 1005);
@@ -5778,6 +5791,7 @@ void test_property_descriptors() {
   CHECK(select.find(u"length")->dispid == 1500);
   CHECK(select.find(u"add")->dispid == 1503);
   CHECK(select.find(u"remove")->dispid == 1504);
+  CHECK(select.find(u"namedItem")->dispid == 1506);
   CHECK(select.find(u"SELECTEDINDEX") != nullptr);
   CHECK(select.find(u"SELECTEDINDEX", true) == nullptr);
   int select_expando = 9995;

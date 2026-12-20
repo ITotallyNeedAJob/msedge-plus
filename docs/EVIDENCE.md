@@ -4109,3 +4109,45 @@ subsets can be incomplete. A zero-IDA re-mine of the saved table shows extra
 positive owner-0 DISPIDs for `CInput` (25), `CAnchorElement` (20),
 `CImgElement` (24), `CTextArea` (8) and `CLinkElement` (9); those tables have
 not been changed yet.
+
+## 121. Owner-0 re-mine of the shipped class tables
+
+No new DLL claim or IDA session: `dump_class_property_table_dll.py` reads
+`edgehtml.dll` directly (PE mapping, no IDA) starting from the `s_classdesc`
+addresses in `edgehtml.names.txt`, and applies `VTABLEDESC::SlowGetPropDesc`
+(`0x18034A740`) with both owner enums. Output:
+`edgehtml.class_property_table_owner0.txt` (53,333 name/descriptor pairs).
+
+Rules applied:
+
+* an entry that resolves under owner 1 keeps its owner-1 DISPID (the shipped
+  value);
+* a name that resolves only under owner 0 is added when its DISPID is a
+  positive interface id (`0 < dispid < 0x80000000`);
+* internal `0x8001xxxx` entries are unchanged, so the input table keeps the
+  §109 set.
+
+Added owner-0-only entries:
+
+| Table | Added | Entries |
+|---|---|---|
+| input text | 5 | `status` 2001, `select` 2004, `createTextRange` 2006, `defaultChecked` 2008, `complete` 2018 |
+| textarea | 4 | `type` 2000, `status` 2001, `select` 7005, `createTextRange` 7006 |
+| button | 2 | `status` 8001, `createTextRange` 8002 |
+| anchor | 10 | `host` 1012 `hostname` 1013 `pathname` 1014 `port` 1015 `protocol` 1016 `search` 1017 `hash` 1018 `mimeType` 1030 `protocolLong` 1031 `nameProp` 1032 |
+| image | 11 | `complete` 1010, `msPlayToDisabled` 1157, `msPlayToPrimary` 1158, `mimeType` 2010, `fileSize` 2011, `fileCreatedDate` 2012, `fileModifiedDate` 2013, `fileUpdatedDate` 2014, `protocol` 2015, `href` 2016, `nameProp` 2017 |
+| link | 1 | `styleSheet` 1014 |
+| form | 12 | `encoding` 1003 `elements` 1005 `submit` 1009 `reset` 1010 `acceptCharset` 1011 `appendNameValuePair` 1012 `appendNameFilePair` 1013 `appendItemSeparator` 1014 `length` 1500 `tags` 1502 `urns` 1505 `namedItem` 1506 |
+| option | 4 | `defaultSelected` 1003, `text` 1004, `index` 1005, `form` 1006 |
+| script | 2 | `htmlFor` 1004, `text` 1006 |
+| table | 20 | `refresh` 1015 `rows` 1016 `nextPage` 1018 `previousPage` 1019 `tHead` 1020 `tFoot` 1021 `tBodies` 1024 `caption` 1025 `createTHead` 1026 `deleteTHead` 1027 `createTFoot` 1028 `deleteTFoot` 1029 `createCaption` 1030 `deleteCaption` 1031 `insertRow` 1032 `deleteRow` 1033 `firstPage` 1035 `lastPage` 1036 `cells` 1037 `moveRow` 1038 |
+| select | 3 | `tags` 1502, `urns` 1505, `namedItem` 1506 |
+
+Reconciliation: 10 name pairs resolve differently under the two owners, all
+for `checked` on `CInput` classes (owner 0 gives a non-interface value, owner 1
+gives 2008). The owner-1 value is kept; the owner-0 value is treated as a
+different descriptor sharing the name.
+
+Tests: updated table sizes (251, 11, 8, 23, 30, 12, 18, 7, 12, 28, 12) and new
+spot checks for owner-0-only entries in the anchor, image, form, table and
+select tables.

@@ -100,27 +100,30 @@ class PropertyDescriptorTable {
 
 // The HTML-owned OMVersion-1 interface descriptors of the text input class
 // (CInput::s_classdescText), extracted from edgehtml.i64. Both plain interface
-// DISPIDs (2000..2044) and the 0x8001xxxx interface group are included.
+// DISPIDs (2000..2044) and the 0x8001xxxx interface group are included, plus
+// the owner-0 entries resolved in §121 (status, select, createTextRange,
+// defaultChecked, complete).
 const PropertyDescriptorTable& html_input_text_property_table();
 
 // The HTML-owned interface descriptors of the textarea class
-// (CTextArea::s_classdesc): the IHTMLTextAreaElement block 7001..7004 plus
-// the shared input/form entries 2003, 2034 and 2044.
+// (CTextArea::s_classdesc): the IHTMLTextAreaElement block 7001..7006 plus
+// the shared input/form entries 2000, 2001, 2003, 2034 and 2044.
 const PropertyDescriptorTable& html_textarea_property_table();
 
 // The HTML-owned interface descriptors shared by the three button class
 // descriptors (CButton::s_classdescTagButton/-ButtonSubmit/-ButtonReset):
-// type 2000 and the form-override entries 2036..2040.
+// type 2000, the form-override entries 2036..2040 and status/createTextRange
+// (8001/8002, owner-0 path).
 const PropertyDescriptorTable& html_button_property_table();
 
 // The HTML-owned OMVersion-1 interface descriptors of the anchor class
-// (CAnchorElement::s_classdesc): the IHTMLAnchorElement block 1003..1029.
+// (CAnchorElement::s_classdesc): the IHTMLAnchorElement block 1003..1032.
 // `href` resolves to DISPID 0 in the table.
 const PropertyDescriptorTable& html_anchor_property_table();
 
 // The HTML-owned OMVersion-1 interface descriptors of the image class
 // (CImgElement::s_classdesc): the IHTMLImgElement block (1002..1013,
-// 1157..1162, 2002..2019).
+// 1157..1162 including the msPlayTo aliases, 2002..2019 plus 2010..2017).
 const PropertyDescriptorTable& html_image_property_table();
 
 // The HTML-owned OMVersion-1 interface descriptors of the link class
@@ -132,7 +135,8 @@ const PropertyDescriptorTable& html_link_property_table();
 const PropertyDescriptorTable& html_form_property_table();
 
 // The HTML-owned OMVersion-1 interface descriptors of the option class
-// (COptionElement::s_classdesc): selected, value and label.
+// (COptionElement::s_classdesc): selected, value, label, defaultSelected,
+// text, index and form.
 const PropertyDescriptorTable& html_option_property_table();
 
 // The HTML-owned OMVersion-1 interface descriptors of the script class
