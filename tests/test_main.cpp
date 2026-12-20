@@ -5523,7 +5523,7 @@ void test_property_descriptors() {
 
   // Real subset extracted from edgehtml.i64: CInput::s_classdescText.
   const PropertyDescriptorTable& inputs = html_input_text_property_table();
-  CHECK(inputs.size() == 33);
+  CHECK(inputs.size() == 246);
   CHECK(inputs.find(u"type") != nullptr && inputs.find(u"type")->dispid == 2000);
   CHECK(inputs.find(u"checked")->dispid == 2008);
   CHECK(inputs.find(u"indeterminate")->dispid == 2007);
@@ -5531,6 +5531,14 @@ void test_property_descriptors() {
   CHECK(inputs.find(u"readOnly", true) != nullptr);
   CHECK(inputs.find(u"readonly", true) == nullptr);
   CHECK(inputs.find(u"nonexistent") == nullptr);
+  // The 0x8001xxxx interface group: 0x80010000 | a low 16-bit interface index.
+  CHECK(inputs.find(u"id")->dispid == static_cast<int>(0x800103EAu));
+  CHECK(inputs.find(u"class")->dispid == static_cast<int>(0x800103E9u));
+  CHECK(inputs.find(u"style")->dispid == static_cast<int>(0x800103EBu));
+  CHECK(inputs.find(u"tabindex")->dispid == static_cast<int>(0x8001000Fu));
+  CHECK(inputs.find(u"title")->dispid == static_cast<int>(0x80010045u));
+  CHECK(inputs.find(u"disabled")->dispid == static_cast<int>(0x8001004Cu));
+  CHECK(inputs.find(u"onclick")->dispid == static_cast<int>(0x80011778u));
   int input_expando = 9000;
   DomPropertyLookup input_type = resolve_dom_property(
       u"type", false, false, false, inputs, &input_expando);

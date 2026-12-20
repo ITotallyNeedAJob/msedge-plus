@@ -3666,10 +3666,9 @@ in the contiguous input-interface block 2000..2044 (`type` 2000, `size` 2002,
 `alt` 2010, `src` 2011, ...). They populate
 `html_input_text_property_table()` in `lib/dom.cpp`.
 
-Not shipped: entries whose DISPID is in the `0x8001xxxx` range (their meaning
-is unresolved), the other classes, and OM-version selection
-(`VTableDescToOMVersionedDesc` is not applied, so an entry is the raw bucket
-head). Names are property names, not attribute names.
+§109 applies OM-version selection and ships the `0x8001xxxx` group; the
+other classes are still not shipped. Names are property names, not attribute
+names.
 
 Tests: table size 33, known DISPIDs, case-insensitive versus exact lookup, and
 integration with `resolve_dom_property` including the uppercase rejection.
@@ -3739,3 +3738,47 @@ Tests: table size 6, every extracted DISPID, case-insensitive lookup
 Limits are those of §106: `0x8001xxxx` DISPIDs are excluded, OM-version
 selection is not applied, and the names are property names rather than
 attribute names.
+
+## 109. OM-versioned descriptor selection and the `0x8001xxxx` DISPID group
+
+Target: `edgehtml.dll` 11.00.17763.9623 (same SHA-256 as §9). Rebuilt database:
+`../source-material/ida/work/edgehtml.i64`. Dumps:
+`edgehtml.omversion.pseudocode.txt`,
+`edgehtml.tempdispid.pseudocode.txt`. Extraction refreshed with
+`dump_class_property_table.py`.
+
+| Function | Address | Reconstruction |
+|---|---|---|
+| `CPtrBagVTable::VTableDescToOMVersionedDesc` | `0x18034A530` | `om_versioned` in `dump_class_property_table.py` |
+| `VTABLEDESC::FastGetPropDesc` | `0x1804DF9D8` | owner-1 descriptor |
+| `CMarkup::IsTemporaryDISPID` | `0x18033A0F8` | documented classification |
+
+Recovered:
+
+* A `VTABLEDESC` stores an OM version in flag bits 20-25 and the next version
+  in the chain at `+16`. `VTableDescToOMVersionedDesc(desc, requested)` maps a
+  request of 0 to 1, returns the entry whose version equals the request,
+  otherwise the newest entry with a version `<=` the request, otherwise null.
+  Entries without a version tag are returned unchanged.
+* `FastGetPropDesc`: for bit 28 entries, owner 0 takes `*data` and owner 1
+  takes `*(data + 1)`.
+* Applying OM version 1 to the extraction leaves 35,535 entries; 895 bucket
+  heads exist only for later OM versions.
+* The `0x8001xxxx` group: 34,368 entries share the exact prefix `0x80010000`;
+  11 bucket entries are `0xFFFFxxxx` sentinels. The low 16 bits form
+  contiguous interface blocks (element properties from `0x3E8`, events from
+  `0x1770`, CSS properties from `0x1389`), and `FindPropDescFromDispID`
+  compares this same `+48` field. `IsTemporaryDISPID` classifies a subset as
+  temporary: the event range `0x8001177D`..`0x800117B3`, specific values, and
+  low values 125-127, 143-144, 151 and 154-155.
+
+Ported: `html_input_text_property_table()` now holds all 246 OMVersion-1
+entries of `CInput::s_classdescText`, including the `0x8001xxxx` group.
+
+Tests: table size 246, the earlier plain DISPIDs, and `id` `0x800103EA`,
+`class` `0x800103E9`, `style` `0x800103EB`, `tabIndex` `0x8001000F`, `title`
+`0x80010045`, `disabled` `0x8001004C`, `onclick` `0x80011778`.
+
+Not resolved: the meaning of the `0x8001` group prefix itself (the low 16-bit
+interface index and the temporary-DISPID subset are documented, but the prefix
+flags are not).

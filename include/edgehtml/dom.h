@@ -74,9 +74,9 @@ class PropertyDescriptorTable {
   std::vector<PropertyDescriptor> entries_;
 };
 
-// The HTML-owned interface descriptors of the text input class
-// (CInput::s_classdescText), extracted from edgehtml.i64. Only DISPIDs in the
-// IHTMLInputElement block (2000..2044) are included.
+// The HTML-owned OMVersion-1 interface descriptors of the text input class
+// (CInput::s_classdescText), extracted from edgehtml.i64. Both plain interface
+// DISPIDs (2000..2044) and the 0x8001xxxx interface group are included.
 const PropertyDescriptorTable& html_input_text_property_table();
 
 // The HTML-owned interface descriptors of the textarea class
