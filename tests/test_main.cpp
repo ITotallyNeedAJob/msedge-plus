@@ -2441,6 +2441,24 @@ void test_css_parser() {
           number == 7.5);
     CHECK_EQ_U16(normalized, u"7.5");
   }
+  // CInput::SanitizeEmailValue (0x1802DD94C).
+  {
+    u16string email_value = u" a@b , c@d ";
+    sanitize_email_value(email_value, true);
+    CHECK_EQ_U16(email_value, u"a@b,c@d");
+    email_value = u" a@b  c ";
+    sanitize_email_value(email_value, false);
+    CHECK_EQ_U16(email_value, u"a@b  c");
+    email_value = u"a , b";
+    sanitize_email_value(email_value, false);
+    CHECK_EQ_U16(email_value, u"a , b");
+    email_value = u"a \t, b";
+    sanitize_email_value(email_value, true);
+    CHECK_EQ_U16(email_value, u"a,b");
+    email_value = u"   ";
+    sanitize_email_value(email_value, true);
+    CHECK(email_value.empty());
+  }
   // CSite::ValidateMaxLength (0x1808C65B0) truth table: error for a
   // negative length or one below a present companion limit.
   CHECK(max_length_attribute_error(-1, 5));

@@ -663,6 +663,35 @@ bool max_length_attribute_error(int max_length, int companion_limit) {
          (companion_limit != -1 && max_length < companion_limit);
 }
 
+void sanitize_email_value(u16string& value, bool multiple) {
+  // CInput::SanitizeEmailValue (0x1802DD94C): spaces are held back until the
+  // next non-space; they are written only between two kept characters and,
+  // with `multiple`, not next to a comma. The run length is preserved.
+  const auto is_space = [](char16_t c) {
+    return c == u' ' || c == u'\t' || c == u'\n' || c == u'\r' || c == u'\f';
+  };
+  u16string out;
+  std::size_t pending = 0;
+  bool previous_kept = false;
+  for (const char16_t c : value) {
+    if (is_space(c)) {
+      ++pending;
+      continue;
+    }
+    if (pending > 0 && previous_kept && (!multiple || c != u','))
+      out.append(pending, u' ');
+    pending = 0;
+    if (multiple && c == u',') {
+      previous_kept = false;
+      out += c;
+      continue;
+    }
+    previous_kept = true;
+    out += c;
+  }
+  value.swap(out);
+}
+
 bool is_valid_number(u16string_view text, bool strict, double* value,
                      u16string* normalized) {
   // CInput::IsValidNumber (0x1800D30E8). IsCharSpaceW is approximated with

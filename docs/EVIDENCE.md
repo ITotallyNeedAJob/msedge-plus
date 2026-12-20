@@ -5670,3 +5670,23 @@ rejection of a trailing space.
 
 `SanitizeEmailValue` was dumped too; its whitespace/comma cleanup is not
 ported yet.
+
+## 180. `CInput::SanitizeEmailValue`
+
+No new IDA session: this reads the §179 dump
+(`work/edgehtml.numemail.pseudocode.txt`).
+
+Recovered rule (`0x1802DD94C`): walk the value; whitespace runs are held back
+and written only between two kept characters, preserving the run length; with
+`multiple` a run is also dropped next to a comma (before it, and after it
+because the comma resets the "previous kept" flag). Leading and trailing
+whitespace therefore disappear.
+
+Ported: `sanitize_email_value(u16string&, bool multiple)` in
+`dom.h`/`dom.cpp`, used by the email type constraint in `css_parser.cpp`
+before splitting on commas (the DLL also runs `StripWhiteSpace` on each part,
+which the port keeps).
+
+Tests: `" a@b , c@d "` -> `a@b,c@d` (multiple), `" a@b  c "` -> `a@b  c`
+(single, run preserved), `"a , b"` -> `a , b` (single), `"a \t, b"` ->
+`a,b` (multiple), and an all-space value -> empty.

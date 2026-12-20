@@ -135,6 +135,10 @@ int decimal_wchar_to_fixed(u16string_view text);
 bool is_valid_number(u16string_view text, bool strict, double* value,
                      u16string* normalized = nullptr);
 
+// CInput::SanitizeEmailValue (0x1802DD94C): trims the value, keeps interior
+// whitespace runs, and with `multiple` also drops whitespace next to commas.
+void sanitize_email_value(u16string& value, bool multiple);
+
 // One queued DOMAttrModified notification for the page-script bridge. The
 // C++ DOM dispatches synchronously; scripts are drained from the root
 // document's queue on the next binding call.

@@ -1794,13 +1794,17 @@ ValidityState compute_validity_state(const Node& el) {
           state.type_mismatch = true;
       }
     } else if (type == u"email") {
+      // GetValueHelper sanitizes the email value before validation
+      // (SanitizeEmailValue 0x1802DD94C).
+      u16string sanitized = value;
+      sanitize_email_value(sanitized, el.has_attribute(u"multiple"));
       // Comma-separated values when `multiple` is set, empty parts skipped.
       if (el.has_attribute(u"multiple")) {
         std::size_t start = 0;
-        while (start <= value.size()) {
-          std::size_t comma = value.find(u',', start);
-          if (comma == u16string::npos) comma = value.size();
-          u16string part = value.substr(start, comma - start);
+        while (start <= sanitized.size()) {
+          std::size_t comma = sanitized.find(u',', start);
+          if (comma == u16string::npos) comma = sanitized.size();
+          u16string part = sanitized.substr(start, comma - start);
           while (!part.empty() && (part.front() == u' ' || part.front() == u'\t'))
             part.erase(part.begin());
           while (!part.empty() && (part.back() == u' ' || part.back() == u'\t'))
@@ -1809,7 +1813,7 @@ ValidityState compute_validity_state(const Node& el) {
           if (comma == value.size()) break;
           start = comma + 1;
         }
-      } else if (!edge_validate_email(value)) {
+      } else if (!edge_validate_email(sanitized)) {
         state.type_mismatch = true;
       }
     }
