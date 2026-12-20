@@ -5230,3 +5230,39 @@ paths are excluded with evidence.
 
 No code changed this turn (the port already leaves `too_long` unset), so no
 build ran; `PKGBUILD` stays at 154.
+
+## 164. The validity bit layout and `tooLong`
+
+One bounded IDA session (`nice -n 15`, saved `edgehtml.i64`) dumped
+`CInput::ValidateNumericConstraints` (`0x1800D2900`):
+`work/edgehtml.numconstraints.pseudocode.txt`.
+
+It sets only `0x10` (range underflow), `0x20` (range overflow), `0x40`
+(step mismatch) and `0x100` (bad input) in the error WORD.
+
+Combined with §162/§163, every writer of the WORD is now accounted for:
+
+| Bit | Reason | Set by |
+|---|---|---|
+| `0x1` | valueMissing | `DoValidation` |
+| `0x2` | typeMismatch | `DoValidation` from slot 400 (`ValidateTypeConstraint`) |
+| `0x4` | patternMismatch | `DoValidation` from slot 399 (`ValidatePatternConstraint`) |
+| `0x8` | tooLong | **no producer** |
+| `0x10` | rangeUnderflow | slot 401 (`ValidateNumericConstraints`) |
+| `0x20` | rangeOverflow | slot 401 |
+| `0x40` | stepMismatch | slot 401 |
+| `0x80` | customError | `DoValidation` |
+| `0x100` | badInput | slot 401 |
+| `0x200` | tooShort | `DoValidation` |
+
+The `validity.tooLong` getter tests `0x8`, but nothing in the recovered
+validation path sets it, so in this build `tooLong` is never true for these
+controls. The port therefore keeps `too_long` unset.
+
+Ported: the bit constants and `ValidityState::error_bits()` in
+`dom.h`/`dom.cpp`; the `validityBits` host operation in `page_script.cpp`;
+the individual `validity.*` getters in `page_bindings.inc`.
+
+Tests: each reason check now also asserts its exact bit, the barred and valid
+controls have 0 bits, and the page-script fixture asserts
+`tooShort|tooLong|valueMissing|valid` = `true|false|true|false`.

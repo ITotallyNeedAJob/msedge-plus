@@ -70,8 +70,18 @@ R"JS(
         native('setCustomValidity', String(id), message == null ? '' : String(message));
       },
       get validity() {
+        var bits = function () { return +native('validityBits', String(id)) || 0; };
         return {
-          get customError() { return native('customError', String(id)) === '1'; },
+          get valueMissing() { return (bits() & 1) !== 0; },
+          get typeMismatch() { return (bits() & 2) !== 0; },
+          get patternMismatch() { return (bits() & 4) !== 0; },
+          get tooLong() { return (bits() & 8) !== 0; },
+          get rangeUnderflow() { return (bits() & 16) !== 0; },
+          get rangeOverflow() { return (bits() & 32) !== 0; },
+          get stepMismatch() { return (bits() & 64) !== 0; },
+          get customError() { return (bits() & 128) !== 0; },
+          get badInput() { return (bits() & 256) !== 0; },
+          get tooShort() { return (bits() & 512) !== 0; },
           get valid() { return native('validityValid', String(id)) === '1'; }
         };
       },

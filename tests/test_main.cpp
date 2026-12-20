@@ -2348,6 +2348,20 @@ void test_css_parser() {
   z10->set_custom_validity(u"");
   CHECK(validity_state(*z10).valid());
   CHECK(z10->validation_message().empty());
+  // Error bits for the same controls (§164): the EdgeHTML WORD layout.
+  CHECK(reason(u"z1").error_bits() == kValidityValueMissing);
+  CHECK(reason(u"z2").error_bits() == kValidityTooShort);
+  CHECK(reason(u"z3").error_bits() == kValidityPatternMismatch);
+  CHECK(reason(u"z4").error_bits() == kValidityBadInput);
+  CHECK(reason(u"z5").error_bits() == kValidityRangeUnderflow);
+  CHECK(reason(u"z6").error_bits() == kValidityRangeOverflow);
+  CHECK(reason(u"z7").error_bits() == kValidityStepMismatch);
+  CHECK(reason(u"z8").error_bits() == kValidityTypeMismatch);
+  CHECK(reason(u"z9").error_bits() == kValidityTypeMismatch);
+  CHECK(reason(u"z10").error_bits() == 0);
+  CHECK(reason(u"z11").error_bits() == 0);
+  // Bit 0x8 (tooLong) has no producer in the recovered validation path.
+  CHECK(!reason(u"z10").too_long);
   // CSite::ValidateMaxLength (0x1808C65B0) truth table: error for a
   // negative length or one below a present companion limit.
   CHECK(max_length_attribute_error(-1, 5));
@@ -4981,6 +4995,7 @@ void test_page_scripts() {
       <p id="result">initial</p><p id="timer">waiting</p>
       <input id="validity" value="x"><p id="vresult">-</p><p id="v2">-</p>
       <input id="evt" value="a"><p id="evtresult">-</p><p id="native">-</p>
+      <input id="vshort" minlength="5" value="ab"><input id="vmiss" required><p id="vbits">-</p>
       <button id="replaced" onclick="this.textContent = 'Changed';">Change</button>
       <a id="stay" href="https://example.test/should-not-load">Stay</a>
       <script>
@@ -5006,6 +5021,10 @@ void test_page_scripts() {
       vfield.setCustomValidity('');
       document.getElementById('v2').textContent =
         vfield.validity.customError + '|' + vfield.validity.valid + '|' + vfield.validationMessage;
+      const vs = document.getElementById('vshort'), vm = document.getElementById('vmiss');
+      document.getElementById('vbits').textContent =
+        vs.validity.tooShort + '|' + vs.validity.tooLong + '|' +
+        vm.validity.valueMissing + '|' + vs.validity.valid;
       const evtField = document.getElementById('evt');
       const evtLog = [];
       evtField.addEventListener('DOMAttrModified', e => {
@@ -5034,6 +5053,7 @@ void test_page_scripts() {
   CHECK(read(u"result") == u"ready");
   CHECK_EQ_U16(read(u"vresult"), u"true|false|bad value");
   CHECK_EQ_U16(read(u"v2"), u"false|true|");
+  CHECK_EQ_U16(read(u"vbits"), u"true|false|true|false");
   CHECK_EQ_U16(read(u"evtresult"),
                u"value:1:a>b,value:3:b>,q:2:>1,q:3:1>");
   CHECK(tab.frame().layout_root && click_text(tab, *tab.frame().layout_root, u"Clickme"));

@@ -578,6 +578,21 @@ void Node::set_custom_validity(u16string_view message) {
   custom_validity_message_.assign(message.begin(), message.end());
 }
 
+int ValidityState::error_bits() const {
+  int bits = 0;
+  if (value_missing) bits |= kValidityValueMissing;
+  if (type_mismatch) bits |= kValidityTypeMismatch;
+  if (pattern_mismatch) bits |= kValidityPatternMismatch;
+  if (too_long) bits |= kValidityTooLong;
+  if (range_underflow) bits |= kValidityRangeUnderflow;
+  if (range_overflow) bits |= kValidityRangeOverflow;
+  if (step_mismatch) bits |= kValidityStepMismatch;
+  if (custom_error) bits |= kValidityCustomError;
+  if (bad_input) bits |= kValidityBadInput;
+  if (too_short) bits |= kValidityTooShort;
+  return bits;
+}
+
 bool max_length_attribute_error(int max_length, int companion_limit) {
   // CSite::ValidateMaxLength (0x1808C65B0):
   //   if (a2 < 0 || (a3 != -1 && a2 < a3)) return 0x80700001;

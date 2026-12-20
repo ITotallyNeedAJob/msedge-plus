@@ -33,6 +33,20 @@ struct DomAttribute {
 class Node;
 
 // ---- Constraint validation ----
+// Validity error bits as CSite::DoValidation (0x180086D18) accumulates them;
+// the fast-DOM getters test the same bits (validity.tooLong -> 0x8,
+// tooShort -> 0x200; §162/§163/§164).
+constexpr int kValidityValueMissing = 0x1;
+constexpr int kValidityTypeMismatch = 0x2;
+constexpr int kValidityPatternMismatch = 0x4;
+constexpr int kValidityTooLong = 0x8;
+constexpr int kValidityRangeUnderflow = 0x10;
+constexpr int kValidityRangeOverflow = 0x20;
+constexpr int kValidityStepMismatch = 0x40;
+constexpr int kValidityCustomError = 0x80;
+constexpr int kValidityBadInput = 0x100;
+constexpr int kValidityTooShort = 0x200;
+
 // CSite::MatchValidOrInvalidSelector (0x1808C6090) computes these per
 // candidate; IsValueValid (0x180086B20) treats any set flag as invalid.
 // Implemented by validity_state() in lib/css_parser.cpp.
@@ -43,7 +57,7 @@ struct ValidityState {
   bool value_missing = false;
   bool type_mismatch = false;
   bool pattern_mismatch = false;
-  bool too_long = false;  // not recovered: no maxlength constraint is ported
+  bool too_long = false;  // never produced by this build (§164)
   bool too_short = false;
   bool range_underflow = false;
   bool range_overflow = false;
@@ -55,6 +69,8 @@ struct ValidityState {
              too_short || range_underflow || range_overflow ||
              step_mismatch || bad_input || custom_error);
   }
+  // The EdgeHTML error WORD for the same state.
+  int error_bits() const;
 };
 
 ValidityState validity_state(const Node& element);
