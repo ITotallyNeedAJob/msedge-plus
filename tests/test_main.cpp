@@ -2012,6 +2012,18 @@ void test_css_parser() {
   CHECK(matches(u":valid", radio_doc->get_element_by_id(u"rg4")));
   CHECK(matches(u":invalid", radio_doc->get_element_by_id(u"rg5")));
   CHECK(matches(u":valid", radio_doc->get_element_by_id(u"rg6")));
+  // Form-scoped radio groups (FormTraverseGroup 0x180E7639C): a radio with a
+  // form owner only groups with controls owned by the same form.
+  auto form_radio_doc = parse_html(
+      u"<form id=f1><input id=fg1 type=radio name=g required></form>"
+      u"<form id=f2><input id=fg2 type=radio name=g required checked></form>"
+      u"<form id=f3></form>"
+      u"<input id=fg3 type=radio name=h required form=f3>"
+      u"<input id=fg4 type=radio name=h checked>");
+  CHECK(matches(u":invalid", form_radio_doc->get_element_by_id(u"fg1")));
+  CHECK(matches(u":valid", form_radio_doc->get_element_by_id(u"fg2")));
+  CHECK(matches(u":invalid", form_radio_doc->get_element_by_id(u"fg3")));
+  CHECK(matches(u":valid", form_radio_doc->get_element_by_id(u"fg4")));
   // URL type constraint (ValidateTypeConstraint 0x1802E08A0 -> CreateUri):
   // relative or schemeless values are invalid, absolute URIs are valid.
   auto url_val = parse_html(

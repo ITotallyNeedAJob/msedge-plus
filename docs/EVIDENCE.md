@@ -2844,3 +2844,25 @@ Tests: `calc(100% - 20px)` computes as `Px -20 + 100%`, serializes as
 Still limited: one absolute unit plus one percentage (so `calc(1em + 2px)` is
 still rejected), no division by a percentage, and no calc for number-only
 properties.
+
+## 83. Form-scoped radio groups (`FormTraverseGroup`)
+
+Target: `edgehtml.dll` 11.00.17763.9623 (same SHA-256 as §9). Rebuilt database:
+`../source-material/ida/work/edgehtml.i64`. Dump:
+`edgehtml.formgroup.pseudocode.txt`.
+
+| Function | Address | Reconstruction |
+|---|---|---|
+| `CFormElement::FormTraverseGroup` | `0x180E7639C` | radio-group scope in `lib/css_parser.cpp` |
+
+Recovered: when the radio has a form owner, `TraverseGroup` walks the form's
+elements collection instead of the document. The collection contains the
+form-associated elements owned by that form, and the callback filter is the
+same as the document path (`input` tag, non-null name compared with
+`_tcsicmp`, type field radio `0x70`), forward or backward by direction.
+
+Ported: the radio-group scan now filters candidates by `form_owner()` when
+the element has a form owner (this also covers the `form=` attribute), and
+stays document-wide otherwise, exactly matching the two traversal paths. This
+closes the form-scoping gap noted in §79. Tests cover radios in separate
+forms, a `form=`-associated radio, and an unowned radio.

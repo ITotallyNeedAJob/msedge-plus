@@ -15,6 +15,7 @@
 #include <utility>
 
 #include "edgehtml/dom.h"
+#include "edgehtml/form.h"
 #include "edgehtml/uri.h"
 
 namespace edgehtml {
@@ -1597,6 +1598,11 @@ bool matches_pseudo_class_impl(const PseudoClass& p, const Node& el) {
           checked = false;
           const Node* root = &el;
           while (root->parent() != nullptr) root = root->parent();
+          // With a form owner the group is the form's elements collection
+          // (FormTraverseGroup 0x180E7639C), i.e. controls whose form owner
+          // is the same form; otherwise the whole document is walked
+          // (MarkupTraverseGroup 0x1808907B4).
+          Node* owner = form_owner(el, *root);
           std::vector<const Node*> stack;
           for (const auto& child : root->children()) {
             if (child->is_element()) stack.push_back(child.get());
@@ -1610,6 +1616,7 @@ bool matches_pseudo_class_impl(const PseudoClass& p, const Node& el) {
               const u16string* cur_name = cur->get_attribute(u"name");
               if (cur_type != nullptr && equals_ci(*cur_type, u"radio") &&
                   cur_name != nullptr && equals_ci(*cur_name, *name) &&
+                  (owner == nullptr || form_owner(*cur, *root) == owner) &&
                   cur->has_attribute(u"checked")) {
                 checked = true;
               }
