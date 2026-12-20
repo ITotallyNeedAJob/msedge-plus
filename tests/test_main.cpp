@@ -2116,7 +2116,9 @@ void test_css_parser() {
       u"<input id=v4 type=button required><input id=v5 disabled required>"
       u"<input id=v6 type=hidden required><div id=v7 required></div>"
       u"<input type=submit required><input type=reset required>"
-      u"<input type=image required>");
+      u"<input type=image required>"
+      u"<button id=v12>Plain</button><button id=v13 type=button>x</button>"
+      u"<button id=v14 type=reset>x</button>");
   Node* v1 = val_doc->get_element_by_id(u"v1");
   Node* v2 = val_doc->get_element_by_id(u"v2");
   Node* v3 = val_doc->get_element_by_id(u"v3");
@@ -2143,6 +2145,12 @@ void test_css_parser() {
   CHECK(!matches(u":invalid", v9));
   CHECK(matches(u":valid", v10));
   CHECK(!matches(u":invalid", v10));
+  // A button element is a candidate unless type=button/reset (§182).
+  CHECK(matches(u":valid", val_doc->get_element_by_id(u"v12")));
+  CHECK(!matches(u":valid", val_doc->get_element_by_id(u"v13")));
+  CHECK(!matches(u":invalid", val_doc->get_element_by_id(u"v13")));
+  CHECK(!matches(u":valid", val_doc->get_element_by_id(u"v14")));
+  CHECK(!matches(u":invalid", val_doc->get_element_by_id(u"v14")));
   CHECK(!matches(u":valid", v5));
   CHECK(!matches(u":invalid", v5));
   CHECK(!matches(u":valid", v6));

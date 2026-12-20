@@ -5711,3 +5711,27 @@ Ported: `css_parser.cpp` now uses a non-strict `parse_attribute_number` for
 Tests: `type=number min=' 5' value=3` and `type=number step='2 ' value=3` are
 valid (the padded attributes are ignored), while the existing min/max/step
 cases still fail as before.
+
+## 182. The validation-candidate rules
+
+One bounded IDA session (`nice -n 15`, saved `edgehtml.i64`) dumped the three
+`IsValidationCandidate` overrides: `work/edgehtml.candidate.pseudocode.txt`.
+
+* `CInput::IsValidationCandidate` (`0x1802611D0`): false when the type is
+  button (1), reset (8) or hidden (4), when disabled, or when bit 2 of byte
+  `+368` is set (that flag's meaning is not recovered).
+* `CButton::IsValidationCandidate` (`0x180BEBBc0`): false when the button
+  type is button or reset, or when disabled.
+* `CSite::IsValidationCandidate` (`0x18031CFC0`): true for select or textarea
+  (tags 101/113) when not disabled.
+
+Ported: the input branch now uses the `htmlInput` enum for the three excluded
+types, and a new `button` branch admits `<button>` elements unless their type
+is button/reset or they are disabled (default type is submit). Select and
+textarea were already correct.
+
+Tests: a plain `<button>` matches `:valid`, while `type=button` and
+`type=reset` buttons match neither `:valid` nor `:invalid`.
+
+Recorded limit: the `+368` bit is not modeled, so a control with it set would
+be treated as a candidate by the port but not by Edge.

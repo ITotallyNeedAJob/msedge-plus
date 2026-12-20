@@ -1590,10 +1590,22 @@ bool attribute_value_matches(const AttributeSelector& attr,
 ValidityState compute_validity_state(const Node& el) {
   ValidityState state;
   bool candidate = false;
+  // CInput::IsValidationCandidate (0x1802611D0): not button/reset/hidden and
+  // not disabled (it also clears bit 2 of byte +368, whose meaning is not
+  // recovered). CButton::IsValidationCandidate (0x180BEBBc0) admits button
+  // elements unless their type is button/reset or they are disabled.
+  // CSite::IsValidationCandidate (0x18031CFC0): select/textarea, not disabled.
   if (el.ns == Namespace::HTML && equals_ci(el.tag_name, u"input")) {
     const u16string* type = el.get_attribute(u"type");
-    const u16string t = type ? ascii_lower(*type) : u16string();
-    candidate = t != u"button" && t != u"reset" && t != u"hidden" &&
+    const int type_id =
+        type ? input_type_id(*type) : kInputTypeText;
+    candidate = type_id != kInputTypeButton && type_id != kInputTypeReset &&
+                type_id != kInputTypeHidden &&
+                !el.has_attribute(u"disabled");
+  } else if (el.ns == Namespace::HTML && equals_ci(el.tag_name, u"button")) {
+    const u16string* type = el.get_attribute(u"type");
+    const u16string t = type ? ascii_lower(*type) : u"submit";
+    candidate = t != u"button" && t != u"reset" &&
                 !el.has_attribute(u"disabled");
   } else if (el.ns == Namespace::HTML &&
              (equals_ci(el.tag_name, u"select") ||
