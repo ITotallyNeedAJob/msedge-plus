@@ -3301,9 +3301,9 @@ Tests: `calc(1em + 2px + 3vw + 50%)` keeps four components and serializes back
 as `calc(1em + 2px + 3vw + 50%)`; `calc(1em + 2px + 3vw)` resolves to 42px at an
 800px viewport; `calc(100% - 20px + 2em)` lays out to 312px inside a 300px box.
 
-Still limited: no division by a percentage, no calc for number-only
-properties, and the typed simplification of `Css3Calc::SimplifyPostfixExpression`
-is not ported.
+Still limited: no division by a percentage, and no calc for number-only
+properties. The operand rules of `SimplifyPostfixExpression` are ported in
+§101.
 
 ## 98. `DOMAttrModified` dispatch
 
@@ -3435,3 +3435,43 @@ plain URLs report `0`, `URL:http://example.com/` reports it only with flag
 `<input type=url value='URL:http://example.com/'>` match `:valid`.
 
 Still open: the runtime default of the HTTP username/password feature.
+
+## 101. `calc()` operand simplification (`SimplifyBinaryOp`)
+
+Target: `edgehtml.dll` 11.00.17763.9623 (same SHA-256 as §9). Rebuilt database:
+`../source-material/ida/work/edgehtml.i64`. Dumps:
+`edgehtml.simplify.pseudocode.txt`, `edgehtml.simplify2.pseudocode.txt`.
+
+| Function | Address | Reconstruction |
+|---|---|---|
+| `Css3Calc::SimplifyPostfixExpression` | `0x18041FF18` | `parse_calc_at` evaluation |
+| `CssCalcExpressionHelpers::SimplifyBinaryOp` | `0x18041F8A0` | `apply()` in `lib/style.cpp` |
+| `CssCalcExpressionHelpers::MergeCalcStackGroups` | `0x18041FA3C` | per-unit term merge |
+| `CssCalcExpressionHelpers::ApplyScalarToCalcStackGroup` | `0x18041F804` | scalar `*`, `/`, `mod` |
+| `CssCalcExpressionHelpers::GetCalcStackGroupFloatSum` | `0x1800155A90` | numeric divisor |
+| `CssCalcExpressionHelpers::IsCalcStackGroupANumber` | `0x18041F9AC` | numeric operand test |
+| `CssCalcExpressionHelpers::IsCalcStackGroupValid` | `0x18041F9D8` | group shape |
+
+Recovered:
+
+* A stack group holds value entries followed by separator entries. A group is
+  a "number" when its value entries have `CTypedValue` type 12 or 13.
+* `SimplifyBinaryOp` applies a scalar per value entry for `*`, `/` and `mod`
+  (`ApplyScalarToCalcStackGroup`: multiply, divide or `fmod`). The right
+  operand of `/` and `mod` must be a number group, and its float sum must not
+  be close to zero (`AreCloseF`).
+* `+`/`-` require both operands to agree on number-ness, then
+  `MergeCalcStackGroups` sorts the entries, sums equal units and appends the
+  separators.
+
+Ported: `/` and `mod` with a numeric right operand now apply the scalar to
+every entry of the left group, percentages included (`mod` by a number was
+previously rejected). A near-zero divisor is rejected with
+`|value| <= 1e-6` because `AreCloseF` (`0x1803B3010`) is not dumped.
+
+Tests: `calc(10px + 2em mod 3)` is `42px` (`mod` binds tighter than `+`),
+`calc(10px / 4)` is `2.5px`, and a zero `mod` divisor or a group/group
+division is not a valid length.
+
+Not resolved: which units the `CTypedValue` types 12/13 cover, so the
+same-unit `/` and `mod` fallbacks are kept rather than dropped.

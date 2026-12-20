@@ -287,34 +287,41 @@ bool parse_calc_at(const SigTokens& toks, std::size_t& i, Length* out) {
       values.push_back(r);
       return true;
     }
-    if (op == 5) {  // /
+    if (op == 5 || op == 6) {
+      // SimplifyBinaryOp (0x18041F8A0) for '/' and 'mod': the right operand
+      // must be a number group, its float sum must be nonzero (AreCloseF
+      // against 0), and ApplyScalarToCalcStackGroup (0x18041F804) applies the
+      // scalar to every entry of the left group, percentages included.
       Term r;
-      if (b.is_number() && b.parts[0].second != 0.0f) {
+      const bool numeric_right =
+          b.is_number() && b.percent == 0.0f &&
+          std::fabs(b.parts[0].second) > 1e-6f;  // AreCloseF tolerance unknown
+      if (numeric_right) {
         r = a;
-        for (auto& part : r.parts) part.second /= b.parts[0].second;
-        r.percent /= b.parts[0].second;
+        for (auto& part : r.parts) {
+          part.second = op == 5 ? part.second / b.parts[0].second
+                                : std::fmod(part.second, b.parts[0].second);
+        }
+        r.percent = op == 5 ? r.percent / b.parts[0].second
+                            : std::fmod(r.percent, b.parts[0].second);
       } else if (a.parts.size() == 1 && b.parts.size() == 1 &&
-                 a.parts[0].first == b.parts[0].first &&
-                 a.percent == 0.0f && b.percent == 0.0f &&
-                 b.parts[0].second != 0.0f) {
-        r.parts.emplace_back(Length::Unit::Number,
-                             a.parts[0].second / b.parts[0].second);
+                 a.parts[0].first == b.parts[0].first && a.percent == 0.0f &&
+                 b.percent == 0.0f && b.parts[0].second != 0.0f) {
+        // Same-unit fallback: IsCalcStackGroupANumber's element types
+        // (12/13) are not resolved, so this case is kept rather than
+        // dropping behaviour the earlier grammar dump exercised.
+        if (op == 5) {
+          r.parts.emplace_back(Length::Unit::Number,
+                               a.parts[0].second / b.parts[0].second);
+        } else {
+          r.parts.emplace_back(
+              a.parts[0].first,
+              std::fmod(a.parts[0].second, b.parts[0].second));
+        }
       } else {
         return false;
       }
       normalize(&r);
-      values.push_back(r);
-      return true;
-    }
-    if (op == 6) {  // mod (non-standard operator accepted by EdgeHTML)
-      if (a.parts.size() != 1 || b.parts.size() != 1 ||
-          a.parts[0].first != b.parts[0].first || a.percent != 0.0f ||
-          b.percent != 0.0f || b.parts[0].second == 0.0f) {
-        return false;
-      }
-      Term r;
-      r.parts.emplace_back(a.parts[0].first,
-                           std::fmod(a.parts[0].second, b.parts[0].second));
       values.push_back(r);
       return true;
     }

@@ -2906,13 +2906,18 @@ void test_style_cascade() {
       u"#k16 { width: calc((1em + 2px) * 2); }"
       u"#k17 { width: calc(1em + 2px + 3vw); }"
       u"#k18 { width: calc(1em + 2px + 3vw + 50%); }"
+      u"#k19 { width: calc(10px + 2em mod 3); }"
+      u"#k20 { width: calc(10px / 4); }"
+      u"#k21 { width: calc(10px / 2px); }"
+      u"#k22 { width: calc(10px mod 0); }"
       u"</style></head><body>"
       u"<div id=k1></div><div id=k2></div><div id=k3></div><div id=k4></div>"
       u"<div id=k5></div><div id=k6></div><div id=k7></div><div id=k8></div>"
       u"<div id=k9></div><div id=k10></div><div id=k11></div>"
       u"<div id=k12></div><div id=k13></div><div id=k14></div>"
       u"<div id=k15></div><div id=k16></div><div id=k17></div>"
-      u"<div id=k18></div></body></html>");
+      u"<div id=k18></div><div id=k19></div><div id=k20></div>"
+      u"<div id=k21></div><div id=k22></div></body></html>");
   StyleEngine calc_engine(ctx);
   calc_engine.add_stylesheet_text(
       calc_doc->query_selector(u"style")->text_content());
@@ -2979,6 +2984,20 @@ void test_style_cascade() {
         calc_width(u"k18")->extra_terms[2].unit == Length::Unit::Percent);
   CHECK_EQ_U16(calc_width(u"k18")->to_string(),
                u"calc(1em + 2px + 3vw + 50%)");
+
+  // 'mod' and '/' scale every entry of the left group by a numeric right
+  // operand (SimplifyBinaryOp); group/group division and a zero divisor fail.
+  // mod binds tighter than '+': (2em mod 3) is 2em, then 10px + 2em = 42px.
+  CHECK(calc_width(u"k19") != nullptr &&
+        calc_width(u"k19")->unit == Length::Unit::Px &&
+        near(calc_width(u"k19")->value, 42.0f));
+  CHECK(calc_width(u"k20") != nullptr &&
+        calc_width(u"k20")->unit == Length::Unit::Px &&
+        near(calc_width(u"k20")->value, 2.5f));
+  CHECK(calc_width(u"k21") == nullptr ||
+        calc_width(u"k21")->unit == Length::Unit::Auto);
+  CHECK(calc_width(u"k22") == nullptr ||
+        calc_width(u"k22")->unit == Length::Unit::Auto);
 
   // Mixed-unit calc() resolves against the containing block in layout.
   auto calc_layout_doc = parse_html(
