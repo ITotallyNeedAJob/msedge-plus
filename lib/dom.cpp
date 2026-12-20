@@ -1918,6 +1918,96 @@ const PropertyDescriptorTable& media_video_property_table() {
   return table;
 }
 
+const PropertyDescriptorTable& table_col_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"span", 1001, true});
+    t.add(PropertyDescriptor{u"ch", 1002, true});
+    t.add(PropertyDescriptor{u"chOff", 1003, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& label_element_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"for", 1000, true});
+    t.add(PropertyDescriptor{u"htmlFor", 1000, true});
+    t.add(PropertyDescriptor{u"form", 1002, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& ms_performance_navigation_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"type", 1000, true});
+    t.add(PropertyDescriptor{u"redirectCount", 1001, true});
+    t.add(PropertyDescriptor{u"toString", 1002, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& ms_performance_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"navigation", 1000, true});
+    t.add(PropertyDescriptor{u"timing", 1001, true});
+    t.add(PropertyDescriptor{u"toString", 1002, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& time_ranges_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"length", 1000, true});
+    t.add(PropertyDescriptor{u"start", 1001, true});
+    t.add(PropertyDescriptor{u"end", 1002, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& web_geolocation_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"getCurrentPosition", 1001, true});
+    t.add(PropertyDescriptor{u"watchPosition", 1002, true});
+    t.add(PropertyDescriptor{u"clearWatch", 1003, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& html_stylesheet_rules_applied_collection_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"length", 1001, true});
+    t.add(PropertyDescriptor{u"propertyAppliedBy", 1002, true});
+    t.add(PropertyDescriptor{u"propertyAppliedTrace", 1004, true});
+    t.add(PropertyDescriptor{u"propertyAppliedTraceLength", 1005, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& html_popup_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"show", 27001, true});
+    t.add(PropertyDescriptor{u"hide", 27002, true});
+    t.add(PropertyDescriptor{u"document", 27003, true});
+    t.add(PropertyDescriptor{u"isOpen", 27004, true});
+    return t;
+  }();
+  return table;
+}
+
 const PropertyDescriptorTable& rules_applied_property_table() {
   static const PropertyDescriptorTable table = [] {
     PropertyDescriptorTable t;

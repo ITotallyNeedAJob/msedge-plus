@@ -344,6 +344,18 @@ const PropertyDescriptorTable& table_section_property_table();
 const PropertyDescriptorTable& selection_object_property_table();
 const PropertyDescriptorTable& rules_applied_property_table();
 
+// CHTMLPopup, CHTMLStyleSheetRulesAppliedCollection, CWebGeolocation,
+// CTimeRanges, CMSPerformance, CMSPerformanceNavigation, CLabelElement and
+// CTableCol.
+const PropertyDescriptorTable& html_popup_property_table();
+const PropertyDescriptorTable& html_stylesheet_rules_applied_collection_property_table();
+const PropertyDescriptorTable& web_geolocation_property_table();
+const PropertyDescriptorTable& time_ranges_property_table();
+const PropertyDescriptorTable& ms_performance_property_table();
+const PropertyDescriptorTable& ms_performance_navigation_property_table();
+const PropertyDescriptorTable& label_element_property_table();
+const PropertyDescriptorTable& table_col_property_table();
+
 // The interface descriptors of the window class. CWindow::s_classdesc and
 // COmWindowProxy::s_classdesc resolve the same 58 positive entries.
 const PropertyDescriptorTable& window_property_table();

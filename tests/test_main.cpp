@@ -6650,6 +6650,64 @@ void test_property_descriptors() {
     CHECK(e.find(u"hasInheritableProperty")->dispid == 1006);
   }
 
+  // Real subsets for eight more classes.
+  {
+    const PropertyDescriptorTable& e = html_popup_property_table();
+    CHECK(e.size() == 4);
+    CHECK(e.find(u"show")->dispid == 27001);
+    CHECK(e.find(u"document")->dispid == 27003);
+    CHECK(e.find(u"isOpen")->dispid == 27004);
+  }
+  {
+    const PropertyDescriptorTable& e = html_stylesheet_rules_applied_collection_property_table();
+    CHECK(e.size() == 4);
+    CHECK(e.find(u"length")->dispid == 1001);
+    CHECK(e.find(u"propertyAppliedTrace")->dispid == 1004);
+    CHECK(e.find(u"propertyAppliedTraceLength")->dispid == 1005);
+  }
+  {
+    const PropertyDescriptorTable& e = web_geolocation_property_table();
+    CHECK(e.size() == 3);
+    CHECK(e.find(u"getCurrentPosition")->dispid == 1001);
+    CHECK(e.find(u"watchPosition")->dispid == 1002);
+    CHECK(e.find(u"clearWatch")->dispid == 1003);
+  }
+  {
+    const PropertyDescriptorTable& e = time_ranges_property_table();
+    CHECK(e.size() == 3);
+    CHECK(e.find(u"length")->dispid == 1000);
+    CHECK(e.find(u"start")->dispid == 1001);
+    CHECK(e.find(u"end")->dispid == 1002);
+  }
+  {
+    const PropertyDescriptorTable& e = ms_performance_property_table();
+    CHECK(e.size() == 3);
+    CHECK(e.find(u"navigation")->dispid == 1000);
+    CHECK(e.find(u"timing")->dispid == 1001);
+    CHECK(e.find(u"toString")->dispid == 1002);
+  }
+  {
+    const PropertyDescriptorTable& e = ms_performance_navigation_property_table();
+    CHECK(e.size() == 3);
+    CHECK(e.find(u"type")->dispid == 1000);
+    CHECK(e.find(u"redirectCount")->dispid == 1001);
+    CHECK(e.find(u"toString")->dispid == 1002);
+  }
+  {
+    const PropertyDescriptorTable& e = label_element_property_table();
+    CHECK(e.size() == 3);
+    CHECK(e.find(u"for")->dispid == 1000);
+    CHECK(e.find(u"htmlFor")->dispid == 1000);
+    CHECK(e.find(u"form")->dispid == 1002);
+  }
+  {
+    const PropertyDescriptorTable& e = table_col_property_table();
+    CHECK(e.size() == 3);
+    CHECK(e.find(u"span")->dispid == 1001);
+    CHECK(e.find(u"ch")->dispid == 1002);
+    CHECK(e.find(u"chOff")->dispid == 1003);
+  }
+
   // Real subset for CWindow / COmWindowProxy (identical tables).
   const PropertyDescriptorTable& window = window_property_table();
   CHECK(window.size() == 58);
