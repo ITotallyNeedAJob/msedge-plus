@@ -5554,3 +5554,27 @@ This matches what the port already does in `build_form_submission`
 (submitter `formaction` override, action resolved against the document URL)
 and `form_validation_passes` (§171), so no code changed and no build ran;
 `PKGBUILD` stays at 161. The saved dump is the evidence for the existing port.
+
+## 175. `CTemplatePrinter::DecimalWCHARToFixed`
+
+One bounded IDA session (`nice -n 15`, saved `edgehtml.i64`) dumped
+`CTemplatePrinter::DecimalWCHARToFixed` (`0x180B0276C`):
+`work/edgehtml.decimalfixed.pseudocode.txt`.
+
+Recovered rule: skip leading spaces (`0x20` only), accumulate decimal digits
+into a 32-bit int (wrapping, no overflow check), and if a `.` is followed by
+more text, consume up to five fraction digits; pad the result with zeros to
+exactly five fraction digits unless five were already consumed. Trailing
+non-digits are ignored, and a sign is not accepted (`-5` parses as 0).
+
+Ported: `decimal_wchar_to_fixed` in `dom.h`/`dom.cpp` (using `uint32_t`
+internally so the wrap is deterministic), with the fixed-point scale of
+1/100000.
+
+Tests: `12` -> 1200000, `12.5` -> 1250000, `  7.25` -> 725000, `.5` -> 50000,
+`12.` -> 1200000, `1.234567` -> 123456 (five digits consumed, rest ignored),
+`5x` -> 500000, `abc`/`-5`/empty/spaces -> 0.
+
+This is a print-pipeline helper only; the printing path itself
+(`CTemplatePrinter::PrintPage` and its GDI/DEVMODE dependencies) remains
+unported.

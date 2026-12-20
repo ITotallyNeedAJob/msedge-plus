@@ -123,6 +123,11 @@ ValidityState validity_state(const Node& element);
 // docs/EVIDENCE.md §161).
 bool max_length_attribute_error(int max_length, int companion_limit);
 
+// CTemplatePrinter::DecimalWCHARToFixed (0x180B0276C): parses a decimal print
+// dimension (leading spaces skipped, up to five fraction digits, unsigned
+// 32-bit accumulation) into a fixed-point int with five fractional digits.
+int decimal_wchar_to_fixed(u16string_view text);
+
 // One queued DOMAttrModified notification for the page-script bridge. The
 // C++ DOM dispatches synchronously; scripts are drained from the root
 // document's queue on the next binding call.

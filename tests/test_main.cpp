@@ -2397,6 +2397,19 @@ void test_css_parser() {
   for (const char16_t* t : {u"text", u"search", u"url", u"tel", u"email", u"password"})
     CHECK((supported_validation_constraints(input_type_id(t)) & 0x4) != 0);
   CHECK((supported_validation_constraints(kInputTypeNumber) & 0x4) == 0);
+  // CTemplatePrinter::DecimalWCHARToFixed (0x180B0276C): leading spaces,
+  // optional fraction padded to five digits, trailing text ignored, no sign.
+  CHECK(decimal_wchar_to_fixed(u"12") == 1200000);
+  CHECK(decimal_wchar_to_fixed(u"12.5") == 1250000);
+  CHECK(decimal_wchar_to_fixed(u"  7.25") == 725000);
+  CHECK(decimal_wchar_to_fixed(u".5") == 50000);
+  CHECK(decimal_wchar_to_fixed(u"12.") == 1200000);
+  CHECK(decimal_wchar_to_fixed(u"1.234567") == 123456);
+  CHECK(decimal_wchar_to_fixed(u"5x") == 500000);
+  CHECK(decimal_wchar_to_fixed(u"abc") == 0);
+  CHECK(decimal_wchar_to_fixed(u"-5") == 0);
+  CHECK(decimal_wchar_to_fixed(u"") == 0);
+  CHECK(decimal_wchar_to_fixed(u"   ") == 0);
   // CSite::ValidateMaxLength (0x1808C65B0) truth table: error for a
   // negative length or one below a present companion limit.
   CHECK(max_length_attribute_error(-1, 5));

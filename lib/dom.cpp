@@ -661,6 +661,30 @@ bool max_length_attribute_error(int max_length, int companion_limit) {
          (companion_limit != -1 && max_length < companion_limit);
 }
 
+int decimal_wchar_to_fixed(u16string_view text) {
+  // CTemplatePrinter::DecimalWCHARToFixed (0x180B0276C). The original uses
+  // 32-bit int arithmetic that wraps; uint32_t reproduces that exactly.
+  const std::size_t length = text.size();
+  std::size_t position = 0;
+  while (position < length && text[position] == u' ') ++position;
+  if (position >= length) return 0;
+  std::uint32_t value = 0;
+  int fraction_digits = 0;
+  while (position < length && text[position] >= u'0' && text[position] <= u'9')
+    value = 10 * value + (text[position++] - u'0');
+  if (position < length && text[position] == u'.' && position + 1 < length) {
+    std::size_t fraction = position + 1;
+    while (fraction_digits < 5 && fraction < length &&
+           text[fraction] >= u'0' && text[fraction] <= u'9') {
+      value = 10 * value + (text[fraction++] - u'0');
+      ++fraction_digits;
+    }
+    if (fraction_digits >= 5) return static_cast<int>(value);
+  }
+  for (int i = fraction_digits; i < 5; ++i) value *= 10;
+  return static_cast<int>(value);
+}
+
 u16string Node::validation_message() const {
   // Default per-type messages are not available from edgehtml.dll's
   // resources (§158), so only a custom validity message can be reported.
