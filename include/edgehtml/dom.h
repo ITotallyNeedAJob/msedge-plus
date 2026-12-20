@@ -379,6 +379,17 @@ const PropertyDescriptorTable& dom_ms_animation_event_property_table();
 const PropertyDescriptorTable& dom_site_mode_event_property_table();
 const PropertyDescriptorTable& dom_custom_event_property_table();
 
+// CDOMCloseEvent, CDOMBeforeUnloadEvent, CDOMEvent, CTraversalTreeWalker and
+// the four CSVGFEFunc*Element classes.
+const PropertyDescriptorTable& dom_close_event_property_table();
+const PropertyDescriptorTable& dom_before_unload_event_property_table();
+const PropertyDescriptorTable& dom_event_property_table();
+const PropertyDescriptorTable& traversal_tree_walker_property_table();
+const PropertyDescriptorTable& svg_fe_func_r_property_table();
+const PropertyDescriptorTable& svg_fe_func_g_property_table();
+const PropertyDescriptorTable& svg_fe_func_b_property_table();
+const PropertyDescriptorTable& svg_fe_func_a_property_table();
+
 // The interface descriptors of the window class. CWindow::s_classdesc and
 // COmWindowProxy::s_classdesc resolve the same 58 positive entries.
 const PropertyDescriptorTable& window_property_table();

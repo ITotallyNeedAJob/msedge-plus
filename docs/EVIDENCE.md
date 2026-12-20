@@ -4868,3 +4868,25 @@ Ported: eight new `*_property_table()` functions in `lib/dom.cpp`.
 
 Tests: per table, the size and three members (lowest, middle and highest
 DISPID), all values generated from the extracted data.
+
+## 151. Eight more class descriptor tables
+
+No new DLL claim or IDA session: this mines
+`edgehtml.class_property_table_owner0.txt` (§121, both VTABLEDESC owner
+paths) for the same `edgehtml.dll` (11.00.17763.9623, same SHA-256 as §9).
+
+| Class | Entries | First / middle / last member |
+|---|---|---|
+| `CDOMCloseEvent` | 17 | `bubbles` 1001, `initEvent` 1009, `initCloseEvent` 1529 |
+| `CDOMBeforeUnloadEvent` | 16 | `bubbles` 1001, `initEvent` 1009, `returnValue` 1376 |
+| `CDOMEvent` | 15 | `bubbles` 1001, `type` 1008, `srcElement` 1015 |
+| `CTraversalTreeWalker` | 12 | `root` 1000, `firstChild` 1022, `nextNode` 1027 |
+| `CSVGFEFuncRElement` | 12 | `base` 1032, `tableValues` 1051, `offset` 1057 |
+| `CSVGFEFuncGElement` | 12 | same |
+| `CSVGFEFuncBElement` | 12 | same |
+| `CSVGFEFuncAElement` | 12 | same |
+
+Ported: eight new `*_property_table()` functions in `lib/dom.cpp`.
+
+Tests: per table, the size and three members (lowest, middle and highest
+DISPID), all values generated from the extracted data.

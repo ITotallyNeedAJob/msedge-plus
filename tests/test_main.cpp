@@ -6824,6 +6824,64 @@ void test_property_descriptors() {
     CHECK(e.find(u"initCustomEvent")->dispid == 1202);
   }
 
+  // Real subsets for eight more classes.
+  {
+    const PropertyDescriptorTable& e = dom_close_event_property_table();
+    CHECK(e.size() == 17);
+    CHECK(e.find(u"bubbles")->dispid == 1001);
+    CHECK(e.find(u"initEvent")->dispid == 1009);
+    CHECK(e.find(u"initCloseEvent")->dispid == 1529);
+  }
+  {
+    const PropertyDescriptorTable& e = dom_before_unload_event_property_table();
+    CHECK(e.size() == 16);
+    CHECK(e.find(u"bubbles")->dispid == 1001);
+    CHECK(e.find(u"initEvent")->dispid == 1009);
+    CHECK(e.find(u"returnValue")->dispid == 1376);
+  }
+  {
+    const PropertyDescriptorTable& e = dom_event_property_table();
+    CHECK(e.size() == 15);
+    CHECK(e.find(u"bubbles")->dispid == 1001);
+    CHECK(e.find(u"type")->dispid == 1008);
+    CHECK(e.find(u"srcElement")->dispid == 1015);
+  }
+  {
+    const PropertyDescriptorTable& e = traversal_tree_walker_property_table();
+    CHECK(e.size() == 12);
+    CHECK(e.find(u"root")->dispid == 1000);
+    CHECK(e.find(u"firstChild")->dispid == 1022);
+    CHECK(e.find(u"nextNode")->dispid == 1027);
+  }
+  {
+    const PropertyDescriptorTable& e = svg_fe_func_r_property_table();
+    CHECK(e.size() == 12);
+    CHECK(e.find(u"base")->dispid == 1032);
+    CHECK(e.find(u"tableValues")->dispid == 1051);
+    CHECK(e.find(u"offset")->dispid == 1057);
+  }
+  {
+    const PropertyDescriptorTable& e = svg_fe_func_g_property_table();
+    CHECK(e.size() == 12);
+    CHECK(e.find(u"base")->dispid == 1032);
+    CHECK(e.find(u"tableValues")->dispid == 1051);
+    CHECK(e.find(u"offset")->dispid == 1057);
+  }
+  {
+    const PropertyDescriptorTable& e = svg_fe_func_b_property_table();
+    CHECK(e.size() == 12);
+    CHECK(e.find(u"base")->dispid == 1032);
+    CHECK(e.find(u"tableValues")->dispid == 1051);
+    CHECK(e.find(u"offset")->dispid == 1057);
+  }
+  {
+    const PropertyDescriptorTable& e = svg_fe_func_a_property_table();
+    CHECK(e.size() == 12);
+    CHECK(e.find(u"base")->dispid == 1032);
+    CHECK(e.find(u"tableValues")->dispid == 1051);
+    CHECK(e.find(u"offset")->dispid == 1057);
+  }
+
   // Real subset for CWindow / COmWindowProxy (identical tables).
   const PropertyDescriptorTable& window = window_property_table();
   CHECK(window.size() == 58);
