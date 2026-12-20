@@ -7270,6 +7270,60 @@ void test_property_descriptors() {
     CHECK(e.find(u"compact")->dispid == 1001);
   }
 
+  // Every CInput variant classdesc (Btn, Checkbox, File, Hidden, Image,
+  // Password, Range, Reset, Submit and Text) resolves this same 38-entry set,
+  // and all of it is in the shipped input table (§159).
+  const std::pair<const char16_t*, int> input_variant_entries[] = {
+      {u"type", 2000},
+      {u"status", 2001},
+      {u"size", 2002},
+      {u"maxLength", 2003},
+      {u"select", 2004},
+      {u"readOnly", 2005},
+      {u"createTextRange", 2006},
+      {u"indeterminate", 2007},
+      {u"checked", 2008},
+      {u"defaultChecked", 2008},
+      {u"alt", 2010},
+      {u"src", 2011},
+      {u"border", 2012},
+      {u"vspace", 2013},
+      {u"hspace", 2014},
+      {u"lowsrc", 2015},
+      {u"vrml", 2016},
+      {u"dynsrc", 2017},
+      {u"complete", 2018},
+      {u"loop", 2019},
+      {u"start", 2020},
+      {u"cache", 2021},
+      {u"accept", 2022},
+      {u"useMap", 2023},
+      {u"min", 2028},
+      {u"max", 2029},
+      {u"step", 2030},
+      {u"placeholder", 2034},
+      {u"pattern", 2035},
+      {u"formaction", 2036},
+      {u"formenctype", 2037},
+      {u"formmethod", 2038},
+      {u"formnovalidate", 2039},
+      {u"formtarget", 2040},
+      {u"list", 2041},
+      {u"multiple", 2042},
+      {u"webkitdirectory", 2043},
+      {u"minLength", 2044}};
+  for (const auto& entry : input_variant_entries)
+    CHECK(inputs.find(entry.first) != nullptr &&
+          inputs.find(entry.first)->dispid == entry.second);
+  // The three CButton classdescs resolve these 8 entries.
+  const std::pair<const char16_t*, int> button_variant_entries[] = {
+      {u"type", 2000}, {u"formaction", 2036}, {u"formenctype", 2037},
+      {u"formmethod", 2038}, {u"formnovalidate", 2039}, {u"formtarget", 2040},
+      {u"status", 8001}, {u"createTextRange", 8002}};
+  for (const auto& entry : button_variant_entries)
+    CHECK(button.find(entry.first) != nullptr &&
+          button.find(entry.first)->dispid == entry.second);
+
   // Real subset for CWindow / COmWindowProxy (identical tables).
   const PropertyDescriptorTable& window = window_property_table();
   CHECK(window.size() == 58);

@@ -5084,3 +5084,26 @@ of the whole image for UTF-16 text finds no default validation messages.
 They are therefore not available from this binary and remain unported; the
 custom-validity message (`CDOMNode::setCustomValidity`) is the only one
 `validation_message()` can return faithfully.
+
+## 159. Variant classdescs resolve the shipped tables
+
+No new DLL claim or IDA session: this compares
+`edgehtml.class_property_table_owner0.txt` (§121) with the shipped tables.
+
+The 13 variant classdesc symbols resolve exactly the descriptor sets already
+shipped:
+
+* `s_classdescBtn`, `Checkbox`, `File`, `Hidden`, `Image`, `Password`,
+  `Range`, `Reset`, `Submit` and `Text` (`CInput`) all resolve the same
+  38 positive entries, and every one of them is in
+  `html_input_text_property_table()`.
+* `s_classdescTagButton`, `ButtonSubmit` and `ButtonReset` (`CButton`) all
+  resolve the same 8 positive entries (`type` 2000, `formaction` 2036,
+  `formenctype` 2037, `formmethod` 2038, `formnovalidate` 2039,
+  `formtarget` 2040, `status` 8001, `createTextRange` 8002), and all are in
+  `html_button_property_table()`.
+
+No duplicate tables were added: the shipped tables already serve every
+variant. Tests now assert all 38 input entries and all 8 button entries
+against the shipped tables, with the expected values generated from the
+extracted data.
