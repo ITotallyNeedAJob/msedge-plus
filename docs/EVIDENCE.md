@@ -5168,3 +5168,32 @@ not the `tooLong` validity bit. `tooLong` therefore stays unrecovered in
 Ported: `max_length_attribute_error` in `dom.h`/`dom.cpp` with the exact
 recovered comparison and a truth-table test. Its argument roles are inferred
 from the call sites, not from a named signature.
+
+## 162. `CSite::DoValidation` error bits
+
+One bounded IDA session (`nice -n 15`, saved `edgehtml.i64`) dumped
+`CSite::IsValueValid` (`0x180086B20`) and `CSite::DoValidation`
+(`0x180086D18`): `work/edgehtml.dovalidation.pseudocode.txt`.
+
+Recovered: `DoValidation` accumulates a WORD of error bits in the validation
+data at `+20` (`*((_WORD *)*(this + 29) + 20)`):
+
+| Bit | Condition |
+|---|---|
+| `1` | `required` and the value length is 0 |
+| `0x80` | the stored custom validity message is non-empty (customError) |
+| `0x200` | `minlength` (vtable slot 397) is not -1 and the value is shorter |
+| `v15` | OR'd from vtable slot 401 |
+| `2` | slot 400 reports a pattern mismatch |
+| `4` | slot 399 reports a mismatch |
+
+`IsValueValid` calls `CSite::GetValidationResult` and reports invalid when the
+WORD is nonzero.
+
+No `tooLong` bit is set by `DoValidation` itself. The remaining candidates are
+the mask returned by slot 401 or `CSite::GetValidationResult`, so resolving
+`tooLong` needs another bounded session on those.
+
+The port's `ValidityState` (§160) agrees with the recovered bits it can
+express - `value_missing` (1), `too_short` (0x200), `custom_error` (0x80) -
+and keeps `too_long` unset. No code changed this turn, so no build ran.
