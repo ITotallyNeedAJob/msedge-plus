@@ -5909,6 +5909,16 @@ void test_property_descriptors() {
     CHECK(drag.find(name)->dispid == wheel.find(name)->dispid);
   CHECK(drag.find(u"DATATRANSFER") != nullptr);
   CHECK(drag.find(u"DATATRANSFER", true) == nullptr);
+
+  // Real subset for CDOMMouseEvent: the shared block, nothing else.
+  const PropertyDescriptorTable& mouse = mouse_event_property_table();
+  CHECK(mouse.size() == 42);
+  for (const char16_t* name : {u"bubbles", u"preventDefault", u"clientX",
+                               u"relatedTarget", u"which"})
+    CHECK(mouse.find(name)->dispid == wheel.find(name)->dispid);
+  CHECK(mouse.find(u"deltaX") == nullptr);
+  CHECK(mouse.find(u"dataTransfer") == nullptr);
+  CHECK(mouse.find(u"MOUSEMOVE") == nullptr);
 }
 
 int main() {

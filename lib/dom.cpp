@@ -1311,6 +1311,56 @@ const PropertyDescriptorTable& html_select_property_table() {
   return table;
 }
 
+const PropertyDescriptorTable& mouse_event_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"bubbles", 1001, true});
+    t.add(PropertyDescriptor{u"cancelable", 1002, true});
+    t.add(PropertyDescriptor{u"currentTarget", 1003, true});
+    t.add(PropertyDescriptor{u"defaultPrevented", 1004, true});
+    t.add(PropertyDescriptor{u"eventPhase", 1005, true});
+    t.add(PropertyDescriptor{u"target", 1006, true});
+    t.add(PropertyDescriptor{u"timeStamp", 1007, true});
+    t.add(PropertyDescriptor{u"type", 1008, true});
+    t.add(PropertyDescriptor{u"initEvent", 1009, true});
+    t.add(PropertyDescriptor{u"preventDefault", 1010, true});
+    t.add(PropertyDescriptor{u"stopPropagation", 1011, true});
+    t.add(PropertyDescriptor{u"stopImmediatePropagation", 1012, true});
+    t.add(PropertyDescriptor{u"isTrusted", 1013, true});
+    t.add(PropertyDescriptor{u"cancelBubble", 1014, true});
+    t.add(PropertyDescriptor{u"srcElement", 1015, true});
+    t.add(PropertyDescriptor{u"view", 1026, true});
+    t.add(PropertyDescriptor{u"detail", 1027, true});
+    t.add(PropertyDescriptor{u"initUIEvent", 1028, true});
+    t.add(PropertyDescriptor{u"screenX", 1051, true});
+    t.add(PropertyDescriptor{u"screenY", 1052, true});
+    t.add(PropertyDescriptor{u"clientX", 1053, true});
+    t.add(PropertyDescriptor{u"clientY", 1054, true});
+    t.add(PropertyDescriptor{u"ctrlKey", 1055, true});
+    t.add(PropertyDescriptor{u"shiftKey", 1056, true});
+    t.add(PropertyDescriptor{u"altKey", 1057, true});
+    t.add(PropertyDescriptor{u"metaKey", 1058, true});
+    t.add(PropertyDescriptor{u"button", 1059, true});
+    t.add(PropertyDescriptor{u"relatedTarget", 1060, true});
+    t.add(PropertyDescriptor{u"initMouseEvent", 1061, true});
+    t.add(PropertyDescriptor{u"getModifierState", 1062, true});
+    t.add(PropertyDescriptor{u"buttons", 1063, true});
+    t.add(PropertyDescriptor{u"fromElement", 1064, true});
+    t.add(PropertyDescriptor{u"toElement", 1065, true});
+    t.add(PropertyDescriptor{u"x", 1066, true});
+    t.add(PropertyDescriptor{u"y", 1067, true});
+    t.add(PropertyDescriptor{u"offsetX", 1068, true});
+    t.add(PropertyDescriptor{u"offsetY", 1069, true});
+    t.add(PropertyDescriptor{u"pageX", 1070, true});
+    t.add(PropertyDescriptor{u"pageY", 1071, true});
+    t.add(PropertyDescriptor{u"layerX", 1072, true});
+    t.add(PropertyDescriptor{u"layerY", 1073, true});
+    t.add(PropertyDescriptor{u"which", 1074, true});
+    return t;
+  }();
+  return table;
+}
+
 const PropertyDescriptorTable& drag_event_property_table() {
   static const PropertyDescriptorTable table = [] {
     PropertyDescriptorTable t;

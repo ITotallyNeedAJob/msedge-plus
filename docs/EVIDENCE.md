@@ -4312,3 +4312,19 @@ Ported: `drag_event_property_table()` in `lib/dom.cpp`.
 Tests: table size 44, shared-block DISPIDs equal to the wheel table's,
 the two drag-specific DISPIDs, case-insensitive `DATATRANSFER` versus
 exact-case rejection.
+
+## 128. `CDOMMouseEvent` interface descriptors
+
+No new DLL claim or IDA session: this mines
+`edgehtml.class_property_table_owner0.txt` (§121, both VTABLEDESC owner
+paths) for the same `edgehtml.dll` (11.00.17763.9623, same SHA-256 as §9).
+
+`CDOMMouseEvent::s_classdesc` yields exactly the 42-entry DOM `Event` +
+`MouseEvent` block already described in §126 (1001..1074), with no
+class-specific members. Shipping it keeps each class descriptor's table
+complete on its own.
+
+Ported: `mouse_event_property_table()` in `lib/dom.cpp`.
+
+Tests: table size 42, shared-block DISPIDs equal to the wheel and drag
+tables', and the absence of wheel/drag members (`deltaX`, `dataTransfer`).

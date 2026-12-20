@@ -184,6 +184,10 @@ const PropertyDescriptorTable& wheel_event_property_table();
 // dataTransfer 1401 and initDragEvent 1402.
 const PropertyDescriptorTable& drag_event_property_table();
 
+// The interface descriptors of the DOM mouse event class
+// (CDOMMouseEvent::s_classdesc): exactly the shared 1001..1074 block.
+const PropertyDescriptorTable& mouse_event_property_table();
+
 // Models the visible rules of GetPropDescAndDispIDFromNodeNameNS: the name is
 // split at the first ':', a descriptor found for a case-sensitive XHTML element
 // is rejected when the original name contains an ASCII uppercase letter, and
