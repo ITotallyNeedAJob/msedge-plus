@@ -436,6 +436,12 @@ bool BrowserTab::click(float x, float y) {
           if (dirty) repaint();
           return true;
         }
+        // CFormElement::DoSubmit: CElement::Fire_onsubmit; a canceled
+        // submit event stops the submission.
+        if (script_ && script_->dispatch_submit(*form)) {
+          if (dirty) repaint();
+          return true;
+        }
         const auto* before = document_.get();
         const auto submission = build_form_submission(*document_, *form, submit, url_,
                                                       image_x, image_y);

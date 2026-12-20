@@ -4413,6 +4413,23 @@ void test_form_submission() {
   CHECK(form_validation_passes(*val_doc, *vf3, val_doc->get_element_by_id(u"c2")));
   CHECK(form_validation_passes(*val_doc, *vf4, val_doc->get_element_by_id(u"d1")));
   CHECK(form_validation_passes(*val_doc, *vf5, val_doc->get_element_by_id(u"e1")));
+#ifdef EDGEHTML_HAVE_CHAKRA
+  // CElement::Fire_onsubmit: a canceled submit event stops submission.
+  {
+    auto sub_doc = parser.parse(
+        u"<form id=sf onsubmit='return false'><input name=a value=1></form>"
+        u"<form id=sf2 onsubmit='return true'><input name=b value=2></form>"
+        u"<form id=sf3><input name=c value=3></form>"
+        u"<script>document.getElementById('sf3').addEventListener('submit',"
+        u" function (e) { e.preventDefault(); });</script>");
+    PageScript sub_host(*sub_doc);
+    sub_host.run_inline_scripts();
+    CHECK(sub_host.last_error().empty());
+    CHECK(sub_host.dispatch_submit(*sub_doc->get_element_by_id(u"sf")));
+    CHECK(!sub_host.dispatch_submit(*sub_doc->get_element_by_id(u"sf2")));
+    CHECK(sub_host.dispatch_submit(*sub_doc->get_element_by_id(u"sf3")));
+  }
+#endif
 }
 
 void test_cookie_session() {

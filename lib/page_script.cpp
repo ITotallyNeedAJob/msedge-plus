@@ -483,6 +483,16 @@ bool PageScript::dispatch_click(const Node& target) {
   return result.ok && result.value == "true";
 }
 
+bool PageScript::dispatch_submit(const Node& form) {
+  if (!impl_->initialized) return false;
+  auto* root = &form;
+  while (root->parent()) root = root->parent();
+  if (root != &impl_->document) return false;
+  const auto id = impl_->handle(&form);
+  const auto result = impl_->eval("__msedgePage.submit(" + id + ")", "<submit>");
+  return result.ok && result.value == "true";
+}
+
 void PageScript::run_due_timers(Clock::time_point now) {
   if (!impl_->initialized) return;
   impl_->current_time = std::max(impl_->current_time, impl_->milliseconds(now));

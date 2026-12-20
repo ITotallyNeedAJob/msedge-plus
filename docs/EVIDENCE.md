@@ -5475,3 +5475,33 @@ all pass; a null submitter passes.
 Not ported: focusing or reporting the first invalid control, and the rest of
 the `DoSubmit` pipeline (post data, target, CSP checks), which needs further
 sessions.
+
+## 172. The `onsubmit` gate
+
+No new IDA session: this reads the §171 dump of
+`CFormElement::DoSubmit` (`0x1801AB474`,
+`work/edgehtml.dosubmit.pseudocode.txt`), line 134:
+
+```c
+if (a3 == 0 || (unsigned int)CElement::Fire_onsubmit((CElement *)this) != 0)
+  ... proceed with EnsureSubmitData / GetActionUri / CSP / post data ...
+```
+
+`a3` distinguishes a script-initiated `form.submit()` (which does not fire the
+event) from a user submit; a canceled `submit` event aborts the submission.
+It runs after the validation guard of §171.
+
+Ported:
+
+* `PageScript::dispatch_submit(form)` in `page_script.h`/`page_script.cpp`
+  (same shape as `dispatch_click`), backed by `__msedgePage.submit(id)` in
+  `page_bindings.inc`;
+* `browser_tab.cpp` fires it for a clicked submit control after validation
+  and cancels the navigation when `preventDefault()` was called.
+
+Tests: an inline `onsubmit='return false'` cancels, `return true` does not, and
+an `addEventListener('submit', e => e.preventDefault())` cancels.
+
+Not ported from the same region: `GetActionUri`/`ExpandUri` details, the
+`form-action` CSP check (`CheckPolicyOnMarkupContext`, directive `0x4000`),
+`CPostData` accumulation and `CDwnPost`.

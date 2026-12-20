@@ -203,9 +203,12 @@ R"JS(
     }
     var stopped = false, immediate = false, prevented = false;
     var event = {
-      type: type, target: target, currentTarget: null, bubbles: bubbles, cancelable: type === 'click',
+      type: type, target: target, currentTarget: null, bubbles: bubbles,
+      cancelable: type === 'click' || type === 'submit',
       get defaultPrevented() { return prevented; },
-      preventDefault: function () { if (type === 'click') prevented = true; },
+      preventDefault: function () {
+        if (type === 'click' || type === 'submit') prevented = true;
+      },
       stopPropagation: function () { stopped = true; },
       stopImmediatePropagation: function () { stopped = immediate = true; }
     };
@@ -337,6 +340,7 @@ R"JS(
   };
   var bridge = {
     click: function (id) { return dispatch(id, 'click', true); },
+    submit: function (id) { return dispatch(id, 'submit', true); },
     // Called synchronously by the DOM for a native attribute mutation.
     attr: function (e) {
       if (!listenerCount.DOMAttrModified) return;

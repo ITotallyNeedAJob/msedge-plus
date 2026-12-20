@@ -39,6 +39,7 @@ class PageScript {
   void run_classic_scripts(const ExternalScriptLoader& load_external);
   void run_inline_scripts();
   bool dispatch_click(const Node& target);  // true if preventDefault() was called
+  bool dispatch_submit(const Node& form);    // true if preventDefault() was called
   void run_due_timers(Clock::time_point now = Clock::now());
   bool take_dirty();
   // document.cookie backing store. Without a getter/setter the bindings
