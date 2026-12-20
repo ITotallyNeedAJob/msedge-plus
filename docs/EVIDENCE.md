@@ -5613,3 +5613,28 @@ valid and `:invalid` does not match them (the tests now assert `:valid`).
 
 Tests: the text required control still reports `value_missing`, a barred
 disabled control does not, and the submit/image expectations are updated.
+
+## 178. `CInput::GetValueHelper` dispatch
+
+One bounded IDA session (`nice -n 15`, saved `edgehtml.i64`) dumped the three
+`CInput::GetValueHelper` overloads (`0x180085F98`, `0x180085FDC`,
+`0x1800861AC`): `work/edgehtml.getvaluehelper.pseudocode.txt`.
+
+The `(CStr*, int, int, int)` overload dispatches on the `htmlInput` enum
+(`(dword[91] >> 4) & 0x1F`) and writes the validation value:
+
+* `text` 12, `password` 6, `file` 3, `hidden` 4, `submit` 11, `reset` 8,
+  `url` 16, `email` 17, `number` 18, `search` 20 and the date/time types
+  21..25 go through the normal value path;
+* `checkbox` 2 and `radio` 7 report `on` unless a value is stored or the
+  type is scripted;
+* `range` 15 reads a stored range value;
+* `color` 26 reads another stored value;
+* `email` is post-processed by `SanitizeEmailValue(value, multiple)`;
+* `number` is normalized by `IsEmptyOrIsValidNumber`.
+
+So the remaining normalization rules live in two callees,
+`CInput::SanitizeEmailValue` and `CInput::IsEmptyOrIsValidNumber`, which have
+not been dumped yet. The port already strips whitespace around comma-separated
+email parts and parses numbers with `strtod`; it does not reproduce their
+exact normalization. No code changed and no build ran; `PKGBUILD` stays 165.
