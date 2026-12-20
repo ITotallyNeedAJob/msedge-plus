@@ -419,6 +419,23 @@ const PropertyDescriptorTable& attr_collectionator_property_table();
 const PropertyDescriptorTable& svg_point_property_table();
 const PropertyDescriptorTable& svg_path_seg_lineto_vertical_rel_property_table();
 
+// CWebGeopositionError, CWebGeoposition, CStyleSheetRule, CStyleSheetPage,
+// CSVGPreserveAspectRatio, CSVGPathSegClosePath, CSVGPathSeg,
+// CSVGElementInstanceList, CSVGAnimatedTransformList, CSVGAnimatedString,
+// CSVGAnimatedRect and CSVGAnimatedPreserveAspectRatio.
+const PropertyDescriptorTable& web_geoposition_error_property_table();
+const PropertyDescriptorTable& web_geoposition_property_table();
+const PropertyDescriptorTable& stylesheet_rule_property_table();
+const PropertyDescriptorTable& stylesheet_page_property_table();
+const PropertyDescriptorTable& svg_preserve_aspect_ratio_property_table();
+const PropertyDescriptorTable& svg_path_seg_close_path_property_table();
+const PropertyDescriptorTable& svg_path_seg_property_table();
+const PropertyDescriptorTable& svg_element_instance_list_property_table();
+const PropertyDescriptorTable& svg_animated_transform_list_property_table();
+const PropertyDescriptorTable& svg_animated_string_property_table();
+const PropertyDescriptorTable& svg_animated_rect_property_table();
+const PropertyDescriptorTable& svg_animated_preserve_aspect_ratio_property_table();
+
 // The interface descriptors of the window class. CWindow::s_classdesc and
 // COmWindowProxy::s_classdesc resolve the same 58 positive entries.
 const PropertyDescriptorTable& window_property_table();

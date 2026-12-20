@@ -4975,3 +4975,29 @@ Ported: twelve new `*_property_table()` functions in `lib/dom.cpp`.
 
 Tests: per table, the size and the highest-DISPID member, all values
 generated from the extracted data.
+
+## 155. Twelve small class descriptor tables
+
+No new DLL claim or IDA session: this mines
+`edgehtml.class_property_table_owner0.txt` (§121, both VTABLEDESC owner
+paths) for the same `edgehtml.dll` (11.00.17763.9623, same SHA-256 as §9).
+
+| Class | Entries | Highest-DISPID member |
+|---|---|---|
+| `CWebGeopositionError` | 2 | `message` 1002 |
+| `CWebGeoposition` | 2 | `timestamp` 1002 |
+| `CStyleSheetRule` | 2 | `readOnly` 1002 |
+| `CStyleSheetPage` | 2 | `pseudoClass` 1002 |
+| `CSVGPreserveAspectRatio` | 2 | `meetOrSlice` 1001 |
+| `CSVGPathSegClosePath` | 2 | `pathSegTypeAsLetter` 1001 |
+| `CSVGPathSeg` | 2 | `pathSegTypeAsLetter` 1001 |
+| `CSVGElementInstanceList` | 2 | `item` 1001 |
+| `CSVGAnimatedTransformList` | 2 | `animVal` 1001 |
+| `CSVGAnimatedString` | 2 | `animVal` 1001 |
+| `CSVGAnimatedRect` | 2 | `animVal` 1001 |
+| `CSVGAnimatedPreserveAspectRatio` | 2 | `animVal` 1001 |
+
+Ported: twelve new `*_property_table()` functions in `lib/dom.cpp`.
+
+Tests: per table, the size and the highest-DISPID member, all values
+generated from the extracted data.

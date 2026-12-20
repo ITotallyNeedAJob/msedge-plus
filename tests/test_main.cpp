@@ -7027,6 +7027,68 @@ void test_property_descriptors() {
     CHECK(e.find(u"y")->dispid == 1020);
   }
 
+  // Real subsets for twelve more classes.
+  {
+    const PropertyDescriptorTable& e = web_geoposition_error_property_table();
+    CHECK(e.size() == 2);
+    CHECK(e.find(u"message")->dispid == 1002);
+  }
+  {
+    const PropertyDescriptorTable& e = web_geoposition_property_table();
+    CHECK(e.size() == 2);
+    CHECK(e.find(u"timestamp")->dispid == 1002);
+  }
+  {
+    const PropertyDescriptorTable& e = stylesheet_rule_property_table();
+    CHECK(e.size() == 2);
+    CHECK(e.find(u"readOnly")->dispid == 1002);
+  }
+  {
+    const PropertyDescriptorTable& e = stylesheet_page_property_table();
+    CHECK(e.size() == 2);
+    CHECK(e.find(u"pseudoClass")->dispid == 1002);
+  }
+  {
+    const PropertyDescriptorTable& e = svg_preserve_aspect_ratio_property_table();
+    CHECK(e.size() == 2);
+    CHECK(e.find(u"meetOrSlice")->dispid == 1001);
+  }
+  {
+    const PropertyDescriptorTable& e = svg_path_seg_close_path_property_table();
+    CHECK(e.size() == 2);
+    CHECK(e.find(u"pathSegTypeAsLetter")->dispid == 1001);
+  }
+  {
+    const PropertyDescriptorTable& e = svg_path_seg_property_table();
+    CHECK(e.size() == 2);
+    CHECK(e.find(u"pathSegTypeAsLetter")->dispid == 1001);
+  }
+  {
+    const PropertyDescriptorTable& e = svg_element_instance_list_property_table();
+    CHECK(e.size() == 2);
+    CHECK(e.find(u"item")->dispid == 1001);
+  }
+  {
+    const PropertyDescriptorTable& e = svg_animated_transform_list_property_table();
+    CHECK(e.size() == 2);
+    CHECK(e.find(u"animVal")->dispid == 1001);
+  }
+  {
+    const PropertyDescriptorTable& e = svg_animated_string_property_table();
+    CHECK(e.size() == 2);
+    CHECK(e.find(u"animVal")->dispid == 1001);
+  }
+  {
+    const PropertyDescriptorTable& e = svg_animated_rect_property_table();
+    CHECK(e.size() == 2);
+    CHECK(e.find(u"animVal")->dispid == 1001);
+  }
+  {
+    const PropertyDescriptorTable& e = svg_animated_preserve_aspect_ratio_property_table();
+    CHECK(e.size() == 2);
+    CHECK(e.find(u"animVal")->dispid == 1001);
+  }
+
   // Real subset for CWindow / COmWindowProxy (identical tables).
   const PropertyDescriptorTable& window = window_property_table();
   CHECK(window.size() == 58);
