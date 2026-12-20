@@ -32,6 +32,33 @@ struct DomAttribute {
 
 class Node;
 
+// ---- Constraint validation ----
+// CSite::MatchValidOrInvalidSelector (0x1808C6090) computes these per
+// candidate; IsValueValid (0x180086B20) treats any set flag as invalid.
+// Implemented by validity_state() in lib/css_parser.cpp.
+struct ValidityState {
+  // Not a validity bit: a barred control (e.g. disabled) matches neither
+  // :valid nor :invalid, while valid() is still true for it.
+  bool barred = false;
+  bool value_missing = false;
+  bool type_mismatch = false;
+  bool pattern_mismatch = false;
+  bool too_long = false;  // not recovered: no maxlength constraint is ported
+  bool too_short = false;
+  bool range_underflow = false;
+  bool range_overflow = false;
+  bool step_mismatch = false;
+  bool bad_input = false;
+  bool custom_error = false;
+  bool valid() const {
+    return !(value_missing || type_mismatch || pattern_mismatch || too_long ||
+             too_short || range_underflow || range_overflow ||
+             step_mismatch || bad_input || custom_error);
+  }
+};
+
+ValidityState validity_state(const Node& element);
+
 // One queued DOMAttrModified notification for the page-script bridge. The
 // C++ DOM dispatches synchronously; scripts are drained from the root
 // document's queue on the next binding call.
@@ -670,7 +697,7 @@ class Node {
   const u16string& custom_validity_message() const {
     return custom_validity_message_;
   }
-  u16string validation_message() const { return custom_validity_message_; }
+  u16string validation_message() const;
   // True when the element matches the selector list (matches_selector_list).
   bool matches(u16string_view selector_list) const;
 

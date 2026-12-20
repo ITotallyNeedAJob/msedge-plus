@@ -2296,6 +2296,60 @@ void test_css_parser() {
   CHECK(matches(u":invalid", m4));
   CHECK(matches(u":valid", m5));
   CHECK(matches(u":invalid", m6));
+
+  // ValidityState reasons (CSite::MatchValidOrInvalidSelector 0x1808C6090):
+  // each ported constraint sets its own bit, and a barred control has none.
+  auto reasons_doc = parse_html(
+      u"<input id=z1 required>"
+      u"<input id=z2 minlength=3 value=ab>"
+      u"<input id=z3 value=abc pattern='[0-9]+'>"
+      u"<input id=z4 type=number value=abc>"
+      u"<input id=z5 type=number min=5 value=1>"
+      u"<input id=z6 type=number max=5 value=9>"
+      u"<input id=z7 type=number min=0 step=2 value=3>"
+      u"<input id=z8 type=url value='abc'>"
+      u"<input id=z9 type=email value=@b>"
+      u"<input id=z10 value=x>"
+      u"<input id=z11 disabled required>");
+  const auto reason = [&](const char16_t* id) {
+    return validity_state(*reasons_doc->get_element_by_id(id));
+  };
+  ValidityState z = reason(u"z1");
+  CHECK(z.value_missing && !z.valid());
+  CHECK(matches(u":invalid", reasons_doc->get_element_by_id(u"z1")));
+  z = reason(u"z2");
+  CHECK(z.too_short && !z.value_missing && !z.valid());
+  z = reason(u"z3");
+  CHECK(z.pattern_mismatch && !z.valid());
+  z = reason(u"z4");
+  CHECK(z.bad_input && !z.valid());
+  z = reason(u"z5");
+  CHECK(z.range_underflow && !z.range_overflow && !z.valid());
+  z = reason(u"z6");
+  CHECK(z.range_overflow && !z.range_underflow && !z.valid());
+  z = reason(u"z7");
+  CHECK(z.step_mismatch && !z.valid());
+  z = reason(u"z8");
+  CHECK(z.type_mismatch && !z.valid());
+  z = reason(u"z9");
+  CHECK(z.type_mismatch && !z.valid());
+  z = reason(u"z10");
+  CHECK(z.valid() && !z.barred);
+  z = reason(u"z11");
+  CHECK(z.barred && z.valid());
+  CHECK(!matches(u":valid", reasons_doc->get_element_by_id(u"z11")));
+  CHECK(!matches(u":invalid", reasons_doc->get_element_by_id(u"z11")));
+  // A custom error is one more bit and drives validationMessage.
+  Node* z10 = reasons_doc->get_element_by_id(u"z10");
+  z10->set_custom_validity(u"bad value");
+  z = validity_state(*z10);
+  CHECK(z.custom_error && !z.valid());
+  CHECK(z10->validation_message() == u"bad value");
+  z10->set_custom_validity(u"");
+  CHECK(validity_state(*z10).valid());
+  CHECK(z10->validation_message().empty());
+  // tooLong is in the model but no maxlength constraint is recovered yet.
+  CHECK(!reason(u"z10").too_long);
   SelectorList lang_list;
   CHECK(!parse_selector_list(u"a:lang(en):lang(fr)", &lang_list));
 

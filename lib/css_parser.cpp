@@ -1587,6 +1587,240 @@ bool attribute_value_matches(const AttributeSelector& attr,
   return false;
 }
 
+ValidityState compute_validity_state(const Node& el) {
+  ValidityState state;
+  bool candidate = false;
+  if (el.ns == Namespace::HTML && equals_ci(el.tag_name, u"input")) {
+    const u16string* type = el.get_attribute(u"type");
+    const u16string t = type ? ascii_lower(*type) : u16string();
+    candidate = t != u"button" && t != u"reset" && t != u"hidden" &&
+                !el.has_attribute(u"disabled");
+  } else if (el.ns == Namespace::HTML &&
+             (equals_ci(el.tag_name, u"select") ||
+              equals_ci(el.tag_name, u"textarea"))) {
+    candidate = !el.has_attribute(u"disabled");
+  }
+  if (!candidate) {
+    state.barred = true;
+    return state;
+  }
+  // CInput::GetValueForValidation (0x180085F00): checkbox/radio report
+  // "Checked" when checked; textarea uses its text; others their value.
+  u16string value;
+  const u16string* type_attr = el.get_attribute(u"type");
+  const u16string type =
+      type_attr ? ascii_lower(*type_attr) : u16string();
+  const bool is_input =
+      el.ns == Namespace::HTML && equals_ci(el.tag_name, u"input");
+  if (is_input && type == u"checkbox") {
+    if (el.has_attribute(u"checked")) value = u"Checked";
+  } else if (is_input && type == u"radio") {
+    // GetValueForValidation (0x180085F00) -> TraverseGroup
+    // (0x180BC6830) with the callback at 0x180BC1670: a named radio
+    // reports "Checked" when any radio in the document with the same
+    // name (case-insensitive) is checked; an unnamed radio uses its own
+    // checked flag.
+    bool checked = el.has_attribute(u"checked");
+    const u16string* name = el.get_attribute(u"name");
+    if (name != nullptr) {
+      checked = false;
+      const Node* root = &el;
+      while (root->parent() != nullptr) root = root->parent();
+      // With a form owner the group is the form's elements collection
+      // (FormTraverseGroup 0x180E7639C), i.e. controls whose form owner
+      // is the same form; otherwise the whole document is walked
+      // (MarkupTraverseGroup 0x1808907B4).
+      Node* owner = form_owner(el, *root);
+      std::vector<const Node*> stack;
+      for (const auto& child : root->children()) {
+        if (child->is_element()) stack.push_back(child.get());
+      }
+      while (!stack.empty() && !checked) {
+        const Node* cur = stack.back();
+        stack.pop_back();
+        if (cur->ns == Namespace::HTML &&
+            equals_ci(cur->tag_name, u"input")) {
+          const u16string* cur_type = cur->get_attribute(u"type");
+          const u16string* cur_name = cur->get_attribute(u"name");
+          if (cur_type != nullptr && equals_ci(*cur_type, u"radio") &&
+              cur_name != nullptr && equals_ci(*cur_name, *name) &&
+              (owner == nullptr || form_owner(*cur, *root) == owner) &&
+              cur->has_attribute(u"checked")) {
+            checked = true;
+          }
+        }
+        for (const auto& child : cur->children()) {
+          if (child->is_element()) stack.push_back(child.get());
+        }
+      }
+    }
+    if (checked) value = u"Checked";
+  } else if (el.ns == Namespace::HTML &&
+             equals_ci(el.tag_name, u"textarea")) {
+    value = el.text_content();
+  } else {
+    const u16string* value_attr = el.get_attribute(u"value");
+    if (value_attr != nullptr) value = *value_attr;
+  }
+  // CSite::DoValidation (0x180086D18): value-missing.
+  if (el.has_attribute(u"required") && value.empty()) state.value_missing = true;
+  // too-short, from CInput::GetMinLength (0x180BC1D80); the original
+  // applies it only when the type supports it.
+  const u16string* min_attr = el.get_attribute(u"minlength");
+  if (state.valid() && min_attr != nullptr && !value.empty() &&
+      (equals_ci(el.tag_name, u"textarea") || type.empty() ||
+       type == u"text" || type == u"search" || type == u"url" ||
+       type == u"tel" || type == u"email" || type == u"password")) {
+    int min_length = 0;
+    bool ok = !min_attr->empty();
+    for (char16_t ch : *min_attr) {
+      if (ch < u'0' || ch > u'9') {
+        ok = false;
+        break;
+      }
+      min_length = min_length * 10 + (ch - u'0');
+    }
+    if (ok && static_cast<int>(value.size()) < min_length) state.too_short = true;
+  }
+  // pattern (CSite::DoValidation 0x180086D18, vtable slot 399 ->
+  // CInput::ValidatePatternConstraint 0x180085E40, error bit 4). For a
+  // control that supports `multiple` with the attribute set, each
+  // comma-separated token is whitespace-stripped and checked separately
+  // (empty tokens are skipped); otherwise the whole value is checked.
+  // The regex engine itself is approximated with std::regex ECMAScript:
+  // the HTML spec anchors the pattern implicitly and an invalid pattern
+  // is ignored.
+  const u16string* pattern_attr = el.get_attribute(u"pattern");
+  if (state.valid() && is_input && pattern_attr != nullptr && !value.empty() &&
+      (type.empty() || type == u"text" || type == u"search" ||
+       type == u"url" || type == u"tel" || type == u"email" ||
+       type == u"password")) {
+    auto pattern_matches = [&](const u16string& text) {
+      try {
+        const std::regex re(
+            utf16_to_utf8(u"^(?:" + *pattern_attr + u")$"),
+            std::regex::ECMAScript);
+        return std::regex_match(utf16_to_utf8(text), re);
+      } catch (const std::regex_error&) {
+        return true;  // Invalid pattern: the constraint does not apply.
+      }
+    };
+    if (type == u"email" && el.has_attribute(u"multiple")) {
+      std::size_t start = 0;
+      while (start <= value.size()) {
+        std::size_t comma = value.find(u',', start);
+        if (comma == u16string::npos) comma = value.size();
+        u16string part = value.substr(start, comma - start);
+        // CCharPreprocess::StripWhiteSpace.
+        while (!part.empty() && is_ws(part.front())) part.erase(part.begin());
+        while (!part.empty() && is_ws(part.back())) part.pop_back();
+        if (!part.empty() && !pattern_matches(part)) {
+          state.pattern_mismatch = true;
+          break;
+        }
+        if (comma == value.size()) break;
+        start = comma + 1;
+      }
+    } else {
+      state.pattern_mismatch = !pattern_matches(value);
+    }
+  }
+  // Numeric constraints for number/range inputs (GetMinimumHelper
+  // 0x1800D2E5C, GetMaximumHelper 0x1800D2EF4, GetStepHelper 0x1800D2FA0,
+  // ValidateNumericConstraints 0x1800D2900). Range defaults are 0..100
+  // with step 1; the step base is min when present, otherwise 0.
+  if (is_input && state.valid() && !value.empty() &&
+      (type == u"number" || type == u"range")) {
+    auto parse_number = [](const u16string& text, double* out) {
+      const std::string narrow = utf16_to_utf8(text);
+      char* end = nullptr;
+      const double parsed = std::strtod(narrow.c_str(), &end);
+      if (end == narrow.c_str() || *end != '\0') return false;
+      *out = parsed;
+      return true;
+    };
+    double number = 0.0;
+    if (!parse_number(value, &number)) {
+      state.bad_input = true;  // badInput
+    } else {
+      bool has_min = type == u"range";
+      bool has_max = type == u"range";
+      double minimum = type == u"range" ? 0.0 : 0.0;
+      double maximum = 100.0;
+      const u16string* min_attr = el.get_attribute(u"min");
+      if (min_attr != nullptr && parse_number(*min_attr, &minimum))
+        has_min = true;
+      const u16string* max_attr = el.get_attribute(u"max");
+      if (max_attr != nullptr && parse_number(*max_attr, &maximum))
+        has_max = true;
+      if (has_min && number < minimum) state.range_underflow = true;
+      if (has_max && number > maximum) state.range_overflow = true;
+      double step = 1.0;
+      const u16string* step_attr = el.get_attribute(u"step");
+      if (step_attr != nullptr) {
+        if (equals_ci(*step_attr, u"any"))
+          step = 0.0;
+        else
+          parse_number(*step_attr, &step);
+      }
+      if (state.valid() && step > 0.0) {
+        const double base = has_min ? minimum : 0.0;
+        const double quotient = (number - base) / step;
+        const double tolerance =
+            std::fabs(quotient) * 2.220446049250313e-16;
+        if (std::fabs(quotient - std::floor(quotient)) > tolerance &&
+            std::fabs(quotient - std::ceil(quotient)) > tolerance)
+          state.step_mismatch = true;
+      }
+    }
+  }
+  // URL type mismatch (ValidateTypeConstraint 0x1802E08A0): CreateUri
+  // must accept the value. The flags (0x3002B80) do not allow relative
+  // URIs. MSEdge+ uses its portable absolute-URI parser; the original also
+  // treats one specific INET_E error as valid.
+  if (is_input && state.valid() && type == u"url" && !value.empty()) {
+    try {
+      Uri uri(value);
+      // INET_E_SECURITY_PROBLEM (HTTP(S) with userinfo) is valid for
+      // the URL type constraint; CUri::Init returns it as an error.
+      (void)uri;
+    } catch (const Uri::UriFormatError& error) {
+      // ValidateTypeConstraint (0x1802E08A0): E_INVALIDARG and
+      // INET_E_INVALID_URL are invalid, INET_E_SECURITY_PROBLEM is valid.
+      if (error.create_uri_result != Uri::kInetSecurityProblem)
+        state.type_mismatch = true;
+    }
+  }
+  // Type mismatch for email inputs (ValidateTypeConstraint
+  // 0x1802E08A0): comma-separated values when `multiple` is set, empty
+  // parts skipped. URL inputs use the Windows CreateUri parser and are
+  // not ported.
+  if (is_input && state.valid() && type == u"email" && !value.empty()) {
+    if (el.has_attribute(u"multiple")) {
+      std::size_t start = 0;
+      while (start <= value.size()) {
+        std::size_t comma = value.find(u',', start);
+        if (comma == u16string::npos) comma = value.size();
+        u16string part = value.substr(start, comma - start);
+        while (!part.empty() && (part.front() == u' ' || part.front() == u'\t'))
+          part.erase(part.begin());
+        while (!part.empty() && (part.back() == u' ' || part.back() == u'\t'))
+          part.pop_back();
+        if (!part.empty() && !edge_validate_email(part)) state.type_mismatch = true;
+        if (comma == value.size()) break;
+        start = comma + 1;
+      }
+    } else if (!edge_validate_email(value)) {
+      state.type_mismatch = true;
+    }
+  }
+  // A custom validity error is one more validity bit (DoValidation
+  // 0x180086D18 sets it from the stored message), so it makes the
+  // control invalid regardless of the other constraints.
+  if (el.custom_error()) state.custom_error = true;
+  return state;
+}
+
 bool matches_pseudo_class_impl(const PseudoClass& p, const Node& el) {
   switch (p.kind) {
     case PseudoClassKind::Root:
@@ -1692,235 +1926,9 @@ bool matches_pseudo_class_impl(const PseudoClass& p, const Node& el) {
       // CSite::MatchValidOrInvalidSelector (0x1808C6090) matches only for
       // validation candidates; CInput::IsValidationCandidate (0x1802611D0)
       // excludes button/reset/hidden types and disabled controls.
-      bool candidate = false;
-      if (el.ns == Namespace::HTML && equals_ci(el.tag_name, u"input")) {
-        const u16string* type = el.get_attribute(u"type");
-        const u16string t = type ? ascii_lower(*type) : u16string();
-        candidate = t != u"button" && t != u"reset" && t != u"hidden" &&
-                    !el.has_attribute(u"disabled");
-      } else if (el.ns == Namespace::HTML &&
-                 (equals_ci(el.tag_name, u"select") ||
-                  equals_ci(el.tag_name, u"textarea"))) {
-        candidate = !el.has_attribute(u"disabled");
-      }
-      if (!candidate) return false;
-      // CInput::GetValueForValidation (0x180085F00): checkbox/radio report
-      // "Checked" when checked; textarea uses its text; others their value.
-      u16string value;
-      const u16string* type_attr = el.get_attribute(u"type");
-      const u16string type =
-          type_attr ? ascii_lower(*type_attr) : u16string();
-      const bool is_input =
-          el.ns == Namespace::HTML && equals_ci(el.tag_name, u"input");
-      if (is_input && type == u"checkbox") {
-        if (el.has_attribute(u"checked")) value = u"Checked";
-      } else if (is_input && type == u"radio") {
-        // GetValueForValidation (0x180085F00) -> TraverseGroup
-        // (0x180BC6830) with the callback at 0x180BC1670: a named radio
-        // reports "Checked" when any radio in the document with the same
-        // name (case-insensitive) is checked; an unnamed radio uses its own
-        // checked flag.
-        bool checked = el.has_attribute(u"checked");
-        const u16string* name = el.get_attribute(u"name");
-        if (name != nullptr) {
-          checked = false;
-          const Node* root = &el;
-          while (root->parent() != nullptr) root = root->parent();
-          // With a form owner the group is the form's elements collection
-          // (FormTraverseGroup 0x180E7639C), i.e. controls whose form owner
-          // is the same form; otherwise the whole document is walked
-          // (MarkupTraverseGroup 0x1808907B4).
-          Node* owner = form_owner(el, *root);
-          std::vector<const Node*> stack;
-          for (const auto& child : root->children()) {
-            if (child->is_element()) stack.push_back(child.get());
-          }
-          while (!stack.empty() && !checked) {
-            const Node* cur = stack.back();
-            stack.pop_back();
-            if (cur->ns == Namespace::HTML &&
-                equals_ci(cur->tag_name, u"input")) {
-              const u16string* cur_type = cur->get_attribute(u"type");
-              const u16string* cur_name = cur->get_attribute(u"name");
-              if (cur_type != nullptr && equals_ci(*cur_type, u"radio") &&
-                  cur_name != nullptr && equals_ci(*cur_name, *name) &&
-                  (owner == nullptr || form_owner(*cur, *root) == owner) &&
-                  cur->has_attribute(u"checked")) {
-                checked = true;
-              }
-            }
-            for (const auto& child : cur->children()) {
-              if (child->is_element()) stack.push_back(child.get());
-            }
-          }
-        }
-        if (checked) value = u"Checked";
-      } else if (el.ns == Namespace::HTML &&
-                 equals_ci(el.tag_name, u"textarea")) {
-        value = el.text_content();
-      } else {
-        const u16string* value_attr = el.get_attribute(u"value");
-        if (value_attr != nullptr) value = *value_attr;
-      }
-      bool invalid = false;
-      // CSite::DoValidation (0x180086D18): value-missing.
-      if (el.has_attribute(u"required") && value.empty()) invalid = true;
-      // too-short, from CInput::GetMinLength (0x180BC1D80); the original
-      // applies it only when the type supports it.
-      const u16string* min_attr = el.get_attribute(u"minlength");
-      if (!invalid && min_attr != nullptr && !value.empty() &&
-          (equals_ci(el.tag_name, u"textarea") || type.empty() ||
-           type == u"text" || type == u"search" || type == u"url" ||
-           type == u"tel" || type == u"email" || type == u"password")) {
-        int min_length = 0;
-        bool ok = !min_attr->empty();
-        for (char16_t ch : *min_attr) {
-          if (ch < u'0' || ch > u'9') {
-            ok = false;
-            break;
-          }
-          min_length = min_length * 10 + (ch - u'0');
-        }
-        if (ok && static_cast<int>(value.size()) < min_length) invalid = true;
-      }
-      // pattern (CSite::DoValidation 0x180086D18, vtable slot 399 ->
-      // CInput::ValidatePatternConstraint 0x180085E40, error bit 4). For a
-      // control that supports `multiple` with the attribute set, each
-      // comma-separated token is whitespace-stripped and checked separately
-      // (empty tokens are skipped); otherwise the whole value is checked.
-      // The regex engine itself is approximated with std::regex ECMAScript:
-      // the HTML spec anchors the pattern implicitly and an invalid pattern
-      // is ignored.
-      const u16string* pattern_attr = el.get_attribute(u"pattern");
-      if (!invalid && is_input && pattern_attr != nullptr && !value.empty() &&
-          (type.empty() || type == u"text" || type == u"search" ||
-           type == u"url" || type == u"tel" || type == u"email" ||
-           type == u"password")) {
-        auto pattern_matches = [&](const u16string& text) {
-          try {
-            const std::regex re(
-                utf16_to_utf8(u"^(?:" + *pattern_attr + u")$"),
-                std::regex::ECMAScript);
-            return std::regex_match(utf16_to_utf8(text), re);
-          } catch (const std::regex_error&) {
-            return true;  // Invalid pattern: the constraint does not apply.
-          }
-        };
-        if (type == u"email" && el.has_attribute(u"multiple")) {
-          std::size_t start = 0;
-          while (start <= value.size()) {
-            std::size_t comma = value.find(u',', start);
-            if (comma == u16string::npos) comma = value.size();
-            u16string part = value.substr(start, comma - start);
-            // CCharPreprocess::StripWhiteSpace.
-            while (!part.empty() && is_ws(part.front())) part.erase(part.begin());
-            while (!part.empty() && is_ws(part.back())) part.pop_back();
-            if (!part.empty() && !pattern_matches(part)) {
-              invalid = true;
-              break;
-            }
-            if (comma == value.size()) break;
-            start = comma + 1;
-          }
-        } else {
-          invalid = !pattern_matches(value);
-        }
-      }
-      // Numeric constraints for number/range inputs (GetMinimumHelper
-      // 0x1800D2E5C, GetMaximumHelper 0x1800D2EF4, GetStepHelper 0x1800D2FA0,
-      // ValidateNumericConstraints 0x1800D2900). Range defaults are 0..100
-      // with step 1; the step base is min when present, otherwise 0.
-      if (is_input && !invalid && !value.empty() &&
-          (type == u"number" || type == u"range")) {
-        auto parse_number = [](const u16string& text, double* out) {
-          const std::string narrow = utf16_to_utf8(text);
-          char* end = nullptr;
-          const double parsed = std::strtod(narrow.c_str(), &end);
-          if (end == narrow.c_str() || *end != '\0') return false;
-          *out = parsed;
-          return true;
-        };
-        double number = 0.0;
-        if (!parse_number(value, &number)) {
-          invalid = true;  // badInput
-        } else {
-          bool has_min = type == u"range";
-          bool has_max = type == u"range";
-          double minimum = type == u"range" ? 0.0 : 0.0;
-          double maximum = 100.0;
-          const u16string* min_attr = el.get_attribute(u"min");
-          if (min_attr != nullptr && parse_number(*min_attr, &minimum))
-            has_min = true;
-          const u16string* max_attr = el.get_attribute(u"max");
-          if (max_attr != nullptr && parse_number(*max_attr, &maximum))
-            has_max = true;
-          if ((has_min && number < minimum) || (has_max && number > maximum))
-            invalid = true;
-          double step = 1.0;
-          const u16string* step_attr = el.get_attribute(u"step");
-          if (step_attr != nullptr) {
-            if (equals_ci(*step_attr, u"any"))
-              step = 0.0;
-            else
-              parse_number(*step_attr, &step);
-          }
-          if (!invalid && step > 0.0) {
-            const double base = has_min ? minimum : 0.0;
-            const double quotient = (number - base) / step;
-            const double tolerance =
-                std::fabs(quotient) * 2.220446049250313e-16;
-            if (std::fabs(quotient - std::floor(quotient)) > tolerance &&
-                std::fabs(quotient - std::ceil(quotient)) > tolerance)
-              invalid = true;
-          }
-        }
-      }
-      // URL type mismatch (ValidateTypeConstraint 0x1802E08A0): CreateUri
-      // must accept the value. The flags (0x3002B80) do not allow relative
-      // URIs. MSEdge+ uses its portable absolute-URI parser; the original also
-      // treats one specific INET_E error as valid.
-      if (is_input && !invalid && type == u"url" && !value.empty()) {
-        try {
-          Uri uri(value);
-          // INET_E_SECURITY_PROBLEM (HTTP(S) with userinfo) is valid for
-          // the URL type constraint; CUri::Init returns it as an error.
-          (void)uri;
-        } catch (const Uri::UriFormatError& error) {
-          // ValidateTypeConstraint (0x1802E08A0): E_INVALIDARG and
-          // INET_E_INVALID_URL are invalid, INET_E_SECURITY_PROBLEM is valid.
-          if (error.create_uri_result != Uri::kInetSecurityProblem)
-            invalid = true;
-        }
-      }
-      // Type mismatch for email inputs (ValidateTypeConstraint
-      // 0x1802E08A0): comma-separated values when `multiple` is set, empty
-      // parts skipped. URL inputs use the Windows CreateUri parser and are
-      // not ported.
-      if (is_input && !invalid && type == u"email" && !value.empty()) {
-        if (el.has_attribute(u"multiple")) {
-          std::size_t start = 0;
-          while (start <= value.size()) {
-            std::size_t comma = value.find(u',', start);
-            if (comma == u16string::npos) comma = value.size();
-            u16string part = value.substr(start, comma - start);
-            while (!part.empty() && (part.front() == u' ' || part.front() == u'\t'))
-              part.erase(part.begin());
-            while (!part.empty() && (part.back() == u' ' || part.back() == u'\t'))
-              part.pop_back();
-            if (!part.empty() && !edge_validate_email(part)) invalid = true;
-            if (comma == value.size()) break;
-            start = comma + 1;
-          }
-        } else if (!edge_validate_email(value)) {
-          invalid = true;
-        }
-      }
-      // A custom validity error is one more validity bit (DoValidation
-      // 0x180086D18 sets it from the stored message), so it makes the
-      // control invalid regardless of the other constraints.
-      if (el.custom_error()) invalid = true;
-      if (p.kind == PseudoClassKind::Invalid) return invalid;
-      return !invalid;
+      const ValidityState state = compute_validity_state(el);
+      if (state.barred) return false;
+      return p.kind == PseudoClassKind::Invalid ? !state.valid() : state.valid();
     }
     case PseudoClassKind::Required:
     case PseudoClassKind::Optional: {
@@ -2003,6 +2011,10 @@ bool match_complex_from(const ComplexSelector& selector, std::size_t index,
                         const Node& el);
 
 }  // namespace
+
+ValidityState validity_state(const Node& element) {
+  return compute_validity_state(element);
+}
 
 u16string element_namespace_uri(const Node& element) {
   switch (element.ns) {

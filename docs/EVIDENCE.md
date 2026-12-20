@@ -5107,3 +5107,34 @@ No duplicate tables were added: the shipped tables already serve every
 variant. Tests now assert all 38 input entries and all 8 button entries
 against the shipped tables, with the expected values generated from the
 extracted data.
+
+## 160. ValidityState reason model
+
+No new DLL claim or IDA session. The constraint checks ported in §106-§159
+previously collapsed into one `invalid` boolean inside the `:valid`/`:invalid`
+matcher. They now fill a `ValidityState` per reason, which is what
+`CSite::MatchValidOrInvalidSelector` (`0x1808C6090`) and
+`IsValueValid` (`0x180086B20`) operate on (a nonzero error bit means invalid).
+
+Ported in `include/edgehtml/dom.h`, `lib/css_parser.cpp` and `lib/dom.cpp`:
+
+* `struct ValidityState` with `value_missing`, `type_mismatch`,
+  `pattern_mismatch`, `too_long`, `too_short`, `range_underflow`,
+  `range_overflow`, `step_mismatch`, `bad_input`, `custom_error` and
+  `valid()`. A `barred` field records that a control is not a validation
+  candidate: it has no bits and matches neither `:valid` nor `:invalid`.
+* `validity_state(const Node&)` is the extracted matcher body; `:valid` /
+  `:invalid` now call it, so both selectors and the model share one
+  implementation.
+* The range check is split: `range_underflow` for `min`, `range_overflow` for
+  `max` (previously one combined flag).
+* `Node::validation_message()` returns the custom message only when
+  `custom_error` is set. Default per-type messages stay unported because the
+  strings are absent from `edgehtml.dll` (§158).
+* `too_long` is present but never set: no `maxlength` constraint appears in
+  the ported validation code, so it is left unrecovered rather than guessed.
+
+Tests cover every reason with a control that fails exactly that constraint
+(required, minlength, pattern, bad number, min, max, step, URL, email), a
+barred disabled control (no bits, neither pseudo-class), a fully valid control,
+and a custom validity message driving both the bit and `validationMessage()`.

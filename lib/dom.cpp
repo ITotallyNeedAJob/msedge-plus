@@ -578,6 +578,13 @@ void Node::set_custom_validity(u16string_view message) {
   custom_validity_message_.assign(message.begin(), message.end());
 }
 
+u16string Node::validation_message() const {
+  // Default per-type messages are not available from edgehtml.dll's
+  // resources (§158), so only a custom validity message can be reported.
+  if (validity_state(*this).custom_error) return custom_validity_message_;
+  return {};
+}
+
 void Node::set_data(u16string_view text) {
   MutationRecord record;
   record.type = u"characterData";
