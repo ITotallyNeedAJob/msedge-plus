@@ -1776,44 +1776,43 @@ ValidityState compute_validity_state(const Node& el) {
       }
     }
   }
-  // URL type mismatch (ValidateTypeConstraint 0x1802E08A0): CreateUri
-  // must accept the value. The flags (0x3002B80) do not allow relative
-  // URIs. MSEdge+ uses its portable absolute-URI parser; the original also
-  // treats one specific INET_E error as valid.
-  if (is_input && state.valid() && type == u"url" && !value.empty()) {
-    try {
-      Uri uri(value);
-      // INET_E_SECURITY_PROBLEM (HTTP(S) with userinfo) is valid for
-      // the URL type constraint; CUri::Init returns it as an error.
-      (void)uri;
-    } catch (const Uri::UriFormatError& error) {
-      // ValidateTypeConstraint (0x1802E08A0): E_INVALIDARG and
-      // INET_E_INVALID_URL are invalid, INET_E_SECURITY_PROBLEM is valid.
-      if (error.create_uri_result != Uri::kInetSecurityProblem)
-        state.type_mismatch = true;
-    }
-  }
-  // Type mismatch for email inputs (ValidateTypeConstraint
-  // 0x1802E08A0): comma-separated values when `multiple` is set, empty
-  // parts skipped. URL inputs use the Windows CreateUri parser and are
-  // not ported.
-  if (is_input && state.valid() && type == u"email" && !value.empty()) {
-    if (el.has_attribute(u"multiple")) {
-      std::size_t start = 0;
-      while (start <= value.size()) {
-        std::size_t comma = value.find(u',', start);
-        if (comma == u16string::npos) comma = value.size();
-        u16string part = value.substr(start, comma - start);
-        while (!part.empty() && (part.front() == u' ' || part.front() == u'\t'))
-          part.erase(part.begin());
-        while (!part.empty() && (part.back() == u' ' || part.back() == u'\t'))
-          part.pop_back();
-        if (!part.empty() && !edge_validate_email(part)) state.type_mismatch = true;
-        if (comma == value.size()) break;
-        start = comma + 1;
+  // Type constraint (ValidateTypeConstraint 0x1802E08A0), gated by mask bit
+  // 0x2 as DoValidation does - only url and email have it.
+  if (is_input && state.valid() && !value.empty() &&
+      (supported_validation_constraints(type_id) & 0x2) != 0) {
+    if (type == u"url") {
+      // CreateUri must accept the value. The flags (0x3002B80) do not allow
+      // relative URIs. MSEdge+ uses its portable absolute-URI parser.
+      try {
+        Uri uri(value);
+        // INET_E_SECURITY_PROBLEM (HTTP(S) with userinfo) is valid for
+        // the URL type constraint; CUri::Init returns it as an error.
+        (void)uri;
+      } catch (const Uri::UriFormatError& error) {
+        // E_INVALIDARG and INET_E_INVALID_URL are invalid,
+        // INET_E_SECURITY_PROBLEM is valid.
+        if (error.create_uri_result != Uri::kInetSecurityProblem)
+          state.type_mismatch = true;
       }
-    } else if (!edge_validate_email(value)) {
-      state.type_mismatch = true;
+    } else if (type == u"email") {
+      // Comma-separated values when `multiple` is set, empty parts skipped.
+      if (el.has_attribute(u"multiple")) {
+        std::size_t start = 0;
+        while (start <= value.size()) {
+          std::size_t comma = value.find(u',', start);
+          if (comma == u16string::npos) comma = value.size();
+          u16string part = value.substr(start, comma - start);
+          while (!part.empty() && (part.front() == u' ' || part.front() == u'\t'))
+            part.erase(part.begin());
+          while (!part.empty() && (part.back() == u' ' || part.back() == u'\t'))
+            part.pop_back();
+          if (!part.empty() && !edge_validate_email(part)) state.type_mismatch = true;
+          if (comma == value.size()) break;
+          start = comma + 1;
+        }
+      } else if (!edge_validate_email(value)) {
+        state.type_mismatch = true;
+      }
     }
   }
   // A custom validity error is one more validity bit (DoValidation

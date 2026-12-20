@@ -5578,3 +5578,18 @@ Tests: `12` -> 1200000, `12.5` -> 1250000, `  7.25` -> 725000, `.5` -> 50000,
 This is a print-pipeline helper only; the printing path itself
 (`CTemplatePrinter::PrintPage` and its GDI/DEVMODE dependencies) remains
 unported.
+
+## 176. The type-constraint gate
+
+No new IDA session: uses §168's capability mask and §162's `DoValidation`
+dump. `DoValidation` runs `ValidateTypeConstraint` (slot 400) only when
+`(v5 & 2) != 0`, and only `url` (16) and `email` (17) have bit `0x2` in their
+mask (`0x20F`).
+
+The url and email checks in `css_parser.cpp` are now one block gated by
+`supported_validation_constraints(type_id) & 0x2`, dispatching internally on
+the type - the same shape as the DLL. Behavior is unchanged for url/email;
+a `text` input with a URL-looking value is not type-checked.
+
+Tests: a `type=text` input with `value='abc'` stays valid with no
+`type_mismatch`, alongside the existing url/email cases.

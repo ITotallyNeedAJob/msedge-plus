@@ -2236,7 +2236,8 @@ void test_css_parser() {
       u"<input id=u3 type=url value='about:blank'>"
       u"<input id=u4 type=url value=''>"
       u"<input id=u5 type=url value='http://user:secret@example.com/'>"
-      u"<input id=u6 type=url value='URL:http://example.com/'>");
+      u"<input id=u6 type=url value='URL:http://example.com/'>"
+      u"<input id=u7 type=text value='abc'>");
   CHECK(matches(u":valid", url_val->get_element_by_id(u"u1")));
   CHECK(matches(u":invalid", url_val->get_element_by_id(u"u2")));
   CHECK(matches(u":valid", url_val->get_element_by_id(u"u3")));
@@ -2246,6 +2247,9 @@ void test_css_parser() {
   CHECK(matches(u":valid", url_val->get_element_by_id(u"u5")));
   // The legacy URL: prefix also yields INET_E_SECURITY_PROBLEM (valid).
   CHECK(matches(u":valid", url_val->get_element_by_id(u"u6")));
+  // The mask bit 0x2 gates the type constraint: text has no type check.
+  CHECK(matches(u":valid", url_val->get_element_by_id(u"u7")));
+  CHECK(!validity_state(*url_val->get_element_by_id(u"u7")).type_mismatch);
   // Numeric constraints (ValidateNumericConstraints 0x1800D2900).
   auto num_doc = parse_html(
       u"<input id=n1 type=number min=5 value=3>"
