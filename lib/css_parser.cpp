@@ -615,6 +615,9 @@ bool parse_complex_cursor(TokenCursor& c, ComplexSelector* out,
     CompoundSelector next;
     if (!parse_compound_cursor(c, &next, namespaces)) return false;
     out->parts.push_back(SelectorPart{std::move(next), comb});
+    // VerifySelector (0x18051C1E0) walks at most 0x40 parts per complex
+    // selector and returns E_FAIL beyond that.
+    if (out->parts.size() > 0x40) return false;
   }
   return !out->parts.empty();
 }

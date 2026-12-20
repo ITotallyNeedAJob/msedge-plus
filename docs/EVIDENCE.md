@@ -3028,3 +3028,25 @@ matching now compares them case-sensitively for non-HTML elements and
 case-insensitively for HTML ones. Tests cover `[viewBox]` matching an SVG
 `viewBox` attribute, `[viewbox]` not matching, and the existing HTML
 `[DATA]` case. The namespace rules matched the existing implementation.
+
+## 89. `VerifySelector` part limit
+
+Target: `edgehtml.dll` 11.00.17763.9623 (same SHA-256 as §9). Rebuilt database:
+`../source-material/ida/work/edgehtml.i64`. Dump:
+`edgehtml.pseudomap.pseudocode.txt`.
+
+| Function | Address | Reconstruction |
+|---|---|---|
+| `CssSelectorParser::VerifySelector` | `0x18051C1E0` | 64-part cap in `parse_complex_cursor` |
+
+Recovered: the function walks each complex selector's linked list of parts
+(next part at `+16`) and accepts at most `0x40` parts, returning `E_FAIL`
+beyond that. It also inspects the selector's pseudo-element flag
+(`+37` bit 7): when a pseudo-element part (`+36` bit 4) is present it records
+whether that part is "simple" (tag id `0x10000`, no flag bits, no attribute
+name/value, namespace atom `-1`), and if so sets bit 0 of `+38` on every part.
+That flag propagation is internal bookkeeping with no observable matching
+effect in MSEdge+'s selector model.
+
+Ported: the 64-part limit (MSEdge+ accepted arbitrarily long selectors).
+Tests check that a 64-part selector parses and a 65-part one is rejected.

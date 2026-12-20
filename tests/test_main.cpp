@@ -1510,6 +1510,17 @@ void test_css_parser() {
 
   // A namespace prefix must be declared in the namespace context
   // (LookupNamespaceAtomAndURI returns false otherwise).
+  // VerifySelector (0x18051C1E0) rejects more than 64 parts per selector.
+  {
+    u16string selector64 = u"div";
+    u16string selector65 = u"div";
+    for (int i = 0; i < 63; ++i) selector64 += u" div";
+    for (int i = 0; i < 64; ++i) selector65 += u" div";
+    SelectorList many;
+    CHECK(parse_selector_list(selector64, &many));
+    CHECK(many.selectors.size() == 1 && many.selectors[0].parts.size() == 64);
+    CHECK(!parse_selector_list(selector65, &many));
+  }
   NamespaceContext svg_ns;
   svg_ns.prefixes.emplace_back(u"svg", u"http://www.w3.org/2000/svg");
   CHECK(!parse_complex_selector(u"svg|rect", &sel));
