@@ -5268,6 +5268,16 @@ void test_csp() {
   CHECK(policy.allows_inline(CspResource::Style));
   CHECK(!policy.allows_inline(CspResource::Script));
 
+  // form-action (CMarkup::CheckPolicyOnMarkupContext directive 0x4000):
+  // no default-src fallback.
+  ContentSecurityPolicy form_policy(
+      document, "form-action 'self' https://pay.test; default-src 'none'");
+  CHECK(form_policy.allows(CspResource::FormAction,
+                           "https://example.test/search"));
+  CHECK(form_policy.allows(CspResource::FormAction, "https://pay.test/x"));
+  CHECK(!form_policy.allows(CspResource::FormAction, "https://other.test/x"));
+  ContentSecurityPolicy no_form(document, "default-src 'none'");
+  CHECK(no_form.allows(CspResource::FormAction, "https://other.test/x"));
   ContentSecurityPolicy hosts(
       document, "img-src *.cdn.test http://127.0.0.1:8080/assets/");
   CHECK(hosts.allows(CspResource::Image, "https://a.cdn.test/x.png"));

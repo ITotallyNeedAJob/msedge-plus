@@ -7,6 +7,7 @@
 #include <string_view>
 #include <utility>
 
+#include "edgehtml/csp.h"
 #include "edgehtml/detail/layout_hit.h"
 #include "edgehtml/html_parser.h"
 
@@ -448,6 +449,11 @@ bool BrowserTab::click(float x, float y) {
         bool navigated = false;
         if (!submission.valid) {
           error_ = submission.error.empty() ? "Invalid form submission" : submission.error;
+        } else if (options_.csp != nullptr &&
+                   !options_.csp->allows(CspResource::FormAction,
+                                         submission.url)) {
+          // CMarkup::CheckPolicyOnMarkupContext, directive 0x4000.
+          error_ = "Blocked by Content Security Policy: form-action";
         } else {
           navigated = submit_form(submission);
         }

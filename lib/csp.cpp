@@ -370,6 +370,9 @@ const ContentSecurityPolicy::Directive* ContentSecurityPolicy::find(
       if (const auto* d = lookup("frame-src")) return d;
       if (const auto* d = lookup("child-src")) return d;
       break;
+    case CspResource::FormAction:
+      // form-action has no default-src fallback (CSP3).
+      return lookup("form-action");
   }
   return lookup("default-src");
 }

@@ -22,6 +22,7 @@ enum class CspResource {
   Media,
   Object,
   Frame,
+  FormAction,
 };
 
 // Parses one combined Content-Security-Policy header value (policies separated

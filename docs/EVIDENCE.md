@@ -5505,3 +5505,24 @@ an `addEventListener('submit', e => e.preventDefault())` cancels.
 Not ported from the same region: `GetActionUri`/`ExpandUri` details, the
 `form-action` CSP check (`CheckPolicyOnMarkupContext`, directive `0x4000`),
 `CPostData` accumulation and `CDwnPost`.
+
+## 173. `form-action` CSP check
+
+No new IDA session: this reads the §171 dump of `CFormElement::DoSubmit`
+(`0x1801AB474`, `work/edgehtml.dosubmit.pseudocode.txt`), which checks the
+expanded action URI with `CMarkup::CheckPolicyOnMarkupContext(...,
+(CSPDirectiveType)0x4000, ppCombinedUri, ...)` before building the post data.
+
+Ported:
+
+* `CspResource::FormAction` in `csp.h`; in `csp.cpp` it looks up
+  `form-action` and, per CSP3, has no `default-src` fallback (an absent
+  directive allows the submission).
+* `BrowserOptions::csp` (`browser_tab.h`) carries the document policy.
+* `browser_tab.cpp` checks `csp->allows(CspResource::FormAction,
+  submission.url)` after the submission is built and before navigating,
+  reporting `Blocked by Content Security Policy: form-action` as the error.
+
+Tests: `form-action 'self' https://pay.test` allows same-origin and
+`pay.test` URLs and blocks another origin; a policy with only
+`default-src 'none'` still allows form actions.
