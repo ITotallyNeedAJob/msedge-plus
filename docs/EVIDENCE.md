@@ -1773,7 +1773,7 @@ Target: `edgehtml.dll` 11.00.17763.9623 (same SHA-256 as §9). Reused database:
 
 | Function | Address | Reconstruction |
 |---|---|---|
-| `CssSelectorParser::AddPseudoFromPartMap` | `0x18034E950` | `lib/css_parser.cpp:is_unrecognized_by_edgehtml` |
+| `CssSelectorParser::AddPseudoFromPartMap` | `0x18034E950` | `lib/css_parser.cpp:kPseudoPartMap` (§94) |
 | `CssSelectorParser::VerifySelector` | `0x18051C1E0` | dumped; not yet compared in detail |
 
 The map at `off_1812B1760` holds 63 `{WCHAR* name, handler}` entries, walked
@@ -1797,7 +1797,8 @@ linearly with case-insensitive comparison. Names extracted from the DLL
 Ported: the names `MSEdge+` supports but EdgeHTML does not (`:is`, `:where`,
 `:has`, `:matches`, `:any`, `:-webkit-any`, `:focus-within`, `:focus-visible`,
 `:any-link`) are rejected by the selector parser, matching the original's
-invalid-selector result.
+invalid-selector result. §94 extracts the handler of every entry and makes the
+map the exact acceptance set.
 
 Not yet ported: the pseudo-classes EdgeHTML has that `MSEdge+` lacks
 (`indeterminate`, `selection`, the `-ms-*`/`-webkit-*` set, `valid`, `invalid`,
@@ -3145,3 +3146,39 @@ Recovered: for a function token the identifier is compared against
 Ported: `-ms-lang` is normalized to `lang` while parsing, so it shares the
 matching, the comma-list grammar and the duplicate-`:lang()` rejection. Tests
 cover matching and non-matching language values.
+
+## 94. Exact pseudo-name acceptance from the part map
+
+Target: `edgehtml.dll` 11.00.17763.9623 (same SHA-256 as §9). Rebuilt database:
+`../source-material/ida/work/edgehtml.i64`. Dump: `dump_pseudomap.py` reading
+`off_1812B1760`, output `edgehtml.pseudomap_names.txt`.
+
+| Function | Address | Reconstruction |
+|---|---|---|
+| `CssSelectorParser::AddPseudoFromPartMap` | `0x18034E950` | `kPseudoPartMap` / `find_pseudo_part` in `lib/css_parser.cpp` |
+| `CssSelectorParser::HandlePseudoSelector` | `0x18034E2F0` | `parse_pseudo` in `lib/css_parser.cpp` |
+
+Recovered: each of the 63 map entries is `{name, handler}`. 33 entries use
+`SetPseudoElementPart` and create a pseudo-element part; the other 30 create
+pseudo-class parts. `HandlePseudoSelector` handles function tokens only for
+`-ms-lang`/`lang`, `not`, `-xpath-any` (when the legacy XPath flag is set) and
+`nth-child`, `nth-last-child`, `nth-of-type`, `nth-last-of-type`; any other
+function pseudo fails with `E_FAIL`. When the token followed `::`, the
+selector's pseudo-element flag must be set, so a pseudo-class entry after `::`
+is invalid.
+
+Ported:
+
+* An ident pseudo is accepted only when it is a map entry. `:before`,
+  `:selection`, `:-ms-input-placeholder` and the other element entries create a
+  pseudo-element (legacy single-colon form); `:indeterminate`, `:in-range`,
+  `:-ms-keyboard-active`, `:fullscreen` and the other class entries are
+  accepted as pseudo-classes.
+* Unknown names are invalid: `:foo`, `::foo`, `:foo(bar)`, `::hover`,
+  `::nth-child(2n)`, and ident forms of function-only names (`:nth-child`,
+  `:lang`).
+* Function pseudos outside the recovered set are invalid, which also rejects
+  `:is()`, `:where()` and `:has()` without a separate blocklist.
+
+Tests cover accepted class/element entries, the pseudo-element classification,
+and the rejected forms.

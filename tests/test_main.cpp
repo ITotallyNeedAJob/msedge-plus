@@ -1594,6 +1594,30 @@ void test_css_parser() {
   CHECK(!parse_selector_list(u"div::", &list));
   CHECK(!parse_selector_list(u"a:nth-child(foo)", &list));
   // EdgeHTML 1809 does not recognize these pseudo-classes at all.
+  // AddPseudoFromPartMap (off_1812B1760, 63 entries) is the exact set of
+  // accepted ident pseudos, and "::" requires a pseudo-element entry.
+  CHECK(parse_selector_list(u"a:hover", &list));
+  CHECK(parse_selector_list(u"a:indeterminate", &list));
+  CHECK(parse_selector_list(u"a:in-range", &list));
+  CHECK(parse_selector_list(u"a:-ms-keyboard-active", &list));
+  CHECK(parse_selector_list(u"a:selection", &list));
+  CHECK_EQ_U16(list.selectors[0].parts[0].compound.pseudo_element, u"selection");
+  CHECK(parse_selector_list(u"a:-ms-input-placeholder", &list));
+  CHECK_EQ_U16(list.selectors[0].parts[0].compound.pseudo_element,
+               u"-ms-input-placeholder");
+  CHECK(parse_selector_list(u"a:-webkit-meter-bar", &list));
+  CHECK(parse_selector_list(u"a:first-child", &list));
+  CHECK(!parse_selector_list(u"a:foo", &list));
+  CHECK(!parse_selector_list(u"a::foo", &list));
+  CHECK(!parse_selector_list(u"a:foo(bar)", &list));
+  CHECK(!parse_selector_list(u"a::hover", &list));
+  CHECK(!parse_selector_list(u"a::nth-child(2n)", &list));
+  // Function-form pseudos: only lang/-ms-lang, not and the nth-* family.
+  CHECK(parse_selector_list(u"a:nth-child(2n)", &list));
+  CHECK(parse_selector_list(u"a:nth-last-of-type(2n)", &list));
+  CHECK(!parse_selector_list(u"a:nth-child", &list));
+  CHECK(!parse_selector_list(u"a:lang", &list));
+  CHECK(!parse_selector_list(u"a:target-within", &list));
   CHECK(!parse_selector_list(u":is(a)", &list));
   CHECK(!parse_selector_list(u":where(a)", &list));
   CHECK(!parse_selector_list(u":has(a)", &list));

@@ -221,9 +221,87 @@ PseudoClassKind pseudo_kind_from_name(const u16string& name) {
   return PseudoClassKind::Unknown;
 }
 
-bool is_legacy_pseudo_element(const u16string& name) {
-  return name == u"before" || name == u"after" || name == u"first-line" ||
-         name == u"first-letter";
+// AddPseudoFromPartMap reads off_1812B1760: 63 entries of
+// {name, handler}. Entries whose handler is SetPseudoElementPart create a
+// pseudo-element part; every other handler creates a pseudo-class part.
+enum class PseudoPartKind { Class, Element };
+
+struct PseudoPartEntry {
+  const char16_t* name;
+  PseudoPartKind kind;
+};
+
+constexpr PseudoPartEntry kPseudoPartMap[] = {
+    {u"link", PseudoPartKind::Class},
+    {u"visited", PseudoPartKind::Class},
+    {u"first-letter", PseudoPartKind::Element},
+    {u"first-line", PseudoPartKind::Element},
+    {u"first-child", PseudoPartKind::Class},
+    {u"focus", PseudoPartKind::Class},
+    {u"before", PseudoPartKind::Element},
+    {u"after", PseudoPartKind::Element},
+    {u"active", PseudoPartKind::Class},
+    {u"hover", PseudoPartKind::Class},
+    {u"empty", PseudoPartKind::Class},
+    {u"last-child", PseudoPartKind::Class},
+    {u"only-child", PseudoPartKind::Class},
+    {u"root", PseudoPartKind::Class},
+    {u"first-of-type", PseudoPartKind::Class},
+    {u"last-of-type", PseudoPartKind::Class},
+    {u"only-of-type", PseudoPartKind::Class},
+    {u"enabled", PseudoPartKind::Class},
+    {u"disabled", PseudoPartKind::Class},
+    {u"checked", PseudoPartKind::Class},
+    {u"indeterminate", PseudoPartKind::Class},
+    {u"target", PseudoPartKind::Class},
+    {u"selection", PseudoPartKind::Element},
+    {u"-ms-keyboard-active", PseudoPartKind::Class},
+    {u"-ms-input-placeholder", PseudoPartKind::Element},
+    {u"-webkit-input-placeholder", PseudoPartKind::Element},
+    {u"-ms-clear", PseudoPartKind::Element},
+    {u"-webkit-search-cancel-button", PseudoPartKind::Element},
+    {u"-webkit-search-decoration", PseudoPartKind::Element},
+    {u"-webkit-search-results-decoration", PseudoPartKind::Element},
+    {u"-webkit-search-results-button", PseudoPartKind::Element},
+    {u"-ms-reveal", PseudoPartKind::Element},
+    {u"-ms-expand", PseudoPartKind::Element},
+    {u"-ms-browse", PseudoPartKind::Element},
+    {u"-ms-check", PseudoPartKind::Element},
+    {u"-ms-value", PseudoPartKind::Element},
+    {u"-ms-fill", PseudoPartKind::Element},
+    {u"-ms-fill-lower", PseudoPartKind::Element},
+    {u"-ms-fill-upper", PseudoPartKind::Element},
+    {u"-ms-thumb", PseudoPartKind::Element},
+    {u"-webkit-slider-thumb", PseudoPartKind::Element},
+    {u"-ms-ticks-after", PseudoPartKind::Element},
+    {u"-ms-ticks-before", PseudoPartKind::Element},
+    {u"-ms-track", PseudoPartKind::Element},
+    {u"-ms-tooltip", PseudoPartKind::Element},
+    {u"-webkit-scrollbar", PseudoPartKind::Element},
+    {u"valid", PseudoPartKind::Class},
+    {u"invalid", PseudoPartKind::Class},
+    {u"required", PseudoPartKind::Class},
+    {u"optional", PseudoPartKind::Class},
+    {u"fullscreen", PseudoPartKind::Class},
+    {u"-webkit-full-screen", PseudoPartKind::Class},
+    {u"backdrop", PseudoPartKind::Element},
+    {u"-webkit-autofill", PseudoPartKind::Class},
+    {u"-webkit-meter-bar", PseudoPartKind::Element},
+    {u"-webkit-meter-inner-element", PseudoPartKind::Element},
+    {u"-webkit-meter-optimum-value", PseudoPartKind::Element},
+    {u"-webkit-meter-suboptimum-value", PseudoPartKind::Element},
+    {u"-webkit-meter-even-less-good-value", PseudoPartKind::Element},
+    {u"in-range", PseudoPartKind::Class},
+    {u"out-of-range", PseudoPartKind::Class},
+    {u"read-write", PseudoPartKind::Class},
+    {u"read-only", PseudoPartKind::Class},
+};
+
+const PseudoPartEntry* find_pseudo_part(const u16string& name) {
+  for (const auto& entry : kPseudoPartMap) {
+    if (name == entry.name) return &entry;
+  }
+  return nullptr;
 }
 
 bool parse_selector_list_cursor(TokenCursor& c, SelectorList* out,
@@ -346,13 +424,6 @@ bool edge_validate_email(const u16string& text) {
   return state == 3;
 }
 
-bool is_unrecognized_by_edgehtml(u16string_view name) {
-  return name == u"is" || name == u"where" || name == u"has" ||
-         name == u"matches" || name == u"any" || name == u"-webkit-any" ||
-         name == u"focus-within" || name == u"focus-visible" ||
-         name == u"any-link";
-}
-
 bool parse_compound_cursor(TokenCursor& c, CompoundSelector* out,
                            const NamespaceContext* namespaces);
 
@@ -366,15 +437,17 @@ bool parse_pseudo(TokenCursor& c, CompoundSelector* out,
     ++c.pos;
     if (c.at_end()) return false;
     const CssToken& t = c.peek();
+    // After "::" the part map must create a pseudo-element part; the
+    // selector's pseudo-element flag is checked at the end of
+    // HandlePseudoSelector. No function-form entry is a pseudo-element.
     if (t.type == CssTokenType::Ident) {
-      out->pseudo_element = ascii_lower(t.string);
+      const u16string name = ascii_lower(t.string);
+      const PseudoPartEntry* part = find_pseudo_part(name);
+      if (part == nullptr || part->kind != PseudoPartKind::Element)
+        return false;
+      out->pseudo_element = name;
       ++c.pos;
       return true;
-    }
-    if (t.type == CssTokenType::Function) {
-      out->pseudo_element = ascii_lower(t.string);
-      std::vector<CssToken> args;
-      return collect_function_args(c, &args);
     }
     return false;
   }
@@ -382,11 +455,13 @@ bool parse_pseudo(TokenCursor& c, CompoundSelector* out,
   if (t.type == CssTokenType::Ident) {
     u16string name = ascii_lower(t.string);
     ++c.pos;
-    if (is_legacy_pseudo_element(name)) {
+    const PseudoPartEntry* part = find_pseudo_part(name);
+    if (part == nullptr) return false;
+    // Legacy single-colon pseudo-elements (:before, :first-line, ...).
+    if (part->kind == PseudoPartKind::Element) {
       out->pseudo_element = name;
       return true;
     }
-    if (is_unrecognized_by_edgehtml(name)) return false;
     PseudoClass p;
     p.name = name;
     p.kind = pseudo_kind_from_name(name);
@@ -405,7 +480,13 @@ bool parse_pseudo(TokenCursor& c, CompoundSelector* out,
     // HandlePseudoSelector (0x18034E2F0) accepts -ms-lang as an alias of
     // :lang().
     if (name == u"-ms-lang") name = u"lang";
-    if (is_unrecognized_by_edgehtml(name)) return false;
+    // HandlePseudoSelector only builds parts for these function forms;
+    // every other function pseudo is an error (E_FAIL).
+    if (name != u"lang" && name != u"not" && name != u"nth-child" &&
+        name != u"nth-last-child" && name != u"nth-of-type" &&
+        name != u"nth-last-of-type") {
+      return false;
+    }
     std::vector<CssToken> args;
     if (!collect_function_args(c, &args)) return false;
     PseudoClass p;
