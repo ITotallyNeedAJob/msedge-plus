@@ -5539,6 +5539,18 @@ void test_property_descriptors() {
   CHECK(inputs.find(u"title")->dispid == static_cast<int>(0x80010045u));
   CHECK(inputs.find(u"disabled")->dispid == static_cast<int>(0x8001004Cu));
   CHECK(inputs.find(u"onclick")->dispid == static_cast<int>(0x80011778u));
+  // Internal DISPID group (GetInternalNextDispID 0x1807F685C) and the
+  // identifier-table split (AddElementToIdentifierTableByDispid 0x1805425B8).
+  CHECK(is_internal_dispid(kIdDispId));
+  CHECK(is_internal_dispid(kNameDispId));
+  CHECK(is_internal_dispid(static_cast<int>(0x80011778u)));
+  CHECK(!is_internal_dispid(2000));
+  CHECK(!is_internal_dispid(-1));
+  CHECK(identifier_kind_for_dispid(kIdDispId) == IdentifierKind::Id);
+  CHECK(identifier_kind_for_dispid(kNameDispId) == IdentifierKind::Name);
+  CHECK(identifier_kind_for_dispid(static_cast<int>(0x80011778u)) ==
+        IdentifierKind::Unique);
+  CHECK(is_internal_dispid(inputs.find(u"id")->dispid));
   int input_expando = 9000;
   DomPropertyLookup input_type = resolve_dom_property(
       u"type", false, false, false, inputs, &input_expando);

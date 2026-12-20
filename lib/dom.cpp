@@ -774,6 +774,16 @@ const PropertyDescriptor* PropertyDescriptorTable::find(
   return nullptr;
 }
 
+bool is_internal_dispid(int dispid) {
+  return (static_cast<unsigned int>(dispid) & 0xFFFF0000u) == 0x80010000u;
+}
+
+IdentifierKind identifier_kind_for_dispid(int dispid) {
+  if (dispid == kIdDispId) return IdentifierKind::Id;
+  if (dispid == kNameDispId) return IdentifierKind::Name;
+  return IdentifierKind::Unique;
+}
+
 const PropertyDescriptorTable& html_input_text_property_table() {
   static const PropertyDescriptorTable table = [] {
     PropertyDescriptorTable t;

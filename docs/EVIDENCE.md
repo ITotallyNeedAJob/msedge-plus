@@ -3779,9 +3779,8 @@ Tests: table size 246, the earlier plain DISPIDs, and `id` `0x800103EA`,
 `class` `0x800103E9`, `style` `0x800103EB`, `tabIndex` `0x8001000F`, `title`
 `0x80010045`, `disabled` `0x8001004C`, `onclick` `0x80011778`.
 
-Not resolved: the meaning of the `0x8001` group prefix itself (the low 16-bit
-interface index and the temporary-DISPID subset are documented, but the prefix
-flags are not).
+The meaning of the `0x8001` group prefix is resolved in §111 (the internal
+member DISPID range).
 
 ## 110. `CAnchorElement` interface descriptors
 
@@ -3821,3 +3820,37 @@ case-insensitive `methods` versus exact-case rejection, and integration with
 Limits are those of §106/§109: the other classes and the `0x8001` group prefix
 meaning remain open, and the names are property names rather than attribute
 names.
+
+## 111. Internal DISPID group (`0x80010000` prefix)
+
+Target: `edgehtml.dll` 11.00.17763.9623 (same SHA-256 as §9). Rebuilt database:
+`../source-material/ida/work/edgehtml.i64`. Dump:
+`edgehtml.dispid.pseudocode.txt`.
+
+| Function | Address | Reconstruction |
+|---|---|---|
+| `CBase::GetInternalNextDispID` | `0x1807F685C` | `is_internal_dispid` in `lib/dom.cpp` |
+| `CMarkup::AddElementToIdentifierTableByDispid` | `0x1805425B8` | `identifier_kind_for_dispid` |
+| `CMarkup::IsTemporaryDISPID` | `0x18033A0F8` | documented in §109 |
+
+Recovered:
+
+* `GetInternalNextDispID` treats a DISPID as internal when
+  `(dispid & 0xFFFF0000) == 0x80010000` or when it is `-1`, and enumerates it
+  through `NextMember` with an OM version of at least 2. Expando DISPIDs take a
+  separate path (`IsExpandoDISPID` / `GetNextDispIDExpando`).
+* `AddElementToIdentifierTableByDispid` switches on the DISPID:
+  `0x800103EA` registers the element in the id table, `0x80010000` in the name
+  table, and every other value in the unique-name table. It also registers the
+  corresponding case-insensitive atom.
+
+Ported: `kNameDispId`, `kIdDispId`, `is_internal_dispid` and
+`identifier_kind_for_dispid` in `include/edgehtml/dom.h` / `lib/dom.cpp`.
+
+Tests: prefix membership for `id`, `name` and an event DISPID, non-membership
+of `2000` and `-1`, the identifier-table split, and the shipped input table's
+`id` entry.
+
+This confirms that the `0x8001` prefix is the internal member DISPID base with
+a low 16-bit member index; §109's temporary-DISPID set is a narrower
+classification inside it.

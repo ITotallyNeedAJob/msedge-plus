@@ -49,6 +49,18 @@ std::uint32_t hash_string_ci(u16string_view text, std::uint32_t seed = 0);
 // qualified name at the first ':' and looks up the part after it.
 u16string property_lookup_name(u16string_view node_name);
 
+// Internal DISPIDs share the 0x80010000 prefix (CBase::GetInternalNextDispID
+// 0x1807F685C checks `(dispid & 0xFFFF0000) == 0x80010000`). The identifier
+// table (CMarkup::AddElementToIdentifierTableByDispid 0x1805425B8) maps
+// 0x80010000 to the element name and 0x800103EA to its id; every other
+// internal DISPID is a unique name.
+constexpr int kNameDispId = static_cast<int>(0x80010000u);
+constexpr int kIdDispId = static_cast<int>(0x800103EAu);
+bool is_internal_dispid(int dispid);
+
+enum class IdentifierKind { Id, Name, Unique };
+IdentifierKind identifier_kind_for_dispid(int dispid);
+
 // Result of GetPropDescAndDispIDFromNodeNameNS (0x1803DCEE0).
 struct DomPropertyLookup {
   const PropertyDescriptor* descriptor = nullptr;
