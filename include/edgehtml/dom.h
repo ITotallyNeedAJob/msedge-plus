@@ -106,6 +106,11 @@ const PropertyDescriptorTable& html_button_property_table();
 // `href` resolves to DISPID 0 in the table.
 const PropertyDescriptorTable& html_anchor_property_table();
 
+// The HTML-owned OMVersion-1 interface descriptors of the image class
+// (CImgElement::s_classdesc): the IHTMLImgElement block (1002..1013,
+// 1157..1162, 2002..2019).
+const PropertyDescriptorTable& html_image_property_table();
+
 // Models the visible rules of GetPropDescAndDispIDFromNodeNameNS: the name is
 // split at the first ':', a descriptor found for a case-sensitive XHTML element
 // is rejected when the original name contains an ASCII uppercase letter, and

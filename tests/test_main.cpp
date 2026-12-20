@@ -5609,6 +5609,21 @@ void test_property_descriptors() {
   // Property names keep their canonical case; lookup is case-insensitive.
   CHECK(anchor.find(u"methods") != nullptr);
   CHECK(anchor.find(u"methods", true) == nullptr);
+  // Real subset for CImgElement.
+  const PropertyDescriptorTable& image = html_image_property_table();
+  CHECK(image.size() == 19);
+  CHECK(image.find(u"alt")->dispid == 1002);
+  CHECK(image.find(u"src")->dispid == 1003);
+  CHECK(image.find(u"loop")->dispid == 1011);
+  CHECK(image.find(u"start")->dispid == 1013);
+  CHECK(image.find(u"crossorigin")->dispid == 1160);
+  CHECK(image.find(u"srcset")->dispid == 1161);
+  CHECK(image.find(u"sizes")->dispid == 1162);
+  CHECK(image.find(u"ismap")->dispid == 2002);
+  CHECK(image.find(u"usemap")->dispid == 2008);
+  CHECK(image.find(u"longdesc")->dispid == 2019);
+  CHECK(image.find(u"ismap", true) == nullptr);
+  CHECK(image.find(u"isMap", true) != nullptr);
   int anchor_expando = 9700;
   DomPropertyLookup anchor_target = resolve_dom_property(
       u"target", false, false, false, anchor, &anchor_expando);

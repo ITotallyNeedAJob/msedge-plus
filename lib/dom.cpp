@@ -1088,6 +1088,33 @@ const PropertyDescriptorTable& html_anchor_property_table() {
   return table;
 }
 
+const PropertyDescriptorTable& html_image_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"alt", 1002, true});
+    t.add(PropertyDescriptor{u"src", 1003, true});
+    t.add(PropertyDescriptor{u"border", 1004, true});
+    t.add(PropertyDescriptor{u"vspace", 1005, true});
+    t.add(PropertyDescriptor{u"hspace", 1006, true});
+    t.add(PropertyDescriptor{u"lowsrc", 1007, true});
+    t.add(PropertyDescriptor{u"vrml", 1008, true});
+    t.add(PropertyDescriptor{u"dynsrc", 1009, true});
+    t.add(PropertyDescriptor{u"loop", 1011, true});
+    t.add(PropertyDescriptor{u"start", 1013, true});
+    t.add(PropertyDescriptor{u"x-ms-playtodisabled", 1157, true});
+    t.add(PropertyDescriptor{u"x-ms-playtoprimary", 1158, true});
+    t.add(PropertyDescriptor{u"x-ms-playtopreferredsourceuri", 1159, true});
+    t.add(PropertyDescriptor{u"crossorigin", 1160, true});
+    t.add(PropertyDescriptor{u"srcset", 1161, true});
+    t.add(PropertyDescriptor{u"sizes", 1162, true});
+    t.add(PropertyDescriptor{u"isMap", 2002, true});
+    t.add(PropertyDescriptor{u"useMap", 2008, true});
+    t.add(PropertyDescriptor{u"longDesc", 2019, true});
+    return t;
+  }();
+  return table;
+}
+
 DomPropertyLookup resolve_dom_property(
     u16string_view node_name, bool case_sensitive_attributes,
     bool is_xhtml_element, bool has_namespace_argument,

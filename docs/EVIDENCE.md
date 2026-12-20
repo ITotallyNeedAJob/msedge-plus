@@ -3854,3 +3854,41 @@ of `2000` and `-1`, the identifier-table split, and the shipped input table's
 This confirms that the `0x8001` prefix is the internal member DISPID base with
 a low 16-bit member index; §109's temporary-DISPID set is a narrower
 classification inside it.
+
+## 112. `CImgElement` interface descriptors
+
+No new DLL claim or IDA session: this mines
+`edgehtml.class_property_table.txt` (OMVersion 1) for the same `edgehtml.dll`
+(11.00.17763.9623, same SHA-256 as §9).
+
+`CImgElement::s_classdesc` resolves 231 names; 19 carry plain interface
+DISPIDs:
+
+| DISPID | Name | DISPID | Name |
+|---|---|---|---|
+| 1002 | `alt` | 1159 | `x-ms-playtopreferredsourceuri` |
+| 1003 | `src` | 1160 | `crossorigin` |
+| 1004 | `border` | 1161 | `srcset` |
+| 1005 | `vspace` | 1162 | `sizes` |
+| 1006 | `hspace` | 2002 | `isMap` |
+| 1007 | `lowsrc` | 2008 | `useMap` |
+| 1008 | `vrml` | 2019 | `longDesc` |
+| 1009 | `dynsrc` | | |
+| 1011 | `loop` | | |
+| 1013 | `start` | | |
+| 1157 | `x-ms-playtodisabled` | | |
+| 1158 | `x-ms-playtoprimary` | | |
+
+Ported: `html_image_property_table()` in `lib/dom.cpp`.
+
+Tests: table size 19, a representative DISPID from each block, and
+case-insensitive `ismap` versus exact `isMap`.
+
+`CSelectElement` was examined first: its 212 resolved names do not include the
+`IHTMLSelectElement` members (`options`, `selectedIndex`, `value`, `length`,
+`form`, `type`), because those entries' `VTABLEDESC` name slots do not resolve
+through `VTableDescToString`. No select subset is shipped, since it would omit
+the class's core members.
+
+Limits are those of §106/§109: entries whose names don't resolve are absent,
+and the names are property names rather than attribute names.
