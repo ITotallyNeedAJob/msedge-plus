@@ -1918,6 +1918,211 @@ const PropertyDescriptorTable& media_video_property_table() {
   return table;
 }
 
+const PropertyDescriptorTable& dom_ms_manipulation_event_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"bubbles", 1001, true});
+    t.add(PropertyDescriptor{u"cancelable", 1002, true});
+    t.add(PropertyDescriptor{u"currentTarget", 1003, true});
+    t.add(PropertyDescriptor{u"defaultPrevented", 1004, true});
+    t.add(PropertyDescriptor{u"eventPhase", 1005, true});
+    t.add(PropertyDescriptor{u"target", 1006, true});
+    t.add(PropertyDescriptor{u"timeStamp", 1007, true});
+    t.add(PropertyDescriptor{u"type", 1008, true});
+    t.add(PropertyDescriptor{u"initEvent", 1009, true});
+    t.add(PropertyDescriptor{u"preventDefault", 1010, true});
+    t.add(PropertyDescriptor{u"stopPropagation", 1011, true});
+    t.add(PropertyDescriptor{u"stopImmediatePropagation", 1012, true});
+    t.add(PropertyDescriptor{u"isTrusted", 1013, true});
+    t.add(PropertyDescriptor{u"cancelBubble", 1014, true});
+    t.add(PropertyDescriptor{u"srcElement", 1015, true});
+    t.add(PropertyDescriptor{u"view", 1026, true});
+    t.add(PropertyDescriptor{u"detail", 1027, true});
+    t.add(PropertyDescriptor{u"initUIEvent", 1028, true});
+    t.add(PropertyDescriptor{u"lastState", 1526, true});
+    t.add(PropertyDescriptor{u"currentState", 1527, true});
+    t.add(PropertyDescriptor{u"initMSManipulationEvent", 1528, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& dom_focus_event_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"bubbles", 1001, true});
+    t.add(PropertyDescriptor{u"cancelable", 1002, true});
+    t.add(PropertyDescriptor{u"currentTarget", 1003, true});
+    t.add(PropertyDescriptor{u"defaultPrevented", 1004, true});
+    t.add(PropertyDescriptor{u"eventPhase", 1005, true});
+    t.add(PropertyDescriptor{u"target", 1006, true});
+    t.add(PropertyDescriptor{u"timeStamp", 1007, true});
+    t.add(PropertyDescriptor{u"type", 1008, true});
+    t.add(PropertyDescriptor{u"initEvent", 1009, true});
+    t.add(PropertyDescriptor{u"preventDefault", 1010, true});
+    t.add(PropertyDescriptor{u"stopPropagation", 1011, true});
+    t.add(PropertyDescriptor{u"stopImmediatePropagation", 1012, true});
+    t.add(PropertyDescriptor{u"isTrusted", 1013, true});
+    t.add(PropertyDescriptor{u"cancelBubble", 1014, true});
+    t.add(PropertyDescriptor{u"srcElement", 1015, true});
+    t.add(PropertyDescriptor{u"view", 1026, true});
+    t.add(PropertyDescriptor{u"detail", 1027, true});
+    t.add(PropertyDescriptor{u"initUIEvent", 1028, true});
+    t.add(PropertyDescriptor{u"relatedTarget", 1251, true});
+    t.add(PropertyDescriptor{u"initFocusEvent", 1252, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& dom_storage_event_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"bubbles", 1001, true});
+    t.add(PropertyDescriptor{u"cancelable", 1002, true});
+    t.add(PropertyDescriptor{u"currentTarget", 1003, true});
+    t.add(PropertyDescriptor{u"defaultPrevented", 1004, true});
+    t.add(PropertyDescriptor{u"eventPhase", 1005, true});
+    t.add(PropertyDescriptor{u"target", 1006, true});
+    t.add(PropertyDescriptor{u"timeStamp", 1007, true});
+    t.add(PropertyDescriptor{u"type", 1008, true});
+    t.add(PropertyDescriptor{u"initEvent", 1009, true});
+    t.add(PropertyDescriptor{u"preventDefault", 1010, true});
+    t.add(PropertyDescriptor{u"stopPropagation", 1011, true});
+    t.add(PropertyDescriptor{u"stopImmediatePropagation", 1012, true});
+    t.add(PropertyDescriptor{u"isTrusted", 1013, true});
+    t.add(PropertyDescriptor{u"cancelBubble", 1014, true});
+    t.add(PropertyDescriptor{u"srcElement", 1015, true});
+    t.add(PropertyDescriptor{u"key", 1351, true});
+    t.add(PropertyDescriptor{u"oldValue", 1352, true});
+    t.add(PropertyDescriptor{u"newValue", 1353, true});
+    t.add(PropertyDescriptor{u"url", 1354, true});
+    t.add(PropertyDescriptor{u"storageArea", 1355, true});
+    t.add(PropertyDescriptor{u"initStorageEvent", 1356, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& dom_mutation_event_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"bubbles", 1001, true});
+    t.add(PropertyDescriptor{u"cancelable", 1002, true});
+    t.add(PropertyDescriptor{u"currentTarget", 1003, true});
+    t.add(PropertyDescriptor{u"defaultPrevented", 1004, true});
+    t.add(PropertyDescriptor{u"eventPhase", 1005, true});
+    t.add(PropertyDescriptor{u"target", 1006, true});
+    t.add(PropertyDescriptor{u"timeStamp", 1007, true});
+    t.add(PropertyDescriptor{u"type", 1008, true});
+    t.add(PropertyDescriptor{u"initEvent", 1009, true});
+    t.add(PropertyDescriptor{u"preventDefault", 1010, true});
+    t.add(PropertyDescriptor{u"stopPropagation", 1011, true});
+    t.add(PropertyDescriptor{u"stopImmediatePropagation", 1012, true});
+    t.add(PropertyDescriptor{u"isTrusted", 1013, true});
+    t.add(PropertyDescriptor{u"cancelBubble", 1014, true});
+    t.add(PropertyDescriptor{u"srcElement", 1015, true});
+    t.add(PropertyDescriptor{u"relatedNode", 1226, true});
+    t.add(PropertyDescriptor{u"prevValue", 1227, true});
+    t.add(PropertyDescriptor{u"newValue", 1228, true});
+    t.add(PropertyDescriptor{u"attrName", 1229, true});
+    t.add(PropertyDescriptor{u"attrChange", 1230, true});
+    t.add(PropertyDescriptor{u"initMutationEvent", 1231, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& dom_composition_event_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"bubbles", 1001, true});
+    t.add(PropertyDescriptor{u"cancelable", 1002, true});
+    t.add(PropertyDescriptor{u"currentTarget", 1003, true});
+    t.add(PropertyDescriptor{u"defaultPrevented", 1004, true});
+    t.add(PropertyDescriptor{u"eventPhase", 1005, true});
+    t.add(PropertyDescriptor{u"target", 1006, true});
+    t.add(PropertyDescriptor{u"timeStamp", 1007, true});
+    t.add(PropertyDescriptor{u"type", 1008, true});
+    t.add(PropertyDescriptor{u"initEvent", 1009, true});
+    t.add(PropertyDescriptor{u"preventDefault", 1010, true});
+    t.add(PropertyDescriptor{u"stopPropagation", 1011, true});
+    t.add(PropertyDescriptor{u"stopImmediatePropagation", 1012, true});
+    t.add(PropertyDescriptor{u"isTrusted", 1013, true});
+    t.add(PropertyDescriptor{u"cancelBubble", 1014, true});
+    t.add(PropertyDescriptor{u"srcElement", 1015, true});
+    t.add(PropertyDescriptor{u"view", 1026, true});
+    t.add(PropertyDescriptor{u"detail", 1027, true});
+    t.add(PropertyDescriptor{u"initUIEvent", 1028, true});
+    t.add(PropertyDescriptor{u"data", 1176, true});
+    t.add(PropertyDescriptor{u"initCompositionEvent", 1177, true});
+    t.add(PropertyDescriptor{u"locale", 1178, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& dom_text_event_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"bubbles", 1001, true});
+    t.add(PropertyDescriptor{u"cancelable", 1002, true});
+    t.add(PropertyDescriptor{u"currentTarget", 1003, true});
+    t.add(PropertyDescriptor{u"defaultPrevented", 1004, true});
+    t.add(PropertyDescriptor{u"eventPhase", 1005, true});
+    t.add(PropertyDescriptor{u"target", 1006, true});
+    t.add(PropertyDescriptor{u"timeStamp", 1007, true});
+    t.add(PropertyDescriptor{u"type", 1008, true});
+    t.add(PropertyDescriptor{u"initEvent", 1009, true});
+    t.add(PropertyDescriptor{u"preventDefault", 1010, true});
+    t.add(PropertyDescriptor{u"stopPropagation", 1011, true});
+    t.add(PropertyDescriptor{u"stopImmediatePropagation", 1012, true});
+    t.add(PropertyDescriptor{u"isTrusted", 1013, true});
+    t.add(PropertyDescriptor{u"cancelBubble", 1014, true});
+    t.add(PropertyDescriptor{u"srcElement", 1015, true});
+    t.add(PropertyDescriptor{u"view", 1026, true});
+    t.add(PropertyDescriptor{u"detail", 1027, true});
+    t.add(PropertyDescriptor{u"initUIEvent", 1028, true});
+    t.add(PropertyDescriptor{u"data", 1126, true});
+    t.add(PropertyDescriptor{u"inputMethod", 1127, true});
+    t.add(PropertyDescriptor{u"initTextEvent", 1128, true});
+    t.add(PropertyDescriptor{u"locale", 1129, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& svg_zoom_event_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"bubbles", 1001, true});
+    t.add(PropertyDescriptor{u"cancelable", 1002, true});
+    t.add(PropertyDescriptor{u"currentTarget", 1003, true});
+    t.add(PropertyDescriptor{u"defaultPrevented", 1004, true});
+    t.add(PropertyDescriptor{u"eventPhase", 1005, true});
+    t.add(PropertyDescriptor{u"target", 1006, true});
+    t.add(PropertyDescriptor{u"timeStamp", 1007, true});
+    t.add(PropertyDescriptor{u"type", 1008, true});
+    t.add(PropertyDescriptor{u"initEvent", 1009, true});
+    t.add(PropertyDescriptor{u"preventDefault", 1010, true});
+    t.add(PropertyDescriptor{u"stopPropagation", 1011, true});
+    t.add(PropertyDescriptor{u"stopImmediatePropagation", 1012, true});
+    t.add(PropertyDescriptor{u"isTrusted", 1013, true});
+    t.add(PropertyDescriptor{u"cancelBubble", 1014, true});
+    t.add(PropertyDescriptor{u"srcElement", 1015, true});
+    t.add(PropertyDescriptor{u"view", 1026, true});
+    t.add(PropertyDescriptor{u"detail", 1027, true});
+    t.add(PropertyDescriptor{u"initUIEvent", 1028, true});
+    t.add(PropertyDescriptor{u"zoomRectScreen", 1276, true});
+    t.add(PropertyDescriptor{u"previousScale", 1277, true});
+    t.add(PropertyDescriptor{u"previousTranslate", 1278, true});
+    t.add(PropertyDescriptor{u"newScale", 1279, true});
+    t.add(PropertyDescriptor{u"newTranslate", 1280, true});
+    return t;
+  }();
+  return table;
+}
+
 const PropertyDescriptorTable& svg_pattern_property_table() {
   static const PropertyDescriptorTable table = [] {
     PropertyDescriptorTable t;

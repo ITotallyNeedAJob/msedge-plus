@@ -5982,6 +5982,50 @@ void test_property_descriptors() {
   CHECK(svg_pattern.find(u"HEIGHT") != nullptr);
   CHECK(svg_pattern.find(u"HEIGHT", true) == nullptr);
 
+  // Real subsets for seven DOM event classes.
+  {
+    const PropertyDescriptorTable& e = svg_zoom_event_property_table();
+    CHECK(e.size() == 23);
+    CHECK(e.find(u"newTranslate")->dispid == 1280);
+    CHECK(e.find(u"bubbles")->dispid == 1001);
+  }
+  {
+    const PropertyDescriptorTable& e = dom_text_event_property_table();
+    CHECK(e.size() == 22);
+    CHECK(e.find(u"locale")->dispid == 1129);
+    CHECK(e.find(u"bubbles")->dispid == 1001);
+  }
+  {
+    const PropertyDescriptorTable& e = dom_composition_event_property_table();
+    CHECK(e.size() == 21);
+    CHECK(e.find(u"locale")->dispid == 1178);
+    CHECK(e.find(u"bubbles")->dispid == 1001);
+  }
+  {
+    const PropertyDescriptorTable& e = dom_mutation_event_property_table();
+    CHECK(e.size() == 21);
+    CHECK(e.find(u"initMutationEvent")->dispid == 1231);
+    CHECK(e.find(u"bubbles")->dispid == 1001);
+  }
+  {
+    const PropertyDescriptorTable& e = dom_storage_event_property_table();
+    CHECK(e.size() == 21);
+    CHECK(e.find(u"initStorageEvent")->dispid == 1356);
+    CHECK(e.find(u"bubbles")->dispid == 1001);
+  }
+  {
+    const PropertyDescriptorTable& e = dom_focus_event_property_table();
+    CHECK(e.size() == 20);
+    CHECK(e.find(u"initFocusEvent")->dispid == 1252);
+    CHECK(e.find(u"bubbles")->dispid == 1001);
+  }
+  {
+    const PropertyDescriptorTable& e = dom_ms_manipulation_event_property_table();
+    CHECK(e.size() == 21);
+    CHECK(e.find(u"initMSManipulationEvent")->dispid == 1528);
+    CHECK(e.find(u"bubbles")->dispid == 1001);
+  }
+
   // Real subset for CWindow / COmWindowProxy (identical tables).
   const PropertyDescriptorTable& window = window_property_table();
   CHECK(window.size() == 58);

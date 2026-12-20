@@ -4518,3 +4518,31 @@ Ported: `svg_fe_convolve_matrix_property_table()`,
 Tests: each table size and the representative DISPIDs above (taken from the
 extracted data, not assumed), plus case-insensitive `HEIGHT` versus
 exact-case rejection on the pattern table.
+
+## 136. Seven DOM event class descriptor tables
+
+No new DLL claim or IDA session: this mines
+`edgehtml.class_property_table_owner0.txt` (§121, both VTABLEDESC owner
+paths) for the same `edgehtml.dll` (11.00.17763.9623, same SHA-256 as §9).
+
+| Class | Entries | Largest-DISPID member |
+|---|---|---|
+| `CSVGZoomEvent` | 23 | `newTranslate` 1280 |
+| `CDOMTextEvent` | 22 | `locale` 1129 |
+| `CDOMCompositionEvent` | 21 | `locale` 1178 |
+| `CDOMMutationEvent` | 21 | `initMutationEvent` 1231 |
+| `CDOMStorageEvent` | 21 | `initStorageEvent` 1356 |
+| `CDOMFocusEvent` | 20 | `initFocusEvent` 1252 |
+| `CDOMMSManipulationEvent` | 21 | `initMSManipulationEvent` 1528 |
+
+All seven contain the shared Event block (`bubbles` 1001, `target` 1006,
+`preventDefault` 1010, ...), which the tests assert.
+
+Ported: `svg_zoom_event_property_table()`,
+`dom_text_event_property_table()`, `dom_composition_event_property_table()`,
+`dom_mutation_event_property_table()`, `dom_storage_event_property_table()`,
+`dom_focus_event_property_table()` and
+`dom_ms_manipulation_event_property_table()` in `lib/dom.cpp`.
+
+Tests: per table, the size, the largest-DISPID member (values generated from
+the extracted data) and `bubbles` = 1001.

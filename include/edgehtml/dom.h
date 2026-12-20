@@ -209,6 +209,17 @@ const PropertyDescriptorTable& svg_text_content_property_table();
 const PropertyDescriptorTable& svg_image_property_table();
 const PropertyDescriptorTable& svg_pattern_property_table();
 
+// DOM event classes sharing the Event block: CSVGZoomEvent, CDOMTextEvent,
+// CDOMCompositionEvent, CDOMMutationEvent, CDOMStorageEvent, CDOMFocusEvent
+// and CDOMMSManipulationEvent.
+const PropertyDescriptorTable& svg_zoom_event_property_table();
+const PropertyDescriptorTable& dom_text_event_property_table();
+const PropertyDescriptorTable& dom_composition_event_property_table();
+const PropertyDescriptorTable& dom_mutation_event_property_table();
+const PropertyDescriptorTable& dom_storage_event_property_table();
+const PropertyDescriptorTable& dom_focus_event_property_table();
+const PropertyDescriptorTable& dom_ms_manipulation_event_property_table();
+
 // The interface descriptors of the window class. CWindow::s_classdesc and
 // COmWindowProxy::s_classdesc resolve the same 58 positive entries.
 const PropertyDescriptorTable& window_property_table();
