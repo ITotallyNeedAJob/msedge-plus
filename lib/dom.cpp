@@ -32,6 +32,26 @@ bool ieq(u16string_view a, u16string_view b) {
   return true;
 }
 
+// Live observers, in creation order (the DLL delivers records in that order).
+std::vector<MutationObserver*>& live_observers() {
+  static std::vector<MutationObserver*> observers;
+  return observers;
+}
+
+// Nodes removed by remove_all_children() while a childList record references
+// them. They are freed at the next delivery.
+std::vector<std::unique_ptr<Node>>& parked_removed_nodes() {
+  static std::vector<std::unique_ptr<Node>> parked;
+  return parked;
+}
+
+bool is_ancestor_of(const Node* ancestor, const Node* node) {
+  for (const Node* p = node->parent(); p != nullptr; p = p->parent()) {
+    if (p == ancestor) return true;
+  }
+  return false;
+}
+
 bool is_space_char(char16_t c) {
   return c == u' ' || c == u'\t' || c == u'\n' || c == u'\r' || c == u'\f';
 }
@@ -89,13 +109,20 @@ const char* node_type_name(NodeType type) {
 }
 
 Node::Node(NodeType type) : type_(type) {}
-Node::~Node() = default;
+Node::~Node() { forget_mutation_node(this); }
 
 Node* Node::append_child(std::unique_ptr<Node> child) {
   if (!child) return nullptr;
   Node* raw = child.get();
+  Node* previous = children_.empty() ? nullptr : children_.back().get();
   child->parent_ = this;
   children_.push_back(std::move(child));
+  MutationRecord record;
+  record.type = u"childList";
+  record.target = this;
+  record.added_nodes.push_back(raw);
+  record.previous_sibling = previous;
+  queue_mutation_record(this, std::move(record));
   return raw;
 }
 
@@ -105,9 +132,18 @@ Node* Node::insert_before(std::unique_ptr<Node> child, Node* reference) {
   for (std::size_t i = 0; i < children_.size(); ++i) {
     if (children_[i].get() == reference) {
       Node* raw = child.get();
+      Node* previous =
+          i == 0 ? nullptr : children_[i - 1].get();
       child->parent_ = this;
       children_.insert(children_.begin() + static_cast<std::ptrdiff_t>(i),
                        std::move(child));
+      MutationRecord record;
+      record.type = u"childList";
+      record.target = this;
+      record.added_nodes.push_back(raw);
+      record.previous_sibling = previous;
+      record.next_sibling = reference;
+      queue_mutation_record(this, std::move(record));
       return raw;
     }
   }
@@ -117,9 +153,19 @@ Node* Node::insert_before(std::unique_ptr<Node> child, Node* reference) {
 std::unique_ptr<Node> Node::remove_child(Node* child) {
   for (std::size_t i = 0; i < children_.size(); ++i) {
     if (children_[i].get() == child) {
+      Node* previous = i == 0 ? nullptr : children_[i - 1].get();
+      Node* next =
+          i + 1 < children_.size() ? children_[i + 1].get() : nullptr;
       std::unique_ptr<Node> out = std::move(children_[i]);
       children_.erase(children_.begin() + static_cast<std::ptrdiff_t>(i));
       out->parent_ = nullptr;
+      MutationRecord record;
+      record.type = u"childList";
+      record.target = this;
+      record.removed_nodes.push_back(out.get());
+      record.previous_sibling = previous;
+      record.next_sibling = next;
+      queue_mutation_record(this, std::move(record));
       return out;
     }
   }
@@ -127,8 +173,22 @@ std::unique_ptr<Node> Node::remove_child(Node* child) {
 }
 
 void Node::remove_all_children() {
-  for (auto& child : children_) child->parent_ = nullptr;
+  if (children_.empty()) return;
+  std::vector<std::unique_ptr<Node>> removed = std::move(children_);
   children_.clear();
+  MutationRecord record;
+  record.type = u"childList";
+  record.target = this;
+  for (auto& child : removed) {
+    child->parent_ = nullptr;
+    record.removed_nodes.push_back(child.get());
+  }
+  if (queue_mutation_record(this, std::move(record))) {
+    // A queued record still points at these nodes; keep them alive until
+    // deliver_mutation_records() runs.
+    for (auto& child : removed) parked_removed_nodes().push_back(std::move(child));
+  }
+  // Otherwise the records were dropped and the nodes can be freed now.
 }
 
 Node* Node::document_element() const {
@@ -198,6 +258,13 @@ bool Node::has_attribute_ns(u16string_view namespace_uri,
   return get_attribute_ns(namespace_uri, local_name) != nullptr;
 }
 
+namespace {
+u16string attribute_local_name(const u16string& name) {
+  const std::size_t colon = name.find(u':');
+  return colon == u16string::npos ? name : name.substr(colon + 1);
+}
+}  // namespace
+
 bool Node::set_attribute_ns(u16string_view namespace_uri,
                             const u16string& qualified_name,
                             const u16string& value) {
@@ -227,9 +294,17 @@ bool Node::set_attribute_ns(u16string_view namespace_uri,
     if (c != u16string::npos) attr_local = attr_local.substr(c + 1);
     if (attr_local != local) continue;
     if (attr.namespace_uri != namespace_uri) continue;
+    MutationRecord record;
+    record.type = u"attributes";
+    record.target = this;
+    record.attribute_name = attribute_local_name(attr.name);
+    record.attribute_namespace = attr.namespace_uri;
+    record.has_old_value = true;
+    record.old_value = attr.value;
     attr.name = name;
     attr.has_prefix = !prefix.empty();
     attr.value = value;
+    queue_mutation_record(this, std::move(record));
     return true;
   }
   DomAttribute attr;
@@ -237,7 +312,13 @@ bool Node::set_attribute_ns(u16string_view namespace_uri,
   attr.value = value;
   attr.has_prefix = !prefix.empty();
   attr.namespace_uri = u16string(namespace_uri);
+  MutationRecord record;
+  record.type = u"attributes";
+  record.target = this;
+  record.attribute_name = local;
+  record.attribute_namespace = attr.namespace_uri;
   attributes.push_back(std::move(attr));
+  queue_mutation_record(this, std::move(record));
   return true;
 }
 
@@ -255,7 +336,15 @@ bool Node::remove_attribute_ns(u16string_view namespace_uri,
     if (colon != u16string::npos) local = local.substr(colon + 1);
     if (local != wanted) continue;
     if (it->namespace_uri != namespace_uri) continue;
+    MutationRecord record;
+    record.type = u"attributes";
+    record.target = this;
+    record.attribute_name = local;
+    record.attribute_namespace = it->namespace_uri;
+    record.has_old_value = true;
+    record.old_value = it->value;
     attributes.erase(it);
+    queue_mutation_record(this, std::move(record));
     return true;
   }
   return false;
@@ -265,7 +354,15 @@ void Node::set_attribute(const u16string& name, const u16string& value) {
   u16string key = (ns == Namespace::HTML) ? lower_str(name) : name;
   for (DomAttribute& attr : attributes) {
     if (ns == Namespace::HTML ? ieq(attr.name, key) : attr.name == key) {
+      MutationRecord record;
+      record.type = u"attributes";
+      record.target = this;
+      record.attribute_name = attribute_local_name(attr.name);
+      record.attribute_namespace = attr.namespace_uri;
+      record.has_old_value = true;
+      record.old_value = attr.value;
       attr.value = value;
+      queue_mutation_record(this, std::move(record));
       return;
     }
   }
@@ -273,14 +370,27 @@ void Node::set_attribute(const u16string& name, const u16string& value) {
   attr.name = key;
   attr.value = value;
   attr.has_prefix = key.find(u':') != u16string::npos;
+  MutationRecord record;
+  record.type = u"attributes";
+  record.target = this;
+  record.attribute_name = attribute_local_name(attr.name);
   attributes.push_back(std::move(attr));
+  queue_mutation_record(this, std::move(record));
 }
 
 bool Node::remove_attribute(u16string_view name) {
   for (std::size_t i = 0; i < attributes.size(); ++i) {
     if (ns == Namespace::HTML ? ieq(attributes[i].name, name)
                               : attributes[i].name == name) {
+      MutationRecord record;
+      record.type = u"attributes";
+      record.target = this;
+      record.attribute_name = attribute_local_name(attributes[i].name);
+      record.attribute_namespace = attributes[i].namespace_uri;
+      record.has_old_value = true;
+      record.old_value = attributes[i].value;
       attributes.erase(attributes.begin() + static_cast<std::ptrdiff_t>(i));
+      queue_mutation_record(this, std::move(record));
       return true;
     }
   }
@@ -404,15 +514,30 @@ void Node::set_text_content(u16string_view text) {
   // Tree::ElementNode::SetTextContent (0x180115CB0): remove the children, then
   // create a text node only when the new text is non-empty. The specification
   // always creates one, even for "".
-  children_.clear();
+  if (is_text() || is_comment()) {
+    set_data(text);
+    return;
+  }
+  remove_all_children();
   if (!text.empty()) append_child(make_text(text));
+}
+
+void Node::set_data(u16string_view text) {
+  MutationRecord record;
+  record.type = u"characterData";
+  record.target = this;
+  record.has_old_value = true;
+  record.old_value = data;
+  data = u16string(text);
+  queue_mutation_record(this, std::move(record));
 }
 
 Node* Node::append_text(u16string_view text) {
   if (text.empty()) return nullptr;
   if (!children_.empty() && children_.back()->is_text()) {
-    children_.back()->data.append(text);
-    return children_.back().get();
+    Node* last = children_.back().get();
+    last->set_data(last->data + u16string(text));
+    return last;
   }
   return append_child(make_text(text));
 }
@@ -568,6 +693,141 @@ std::unique_ptr<Node> Node::make_doctype(const u16string& name,
   node->public_id = pub;
   node->system_id = sys;
   return node;
+}
+
+// ---- Mutation observers ----------------------------------------------------
+
+MutationObserver::MutationObserver(Callback callback)
+    : callback_(std::move(callback)) {
+  live_observers().push_back(this);
+}
+
+MutationObserver::~MutationObserver() {
+  auto& observers = live_observers();
+  observers.erase(std::remove(observers.begin(), observers.end(), this),
+                  observers.end());
+}
+
+void MutationObserver::observe(Node* target, const MutationObserverInit& init) {
+  if (target == nullptr) return;
+  for (Registration& reg : registrations_) {
+    if (reg.target == target) {
+      reg.init = init;
+      return;
+    }
+  }
+  Registration reg;
+  reg.target = target;
+  reg.init = init;
+  registrations_.push_back(std::move(reg));
+}
+
+void MutationObserver::disconnect() {
+  registrations_.clear();
+  records_.clear();
+}
+
+std::vector<MutationRecord> MutationObserver::take_records() {
+  std::vector<MutationRecord> out = std::move(records_);
+  records_.clear();
+  registrations_.erase(
+      std::remove_if(registrations_.begin(), registrations_.end(),
+                     [](const Registration& reg) { return reg.transient; }),
+      registrations_.end());
+  return out;
+}
+
+void MutationObserver::deliver() {
+  if (records_.empty()) return;
+  std::vector<MutationRecord> records = take_records();
+  if (callback_) callback_(*this, records);
+}
+
+void MutationObserver::add_transient_registration(
+    Node* node, const MutationObserverInit& init) {
+  if (node == nullptr) return;
+  for (const Registration& reg : registrations_) {
+    if (reg.target == node) return;
+  }
+  // A removed subtree keeps notifying attributes/characterData changes until
+  // the records are delivered.
+  Registration reg;
+  reg.target = node;
+  reg.transient = true;
+  reg.init.subtree = true;
+  reg.init.attributes = true;
+  reg.init.character_data = true;
+  reg.init.attribute_old_value = init.attribute_old_value;
+  reg.init.character_data_old_value = init.character_data_old_value;
+  registrations_.push_back(std::move(reg));
+}
+
+bool queue_mutation_record(Node* target, MutationRecord record) {
+  bool queued = false;
+  for (MutationObserver* observer : live_observers()) {
+    const MutationObserverInit* init = nullptr;
+    for (const MutationObserver::Registration& reg :
+         observer->registrations_) {
+      if (reg.target == target ||
+          (reg.init.subtree && is_ancestor_of(reg.target, target))) {
+        init = &reg.init;
+        break;
+      }
+    }
+    if (init == nullptr) continue;
+    bool matches = false;
+    if (record.type == u"attributes") {
+      matches = init->attributes;
+      if (matches && !init->attribute_filter.empty()) {
+        matches = std::find(init->attribute_filter.begin(),
+                            init->attribute_filter.end(),
+                            record.attribute_name) !=
+                  init->attribute_filter.end();
+      }
+    } else if (record.type == u"childList") {
+      matches = init->child_list;
+    } else if (record.type == u"characterData") {
+      matches = init->character_data;
+    }
+    if (!matches) continue;
+
+    MutationRecord copy = record;
+    const bool want_old_value =
+        (record.type == u"attributes" && init->attribute_old_value) ||
+        (record.type == u"characterData" && init->character_data_old_value);
+    if (!want_old_value) {
+      copy.has_old_value = false;
+      copy.old_value.clear();
+    }
+    if (record.type == u"childList") {
+      for (Node* removed : record.removed_nodes) {
+        observer->add_transient_registration(removed, *init);
+      }
+    }
+    observer->records_.push_back(std::move(copy));
+    queued = true;
+  }
+  return queued;
+}
+
+void deliver_mutation_records() {
+  // Copy: a callback may create or destroy observers.
+  std::vector<MutationObserver*> observers = live_observers();
+  for (MutationObserver* observer : observers) {
+    observer->deliver();
+  }
+  parked_removed_nodes().clear();
+}
+
+void forget_mutation_node(Node* node) {
+  for (MutationObserver* observer : live_observers()) {
+    auto& regs = observer->registrations_;
+    regs.erase(std::remove_if(regs.begin(), regs.end(),
+                              [node](const MutationObserver::Registration& reg) {
+                                return reg.target == node;
+                              }),
+               regs.end());
+  }
 }
 
 }  // namespace edgehtml

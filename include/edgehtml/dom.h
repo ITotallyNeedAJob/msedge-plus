@@ -8,6 +8,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
@@ -115,6 +116,9 @@ class Node {
 
   u16string text_content() const;
   void set_text_content(u16string_view text);
+  // Character-data mutation (Text/Comment). Direct writes to `data` bypass
+  // mutation observers; the DOM and the tree constructor use this method.
+  void set_data(u16string_view text);
   // Appends text to the last child when it is a text node, otherwise creates
   // a new text child (used by the tree constructor's insert-a-character path).
   Node* append_text(u16string_view text);
@@ -144,5 +148,82 @@ class Node {
   Node* parent_ = nullptr;
   std::vector<std::unique_ptr<Node>> children_;
 };
+
+// ---- Mutation observers ----
+// CDOMNode::IsObservingMutations / CDOMNode::QueueMutationRecord are called
+// from the attribute-removal path before the attribute is removed, with the
+// old value captured beforehand (edgehtml.attrns.pseudocode.txt). The
+// EObserverFlags bitmask is used for the mutation type; the dump shows 2 for
+// attributes.
+enum EObserverFlags : unsigned {
+  ObserverChildList = 1,
+  ObserverAttributes = 2,
+  ObserverCharacterData = 4,
+};
+
+struct MutationObserverInit {
+  bool child_list = false;
+  bool attributes = false;
+  bool character_data = false;
+  bool subtree = false;
+  bool attribute_old_value = false;
+  bool character_data_old_value = false;
+  std::vector<u16string> attribute_filter;
+};
+
+struct MutationRecord {
+  u16string type;  // "attributes", "childList" or "characterData"
+  Node* target = nullptr;
+  std::vector<Node*> added_nodes;
+  std::vector<Node*> removed_nodes;
+  Node* previous_sibling = nullptr;
+  Node* next_sibling = nullptr;
+  u16string attribute_name;       // local name
+  u16string attribute_namespace;
+  bool has_old_value = false;
+  u16string old_value;
+};
+
+// Records are queued per observer and delivered by deliver_mutation_records()
+// (the microtask checkpoint). Removed nodes referenced by pending records stay
+// alive until delivery.
+class MutationObserver {
+ public:
+  using Callback = std::function<void(MutationObserver&,
+                                      const std::vector<MutationRecord>&)>;
+  explicit MutationObserver(Callback callback = nullptr);
+  ~MutationObserver();
+  MutationObserver(const MutationObserver&) = delete;
+  MutationObserver& operator=(const MutationObserver&) = delete;
+
+  void observe(Node* target, const MutationObserverInit& init);
+  void disconnect();
+  std::vector<MutationRecord> take_records();
+  // Delivers this observer's pending records to its callback.
+  void deliver();
+
+ private:
+  friend bool queue_mutation_record(Node* target, MutationRecord record);
+  friend void deliver_mutation_records();
+  friend void forget_mutation_node(Node* node);
+
+  struct Registration {
+    Node* target = nullptr;
+    MutationObserverInit init;
+    bool transient = false;
+  };
+  void add_transient_registration(Node* node,
+                                  const MutationObserverInit& init);
+
+  std::vector<Registration> registrations_;
+  std::vector<MutationRecord> records_;
+  Callback callback_;
+};
+
+// DOM-internal helpers. queue_mutation_record returns true when at least one
+// observer queued the record (the removed nodes must then stay alive).
+bool queue_mutation_record(Node* target, MutationRecord record);
+void deliver_mutation_records();
+void forget_mutation_node(Node* node);
 
 }  // namespace edgehtml

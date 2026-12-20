@@ -4990,6 +4990,178 @@ void test_csp() {
   CHECK(!cors_origin_allowed("", "https://example.test"));
 }
 
+void test_mutation_observers() {
+  auto doc = parse_html(u"<div id=host><p id=a class=old>x</p></div>");
+  Node* host = doc->query_selector(u"#host");
+  Node* para = doc->query_selector(u"#a");
+  CHECK(host != nullptr && para != nullptr);
+
+  {
+    // Direct attribute record with the old value captured before the write
+    // (CDOMNode::QueueMutationRecord in ie9_removeAttributeNSInternal).
+    MutationObserver observer;
+    MutationObserverInit init;
+    init.attributes = true;
+    init.attribute_old_value = true;
+    observer.observe(para, init);
+    para->set_attribute(u"class", u"new");
+    auto records = observer.take_records();
+    CHECK(records.size() == 1);
+    CHECK(records[0].type == u"attributes");
+    CHECK(records[0].target == para);
+    CHECK_EQ_U16(records[0].attribute_name, u"class");
+    CHECK(records[0].has_old_value && records[0].old_value == u"old");
+    // Old values are only attached when requested.
+    MutationObserver no_old;
+    MutationObserverInit init2;
+    init2.attributes = true;
+    no_old.observe(para, init2);
+    para->set_attribute(u"class", u"third");
+    auto records2 = no_old.take_records();
+    CHECK(records2.size() == 1 && !records2[0].has_old_value);
+  }
+
+  {
+    // attributeFilter limits which attributes are reported.
+    MutationObserver observer;
+    MutationObserverInit init;
+    init.attributes = true;
+    init.attribute_filter.push_back(u"id");
+    observer.observe(para, init);
+    para->set_attribute(u"class", u"x");
+    CHECK(observer.take_records().empty());
+    para->set_attribute(u"id", u"b");
+    auto records = observer.take_records();
+    CHECK(records.size() == 1);
+    CHECK_EQ_U16(records[0].attribute_name, u"id");
+  }
+
+  {
+    // subtree observes descendants of the registered node.
+    MutationObserver observer;
+    MutationObserverInit init;
+    init.attributes = true;
+    init.subtree = true;
+    observer.observe(host, init);
+    para->set_attribute(u"title", u"t");
+    auto records = observer.take_records();
+    CHECK(records.size() == 1 && records[0].target == para);
+    CHECK_EQ_U16(records[0].attribute_name, u"title");
+  }
+
+  {
+    // childList records carry added/removed nodes and sibling positions.
+    MutationObserver observer;
+    MutationObserverInit init;
+    init.child_list = true;
+    observer.observe(host, init);
+    auto extra = Node::make_element(u"span");
+    Node* extra_raw = host->append_child(std::move(extra));
+    auto records = observer.take_records();
+    CHECK(records.size() == 1);
+    CHECK(records[0].type == u"childList");
+    CHECK(records[0].added_nodes.size() == 1 &&
+          records[0].added_nodes[0] == extra_raw);
+    CHECK(records[0].previous_sibling == para);
+    CHECK(records[0].next_sibling == nullptr);
+    std::unique_ptr<Node> removed = host->remove_child(extra_raw);
+    CHECK(removed != nullptr);
+    records = observer.take_records();
+    CHECK(records.size() == 1);
+    CHECK(records[0].removed_nodes.size() == 1 &&
+          records[0].removed_nodes[0] == removed.get());
+    CHECK(records[0].previous_sibling == para);
+    CHECK(records[0].next_sibling == nullptr);
+  }
+
+  {
+    // characterData with its old value.
+    Node* text = para->children()[0].get();
+    CHECK(text->is_text());
+    MutationObserver observer;
+    MutationObserverInit init;
+    init.character_data = true;
+    init.character_data_old_value = true;
+    observer.observe(text, init);
+    text->set_data(u"changed");
+    auto records = observer.take_records();
+    CHECK(records.size() == 1 && records[0].type == u"characterData");
+    CHECK(records[0].has_old_value && records[0].old_value == u"x");
+    CHECK_EQ_U16(text->data, u"changed");
+  }
+
+  {
+    // Namespaced attributes report the local name and the namespace URI.
+    MutationObserver observer;
+    MutationObserverInit init;
+    init.attributes = true;
+    observer.observe(para, init);
+    CHECK(para->set_attribute_ns(u"http://www.w3.org/1999/xlink",
+                                 u"xlink:href", u"/y"));
+    auto records = observer.take_records();
+    CHECK(records.size() == 1);
+    CHECK_EQ_U16(records[0].attribute_name, u"href");
+    CHECK_EQ_U16(records[0].attribute_namespace,
+                 u"http://www.w3.org/1999/xlink");
+    para->remove_attribute_ns(u"http://www.w3.org/1999/xlink", u"href");
+    CHECK(observer.take_records().size() == 1);
+  }
+
+  {
+    // disconnect drops registrations and pending records.
+    MutationObserver observer;
+    MutationObserverInit init;
+    init.attributes = true;
+    observer.observe(para, init);
+    para->set_attribute(u"data-x", u"1");
+    observer.disconnect();
+    CHECK(observer.take_records().empty());
+    para->set_attribute(u"data-x", u"2");
+    CHECK(observer.take_records().empty());
+  }
+
+  {
+    // Removed subtrees keep reporting until delivery (transient observers).
+    MutationObserver observer;
+    MutationObserverInit init;
+    init.child_list = true;
+    init.subtree = true;
+    init.attributes = true;
+    init.attribute_old_value = true;
+    observer.observe(host, init);
+    std::unique_ptr<Node> detached = host->remove_child(para);
+    CHECK(detached != nullptr);
+    para->set_attribute(u"class", u"after-removal");
+    auto records = observer.take_records();
+    CHECK(records.size() == 2);
+    CHECK(records[0].type == u"childList");
+    CHECK(records[1].type == u"attributes");
+    CHECK(records[1].has_old_value && records[1].old_value == u"x");
+    para->set_attribute(u"class", u"after-take");
+    CHECK(observer.take_records().empty());
+    host->append_child(std::move(detached));
+  }
+
+  {
+    // Delivery invokes the callback once with all pending records.
+    int calls = 0;
+    std::size_t delivered = 0;
+    MutationObserver observer([&](MutationObserver&, const std::vector<MutationRecord>& records) {
+      ++calls;
+      delivered += records.size();
+    });
+    MutationObserverInit init;
+    init.attributes = true;
+    observer.observe(para, init);
+    para->set_attribute(u"a", u"1");
+    para->set_attribute(u"b", u"2");
+    deliver_mutation_records();
+    CHECK(calls == 1 && delivered == 2);
+    deliver_mutation_records();
+    CHECK(calls == 1);
+  }
+}
+
 int main() {
   test_guid_and_strings();
   test_command_line_tokenizer();
@@ -5006,6 +5178,7 @@ int main() {
   test_css_tokenizer();
   test_css_parser();
   test_html_parser();
+  test_mutation_observers();
   test_style_cascade();
   test_system_font_rendering();
   test_layout_engine();
