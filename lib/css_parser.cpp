@@ -1600,10 +1600,19 @@ ValidityState compute_validity_state(const Node& el) {
     const u16string* type = el.get_attribute(u"type");
     const int type_id =
         type ? input_type_id(*type) : kInputTypeText;
+    // CInput::IsReadOnlyEligible (0x180087554): text-like types
+    // (IsTextAndNotHiddenInternal, mask 0x1F1040) and the date/time controls
+    // (IsDateTimeControl 0x180089410, ids 21..25).
+    const bool readonly_eligible =
+        type_id == kInputTypePassword || type_id == kInputTypeText ||
+        type_id == kInputTypeUrl || type_id == kInputTypeEmail ||
+        type_id == kInputTypeNumber || type_id == kInputTypeTel ||
+        type_id == kInputTypeSearch ||
+        (type_id >= kInputTypeDate && type_id <= kInputTypeDatetimeLocal);
     candidate = type_id != kInputTypeButton && type_id != kInputTypeReset &&
                 type_id != kInputTypeHidden &&
                 !el.has_attribute(u"disabled") &&
-                !el.has_attribute(u"readonly");
+                !(readonly_eligible && el.has_attribute(u"readonly"));
   } else if (el.ns == Namespace::HTML && equals_ci(el.tag_name, u"button")) {
     const u16string* type = el.get_attribute(u"type");
     const u16string t = type ? ascii_lower(*type) : u"submit";

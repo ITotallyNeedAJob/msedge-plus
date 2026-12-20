@@ -5759,3 +5759,23 @@ since their DLL overrides do not test the flag.
 
 Tests: `<input readonly required>` matches neither `:valid` nor `:invalid`
 and reports `barred`.
+
+## 184. Read-only eligibility
+
+No new IDA session: `work/edgehtml.readonlyeligible.pseudocode.txt` (§183's
+session) shows `IsReadOnlyEligible = IsTextAndNotHiddenInternal(type) ||
+IsDateTimeControl(this)`, and two objdump windows of `edgehtml.dll` resolve
+both:
+
+* `IsTextAndNotHiddenInternal` (`0x1800897D0`): `type <= 20 && ((0x1F1040 >>
+  type) & 1)` - types 6, 12, 16, 17, 18, 19, 20 (`password`, `text`, `url`,
+  `email`, `number`, `tel`, `search`);
+* `IsDateTimeControl` (`0x180089410`): type bits in `0x150..0x190` - ids
+  21..25 (`date`, `month`, `week`, `time`, `datetime-local`).
+
+Ported: the candidate test applies the read-only exclusion only to those
+types. A `<input type=checkbox readonly required>` therefore stays a
+candidate and is invalid when empty.
+
+Tests: as above, `v15` (text) is barred while `v16` (checkbox) matches
+`:invalid`.
