@@ -1662,10 +1662,13 @@ ValidityState compute_validity_state(const Node& el) {
     const u16string* value_attr = el.get_attribute(u"value");
     if (value_attr != nullptr) value = *value_attr;
   }
-  // CSite::DoValidation (0x180086D18): value-missing.
-  if (el.has_attribute(u"required") && value.empty()) state.value_missing = true;
   // The htmlInput enum (12 = text) gates the type-specific constraints.
   const int type_id = type.empty() ? kInputTypeText : input_type_id(type);
+  // CSite::DoValidation (0x180086D18): value-missing, gated by mask bit 0x1
+  // (GetSupportedValidationContraints 0x18026FB20).
+  if (el.has_attribute(u"required") && value.empty() &&
+      (!is_input || (supported_validation_constraints(type_id) & 0x1) != 0))
+    state.value_missing = true;
   // too-short, from CInput::GetMinLength (0x180BC1D80); DoValidation applies
   // it only when the control's capability mask has bit 0x200
   // (GetSupportedValidationContraints 0x18026FB20).

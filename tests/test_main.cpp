@@ -2135,10 +2135,14 @@ void test_css_parser() {
   Node* v8 = val_doc->query_selector(u"input[type=submit]");
   Node* v9 = val_doc->query_selector(u"input[type=reset]");
   Node* v10 = val_doc->query_selector(u"input[type=image]");
-  CHECK(matches(u":invalid", v8));
+  // submit and image are candidates but their capability mask is 0, so no
+  // value-missing bit is set and they are valid (§177).
+  CHECK(matches(u":valid", v8));
+  CHECK(!matches(u":invalid", v8));
   CHECK(!matches(u":valid", v9));
   CHECK(!matches(u":invalid", v9));
-  CHECK(matches(u":invalid", v10));
+  CHECK(matches(u":valid", v10));
+  CHECK(!matches(u":invalid", v10));
   CHECK(!matches(u":valid", v5));
   CHECK(!matches(u":invalid", v5));
   CHECK(!matches(u":valid", v6));
@@ -2366,6 +2370,9 @@ void test_css_parser() {
   CHECK(reason(u"z9").error_bits() == kValidityTypeMismatch);
   CHECK(reason(u"z10").error_bits() == 0);
   CHECK(reason(u"z11").error_bits() == 0);
+  // Required is gated by mask bit 0x1: text has it, image does not.
+  CHECK(reason(u"z1").value_missing);
+  CHECK(!validity_state(*reasons_doc->get_element_by_id(u"z11")).value_missing);
   // The 0x200 gate follows the capability mask: date inputs support it,
   // checkbox does not.
   CHECK(reason(u"z12").too_short);

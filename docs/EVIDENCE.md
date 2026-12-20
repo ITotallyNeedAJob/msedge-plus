@@ -5593,3 +5593,23 @@ a `text` input with a URL-looking value is not type-checked.
 
 Tests: a `type=text` input with `value='abc'` stays valid with no
 `type_mismatch`, alongside the existing url/email cases.
+
+## 177. The required (value-missing) gate
+
+No new IDA session: uses §168's capability mask and §162's `DoValidation`
+dump. `DoValidation` sets bit `0x1` only when `(v5 & 1) != 0`, the
+`required` attribute is VARIANT_TRUE and the value is empty.
+
+The input value-missing check in `css_parser.cpp` is now gated by
+`supported_validation_constraints(type_id) & 0x1` (select/textarea keep the
+unconditional check, since the mask is `CInput`'s). Text-like, checkbox,
+file, radio, number, range and url/email types have the bit; `hidden`,
+`button`, `reset`, `submit` and `image` do not.
+
+That corrects two earlier expectations: `<input type=submit required>` and
+`<input type=image required>` are candidates with a zero mask, so they are
+valid and `:invalid` does not match them (the tests now assert `:valid`).
+`<input type=button|hidden|reset required>` stay barred (neither matches).
+
+Tests: the text required control still reports `value_missing`, a barred
+disabled control does not, and the submit/image expectations are updated.
