@@ -3892,3 +3892,44 @@ the class's core members.
 
 Limits are those of §106/§109: entries whose names don't resolve are absent,
 and the names are property names rather than attribute names.
+
+## 113. Native-originated `DOMAttrModified` delivery to page scripts
+
+No new DLL claim or IDA session: this extends the ported event manager
+(`dispatch_attr_modified`, documented in §98) so that mutations made by C++
+code reach JavaScript listeners, not only the ones the JS binding made itself.
+
+Design:
+
+* `Node::set_attr_mutation_collection` / `record_attr_mutation` /
+  `take_attr_mutations` in `lib/dom.cpp`. The queue lives on the root document
+  node, is enabled while at least one `DOMAttrModified` listener exists, is
+  bounded at 1024 entries, and is dropped when collection is disabled.
+* Every attribute mutation that the DOM dispatches (addition, modification,
+  removal, named or namespaced) is recorded with its target, local name,
+  namespace, change code, previous and new value - the same fields the native
+  `Event` carries.
+* `PageScript` exposes two host operations in `lib/page_script.cpp`:
+  `attrEvents 1|0` toggles collection and `takeAttrEvent` returns the queued
+  mutations as a JSON array. `lib/page_bindings.inc` enables collection when the
+  first listener is added, disables it when the last one is removed, drains the
+  queue after every mutating binding operation (`setAttribute`,
+  `removeAttribute`, `setAttributeNS`, `removeAttributeNS`) and at the start of
+  a timer tick, and dispatches each entry as a bubbling `DOMAttrModified`
+  event.
+
+Limit: this is a pull delivery at binding boundaries. Edge dispatches
+synchronously from wherever the mutation happens (`CEventMgr` calls back into
+the script engine); this port has no DOM-to-engine callback, so a native
+mutation is delivered at the next binding call or timer tick, and not at all if
+the page never calls back into the bindings.
+
+Tests:
+
+* Unit: the queue records only while enabled, preserves order and values,
+  reports the three change codes, drains once, and drops undelivered events
+  when disabled.
+* Page script: a script registers a listener, C++ code then changes an
+  attribute on the same element, and the next `tick()` delivers
+  `data-native:2:>n1` to the JavaScript listener (the existing script-driven
+  expectations are unchanged because they now flow through the same queue).

@@ -48,27 +48,23 @@ R"JS(
         ns = String(ns); name = String(name); value = String(value);
         var colon = name.indexOf(':');
         var local = colon >= 0 ? name.slice(colon + 1) : name;
-        var prev = this.getAttributeNS(ns, local);
         native('setAttrNS', String(id), ns, name, value);
-        fireAttr(this, local, prev === null ? 2 : 1, prev === null ? '' : prev, value, ns);
+        drainAttrEvents();
       },
       removeAttributeNS: function (ns, local) {
         ns = String(ns); local = String(local);
-        var prev = this.getAttributeNS(ns, local);
         native('removeAttrNS', String(id), ns, local);
-        if (prev !== null) fireAttr(this, local, 3, prev, '', ns);
+        drainAttrEvents();
       },
       setAttribute: function (name, value) {
         name = String(name).toLowerCase(); value = String(value);
-        var prev = this.getAttribute(name);
         native('setAttr', String(id), name, value);
-        fireAttr(this, name, prev === null ? 2 : 1, prev === null ? '' : prev, value, null);
+        drainAttrEvents();
       },
       removeAttribute: function (name) {
         name = String(name).toLowerCase();
-        var prev = this.getAttribute(name);
         native('removeAttr', String(id), name);
-        if (prev !== null) fireAttr(this, name, 3, prev, '', null);
+        drainAttrEvents();
       },
       setCustomValidity: function (message) {
         native('setCustomValidity', String(id), message == null ? '' : String(message));
@@ -148,6 +144,7 @@ R"JS(
     if (list.indexOf(callback) < 0) {
       list.push(callback);
       listenerCount[type] = (listenerCount[type] || 0) + 1;
+      if (type === 'DOMAttrModified') native('attrEvents', '1');
     }
   }
   function remove(target, type, callback) {
@@ -158,18 +155,27 @@ R"JS(
     if (i >= 0) {
       list.splice(i, 1);
       listenerCount[String(type)]--;
+      if (type === 'DOMAttrModified' && !listenerCount[type])
+        native('attrEvents', '0');
     }
   }
   function report(error) { native('error', String(error)); }
-  // DOMAttrModified bridge for script-driven attribute changes. Edge's event
-  // manager dispatches for every mutation; here only the JS binding can
-  // observe its own changes (see docs/EVIDENCE.md §98).
-  function fireAttr(target, name, change, prev, next, ns) {
+  // DOMAttrModified bridge. The C++ DOM queues every attribute mutation while
+  // a listener exists (script-driven or native) and the bindings drain it
+  // after mutating operations and at timer ticks; Edge dispatches them
+  // synchronously (see docs/EVIDENCE.md §113).
+  function drainAttrEvents() {
     if (!listenerCount.DOMAttrModified) return;
-    dispatch(target, 'DOMAttrModified', true, {
-      attrName: name, attrChange: change, prevValue: prev, newValue: next,
-      relatedNode: null, namespaceURI: ns || null
-    });
+    var text = native('takeAttrEvent');
+    if (!text) return;
+    var events = JSON.parse(text);
+    for (var i = 0; i < events.length; ++i) {
+      var e = events[i];
+      dispatch(e.target, 'DOMAttrModified', true, {
+        attrName: e.name, attrChange: e.change, prevValue: e.prev,
+        newValue: e.new, relatedNode: null, namespaceURI: e.ns || null
+      });
+    }
   }
   function dispatch(id, type, bubbles, init) {
     var target = typeof id === 'object' && id !== null ? id : node(id);
@@ -318,6 +324,7 @@ R"JS(
     click: function (id) { return dispatch(id, 'click', true); },
     ready: function () { return dispatch(1, 'DOMContentLoaded', true); },
     tick: function (now) {
+      drainAttrEvents();
       var ready = Object.keys(timers).filter(function (id) { return timers[id].due <= now; });
       ready.sort(function (a, b) { return timers[a].due - timers[b].due || a - b; });
       for (var i = 0; i < ready.length; ++i) {

@@ -32,6 +32,18 @@ struct DomAttribute {
 
 class Node;
 
+// One queued DOMAttrModified notification for the page-script bridge. The
+// C++ DOM dispatches synchronously; scripts are drained from the root
+// document's queue on the next binding call.
+struct DomAttrMutation {
+  Node* target = nullptr;
+  u16string name;  // local name
+  u16string namespace_uri;
+  int attr_change = 0;
+  u16string prev_value;
+  u16string new_value;
+};
+
 // ---- Property descriptors ----
 // Edge maps a node name to a PROPERTYDESC through a VTABLEDESC hash bag
 // (GetPropDescAndDispIDFromNodeNameNS 0x1803DCEE0, FindPropDescForName
@@ -228,6 +240,12 @@ class Node {
                            u16string_view local_name);
   void set_attribute(const u16string& name, const u16string& value);
   bool remove_attribute(u16string_view name);
+  // ---- Script attribute-mutation bridge ----
+  // The root document node holds the queue; the page script enables
+  // collection when a DOMAttrModified listener is registered.
+  void set_attr_mutation_collection(bool enabled);
+  void record_attr_mutation(const DomAttrMutation& mutation);
+  std::vector<DomAttrMutation> take_attr_mutations();
   u16string id() const;
   std::vector<u16string> class_list() const;
   bool has_class(u16string_view cls) const;
@@ -317,6 +335,8 @@ class Node {
   u16string custom_validity_message_;
   std::vector<EventListenerEntry> event_listeners_;
   EventListenerId next_event_listener_id_ = 1;
+  std::vector<DomAttrMutation> attr_mutations_;
+  bool collect_attr_mutations_ = false;
 };
 
 // ---- Mutation observers ----

@@ -4932,6 +4932,7 @@ void test_page_scripts() {
         result.setAttribute('class', 'clicked');
         const id = setInterval(() => {
           document.getElementById('timer').textContent = 'done';
+          document.getElementById('evtresult').textContent = evtLog.join(',');
           clearInterval(id);
         }, 20);
       });
@@ -4976,8 +4977,15 @@ void test_page_scripts() {
   CHECK(tab.url().find('#') == std::string::npos);
   CHECK(tab.document()->query_selector(u".clicked") != nullptr);
   CHECK(tab.frame().layout_root && dump_layout(*tab.frame().layout_root).find(u"clicked") != u16string::npos);
+  // Native-originated attribute mutation: the C++ DOM queues it and the next
+  // binding boundary (timer tick) delivers it to the page listener.
+  Node* evt = tab.document()->get_element_by_id(u"evt");
+  CHECK(evt != nullptr);
+  evt->set_attribute(u"data-native", u"n1");
   CHECK(tab.tick(PageScript::Clock::now() + std::chrono::seconds(1)));
   CHECK(read(u"timer") == u"done");
+  CHECK_EQ_U16(read(u"evtresult"),
+               u"value:1:a>b,value:3:b>,q:2:>1,q:3:1>,data-native:2:>n1");
   CHECK(!tab.tick(PageScript::Clock::now() + std::chrono::seconds(2)));
   const auto* button = tab.document()->get_element_by_id(u"replaced");
   CHECK(button && tab.frame().layout_root && click_box(tab, *tab.frame().layout_root, *button));
@@ -5455,6 +5463,36 @@ void test_dom_events() {
   CHECK(!field->dispatch_event(custom));
   CHECK(target_saw_custom && !outer_saw_custom);
   CHECK(custom.default_prevented && custom.phase == EventPhase::None);
+
+  // Script bridge queue: collected only while enabled, in mutation order,
+  // with the values the DOM actually had.
+  auto queued_doc = parse_html(u"<div id=q><input id=qi value=a></div>");
+  Node* qinput = queued_doc->query_selector(u"#qi");
+  CHECK(qinput != nullptr);
+  qinput->set_attribute(u"data-off", u"off");
+  CHECK(qinput->take_attr_mutations().empty());
+  qinput->set_attr_mutation_collection(true);
+  qinput->set_attribute(u"value", u"b");
+  qinput->set_attribute(u"title", u"t");
+  qinput->remove_attribute(u"title");
+  auto queue = qinput->take_attr_mutations();
+  CHECK(queue.size() == 3);
+  CHECK(queue[0].target == qinput && queue[0].attr_change == AttrModification);
+  CHECK_EQ_U16(queue[0].name, u"value");
+  CHECK_EQ_U16(queue[0].prev_value, u"a");
+  CHECK_EQ_U16(queue[0].new_value, u"b");
+  CHECK(queue[1].attr_change == AttrAddition && queue[1].prev_value.empty());
+  CHECK_EQ_U16(queue[1].new_value, u"t");
+  CHECK(queue[2].attr_change == AttrRemoval);
+  CHECK_EQ_U16(queue[2].prev_value, u"t");
+  CHECK(queue[2].new_value.empty());
+  CHECK(qinput->take_attr_mutations().empty());
+  // Disabling drops undelivered events; later mutations are not collected.
+  qinput->set_attribute(u"title", u"u");
+  qinput->set_attr_mutation_collection(false);
+  CHECK(qinput->take_attr_mutations().empty());
+  qinput->set_attribute(u"title", u"v");
+  CHECK(qinput->take_attr_mutations().empty());
 }
 
 void test_property_descriptors() {

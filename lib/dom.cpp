@@ -54,6 +54,15 @@ void dispatch_attr_modified(Node* target, const u16string& name,
                             const u16string& namespace_uri, int change,
                             const u16string& previous,
                             const u16string& current) {
+  // Queue for the page-script bridge even when no native listener exists.
+  DomAttrMutation mutation;
+  mutation.target = target;
+  mutation.name = name;
+  mutation.namespace_uri = namespace_uri;
+  mutation.attr_change = change;
+  mutation.prev_value = previous;
+  mutation.new_value = current;
+  target->record_attr_mutation(mutation);
   if (!target->has_event_listener(u"DOMAttrModified")) return;
   Event event(u"DOMAttrModified", true, false);
   event.attribute_name = name;
@@ -1142,6 +1151,33 @@ DomPropertyLookup resolve_dom_property(
   if (has_prefix || has_namespace_argument) descriptor = nullptr;
   result.descriptor = descriptor;
   return result;
+}
+
+void Node::set_attr_mutation_collection(bool enabled) {
+  Node* root = this;
+  while (root->parent() != nullptr) root = root->parent();
+  root->collect_attr_mutations_ = enabled;
+  // Undelivered events are dropped when the last listener goes away, matching
+  // a synchronous dispatch that would no longer reach anyone.
+  if (!enabled) root->attr_mutations_.clear();
+}
+
+void Node::record_attr_mutation(const DomAttrMutation& mutation) {
+  Node* root = this;
+  while (root->parent() != nullptr) root = root->parent();
+  if (!root->collect_attr_mutations_) return;
+  // A page that registers a listener but never calls back into the bindings
+  // would otherwise queue without bound.
+  if (root->attr_mutations_.size() >= 1024) return;
+  root->attr_mutations_.push_back(mutation);
+}
+
+std::vector<DomAttrMutation> Node::take_attr_mutations() {
+  Node* root = this;
+  while (root->parent() != nullptr) root = root->parent();
+  std::vector<DomAttrMutation> out = std::move(root->attr_mutations_);
+  root->attr_mutations_.clear();
+  return out;
 }
 
 // ---- Events ----------------------------------------------------------------

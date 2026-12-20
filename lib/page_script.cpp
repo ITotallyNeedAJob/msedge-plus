@@ -32,6 +32,33 @@ u16string_view trim_html_space(u16string_view text) {
       text.substr(first, text.find_last_not_of(space) - first + 1);
 }
 
+// JSON string literal for a UTF-8 transport of DOM text (the binding parses the
+// queued attribute mutations with JSON.parse).
+std::string json_string(const u16string& text) {
+  std::string out = "\"";
+  for (const char raw : utf16_to_utf8(text)) {
+    const auto c = static_cast<unsigned char>(raw);
+    switch (c) {
+      case '"': out += "\\\""; break;
+      case '\\': out += "\\\\"; break;
+      case '\n': out += "\\n"; break;
+      case '\r': out += "\\r"; break;
+      case '\t': out += "\\t"; break;
+      default:
+        if (c < 0x20) {
+          constexpr char digits[] = "0123456789abcdef";
+          out += "\\u00";
+          out += digits[(c >> 4) & 0xF];
+          out += digits[c & 0xF];
+        } else {
+          out += raw;
+        }
+    }
+  }
+  out += '"';
+  return out;
+}
+
 struct ScriptJob {
   std::string source_or_ref;
   bool external;
@@ -246,6 +273,30 @@ struct PageScript::Impl {
     if (op == "body") return handle(document.body_element());
     if (op == "root") return handle(document.document_element());
     if (op == "id" && args.size() == 2) return handle(document.get_element_by_id(utf8_to_utf16(args[1])));
+    // Script attribute-mutation bridge: the bindings enable collection while a
+    // DOMAttrModified listener exists and drain the queue after mutating ops
+    // and at timer ticks.
+    if (op == "attrEvents" && args.size() == 2) {
+      document.set_attr_mutation_collection(args[1] == "1");
+      return {};
+    }
+    if (op == "takeAttrEvent") {
+      std::string out = "[";
+      for (const DomAttrMutation& m : document.take_attr_mutations()) {
+        const std::string target = m.target != nullptr ? handle(m.target) : "0";
+        if (target == "0") continue;
+        if (out.size() > 1) out += ',';
+        out += "{\"target\":" + target;
+        out += ",\"change\":" + std::to_string(m.attr_change);
+        out += ",\"name\":" + json_string(m.name);
+        out += ",\"ns\":" + json_string(m.namespace_uri);
+        out += ",\"prev\":" + json_string(m.prev_value);
+        out += ",\"new\":" + json_string(m.new_value);
+        out += '}';
+      }
+      out += ']';
+      return out;
+    }
     if (args.size() < 2) return {};
     const auto id = number(args[1]);
     if (id <= 0 || static_cast<std::size_t>(id) >= nodes.size()) return {};
