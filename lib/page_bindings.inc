@@ -9,6 +9,7 @@ R"JS(
   var instances = Object.create(null);
   var targets = [];
   var listeners = [];
+  var listenerCount = Object.create(null);
   var timers = Object.create(null);
   var timerCount = 0;
   var nextId = 1;
@@ -44,15 +45,31 @@ R"JS(
         return native('hasAttrNS', String(id), String(ns), String(local)) === '1';
       },
       setAttributeNS: function (ns, name, value) {
-        native('setAttrNS', String(id), String(ns), String(name), String(value));
+        ns = String(ns); name = String(name); value = String(value);
+        var colon = name.indexOf(':');
+        var local = colon >= 0 ? name.slice(colon + 1) : name;
+        var prev = this.getAttributeNS(ns, local);
+        native('setAttrNS', String(id), ns, name, value);
+        fireAttr(this, local, prev === null ? 2 : 1, prev === null ? '' : prev, value, ns);
       },
       removeAttributeNS: function (ns, local) {
-        native('removeAttrNS', String(id), String(ns), String(local));
+        ns = String(ns); local = String(local);
+        var prev = this.getAttributeNS(ns, local);
+        native('removeAttrNS', String(id), ns, local);
+        if (prev !== null) fireAttr(this, local, 3, prev, '', ns);
       },
       setAttribute: function (name, value) {
-        native('setAttr', String(id), String(name).toLowerCase(), String(value));
+        name = String(name).toLowerCase(); value = String(value);
+        var prev = this.getAttribute(name);
+        native('setAttr', String(id), name, value);
+        fireAttr(this, name, prev === null ? 2 : 1, prev === null ? '' : prev, value, null);
       },
-      removeAttribute: function (name) { native('removeAttr', String(id), String(name).toLowerCase()); },
+      removeAttribute: function (name) {
+        name = String(name).toLowerCase();
+        var prev = this.getAttribute(name);
+        native('removeAttr', String(id), name);
+        if (prev !== null) fireAttr(this, name, 3, prev, '', null);
+      },
       setCustomValidity: function (message) {
         native('setCustomValidity', String(id), message == null ? '' : String(message));
       },
@@ -128,22 +145,38 @@ R"JS(
     var events = listeners[index];
     type = String(type);
     var list = events[type] || (events[type] = []);
-    if (list.indexOf(callback) < 0) list.push(callback);
+    if (list.indexOf(callback) < 0) {
+      list.push(callback);
+      listenerCount[type] = (listenerCount[type] || 0) + 1;
+    }
   }
   function remove(target, type, callback) {
     var events = listeners[targets.indexOf(target)];
     var list = events && events[String(type)];
     if (!list) return;
     var i = list.indexOf(callback);
-    if (i >= 0) list.splice(i, 1);
+    if (i >= 0) {
+      list.splice(i, 1);
+      listenerCount[String(type)]--;
+    }
   }
   function report(error) { native('error', String(error)); }
-  function dispatch(id, type, bubbles) {
-    var target = node(id);
+  // DOMAttrModified bridge for script-driven attribute changes. Edge's event
+  // manager dispatches for every mutation; here only the JS binding can
+  // observe its own changes (see docs/EVIDENCE.md §98).
+  function fireAttr(target, name, change, prev, next, ns) {
+    if (!listenerCount.DOMAttrModified) return;
+    dispatch(target, 'DOMAttrModified', true, {
+      attrName: name, attrChange: change, prevValue: prev, newValue: next,
+      relatedNode: null, namespaceURI: ns || null
+    });
+  }
+  function dispatch(id, type, bubbles, init) {
+    var target = typeof id === 'object' && id !== null ? id : node(id);
     if (!target) return false;
     var path = [target];
     if (bubbles) {
-      for (var p = +native('parent', String(id)); p; p = +native('parent', String(p)))
+      for (var p = +native('parent', String(target)); p; p = +native('parent', String(p)))
         path.push(node(p));
       if (path[path.length - 1] === doc) path.push(global);
     }
@@ -155,6 +188,7 @@ R"JS(
       stopPropagation: function () { stopped = true; },
       stopImmediatePropagation: function () { stopped = immediate = true; }
     };
+    if (init) for (var key in init) event[key] = init[key];
     for (var i = 0; i < path.length; ++i) {
       var n = path[i];
       event.currentTarget = n;

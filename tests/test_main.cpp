@@ -4791,6 +4791,7 @@ void test_page_scripts() {
   auto fixture = R"HTML(<a href="#unused" id="button"><b>Clickme</b></a>
       <p id="result">initial</p><p id="timer">waiting</p>
       <input id="validity" value="x"><p id="vresult">-</p><p id="v2">-</p>
+      <input id="evt" value="a"><p id="evtresult">-</p>
       <button id="replaced" onclick="this.textContent = 'Changed';">Change</button>
       <a id="stay" href="https://example.test/should-not-load">Stay</a>
       <script>
@@ -4815,6 +4816,16 @@ void test_page_scripts() {
       vfield.setCustomValidity('');
       document.getElementById('v2').textContent =
         vfield.validity.customError + '|' + vfield.validity.valid + '|' + vfield.validationMessage;
+      const evtField = document.getElementById('evt');
+      const evtLog = [];
+      evtField.addEventListener('DOMAttrModified', e => {
+        evtLog.push(e.attrName + ':' + e.attrChange + ':' + e.prevValue + '>' + e.newValue);
+      });
+      evtField.setAttribute('value', 'b');
+      evtField.removeAttribute('value');
+      evtField.setAttributeNS('urn:x', 'p:q', '1');
+      evtField.removeAttributeNS('urn:x', 'q');
+      document.getElementById('evtresult').textContent = evtLog.join(',');
       </script>)HTML";
   std::ofstream(trusted) << fixture;
   std::ofstream(other) << fixture;
@@ -4831,6 +4842,8 @@ void test_page_scripts() {
   CHECK(read(u"result") == u"ready");
   CHECK_EQ_U16(read(u"vresult"), u"true|false|bad value");
   CHECK_EQ_U16(read(u"v2"), u"false|true|");
+  CHECK_EQ_U16(read(u"evtresult"),
+               u"value:1:a>b,value:3:b>,q:2:>1,q:3:1>");
   CHECK(tab.frame().layout_root && click_text(tab, *tab.frame().layout_root, u"Clickme"));
   CHECK(read(u"result") == u"B clicked");
   CHECK(tab.url().find('#') == std::string::npos);
@@ -5280,7 +5293,8 @@ void test_dom_events() {
   CHECK(field->set_attribute_ns(u"http://www.w3.org/1999/xlink",
                                 u"xlink:href", u"/y"));
   CHECK(change == AttrAddition);
-  CHECK_EQ_U16(name, u"xlink:href");
+  // MutationEvent.attrName is the local name; the namespace is separate.
+  CHECK_EQ_U16(name, u"href");
   CHECK_EQ_U16(namespace_uri, u"http://www.w3.org/1999/xlink");
 
   // remove_event_listener by handle.

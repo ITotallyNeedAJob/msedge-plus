@@ -325,8 +325,9 @@ bool Node::set_attribute_ns(u16string_view namespace_uri,
     attr.has_prefix = !prefix.empty();
     attr.value = value;
     queue_mutation_record(this, std::move(record));
-    dispatch_attr_modified(this, attr.name, attr.namespace_uri,
-                           AttrModification, previous, value);
+    dispatch_attr_modified(this, record.attribute_name,
+                           record.attribute_namespace, AttrModification,
+                           previous, value);
     return true;
   }
   DomAttribute attr;
@@ -339,12 +340,12 @@ bool Node::set_attribute_ns(u16string_view namespace_uri,
   record.target = this;
   record.attribute_name = local;
   record.attribute_namespace = attr.namespace_uri;
-  const u16string created_name = attr.name;
-  const u16string created_ns = attr.namespace_uri;
   attributes.push_back(std::move(attr));
   queue_mutation_record(this, std::move(record));
-  dispatch_attr_modified(this, created_name, created_ns, AttrAddition,
-                         u16string(), value);
+  dispatch_attr_modified(this, local, namespace_uri.empty()
+                                        ? u16string()
+                                        : u16string(namespace_uri),
+                         AttrAddition, u16string(), value);
   return true;
 }
 

@@ -3336,9 +3336,15 @@ Ported:
   `3` (removal). No event is built when nothing listens.
 
 No DLL claim: the event path and phases follow DOM Level 2 Events; only the
-removal-path call and attrChange `3` come from the dump. The JS bootstrap's
-`addEventListener` registry is not yet bridged to native dispatch, so page
-scripts do not observe `DOMAttrModified` yet.
+removal-path call and attrChange `3` come from the dump.
+
+The JS binding layer is now bridged as well: `setAttribute`, `removeAttribute`,
+`setAttributeNS` and `removeAttributeNS` read the previous value, perform the
+native mutation, and dispatch a bubbling `MutationEvent` with `attrName`
+(local name), `attrChange` 1/2/3, `prevValue`, `newValue` and `namespaceURI`.
+Dispatch is skipped when no `DOMAttrModified` listener is registered. Remaining
+gap: native-originated mutations (parser, layout, C++ code) still do not reach
+JS listeners, because the binding layer has no native-to-JS callback channel.
 
 Tests cover capture/target/bubble order, attrChange and prev/new values,
 namespaced name and URI, listener removal, `stopPropagation()` at the target,
