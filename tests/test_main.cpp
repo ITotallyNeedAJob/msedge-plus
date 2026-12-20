@@ -2348,6 +2348,14 @@ void test_css_parser() {
   z10->set_custom_validity(u"");
   CHECK(validity_state(*z10).valid());
   CHECK(z10->validation_message().empty());
+  // CSite::ValidateMaxLength (0x1808C65B0) truth table: error for a
+  // negative length or one below a present companion limit.
+  CHECK(max_length_attribute_error(-1, 5));
+  CHECK(max_length_attribute_error(0, -1) == false);
+  CHECK(max_length_attribute_error(4, 5));
+  CHECK(max_length_attribute_error(5, 5) == false);
+  CHECK(max_length_attribute_error(6, 5) == false);
+  CHECK(max_length_attribute_error(0, 0) == false);
   // tooLong is in the model but no maxlength constraint is recovered yet.
   CHECK(!reason(u"z10").too_long);
   SelectorList lang_list;

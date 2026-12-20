@@ -578,6 +578,13 @@ void Node::set_custom_validity(u16string_view message) {
   custom_validity_message_.assign(message.begin(), message.end());
 }
 
+bool max_length_attribute_error(int max_length, int companion_limit) {
+  // CSite::ValidateMaxLength (0x1808C65B0):
+  //   if (a2 < 0 || (a3 != -1 && a2 < a3)) return 0x80700001;
+  return max_length < 0 ||
+         (companion_limit != -1 && max_length < companion_limit);
+}
+
 u16string Node::validation_message() const {
   // Default per-type messages are not available from edgehtml.dll's
   // resources (§158), so only a custom validity message can be reported.

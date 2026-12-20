@@ -5138,3 +5138,33 @@ Tests cover every reason with a control that fails exactly that constraint
 (required, minlength, pattern, bad number, min, max, step, URL, email), a
 barred disabled control (no bits, neither pseudo-class), a fully valid control,
 and a custom validity message driving both the bit and `validationMessage()`.
+
+## 161. `CSite::ValidateMaxLength`
+
+One bounded IDA session (`nice -n 15`, saved `edgehtml.i64`) dumped
+`CSite::ValidateMaxLength` (`0x1808C65B0`) and `CInput::GetMaxLength`
+(`0x180BC1BD0`); `work/edgehtml.maxlength.pseudocode.txt`.
+
+Recovered:
+
+```c
+__int64 CSite::ValidateMaxLength(CSite *this, int a2, int a3) {
+  if (a2 < 0 || (a3 != -1 && a2 < a3)) return 0x80700001;
+  return 0;
+}
+```
+
+Call sites were located with a zero-IDA byte scan for the relative call
+(two sites: `0x1809A87B7`, `0x180BC7336`) and disassembled only in those
+windows. At `0x180BC7336` the second argument is the `minLength` property
+(the `PROPERTYDESC` at `0x1812D7DF0` names `minLength`, read straight from the
+DLL), and the first is `VarToInt` (`0x180500800`) of the script argument. The
+error code is returned from that method (`jne` to the epilogue).
+
+Conclusion: this function cross-checks the `maxlength` attribute value; it is
+not the `tooLong` validity bit. `tooLong` therefore stays unrecovered in
+`ValidityState` (§160), and `too_long` is never set.
+
+Ported: `max_length_attribute_error` in `dom.h`/`dom.cpp` with the exact
+recovered comparison and a truth-table test. Its argument roles are inferred
+from the call sites, not from a named signature.

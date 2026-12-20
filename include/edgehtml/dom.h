@@ -59,6 +59,14 @@ struct ValidityState {
 
 ValidityState validity_state(const Node& element);
 
+// CSite::ValidateMaxLength (0x1808C65B0): true for the error code
+// 0x80700001 when the length is negative or below the companion limit
+// (`a2 < 0 || (a3 != -1 && a2 < a3)`). Its call sites pass an int converted
+// from the script argument and another length property, so this validates
+// the maxlength attribute rather than the tooLong validity bit (see
+// docs/EVIDENCE.md §161).
+bool max_length_attribute_error(int max_length, int companion_limit);
+
 // One queued DOMAttrModified notification for the page-script bridge. The
 // C++ DOM dispatches synchronously; scripts are drained from the root
 // document's queue on the next binding call.
