@@ -1737,12 +1737,8 @@ ValidityState compute_validity_state(const Node& el) {
   if (is_input && state.valid() && !value.empty() &&
       (type == u"number" || type == u"range")) {
     auto parse_number = [](const u16string& text, double* out) {
-      const std::string narrow = utf16_to_utf8(text);
-      char* end = nullptr;
-      const double parsed = std::strtod(narrow.c_str(), &end);
-      if (end == narrow.c_str() || *end != '\0') return false;
-      *out = parsed;
-      return true;
+      // CInput::IsValidNumber (0x1800D30E8): trailing spaces allowed.
+      return is_valid_number(text, true, out);
     };
     double number = 0.0;
     if (!parse_number(value, &number)) {

@@ -128,6 +128,13 @@ bool max_length_attribute_error(int max_length, int companion_limit);
 // 32-bit accumulation) into a fixed-point int with five fractional digits.
 int decimal_wchar_to_fixed(u16string_view text);
 
+// CInput::IsValidNumber (0x1800D30E8): leading spaces are skipped, wcstod
+// must consume a finite number starting at the first non-space, and in strict
+// mode trailing spaces are allowed. `normalized` (optional) receives the
+// number text trimmed of surrounding spaces when any were present.
+bool is_valid_number(u16string_view text, bool strict, double* value,
+                     u16string* normalized = nullptr);
+
 // One queued DOMAttrModified notification for the page-script bridge. The
 // C++ DOM dispatches synchronously; scripts are drained from the root
 // document's queue on the next binding call.

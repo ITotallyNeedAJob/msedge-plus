@@ -5,6 +5,8 @@
 #include "edgehtml/dom.h"
 
 #include <algorithm>
+#include <cmath>
+#include <cstdlib>
 #include <cstring>
 #include <functional>
 
@@ -659,6 +661,42 @@ bool max_length_attribute_error(int max_length, int companion_limit) {
   //   if (a2 < 0 || (a3 != -1 && a2 < a3)) return 0x80700001;
   return max_length < 0 ||
          (companion_limit != -1 && max_length < companion_limit);
+}
+
+bool is_valid_number(u16string_view text, bool strict, double* value,
+                     u16string* normalized) {
+  // CInput::IsValidNumber (0x1800D30E8). IsCharSpaceW is approximated with
+  // the HTML whitespace set.
+  const auto is_space = [](char16_t c) {
+    return c == u' ' || c == u'\t' || c == u'\n' || c == u'\r' || c == u'\f';
+  };
+  if (value != nullptr) *value = 0.0;
+  if (normalized != nullptr) normalized->clear();
+  if (text.empty()) return false;
+  if (!strict && is_space(text[0])) return false;
+  std::size_t start = 0;
+  while (start < text.size() && is_space(text[start])) ++start;
+  if (start >= text.size()) return false;
+  const std::string narrow = utf16_to_utf8(text.substr(start));
+  char* end = nullptr;
+  const double parsed = std::strtod(narrow.c_str(), &end);
+  if (!std::isfinite(parsed)) return false;
+  if (end == narrow.c_str()) return false;
+  std::size_t consumed = static_cast<std::size_t>(end - narrow.c_str());
+  if (strict) {
+    while (consumed < narrow.size() && is_space(text[start + consumed]))
+      ++consumed;
+  }
+  if (consumed != narrow.size()) return false;
+  if (value != nullptr) *value = parsed;
+  if (normalized != nullptr) {
+    std::size_t number_end = static_cast<std::size_t>(end - narrow.c_str());
+    if (start != 0 || number_end != narrow.size())
+      *normalized = text.substr(start, number_end);
+    else
+      *normalized = text;
+  }
+  return true;
 }
 
 int decimal_wchar_to_fixed(u16string_view text) {

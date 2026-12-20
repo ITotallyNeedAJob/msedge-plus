@@ -2421,6 +2421,26 @@ void test_css_parser() {
   CHECK(decimal_wchar_to_fixed(u"-5") == 0);
   CHECK(decimal_wchar_to_fixed(u"") == 0);
   CHECK(decimal_wchar_to_fixed(u"   ") == 0);
+  // CInput::IsValidNumber (0x1800D30E8): surrounding spaces are allowed in
+  // strict mode and the normalized text is trimmed.
+  {
+    double number = 0.0;
+    u16string normalized;
+    CHECK(is_valid_number(u"12", true, &number, &normalized) && number == 12.0);
+    CHECK_EQ_U16(normalized, u"12");
+    CHECK(is_valid_number(u" 12 ", true, &number, &normalized) && number == 12.0);
+    CHECK_EQ_U16(normalized, u"12");
+    CHECK(is_valid_number(u"1e3", true, &number) && number == 1000.0);
+    CHECK(!is_valid_number(u"12x", true, &number));
+    CHECK(!is_valid_number(u"x12", true, &number));
+    CHECK(!is_valid_number(u"", true, &number));
+    CHECK(!is_valid_number(u"12 ", false, &number));  // non-strict
+    CHECK(is_valid_number(u"12 ", true, &number));
+    CHECK(!is_valid_number(u"1e999", true, &number));  // infinite
+    CHECK(is_valid_number(u"  7.5  ", true, &number, &normalized) &&
+          number == 7.5);
+    CHECK_EQ_U16(normalized, u"7.5");
+  }
   // CSite::ValidateMaxLength (0x1808C65B0) truth table: error for a
   // negative length or one below a present companion limit.
   CHECK(max_length_attribute_error(-1, 5));

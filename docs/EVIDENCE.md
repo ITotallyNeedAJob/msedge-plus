@@ -5638,3 +5638,35 @@ So the remaining normalization rules live in two callees,
 not been dumped yet. The port already strips whitespace around comma-separated
 email parts and parses numbers with `strtod`; it does not reproduce their
 exact normalization. No code changed and no build ran; `PKGBUILD` stays 165.
+
+## 179. `CInput::IsValidNumber`
+
+One bounded IDA session (`nice -n 15`, saved `edgehtml.i64`) dumped
+`CInput::IsEmptyOrIsValidNumber` (`0x1800D30B0`), `CInput::IsValidNumber`
+(`0x1800D30E8`) and `CInput::SanitizeEmailValue` (`0x1802DD94C`):
+`work/edgehtml.numemail.pseudocode.txt`.
+
+`IsValidNumber(text, strict, normalized, value)`:
+
+* an empty string is invalid (the empty case is handled by
+  `IsEmptyOrIsValidNumber`);
+* in non-strict mode a leading space is rejected; strict mode skips leading
+  spaces (`IsCharSpaceW`);
+* `wcstod` must consume at least one character and the result must be finite
+  (`_HUGE` is rejected);
+* strict mode skips trailing spaces before requiring the end of the string;
+  non-strict mode requires the number to end the string;
+* `normalized` receives the number text trimmed of surrounding spaces when any
+  were present.
+
+Ported: `is_valid_number` in `dom.h`/`dom.cpp` (HTML whitespace approximates
+`IsCharSpaceW`), and the numeric-constraint code in `css_parser.cpp` now uses
+it instead of a `strtod` + end-of-string lambda. The practical difference:
+`type=number value=' 12 '` is accepted (and `12x` still is not).
+
+Tests: `12`, ` 12 ` (normalized `12`), `1e3`, `  7.5  ` (normalized `7.5`),
+rejection of `12x`, `x12`, empty and infinite `1e999`, and the non-strict
+rejection of a trailing space.
+
+`SanitizeEmailValue` was dumped too; its whitespace/comma cleanup is not
+ported yet.
