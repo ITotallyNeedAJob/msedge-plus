@@ -5806,3 +5806,36 @@ Ported: `print_margin_inches` in `dom.h`/`dom.cpp`, next to the
 
 Tests: 2540 -> 2, 1000 -> 1, 999 -> 0, 0 -> 0, -1500 -> -1 (truncation toward
 zero).
+
+## 186. More CTemplatePrinter getters
+
+Zero-IDA: four `objdump` windows over `edgehtml.dll` at `0x180B08370`
+(`get_orientation`), `0x180B083F0` (`get_pageHeight`), `0x180B08450`
+(`get_pageWidth`) and `0x180B08490` (`get_resolution`), plus the neighbouring
+`get_pageFrom` (`0x180B083D0`) and `get_pageTo` (`0x180B08430`).
+
+Recovered layout (dwords unless noted): `+0x1480` page width, `+0x1484` page
+height, `+0x1488..+0x1494` left/top/right/bottom margins (§185), `+0x149A` and
+`+0x149C` (words) the page-from/page-to values.
+
+* `get_pageHeight`/`get_pageWidth` return `stored / 10` (magic
+  `0x66666667`, `sar 2`, sign fix = truncating signed division).
+* `get_orientation` returns the BSTR `"landscape"` (`0x1815631D0`) when the
+  width dword is greater than the height dword, else `"portrait"`
+  (`0x1815631B8`); the strings were read from `.rdata` directly.
+* `get_resolution` returns the signed minimum of `+0x1490` and `+0x1494`.
+* `get_pageFrom`/`get_pageTo` copy the 16-bit fields; every getter returns
+  `E_POINTER` (`0x80004003`) for a null out-parameter. (Correction to §185:
+  the margin getters return `E_POINTER`, not `E_INVALIDARG`; the constant was
+  misread.)
+
+Ported: `print_page_extent`, `print_is_landscape` and `print_resolution` in
+`dom.h`/`dom.cpp`.
+
+Tests: 11000 -> 1100, 999 -> 99, -15 -> -1, -5 -> 0; orientation truth table;
+resolution minima including a negative pair.
+
+Open item: `get_resolution` reads the same dwords as `marginRight`/
+`marginBottom`, which is semantically surprising. The arithmetic is ported
+exactly, but whether these members are reused or the getters see different
+interface subobjects is not resolved.

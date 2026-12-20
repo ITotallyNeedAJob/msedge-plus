@@ -734,6 +734,24 @@ int print_margin_inches(int stored_thousandths) {
   return stored_thousandths / 1000;
 }
 
+int print_page_extent(int stored) {
+  // get_pageHeight/get_pageWidth (0x180B083F0/0x180B08450) divide by 10 with
+  // the magic 0x66666667 and a sign fix, i.e. truncating signed division.
+  return stored / 10;
+}
+
+bool print_is_landscape(int page_width, int page_height) {
+  // get_orientation (0x180B08370) compares the two dwords and picks
+  // "landscape" (0x1815631D0) when width > height, else "portrait"
+  // (0x1815631B8).
+  return page_width > page_height;
+}
+
+int print_resolution(int first, int second) {
+  // get_resolution (0x180B08490): cmp/cmovge, a signed minimum.
+  return second < first ? second : first;
+}
+
 int decimal_wchar_to_fixed(u16string_view text) {
   // CTemplatePrinter::DecimalWCHARToFixed (0x180B0276C). The original uses
   // 32-bit int arithmetic that wraps; uint32_t reproduces that exactly.

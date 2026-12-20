@@ -130,8 +130,21 @@ int decimal_wchar_to_fixed(u16string_view text);
 
 // CTemplatePrinter margin getters (0x180B08150..0x180B08210): the margin is
 // stored in thousandths and exposed as stored / 1000 (truncating integer
-// division). A null out-parameter yields E_INVALIDARG from the caller.
+// division). A null out-parameter yields E_POINTER (0x80004003).
 int print_margin_inches(int stored_thousandths);
+
+// CTemplatePrinter page extent getters (0x180B083F0 pageHeight, 0x180B08450
+// pageWidth): the stored extent is exposed as stored / 10 (truncating integer
+// division). A null out-parameter yields E_POINTER.
+int print_page_extent(int stored);
+
+// CTemplatePrinter::get_orientation (0x180B08370): "landscape" when the page
+// width is greater than the page height, otherwise "portrait".
+bool print_is_landscape(int page_width, int page_height);
+
+// CTemplatePrinter::get_resolution (0x180B08490): the smaller of the two
+// stored dwords (signed minimum). A null out-parameter yields E_POINTER.
+int print_resolution(int first, int second);
 
 // CInput::IsValidNumber (0x1800D30E8): leading spaces are skipped, wcstod
 // must consume a finite number starting at the first non-space, and in strict

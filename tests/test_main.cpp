@@ -2488,6 +2488,21 @@ void test_css_parser() {
   CHECK(print_margin_inches(999) == 0);
   CHECK(print_margin_inches(0) == 0);
   CHECK(print_margin_inches(-1500) == -1);
+  // CTemplatePrinter page extents divide by 10, truncating toward zero.
+  CHECK(print_page_extent(11000) == 1100);
+  CHECK(print_page_extent(999) == 99);
+  CHECK(print_page_extent(0) == 0);
+  CHECK(print_page_extent(-15) == -1);
+  CHECK(print_page_extent(-5) == 0);
+  // get_orientation: landscape only when width > height (equal -> portrait).
+  CHECK(print_is_landscape(11000, 8500));
+  CHECK(!print_is_landscape(8500, 11000));
+  CHECK(!print_is_landscape(8500, 8500));
+  // get_resolution: signed minimum of the two stored dwords.
+  CHECK(print_resolution(600, 800) == 600);
+  CHECK(print_resolution(800, 600) == 600);
+  CHECK(print_resolution(7, 7) == 7);
+  CHECK(print_resolution(-5, 3) == -5);
   // CSite::ValidateMaxLength (0x1808C65B0) truth table: error for a
   // negative length or one below a present companion limit.
   CHECK(max_length_attribute_error(-1, 5));
