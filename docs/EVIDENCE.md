@@ -48,7 +48,7 @@ implementation they declare.
 | `lib/font.cpp` | PARTIAL | DLL: `CDXRenderTarget::SnapGlyphRunBaseline` (`0x1800626a0`) identity-transform case, §13. Rest: portable 5x7 bitmap font and metrics. |
 | `lib/system_fonts.cpp` | SPEC-ONLY | Linux Fontconfig/HarfBuzz/FreeType backends; §13 states no DirectWrite or Uniscribe internals were reconstructed. |
 | `lib/command_line.cpp` | SPEC-ONLY | CLI glue; no EdgeHTML function is mapped to it in this ledger. |
-| `lib/css_parser.cpp` | PARTIAL | DLL: attribute-selector value grammar and absence of Selectors 4 case flags from `HandleAttributeSelector` (`0x180437890`, §34); `:nth-*()` grammar from `CNthSelectorPart::LoadParam` (`0x1804695C0`, §35); property-name and `!important` rules from `ParseOneDeclaration`/`ParseOneValueCore` (`0x18036D7A0`/`0x18036E0F0`, §36); `:lang()` duplicate/list rules from `HandleLangPseudoSelector` (`0x1804F39E8`, §41); single-simple-selector `:not()` grammar from `HandlePseudoSelector` (`0x18034E2F0`, §65); `:hover`/`:active`/`:checked`-only rule after pseudo-elements from `HandleSimpleSelectorSequenceAfterPseudoElement` (`0x1804E05B0`, §42); `@keyframes` selector lists from `ParseKeyframeSelector` (`0x18041BDD0`, §43); pseudo-name set from `AddPseudoFromPartMap` (`0x18034E950`, §44); `:read-write`/`:read-only` matching from `CWritableSelectorPart` (`0x18084E30C`, §46) with the eligibility mask from `IsReadOnlyEligible`/`IsTextAndNotHiddenInternal`/`IsDateTimeControl` (`0x180087554`/`0x1800897D0`/`0x180089410`, §78); `:required`/`:optional` matching from `CSite::MatchRequiredOrOptionalSelector` (`0x1808C6030`, §48); `:valid`/`:invalid` candidate and value-missing rules from `CSite::DoValidation` (`0x180086D18`, §49) and the `pattern` constraint (§72) including its multiple-value split from `ValidatePatternConstraint` (`0x180085E40`, §73) and URL type mismatch from `ValidateTypeConstraint` (`0x1802E08A0`, §75); value extraction and minlength from `GetValueForValidation`/`GetMinLength` (`0x180085F00`/`0x180BC1D80`, §50); numeric min/max/step constraints from `ValidateNumericConstraints` (`0x1800D2900`, §51); email type mismatch from `ValidateEmail` (`0x1802E099C`, §52); `contenteditable` inheritance from `ContentEditabilityFromAttribute` (`0x180476AD4`, §53); type-selector namespace resolution from `HandleNamespaceAndElementName`/`LookupNamespaceAtomAndURI` (`0x1803700D0`/`0x180843E80`, §69); namespace-context lookup from `FindNamespaceFromPrefix` (`0x18084FD1C`, §70). Rest: portable selector/declaration/stylesheet parser layered on the RE-VERIFIED tokenizer (§9.4). |
+| `lib/css_parser.cpp` | PARTIAL | DLL: attribute-selector value grammar and absence of Selectors 4 case flags from `HandleAttributeSelector` (`0x180437890`, §34); `:nth-*()` grammar from `CNthSelectorPart::LoadParam` (`0x1804695C0`, §35); property-name and `!important` rules from `ParseOneDeclaration`/`ParseOneValueCore` (`0x18036D7A0`/`0x18036E0F0`, §36); `:lang()` duplicate/list rules from `HandleLangPseudoSelector` (`0x1804F39E8`, §41); single-simple-selector `:not()` grammar from `HandlePseudoSelector` (`0x18034E2F0`, §65); `:hover`/`:active`/`:checked`-only rule after pseudo-elements from `HandleSimpleSelectorSequenceAfterPseudoElement` (`0x1804E05B0`, §42); `@keyframes` selector lists from `ParseKeyframeSelector` (`0x18041BDD0`, §43); pseudo-name set from `AddPseudoFromPartMap` (`0x18034E950`, §44); `:read-write`/`:read-only` matching from `CWritableSelectorPart` (`0x18084E30C`, §46) with the eligibility mask from `IsReadOnlyEligible`/`IsTextAndNotHiddenInternal`/`IsDateTimeControl` (`0x180087554`/`0x1800897D0`/`0x180089410`, §78); `:required`/`:optional` matching from `CSite::MatchRequiredOrOptionalSelector` (`0x1808C6030`, §48); `:valid`/`:invalid` candidate and value-missing rules from `CSite::DoValidation` (`0x180086D18`, §49) and the `pattern` constraint (§72) including its multiple-value split from `ValidatePatternConstraint` (`0x180085E40`, §73) and URL type mismatch from `ValidateTypeConstraint` (`0x1802E08A0`, §75); value extraction and minlength from `GetValueForValidation`/`GetMinLength` (`0x180085F00`/`0x180BC1D80`, §50) and named-radio group checking via `TraverseGroup` (`0x180BC6830`, §79); numeric min/max/step constraints from `ValidateNumericConstraints` (`0x1800D2900`, §51); email type mismatch from `ValidateEmail` (`0x1802E099C`, §52); `contenteditable` inheritance from `ContentEditabilityFromAttribute` (`0x180476AD4`, §53); type-selector namespace resolution from `HandleNamespaceAndElementName`/`LookupNamespaceAtomAndURI` (`0x1803700D0`/`0x180843E80`, §69); namespace-context lookup from `FindNamespaceFromPrefix` (`0x18084FD1C`, §70). Rest: portable selector/declaration/stylesheet parser layered on the RE-VERIFIED tokenizer (§9.4). |
 | `lib/dom.cpp` | PARTIAL | DLL: namespace-aware attribute name matching from `GetAttributeNode`/`GetAttributeNodeNSLegacy` (`0x1800D9554`/`0x1800D95E0`, §45); comment-skipping `textContent` from `GetTextContent` (`0x180140800`, §57) and the non-empty-only setter from `SetTextContent` (`0x180115CB0`, §58). Rest: portable DOM per the HTML specification (§9.5). |
 | `lib/html_parser.cpp` | PARTIAL | DLL: DOCTYPE classification from §33 (`CMarkupVersion` predicates at `0x1804D7E20`/`0x1804D7D98`, quirky IDs from `0x18041C460`); `<a>`/`<form>` start-tag rules from `StartAnchor`/`HandleStartForm` (`0x18018E610`/`0x18018AE60`, §37); adoption-agency inner-loop cap and foster decision from `AdoptionAgencyAlgorithm` (`0x18018E770`, §38); end-tag paths for `</br>`/`</body>`/`</html>` (`0x18031EF60`/`0x1804C66A0`/`0x18031CA90`, §39); form end-tag pop rule from `EndFormToken` (`0x18018EF50`, §60) and its template-branch parse error (§71); character-token NUL error from `HandleCharacterToken` (`0x1804FB550`, §77); duplicate `html`/`body` merge errors and the nested `button` error from `MergeAttrsForHtml`/`MergeAttrsForBody`/`StartButton` (`0x180C45650`/`0x180C45590`/`0x180246EE0`, §76); out-of-scope error from `CloseUpToTargetWithScope` (`0x1804C13D0`, §62). Rest: portable HTML5 tree constructor (§9.5). |
 | `lib/style.cpp` | PARTIAL | DLL: `var()` deferred-validation rule and custom-property registration from `ParseOneValueCore`/`ParseOneDeclaration` (`0x18036E0F0`/`0x18036D7A0`, §40); CSS-wide keyword recognition from `ParseValueFromCharactersNative` (`0x18036BBA0`, §59); legacy comma-only color function grammar from `TryConsumeColorFunction` (`0x18036A3F0`, §66). Rest: portable cascade (§9.6); consumes `CColorValue`, which is RE-VERIFIED. |
@@ -74,7 +74,7 @@ the application tree in `../source-material/ida/work/`:
 | `edgeiso.i64` | 12.6 MB | `.functions.txt`, `.strings.txt`, `.exports.txt` |
 | `urlmon.i64` | 33.2 MB | `.functions.txt`, `.strings.txt`, `.exports.txt` |
 | `iertutil.i64` | 34.4 MB | `.functions.txt`, `.strings.txt`, `.exports.txt` |
-| `edgehtml.i64` | 563.5 MB | `.functions.txt`, `.strings.txt`, `.exports.txt`, `.names.txt`, `.enums.txt` (rebuilt 2026-12-20 after the previous database became corrupt) |
+| `edgehtml.i64` | 563.5 MB | `.functions.txt`, `.strings.txt`, `.exports.txt`, `.names.txt`, `.enums.txt` (rebuilt 2026-12-20 twice; the second rebuild after a truncated repack left the file unopenable, verified with 9 segments / 100502 functions) |
 
 Future RE opens these databases instead of re-analyzing a DLL. The export script is
 `../source-material/ida/export_database.py`; the build driver is
@@ -2690,3 +2690,35 @@ Recovered:
 Verified: MSEdge+'s eligible list matches the mask and range. Added tests for
 password (writable), hidden (neither), date (writable) and disabled
 (`:read-only`, not `:read-write`).
+
+## 79. Radio groups in `GetValueForValidation`
+
+Target: `edgehtml.dll` 11.00.17763.9623 (same SHA-256 as §9). Rebuilt database:
+`../source-material/ida/work/edgehtml.i64` (2026-12-20, 9 segments,
+100502 functions). Dumps: `edgehtml.radiogroup.pseudocode.txt`,
+`edgehtml.radio_cb.asm.txt`, `edgehtml.radio_cb2.asm.txt`.
+
+| Function | Address | Reconstruction |
+|---|---|---|
+| `CInput::TraverseGroup` | `0x180BC6830` | radio-group lookup in `lib/css_parser.cpp` |
+| `CMarkup::MarkupTraverseGroup` | `0x1808907B4` | document-wide element walk |
+| radio callback | `0x180BC1670` | checked-member test |
+| `CInput::GetValueForValidation` | `0x180085F00` | `:valid`/`:invalid` value |
+
+Recovered:
+
+* A named radio calls `TraverseGroup`, which walks the document's element
+  collection (or the associated form) and, for `input` elements whose `name`
+  matches case-insensitively (`_wcsicmp`) with type radio (field `0x70`),
+  invokes a callback on the checked bit (`0x8000`).
+* The callback stores the first checked group member in the out parameter and
+  stops the walk; `GetValueForValidation` then reports `"Checked"` when a
+  member was found, else an empty value.
+* An unnamed radio (and a checkbox) uses its own checked bit.
+
+Ported: the named-radio group check (previously only the element's own
+`checked` attribute was considered). Tests cover a checked member in another
+case variant of the name, an unchecked group, and unnamed radios.
+
+Not ported: form-scoped traversal (`CFormElement::FormTraverseGroup`) and the
+walk's layout/visibility filter.

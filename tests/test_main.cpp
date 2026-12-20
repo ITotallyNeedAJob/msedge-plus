@@ -1997,6 +1997,21 @@ void test_css_parser() {
   CHECK(matches(u":invalid", y2));
   CHECK(matches(u":valid", y3));
   CHECK(matches(u":valid", y4));
+  // Radio groups (TraverseGroup 0x180BC6830 + callback 0x180BC1670): a named
+  // radio is "Checked" when any same-name radio in the document is checked.
+  auto radio_doc = parse_html(
+      u"<input id=rg1 type=radio name=g required>"
+      u"<input id=rg2 type=radio name=G checked>"
+      u"<input id=rg3 type=radio name=k required>"
+      u"<input id=rg4 type=radio name=k>"
+      u"<input id=rg5 type=radio required>"
+      u"<input id=rg6 type=radio required checked>");
+  CHECK(matches(u":valid", radio_doc->get_element_by_id(u"rg1")));
+  CHECK(matches(u":valid", radio_doc->get_element_by_id(u"rg2")));
+  CHECK(matches(u":invalid", radio_doc->get_element_by_id(u"rg3")));
+  CHECK(matches(u":valid", radio_doc->get_element_by_id(u"rg4")));
+  CHECK(matches(u":invalid", radio_doc->get_element_by_id(u"rg5")));
+  CHECK(matches(u":valid", radio_doc->get_element_by_id(u"rg6")));
   // URL type constraint (ValidateTypeConstraint 0x1802E08A0 -> CreateUri):
   // relative or schemeless values are invalid, absolute URIs are valid.
   auto url_val = parse_html(

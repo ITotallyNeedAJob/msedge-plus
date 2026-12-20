@@ -1583,8 +1583,43 @@ bool matches_pseudo_class_impl(const PseudoClass& p, const Node& el) {
           type_attr ? ascii_lower(*type_attr) : u16string();
       const bool is_input =
           el.ns == Namespace::HTML && equals_ci(el.tag_name, u"input");
-      if (is_input && (type == u"checkbox" || type == u"radio")) {
+      if (is_input && type == u"checkbox") {
         if (el.has_attribute(u"checked")) value = u"Checked";
+      } else if (is_input && type == u"radio") {
+        // GetValueForValidation (0x180085F00) -> TraverseGroup
+        // (0x180BC6830) with the callback at 0x180BC1670: a named radio
+        // reports "Checked" when any radio in the document with the same
+        // name (case-insensitive) is checked; an unnamed radio uses its own
+        // checked flag.
+        bool checked = el.has_attribute(u"checked");
+        const u16string* name = el.get_attribute(u"name");
+        if (name != nullptr) {
+          checked = false;
+          const Node* root = &el;
+          while (root->parent() != nullptr) root = root->parent();
+          std::vector<const Node*> stack;
+          for (const auto& child : root->children()) {
+            if (child->is_element()) stack.push_back(child.get());
+          }
+          while (!stack.empty() && !checked) {
+            const Node* cur = stack.back();
+            stack.pop_back();
+            if (cur->ns == Namespace::HTML &&
+                equals_ci(cur->tag_name, u"input")) {
+              const u16string* cur_type = cur->get_attribute(u"type");
+              const u16string* cur_name = cur->get_attribute(u"name");
+              if (cur_type != nullptr && equals_ci(*cur_type, u"radio") &&
+                  cur_name != nullptr && equals_ci(*cur_name, *name) &&
+                  cur->has_attribute(u"checked")) {
+                checked = true;
+              }
+            }
+            for (const auto& child : cur->children()) {
+              if (child->is_element()) stack.push_back(child.get());
+            }
+          }
+        }
+        if (checked) value = u"Checked";
       } else if (el.ns == Namespace::HTML &&
                  equals_ci(el.tag_name, u"textarea")) {
         value = el.text_content();
