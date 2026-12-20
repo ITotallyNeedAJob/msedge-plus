@@ -5779,3 +5779,30 @@ candidate and is invalid when empty.
 
 Tests: as above, `v15` (text) is barred while `v16` (checkbox) matches
 `:invalid`.
+
+## 185. Print margin storage
+
+One bounded IDA session (`nice -n 15`, saved `edgehtml.i64`) dumped
+`CTemplatePrinter::ensurePrintDialogDefaults` (`0x180B07AE0`) and the four
+margin getters (`0x180B08150..0x180B08210`):
+`work/edgehtml.printmargin.pseudocode.txt`.
+
+Recovered:
+
+* the margins live in four dwords at `+5256..+5268` (left 1314, top 1315,
+  right 1316, bottom 1317 word indices);
+* each getter returns `stored / 1000` (truncating integer division), and
+  `E_INVALIDARG` (`0x80070057`) when the out pointer is null;
+* `ensurePrintDialogDefaults` returns `E_POINTER` for a null argument,
+  writes `-1` when the dialog settings already exist, and otherwise calls
+  `GetPrintDialogSettings` - the Windows print dialog, which is not portable.
+
+The stored unit is the 1/1000-inch convention shared with DEVMODE margins
+(an inference from the 1000 divisor and the print context, not a named
+constant in the dump).
+
+Ported: `print_margin_inches` in `dom.h`/`dom.cpp`, next to the
+`DecimalWCHARToFixed` helper (§175).
+
+Tests: 2540 -> 2, 1000 -> 1, 999 -> 0, 0 -> 0, -1500 -> -1 (truncation toward
+zero).

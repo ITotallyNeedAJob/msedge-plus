@@ -728,6 +728,12 @@ bool is_valid_number(u16string_view text, bool strict, double* value,
   return true;
 }
 
+int print_margin_inches(int stored_thousandths) {
+  // get_marginTop/Bottom/Left/Right (0x180B08210/0x180B08150/0x180B08190/
+  // 0x180B081D0): *out = stored / 1000, C integer division (truncating).
+  return stored_thousandths / 1000;
+}
+
 int decimal_wchar_to_fixed(u16string_view text) {
   // CTemplatePrinter::DecimalWCHARToFixed (0x180B0276C). The original uses
   // 32-bit int arithmetic that wraps; uint32_t reproduces that exactly.

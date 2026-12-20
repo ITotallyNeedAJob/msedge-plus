@@ -128,6 +128,11 @@ bool max_length_attribute_error(int max_length, int companion_limit);
 // 32-bit accumulation) into a fixed-point int with five fractional digits.
 int decimal_wchar_to_fixed(u16string_view text);
 
+// CTemplatePrinter margin getters (0x180B08150..0x180B08210): the margin is
+// stored in thousandths and exposed as stored / 1000 (truncating integer
+// division). A null out-parameter yields E_INVALIDARG from the caller.
+int print_margin_inches(int stored_thousandths);
+
 // CInput::IsValidNumber (0x1800D30E8): leading spaces are skipped, wcstod
 // must consume a finite number starting at the first non-space, and in strict
 // mode trailing spaces are allowed. `normalized` (optional) receives the

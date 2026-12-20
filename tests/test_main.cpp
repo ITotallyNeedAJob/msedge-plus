@@ -2482,6 +2482,12 @@ void test_css_parser() {
     sanitize_email_value(email_value, true);
     CHECK(email_value.empty());
   }
+  // CTemplatePrinter margin getters: stored thousandths / 1000.
+  CHECK(print_margin_inches(2540) == 2);
+  CHECK(print_margin_inches(1000) == 1);
+  CHECK(print_margin_inches(999) == 0);
+  CHECK(print_margin_inches(0) == 0);
+  CHECK(print_margin_inches(-1500) == -1);
   // CSite::ValidateMaxLength (0x1808C65B0) truth table: error for a
   // negative length or one below a present companion limit.
   CHECK(max_length_attribute_error(-1, 5));
