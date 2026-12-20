@@ -30,6 +30,47 @@ struct DomAttribute {
   u16string namespace_uri;
 };
 
+class Node;
+
+// ---- Events ----
+// MutationEvent attrChange values (DOM Level 2). The removed-attribute path
+// in ie9_removeAttributeNSInternal (0x180047268) dispatches DOMAttrModified
+// with 3 (removal) through CEventMgr::DispatchDOMAttrModified.
+enum AttrChange { AttrModification = 1, AttrAddition = 2, AttrRemoval = 3 };
+
+enum class EventPhase { None, Capturing, AtTarget, Bubbling };
+
+struct Event {
+  explicit Event(u16string event_type, bool can_bubble = false,
+                 bool is_cancelable = false)
+      : type(std::move(event_type)),
+        bubbles(can_bubble),
+        cancelable(is_cancelable) {}
+  u16string type;
+  Node* target = nullptr;
+  Node* current_target = nullptr;
+  EventPhase phase = EventPhase::None;
+  bool bubbles = false;
+  bool cancelable = false;
+  bool default_prevented = false;
+  bool propagation_stopped = false;
+  bool immediate_stopped = false;
+  // MutationEvent payload (DOMAttrModified).
+  u16string attribute_name;
+  u16string attribute_namespace;
+  int attr_change = 0;
+  u16string prev_value;
+  u16string new_value;
+  void prevent_default() {
+    if (cancelable) default_prevented = true;
+  }
+  void stop_propagation() { propagation_stopped = true; }
+  void stop_immediate_propagation() {
+    propagation_stopped = true;
+    immediate_stopped = true;
+  }
+};
+
 class Node {
  public:
   explicit Node(NodeType type);
@@ -130,6 +171,20 @@ class Node {
   u16string validation_message() const { return custom_validity_message_; }
   // True when the element matches the selector list (matches_selector_list).
   bool matches(u16string_view selector_list) const;
+
+  // ---- Events ----
+  // Listeners are identified by the handle returned from add_event_listener
+  // (std::function has no reliable identity comparison). Dispatch follows the
+  // DOM event path: capture from the root, target, then bubble when the event
+  // bubbles. Returns false when a cancelable event was default-prevented.
+  using EventListener = std::function<void(Event&)>;
+  using EventListenerId = std::uint64_t;
+  EventListenerId add_event_listener(u16string_view type,
+                                     EventListener listener,
+                                     bool capture = false);
+  bool remove_event_listener(u16string_view type, EventListenerId id);
+  bool has_event_listener(u16string_view type) const;
+  bool dispatch_event(Event& event);
   // Character-data mutation (Text/Comment). Direct writes to `data` bypass
   // mutation observers; the DOM and the tree constructor use this method.
   void set_data(u16string_view text);
@@ -158,10 +213,20 @@ class Node {
  private:
   void serialize_into(u16string& out) const;
 
+  struct EventListenerEntry {
+    u16string type;
+    bool capture = false;
+    EventListenerId id = 0;
+    EventListener listener;
+  };
+  void invoke_event_listeners(Event& event, bool capture);
+
   NodeType type_;
   Node* parent_ = nullptr;
   std::vector<std::unique_ptr<Node>> children_;
   u16string custom_validity_message_;
+  std::vector<EventListenerEntry> event_listeners_;
+  EventListenerId next_event_listener_id_ = 1;
 };
 
 // ---- Mutation observers ----

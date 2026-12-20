@@ -2997,8 +2997,8 @@ DOM namespace validation for a prefix without a namespace, `xml` and
 lookup by namespace and by qualified name, in-place update, removal,
 empty-namespace attributes and prefix rejection.
 
-Not ported: `DOMAttrModified` dispatch and the `PROPERTYDESC`/DISPID
-mapping. Mutation observers are ported in §95.
+Not ported: the JS bridge for `DOMAttrModified` (native dispatch is §98),
+and the `PROPERTYDESC`/DISPID mapping. Mutation observers are ported in §95.
 
 ## 88. Attribute-selector namespace and case matching
 
@@ -3303,3 +3303,43 @@ as `calc(1em + 2px + 3vw + 50%)`; `calc(1em + 2px + 3vw)` resolves to 42px at an
 Still limited: no division by a percentage, no calc for number-only
 properties, and the typed simplification of `Css3Calc::SimplifyPostfixExpression`
 is not ported.
+
+## 98. `DOMAttrModified` dispatch
+
+Target: `edgehtml.dll` 11.00.17763.9623 (same SHA-256 as §9). Rebuilt database:
+`../source-material/ida/work/edgehtml.i64`. Dump:
+`edgehtml.attrns.pseudocode.txt`.
+
+| Function | Address | Reconstruction |
+|---|---|---|
+| `Tree::ElementNode::ie9_removeAttributeNSInternal` | `0x180047268` | `Node::remove_attribute_ns` hook |
+| `CEventMgr::DispatchDOMAttrModified` | called from `0x180047268` (its own address is not in the dump) | `Node::dispatch_event` with the MutationEvent payload |
+
+Recovered: after a namespaced attribute is removed, the DLL calls
+`DispatchDOMAttrModified(this, name, propdesc, namespace, oldAttribute,
+oldValue, 3u, false)`. `3` is MutationEvent's `REMOVAL` attrChange, the old
+attribute is the related node and the old value is `prevValue`. The meaning of
+the trailing `3u`/`false` arguments is not resolved.
+
+Ported:
+
+* A native event model in `include/edgehtml/dom.h` / `lib/dom.cpp`: `Event`
+  (type, target, currentTarget, phase, bubbles, cancelable,
+  `preventDefault`, `stopPropagation`, `stopImmediatePropagation`), the
+  MutationEvent payload (`attributeName`, `attributeNamespace`,
+  `attrChange`, `prevValue`, `newValue`), and listener registration on
+  `Node` with handle-based removal.
+* Dispatch follows the DOM event path: capture from the root to the parent,
+  target (capture then bubble listeners), then bubbling.
+* Attribute hooks dispatch `DOMAttrModified` after set/add/remove (including
+  namespaced mutations) with attrChange `1` (modification), `2` (addition) or
+  `3` (removal). No event is built when nothing listens.
+
+No DLL claim: the event path and phases follow DOM Level 2 Events; only the
+removal-path call and attrChange `3` come from the dump. The JS bootstrap's
+`addEventListener` registry is not yet bridged to native dispatch, so page
+scripts do not observe `DOMAttrModified` yet.
+
+Tests cover capture/target/bubble order, attrChange and prev/new values,
+namespaced name and URI, listener removal, `stopPropagation()` at the target,
+a non-bubbling event, and the `preventDefault()` return value.

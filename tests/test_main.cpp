@@ -5231,6 +5231,91 @@ void test_custom_validity() {
   CHECK(required->matches(u":invalid"));
 }
 
+void test_dom_events() {
+  auto doc = parse_html(u"<div id=outer><input id=field value=x></div>");
+  Node* outer = doc->query_selector(u"#outer");
+  Node* field = doc->query_selector(u"#field");
+  CHECK(outer != nullptr && field != nullptr);
+
+  std::vector<u16string> order;
+  int change = 0;
+  u16string name, previous, current, namespace_uri;
+  Node* seen_target = nullptr;
+  Node* seen_current = nullptr;
+  const auto bubble_id = outer->add_event_listener(
+      u"DOMAttrModified", [&](Event& event) {
+        order.push_back(u"outer-bubble");
+        change = event.attr_change;
+        name = event.attribute_name;
+        previous = event.prev_value;
+        current = event.new_value;
+        namespace_uri = event.attribute_namespace;
+        seen_target = event.target;
+        seen_current = event.current_target;
+      });
+  const auto capture_id = outer->add_event_listener(
+      u"DOMAttrModified",
+      [&](Event&) { order.push_back(u"outer-capture"); }, true);
+  field->add_event_listener(u"DOMAttrModified",
+                            [&](Event&) { order.push_back(u"target"); });
+
+  // Modification: capture, target, then bubble.
+  field->set_attribute(u"value", u"y");
+  CHECK(order.size() == 3);
+  CHECK(order[0] == u"outer-capture" && order[1] == u"target" &&
+        order[2] == u"outer-bubble");
+  CHECK(change == AttrModification);
+  CHECK_EQ_U16(name, u"value");
+  CHECK_EQ_U16(previous, u"x");
+  CHECK_EQ_U16(current, u"y");
+  CHECK(seen_target == field && seen_current == outer);
+
+  // Addition and removal carry empty previous/new values respectively.
+  field->set_attribute(u"title", u"t");
+  CHECK(change == AttrAddition && previous.empty() && current == u"t");
+  field->remove_attribute(u"title");
+  CHECK(change == AttrRemoval && previous == u"t" && current.empty());
+
+  // Namespaced attributes keep the qualified name and the namespace URI.
+  CHECK(field->set_attribute_ns(u"http://www.w3.org/1999/xlink",
+                                u"xlink:href", u"/y"));
+  CHECK(change == AttrAddition);
+  CHECK_EQ_U16(name, u"xlink:href");
+  CHECK_EQ_U16(namespace_uri, u"http://www.w3.org/1999/xlink");
+
+  // remove_event_listener by handle.
+  CHECK(outer->remove_event_listener(u"DOMAttrModified", bubble_id));
+  CHECK(outer->remove_event_listener(u"DOMAttrModified", capture_id));
+  CHECK(!outer->remove_event_listener(u"DOMAttrModified", bubble_id));
+  order.clear();
+  field->set_attribute(u"a", u"b");
+  CHECK(order.size() == 1 && order[0] == u"target");
+
+  // stopPropagation() at the target still runs target listeners but stops
+  // bubbling.
+  field->add_event_listener(u"DOMAttrModified",
+                            [&](Event& event) { event.stop_propagation(); });
+  outer->add_event_listener(u"DOMAttrModified",
+                            [&](Event&) { order.push_back(u"outer-again"); });
+  order.clear();
+  field->set_attribute(u"c", u"d");
+  CHECK(order.size() == 1 && order[0] == u"target");
+
+  // A non-bubbling event stays at the target; a cancelable one reports
+  // preventDefault() through the return value.
+  bool outer_saw_custom = false;
+  outer->add_event_listener(u"custom", [&](Event&) { outer_saw_custom = true; });
+  bool target_saw_custom = false;
+  field->add_event_listener(u"custom", [&](Event& event) {
+    target_saw_custom = true;
+    event.prevent_default();
+  });
+  Event custom(u"custom", false, true);
+  CHECK(!field->dispatch_event(custom));
+  CHECK(target_saw_custom && !outer_saw_custom);
+  CHECK(custom.default_prevented && custom.phase == EventPhase::None);
+}
+
 int main() {
   test_guid_and_strings();
   test_command_line_tokenizer();
@@ -5249,6 +5334,7 @@ int main() {
   test_html_parser();
   test_mutation_observers();
   test_custom_validity();
+  test_dom_events();
   test_style_cascade();
   test_system_font_rendering();
   test_layout_engine();

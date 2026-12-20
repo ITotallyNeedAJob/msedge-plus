@@ -45,6 +45,25 @@ std::vector<std::unique_ptr<Node>>& parked_removed_nodes() {
   return parked;
 }
 
+// DOMAttrModified dispatch after an attribute mutation. The DLL dispatches
+// from the removal path (CEventMgr::DispatchDOMAttrModified, called at
+// 0x180047268) with attrChange 3 (removal), the old attribute as related node
+// and the old value as prevValue. Event construction is skipped when nothing
+// listens.
+void dispatch_attr_modified(Node* target, const u16string& name,
+                            const u16string& namespace_uri, int change,
+                            const u16string& previous,
+                            const u16string& current) {
+  if (!target->has_event_listener(u"DOMAttrModified")) return;
+  Event event(u"DOMAttrModified", true, false);
+  event.attribute_name = name;
+  event.attribute_namespace = namespace_uri;
+  event.attr_change = change;
+  event.prev_value = previous;
+  event.new_value = current;
+  target->dispatch_event(event);
+}
+
 bool is_ancestor_of(const Node* ancestor, const Node* node) {
   for (const Node* p = node->parent(); p != nullptr; p = p->parent()) {
     if (p == ancestor) return true;
@@ -301,10 +320,13 @@ bool Node::set_attribute_ns(u16string_view namespace_uri,
     record.attribute_namespace = attr.namespace_uri;
     record.has_old_value = true;
     record.old_value = attr.value;
+    const u16string previous = attr.value;
     attr.name = name;
     attr.has_prefix = !prefix.empty();
     attr.value = value;
     queue_mutation_record(this, std::move(record));
+    dispatch_attr_modified(this, attr.name, attr.namespace_uri,
+                           AttrModification, previous, value);
     return true;
   }
   DomAttribute attr;
@@ -317,8 +339,12 @@ bool Node::set_attribute_ns(u16string_view namespace_uri,
   record.target = this;
   record.attribute_name = local;
   record.attribute_namespace = attr.namespace_uri;
+  const u16string created_name = attr.name;
+  const u16string created_ns = attr.namespace_uri;
   attributes.push_back(std::move(attr));
   queue_mutation_record(this, std::move(record));
+  dispatch_attr_modified(this, created_name, created_ns, AttrAddition,
+                         u16string(), value);
   return true;
 }
 
@@ -343,8 +369,13 @@ bool Node::remove_attribute_ns(u16string_view namespace_uri,
     record.attribute_namespace = it->namespace_uri;
     record.has_old_value = true;
     record.old_value = it->value;
+    const u16string removed_name = record.attribute_name;
+    const u16string removed_ns = record.attribute_namespace;
+    const u16string removed_value = record.old_value;
     attributes.erase(it);
     queue_mutation_record(this, std::move(record));
+    dispatch_attr_modified(this, removed_name, removed_ns, AttrRemoval,
+                           removed_value, u16string());
     return true;
   }
   return false;
@@ -361,8 +392,11 @@ void Node::set_attribute(const u16string& name, const u16string& value) {
       record.attribute_namespace = attr.namespace_uri;
       record.has_old_value = true;
       record.old_value = attr.value;
+      const u16string previous = attr.value;
       attr.value = value;
       queue_mutation_record(this, std::move(record));
+      dispatch_attr_modified(this, attr.name, attr.namespace_uri,
+                             AttrModification, previous, value);
       return;
     }
   }
@@ -374,8 +408,11 @@ void Node::set_attribute(const u16string& name, const u16string& value) {
   record.type = u"attributes";
   record.target = this;
   record.attribute_name = attribute_local_name(attr.name);
+  const u16string created_name = attr.name;
   attributes.push_back(std::move(attr));
   queue_mutation_record(this, std::move(record));
+  dispatch_attr_modified(this, created_name, u16string(), AttrAddition,
+                         u16string(), value);
 }
 
 bool Node::remove_attribute(u16string_view name) {
@@ -389,8 +426,13 @@ bool Node::remove_attribute(u16string_view name) {
       record.attribute_namespace = attributes[i].namespace_uri;
       record.has_old_value = true;
       record.old_value = attributes[i].value;
+      const u16string removed_name = record.attribute_name;
+      const u16string removed_ns = record.attribute_namespace;
+      const u16string removed_value = record.old_value;
       attributes.erase(attributes.begin() + static_cast<std::ptrdiff_t>(i));
       queue_mutation_record(this, std::move(record));
+      dispatch_attr_modified(this, removed_name, removed_ns, AttrRemoval,
+                             removed_value, u16string());
       return true;
     }
   }
@@ -703,6 +745,80 @@ std::unique_ptr<Node> Node::make_doctype(const u16string& name,
   node->public_id = pub;
   node->system_id = sys;
   return node;
+}
+
+// ---- Events ----------------------------------------------------------------
+
+Node::EventListenerId Node::add_event_listener(u16string_view type,
+                                               EventListener listener,
+                                               bool capture) {
+  EventListenerEntry entry;
+  entry.type.assign(type.begin(), type.end());
+  entry.capture = capture;
+  entry.id = next_event_listener_id_++;
+  entry.listener = std::move(listener);
+  event_listeners_.push_back(std::move(entry));
+  return event_listeners_.back().id;
+}
+
+bool Node::remove_event_listener(u16string_view type, EventListenerId id) {
+  for (auto it = event_listeners_.begin(); it != event_listeners_.end(); ++it) {
+    if (it->id == id && it->type == type) {
+      event_listeners_.erase(it);
+      return true;
+    }
+  }
+  return false;
+}
+
+bool Node::has_event_listener(u16string_view type) const {
+  for (const EventListenerEntry& entry : event_listeners_) {
+    if (entry.type == type) return true;
+  }
+  return false;
+}
+
+void Node::invoke_event_listeners(Event& event, bool capture) {
+  event.current_target = this;
+  // The listener list is cloned: listeners added or removed by a callback
+  // affect the next dispatch, not this one.
+  const std::vector<EventListenerEntry> snapshot = event_listeners_;
+  for (const EventListenerEntry& entry : snapshot) {
+    if (entry.type != event.type || entry.capture != capture) continue;
+    entry.listener(event);
+    if (event.immediate_stopped) break;
+  }
+}
+
+bool Node::dispatch_event(Event& event) {
+  event.target = this;
+  std::vector<Node*> path;
+  for (Node* node = this; node != nullptr; node = node->parent_) {
+    path.push_back(node);
+  }
+  std::reverse(path.begin(), path.end());  // root first
+
+  event.phase = EventPhase::Capturing;
+  for (std::size_t i = 0; i + 1 < path.size(); ++i) {
+    if (event.propagation_stopped) break;
+    path[i]->invoke_event_listeners(event, true);
+  }
+  if (!event.propagation_stopped) {
+    event.phase = EventPhase::AtTarget;
+    invoke_event_listeners(event, true);
+    // stopPropagation() does not skip the remaining listeners on the target.
+    if (!event.immediate_stopped) invoke_event_listeners(event, false);
+  }
+  if (event.bubbles) {
+    event.phase = EventPhase::Bubbling;
+    for (std::size_t i = path.size() - 1; i > 0; --i) {
+      if (event.propagation_stopped) break;
+      path[i - 1]->invoke_event_listeners(event, false);
+    }
+  }
+  event.phase = EventPhase::None;
+  event.current_target = nullptr;
+  return !event.default_prevented;
 }
 
 // ---- Mutation observers ----------------------------------------------------
