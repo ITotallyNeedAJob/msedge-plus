@@ -5557,6 +5557,23 @@ void test_property_descriptors() {
   DomPropertyLookup textarea_rows = resolve_dom_property(
       u"rows", false, false, false, textarea, &textarea_expando);
   CHECK(textarea_rows.descriptor != nullptr && textarea_rows.dispid == 7001);
+
+  // Real subset for CButton: shared by the tag, submit and reset class
+  // descriptors.
+  const PropertyDescriptorTable& button = html_button_property_table();
+  CHECK(button.size() == 6);
+  CHECK(button.find(u"type")->dispid == 2000);
+  CHECK(button.find(u"formaction")->dispid == 2036);
+  CHECK(button.find(u"formenctype")->dispid == 2037);
+  CHECK(button.find(u"formmethod")->dispid == 2038);
+  CHECK(button.find(u"formnovalidate")->dispid == 2039);
+  CHECK(button.find(u"formtarget")->dispid == 2040);
+  CHECK(button.find(u"FORMACTION") != nullptr);
+  CHECK(button.find(u"FORMACTION", true) == nullptr);
+  int button_expando = 9600;
+  DomPropertyLookup button_type = resolve_dom_property(
+      u"type", false, false, false, button, &button_expando);
+  CHECK(button_type.descriptor != nullptr && button_type.dispid == 2000);
 }
 
 int main() {

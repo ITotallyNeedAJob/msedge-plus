@@ -3707,3 +3707,35 @@ with `resolve_dom_property`.
 Limits are those of §106: `0x8001xxxx` DISPIDs are excluded, OM-version
 selection is not applied, and the names are property names rather than
 attribute names.
+
+## 108. `CButton` interface descriptors
+
+No new DLL claim or IDA session: this mines
+`edgehtml.class_property_table.txt` from §106 for the same `edgehtml.dll`
+(11.00.17763.9623, same SHA-256 as §9).
+
+The three button class descriptors (`s_classdescTagButton`,
+`s_classdescButtonSubmit`, `s_classdescButtonReset`) each resolve 215 names and
+share the same six small positive interface DISPIDs:
+
+| Name | DISPID |
+|---|---|
+| `type` | 2000 |
+| `formaction` | 2036 |
+| `formenctype` | 2037 |
+| `formmethod` | 2038 |
+| `formnovalidate` | 2039 |
+| `formtarget` | 2040 |
+
+`type` is the `IHTMLInputElement`/button type entry; 2036..2040 are the
+contiguous form-override block also seen for the text input in §106.
+
+Ported: `html_button_property_table()` in `lib/dom.cpp`.
+
+Tests: table size 6, every extracted DISPID, case-insensitive lookup
+(`FORMACTION`), exact-case rejection, and integration with
+`resolve_dom_property`.
+
+Limits are those of §106: `0x8001xxxx` DISPIDs are excluded, OM-version
+selection is not applied, and the names are property names rather than
+attribute names.

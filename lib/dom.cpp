@@ -830,6 +830,20 @@ const PropertyDescriptorTable& html_textarea_property_table() {
   return table;
 }
 
+const PropertyDescriptorTable& html_button_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"type", 2000, true});
+    t.add(PropertyDescriptor{u"formaction", 2036, true});
+    t.add(PropertyDescriptor{u"formenctype", 2037, true});
+    t.add(PropertyDescriptor{u"formmethod", 2038, true});
+    t.add(PropertyDescriptor{u"formnovalidate", 2039, true});
+    t.add(PropertyDescriptor{u"formtarget", 2040, true});
+    return t;
+  }();
+  return table;
+}
+
 DomPropertyLookup resolve_dom_property(
     u16string_view node_name, bool case_sensitive_attributes,
     bool is_xhtml_element, bool has_namespace_argument,

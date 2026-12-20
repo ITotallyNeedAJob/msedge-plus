@@ -84,6 +84,11 @@ const PropertyDescriptorTable& html_input_text_property_table();
 // the shared input/form entries 2003, 2034 and 2044.
 const PropertyDescriptorTable& html_textarea_property_table();
 
+// The HTML-owned interface descriptors shared by the three button class
+// descriptors (CButton::s_classdescTagButton/-ButtonSubmit/-ButtonReset):
+// type 2000 and the form-override entries 2036..2040.
+const PropertyDescriptorTable& html_button_property_table();
+
 // Models the visible rules of GetPropDescAndDispIDFromNodeNameNS: the name is
 // split at the first ':', a descriptor found for a case-sensitive XHTML element
 // is rejected when the original name contains an ASCII uppercase letter, and
