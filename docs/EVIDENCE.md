@@ -4846,3 +4846,25 @@ Ported: eight new `*_property_table()` functions in `lib/dom.cpp`.
 
 Tests: per table, the size and three members (lowest, middle and highest
 DISPID), all values generated from the extracted data.
+
+## 150. Eight more class descriptor tables
+
+No new DLL claim or IDA session: this mines
+`edgehtml.class_property_table_owner0.txt` (§121, both VTABLEDESC owner
+paths) for the same `edgehtml.dll` (11.00.17763.9623, same SHA-256 as §9).
+
+| Class | Entries | First / middle / last member |
+|---|---|---|
+| `CDOMProgressEvent` | 19 | `bubbles` 1001, `preventDefault` 1010, `initProgressEvent` 1554 |
+| `CSVGPolylineElement` | 18 | `nearestViewportElement` 1002, `systemLanguage` 1014, `animatedPoints` 1052 |
+| `CSVGPolygonElement` | 18 | same as polyline |
+| `CDOMUIEvent` | 18 | `bubbles` 1001, `preventDefault` 1010, `initUIEvent` 1028 |
+| `CDOMMSTransitionEvent` | 18 | `bubbles` 1001, `preventDefault` 1010, `initMSTransitionEvent` 1478 |
+| `CDOMMSAnimationEvent` | 18 | `bubbles` 1001, `preventDefault` 1010, `initMSAnimationEvent` 1503 |
+| `CDOMSiteModeEvent` | 17 | `bubbles` 1001, `initEvent` 1009, `actionURL` 1302 |
+| `CDOMCustomEvent` | 17 | `bubbles` 1001, `initEvent` 1009, `initCustomEvent` 1202 |
+
+Ported: eight new `*_property_table()` functions in `lib/dom.cpp`.
+
+Tests: per table, the size and three members (lowest, middle and highest
+DISPID), all values generated from the extracted data.

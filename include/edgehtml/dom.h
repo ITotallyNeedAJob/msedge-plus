@@ -367,6 +367,18 @@ const PropertyDescriptorTable& para_element_property_table();
 const PropertyDescriptorTable& phrase_element_property_table();
 const PropertyDescriptorTable& processing_instruction_property_table();
 
+// CDOMProgressEvent, CSVGPolylineElement, CSVGPolygonElement, CDOMUIEvent,
+// CDOMMSTransitionEvent, CDOMMSAnimationEvent, CDOMSiteModeEvent and
+// CDOMCustomEvent.
+const PropertyDescriptorTable& dom_progress_event_property_table();
+const PropertyDescriptorTable& svg_polyline_property_table();
+const PropertyDescriptorTable& svg_polygon_property_table();
+const PropertyDescriptorTable& dom_ui_event_property_table();
+const PropertyDescriptorTable& dom_ms_transition_event_property_table();
+const PropertyDescriptorTable& dom_ms_animation_event_property_table();
+const PropertyDescriptorTable& dom_site_mode_event_property_table();
+const PropertyDescriptorTable& dom_custom_event_property_table();
+
 // The interface descriptors of the window class. CWindow::s_classdesc and
 // COmWindowProxy::s_classdesc resolve the same 58 positive entries.
 const PropertyDescriptorTable& window_property_table();

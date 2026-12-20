@@ -6766,6 +6766,64 @@ void test_property_descriptors() {
     CHECK(e.find(u"data")->dispid == 1001);
   }
 
+  // Real subsets for eight more classes.
+  {
+    const PropertyDescriptorTable& e = dom_progress_event_property_table();
+    CHECK(e.size() == 19);
+    CHECK(e.find(u"bubbles")->dispid == 1001);
+    CHECK(e.find(u"preventDefault")->dispid == 1010);
+    CHECK(e.find(u"initProgressEvent")->dispid == 1554);
+  }
+  {
+    const PropertyDescriptorTable& e = svg_polyline_property_table();
+    CHECK(e.size() == 18);
+    CHECK(e.find(u"nearestViewportElement")->dispid == 1002);
+    CHECK(e.find(u"systemLanguage")->dispid == 1014);
+    CHECK(e.find(u"animatedPoints")->dispid == 1052);
+  }
+  {
+    const PropertyDescriptorTable& e = svg_polygon_property_table();
+    CHECK(e.size() == 18);
+    CHECK(e.find(u"nearestViewportElement")->dispid == 1002);
+    CHECK(e.find(u"systemLanguage")->dispid == 1014);
+    CHECK(e.find(u"animatedPoints")->dispid == 1052);
+  }
+  {
+    const PropertyDescriptorTable& e = dom_ui_event_property_table();
+    CHECK(e.size() == 18);
+    CHECK(e.find(u"bubbles")->dispid == 1001);
+    CHECK(e.find(u"preventDefault")->dispid == 1010);
+    CHECK(e.find(u"initUIEvent")->dispid == 1028);
+  }
+  {
+    const PropertyDescriptorTable& e = dom_ms_transition_event_property_table();
+    CHECK(e.size() == 18);
+    CHECK(e.find(u"bubbles")->dispid == 1001);
+    CHECK(e.find(u"preventDefault")->dispid == 1010);
+    CHECK(e.find(u"initMSTransitionEvent")->dispid == 1478);
+  }
+  {
+    const PropertyDescriptorTable& e = dom_ms_animation_event_property_table();
+    CHECK(e.size() == 18);
+    CHECK(e.find(u"bubbles")->dispid == 1001);
+    CHECK(e.find(u"preventDefault")->dispid == 1010);
+    CHECK(e.find(u"initMSAnimationEvent")->dispid == 1503);
+  }
+  {
+    const PropertyDescriptorTable& e = dom_site_mode_event_property_table();
+    CHECK(e.size() == 17);
+    CHECK(e.find(u"bubbles")->dispid == 1001);
+    CHECK(e.find(u"initEvent")->dispid == 1009);
+    CHECK(e.find(u"actionURL")->dispid == 1302);
+  }
+  {
+    const PropertyDescriptorTable& e = dom_custom_event_property_table();
+    CHECK(e.size() == 17);
+    CHECK(e.find(u"bubbles")->dispid == 1001);
+    CHECK(e.find(u"initEvent")->dispid == 1009);
+    CHECK(e.find(u"initCustomEvent")->dispid == 1202);
+  }
+
   // Real subset for CWindow / COmWindowProxy (identical tables).
   const PropertyDescriptorTable& window = window_property_table();
   CHECK(window.size() == 58);
