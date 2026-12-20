@@ -4351,3 +4351,31 @@ Ported: `keyboard_event_property_table()` in `lib/dom.cpp`.
 Tests: table size 32, representative DISPIDs from the Event, UIEvent and
 keyboard blocks, absence of the mouse members, and case-insensitive
 `KEYCODE` versus exact-case rejection.
+
+## 130. `CSVGPathElement` and `CSVGTextElement` interface descriptors
+
+No new DLL claim or IDA session: this mines
+`edgehtml.class_property_table_owner0.txt` (§121, both VTABLEDESC owner
+paths) for the same `edgehtml.dll` (11.00.17763.9623, same SHA-256 as §9).
+
+`CSVGPathElement::s_classdesc` yields 44 positive entries: a shared SVG
+element block (`transform` 1008, `getBBox` 1004, `base`/`xmlbase` 1032, ...)
+plus the path API - `d` 1051, `pathSegList` 1052, `pathLength` 1053, the 18
+`createSVGPathSeg*` factories 1054..1072, `getTotalLength` 1073,
+`getPointAtLength` 1074, `getPathSegAtLength` 1075 and the normalized and
+animated segment lists 1076..1078.
+
+`CSVGTextElement::s_classdesc` yields 36 positive entries: the same shared
+block plus the text API - `lengthAdjust` 1050, `textLength` 1052,
+`getNumberOfChars` 1054, `getComputedTextLength` 1055, `getSubStringLength`
+1056, `getStartPositionOfChar` 1057, `getEndPositionOfChar` 1058,
+`getExtentOfChar` 1059, `getRotationOfChar` 1060,
+`getCharNumAtPosition` 1061, `selectSubString` 1062, `x` 1070, `y` 1072,
+`dx` 1074, `dy` 1076, `rotate` 1078.
+
+Ported: `svg_path_property_table()` and `svg_text_property_table()` in
+`lib/dom.cpp`.
+
+Tests: table sizes 44 and 36, representative DISPIDs from each specific
+block, the base block shared, and case-insensitive `GETBBOX` versus
+exact-case rejection.

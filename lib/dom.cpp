@@ -1633,6 +1633,102 @@ const PropertyDescriptorTable& window_property_table() {
   return table;
 }
 
+const PropertyDescriptorTable& svg_text_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"className", 1001, true});
+    t.add(PropertyDescriptor{u"nearestViewportElement", 1002, true});
+    t.add(PropertyDescriptor{u"farthestViewportElement", 1003, true});
+    t.add(PropertyDescriptor{u"getBBox", 1004, true});
+    t.add(PropertyDescriptor{u"getCTM", 1005, true});
+    t.add(PropertyDescriptor{u"getScreenCTM", 1006, true});
+    t.add(PropertyDescriptor{u"getTransformToElement", 1007, true});
+    t.add(PropertyDescriptor{u"transform", 1008, true});
+    t.add(PropertyDescriptor{u"requiredFeatures", 1010, true});
+    t.add(PropertyDescriptor{u"requiredExtensions", 1012, true});
+    t.add(PropertyDescriptor{u"systemLanguage", 1014, true});
+    t.add(PropertyDescriptor{u"hasExtension", 1016, true});
+    t.add(PropertyDescriptor{u"xmllang", 1017, true});
+    t.add(PropertyDescriptor{u"xmlspace", 1018, true});
+    t.add(PropertyDescriptor{u"externalResourcesRequired", 1019, true});
+    t.add(PropertyDescriptor{u"base", 1032, true});
+    t.add(PropertyDescriptor{u"xmlbase", 1032, true});
+    t.add(PropertyDescriptor{u"ownerSVGElement", 1033, true});
+    t.add(PropertyDescriptor{u"viewportElement", 1034, true});
+    t.add(PropertyDescriptor{u"focusable", 1035, true});
+    t.add(PropertyDescriptor{u"lengthAdjust", 1050, true});
+    t.add(PropertyDescriptor{u"textLength", 1052, true});
+    t.add(PropertyDescriptor{u"getNumberOfChars", 1054, true});
+    t.add(PropertyDescriptor{u"getComputedTextLength", 1055, true});
+    t.add(PropertyDescriptor{u"getSubStringLength", 1056, true});
+    t.add(PropertyDescriptor{u"getStartPositionOfChar", 1057, true});
+    t.add(PropertyDescriptor{u"getEndPositionOfChar", 1058, true});
+    t.add(PropertyDescriptor{u"getExtentOfChar", 1059, true});
+    t.add(PropertyDescriptor{u"getRotationOfChar", 1060, true});
+    t.add(PropertyDescriptor{u"getCharNumAtPosition", 1061, true});
+    t.add(PropertyDescriptor{u"selectSubString", 1062, true});
+    t.add(PropertyDescriptor{u"x", 1070, true});
+    t.add(PropertyDescriptor{u"y", 1072, true});
+    t.add(PropertyDescriptor{u"dx", 1074, true});
+    t.add(PropertyDescriptor{u"dy", 1076, true});
+    t.add(PropertyDescriptor{u"rotate", 1078, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& svg_path_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"nearestViewportElement", 1002, true});
+    t.add(PropertyDescriptor{u"farthestViewportElement", 1003, true});
+    t.add(PropertyDescriptor{u"getBBox", 1004, true});
+    t.add(PropertyDescriptor{u"getCTM", 1005, true});
+    t.add(PropertyDescriptor{u"getScreenCTM", 1006, true});
+    t.add(PropertyDescriptor{u"getTransformToElement", 1007, true});
+    t.add(PropertyDescriptor{u"transform", 1008, true});
+    t.add(PropertyDescriptor{u"requiredFeatures", 1010, true});
+    t.add(PropertyDescriptor{u"requiredExtensions", 1012, true});
+    t.add(PropertyDescriptor{u"systemLanguage", 1014, true});
+    t.add(PropertyDescriptor{u"hasExtension", 1016, true});
+    t.add(PropertyDescriptor{u"base", 1032, true});
+    t.add(PropertyDescriptor{u"xmlbase", 1032, true});
+    t.add(PropertyDescriptor{u"ownerSVGElement", 1033, true});
+    t.add(PropertyDescriptor{u"viewportElement", 1034, true});
+    t.add(PropertyDescriptor{u"focusable", 1035, true});
+    t.add(PropertyDescriptor{u"d", 1051, true});
+    t.add(PropertyDescriptor{u"pathSegList", 1052, true});
+    t.add(PropertyDescriptor{u"pathLength", 1053, true});
+    t.add(PropertyDescriptor{u"createSVGPathSegClosePath", 1054, true});
+    t.add(PropertyDescriptor{u"createSVGPathSegMovetoAbs", 1055, true});
+    t.add(PropertyDescriptor{u"createSVGPathSegMovetoRel", 1056, true});
+    t.add(PropertyDescriptor{u"createSVGPathSegLinetoAbs", 1057, true});
+    t.add(PropertyDescriptor{u"createSVGPathSegLinetoRel", 1058, true});
+    t.add(PropertyDescriptor{u"createSVGPathSegCurvetoCubicAbs", 1059, true});
+    t.add(PropertyDescriptor{u"createSVGPathSegCurvetoCubicRel", 1060, true});
+    t.add(PropertyDescriptor{u"createSVGPathSegCurvetoQuadraticAbs", 1061, true});
+    t.add(PropertyDescriptor{u"createSVGPathSegCurvetoQuadraticRel", 1062, true});
+    t.add(PropertyDescriptor{u"createSVGPathSegArcAbs", 1063, true});
+    t.add(PropertyDescriptor{u"createSVGPathSegArcRel", 1064, true});
+    t.add(PropertyDescriptor{u"createSVGPathSegLinetoHorizontalAbs", 1065, true});
+    t.add(PropertyDescriptor{u"createSVGPathSegLinetoHorizontalRel", 1066, true});
+    t.add(PropertyDescriptor{u"createSVGPathSegLinetoVerticalAbs", 1067, true});
+    t.add(PropertyDescriptor{u"createSVGPathSegLinetoVerticalRel", 1068, true});
+    t.add(PropertyDescriptor{u"createSVGPathSegCurvetoCubicSmoothAbs", 1069, true});
+    t.add(PropertyDescriptor{u"createSVGPathSegCurvetoCubicSmoothRel", 1070, true});
+    t.add(PropertyDescriptor{u"createSVGPathSegCurvetoQuadraticSmoothAbs", 1071, true});
+    t.add(PropertyDescriptor{u"createSVGPathSegCurvetoQuadraticSmoothRel", 1072, true});
+    t.add(PropertyDescriptor{u"getTotalLength", 1073, true});
+    t.add(PropertyDescriptor{u"getPointAtLength", 1074, true});
+    t.add(PropertyDescriptor{u"getPathSegAtLength", 1075, true});
+    t.add(PropertyDescriptor{u"normalizedPathSegList", 1076, true});
+    t.add(PropertyDescriptor{u"animatedPathSegList", 1077, true});
+    t.add(PropertyDescriptor{u"animatedNormalizedPathSegList", 1078, true});
+    return t;
+  }();
+  return table;
+}
+
 const PropertyDescriptorTable& svg_svg_element_property_table() {
   static const PropertyDescriptorTable table = [] {
     PropertyDescriptorTable t;

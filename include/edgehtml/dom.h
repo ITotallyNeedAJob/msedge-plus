@@ -165,6 +165,16 @@ const PropertyDescriptorTable& html_document_property_table();
 // (CSVGSVGElement::s_classdesc): the SVGSVGElement members 1001..1092.
 const PropertyDescriptorTable& svg_svg_element_property_table();
 
+// The interface descriptors of the SVG path class
+// (CSVGPathElement::s_classdesc): shared SVG element members plus the
+// 1051..1078 path and path-segment API.
+const PropertyDescriptorTable& svg_path_property_table();
+
+// The interface descriptors of the SVG text class
+// (CSVGTextElement::s_classdesc): shared SVG element members plus the
+// text positioning members.
+const PropertyDescriptorTable& svg_text_property_table();
+
 // The interface descriptors of the window class. CWindow::s_classdesc and
 // COmWindowProxy::s_classdesc resolve the same 58 positive entries.
 const PropertyDescriptorTable& window_property_table();

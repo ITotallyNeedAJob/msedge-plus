@@ -5839,6 +5839,28 @@ void test_property_descriptors() {
       u"viewBox", false, false, false, svg, &svg_expando);
   CHECK(svg_viewbox.descriptor != nullptr && svg_viewbox.dispid == 1021);
 
+  // Real subsets for CSVGPathElement and CSVGTextElement.
+  const PropertyDescriptorTable& svg_path = svg_path_property_table();
+  CHECK(svg_path.size() == 44);
+  CHECK(svg_path.find(u"transform")->dispid == 1008);
+  CHECK(svg_path.find(u"d")->dispid == 1051);
+  CHECK(svg_path.find(u"pathSegList")->dispid == 1052);
+  CHECK(svg_path.find(u"createSVGPathSegMovetoAbs")->dispid == 1055);
+  CHECK(svg_path.find(u"getTotalLength")->dispid == 1073);
+  CHECK(svg_path.find(u"animatedNormalizedPathSegList")->dispid == 1078);
+  const PropertyDescriptorTable& svg_text = svg_text_property_table();
+  CHECK(svg_text.size() == 36);
+  CHECK(svg_text.find(u"getBBox")->dispid == 1004);
+  CHECK(svg_text.find(u"textLength")->dispid == 1052);
+  CHECK(svg_text.find(u"getComputedTextLength")->dispid == 1055);
+  CHECK(svg_text.find(u"x")->dispid == 1070);
+  CHECK(svg_text.find(u"rotate")->dispid == 1078);
+  // The two tables share their base block but not their specific members.
+  CHECK(svg_path.find(u"getTotalLength")->dispid !=
+        svg_text.find(u"getComputedTextLength")->dispid);
+  CHECK(svg_path.find(u"GETBBOX") != nullptr);
+  CHECK(svg_path.find(u"GETBBOX", true) == nullptr);
+
   // Real subset for CWindow / COmWindowProxy (identical tables).
   const PropertyDescriptorTable& window = window_property_table();
   CHECK(window.size() == 58);
