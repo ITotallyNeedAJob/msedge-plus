@@ -4918,7 +4918,7 @@ void test_page_scripts() {
   auto fixture = R"HTML(<a href="#unused" id="button"><b>Clickme</b></a>
       <p id="result">initial</p><p id="timer">waiting</p>
       <input id="validity" value="x"><p id="vresult">-</p><p id="v2">-</p>
-      <input id="evt" value="a"><p id="evtresult">-</p>
+      <input id="evt" value="a"><p id="evtresult">-</p><p id="native">-</p>
       <button id="replaced" onclick="this.textContent = 'Changed';">Change</button>
       <a id="stay" href="https://example.test/should-not-load">Stay</a>
       <script>
@@ -4948,6 +4948,8 @@ void test_page_scripts() {
       const evtLog = [];
       evtField.addEventListener('DOMAttrModified', e => {
         evtLog.push(e.attrName + ':' + e.attrChange + ':' + e.prevValue + '>' + e.newValue);
+        if (e.attrName === 'data-native')
+          document.getElementById('native').textContent = e.newValue;
       });
       evtField.setAttribute('value', 'b');
       evtField.removeAttribute('value');
@@ -4977,11 +4979,12 @@ void test_page_scripts() {
   CHECK(tab.url().find('#') == std::string::npos);
   CHECK(tab.document()->query_selector(u".clicked") != nullptr);
   CHECK(tab.frame().layout_root && dump_layout(*tab.frame().layout_root).find(u"clicked") != u16string::npos);
-  // Native-originated attribute mutation: the C++ DOM queues it and the next
-  // binding boundary (timer tick) delivers it to the page listener.
+  // Native-originated attribute mutation: the registered dispatcher delivers
+  // it into the page listener synchronously, before any tick.
   Node* evt = tab.document()->get_element_by_id(u"evt");
   CHECK(evt != nullptr);
   evt->set_attribute(u"data-native", u"n1");
+  CHECK(read(u"native") == u"n1");
   CHECK(tab.tick(PageScript::Clock::now() + std::chrono::seconds(1)));
   CHECK(read(u"timer") == u"done");
   CHECK_EQ_U16(read(u"evtresult"),
@@ -5493,6 +5496,28 @@ void test_dom_events() {
   CHECK(qinput->take_attr_mutations().empty());
   qinput->set_attribute(u"title", u"v");
   CHECK(qinput->take_attr_mutations().empty());
+
+  // A registered dispatcher can deliver synchronously; when it declines, the
+  // mutation stays queued for the next boundary.
+  std::vector<u16string> delivered;
+  qinput->set_attr_mutation_dispatch([&](const DomAttrMutation& m) {
+    if (m.name == u"sync") {
+      delivered.push_back(m.new_value);
+      return true;
+    }
+    return false;
+  });
+  qinput->set_attr_mutation_collection(true);
+  qinput->set_attribute(u"sync", u"s1");
+  CHECK(delivered.size() == 1 && delivered[0] == u"s1");
+  CHECK(qinput->take_attr_mutations().empty());
+  qinput->set_attribute(u"queued", u"q1");
+  auto queued = qinput->take_attr_mutations();
+  CHECK(queued.size() == 1 && queued[0].name == u"queued");
+  // Disabling clears the dispatcher as well as the queue.
+  qinput->set_attr_mutation_collection(false);
+  qinput->set_attribute(u"sync", u"s2");
+  CHECK(delivered.size() == 1);
 }
 
 void test_property_descriptors() {

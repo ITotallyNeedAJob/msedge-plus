@@ -131,9 +131,39 @@ struct PageScript::Impl {
   }
 
   JsEvalResult eval(const std::string& source, const std::string& name) {
+    // The DOM attribute dispatcher must not re-enter the engine while it is
+    // executing; mutations made from script are queued instead.
+    const bool was_in_script = in_script_;
+    in_script_ = true;
     auto result = evaluate(source, name);
+    in_script_ = was_in_script;
     if (!result.ok) error = result.error;
     return result;
+  }
+
+  bool in_script_ = false;
+
+  // One queued/native attribute mutation as a JavaScript object literal.
+  static std::string mutation_js(const DomAttrMutation& m,
+                                 const std::string& target) {
+    std::string out = "{\"target\":" + target;
+    out += ",\"change\":" + std::to_string(m.attr_change);
+    out += ",\"name\":" + json_string(m.name);
+    out += ",\"ns\":" + json_string(m.namespace_uri);
+    out += ",\"prev\":" + json_string(m.prev_value);
+    out += ",\"new\":" + json_string(m.new_value);
+    out += '}';
+    return out;
+  }
+
+  // Synchronous delivery: called from the DOM while no script is running.
+  bool dispatch_attr_sync(const DomAttrMutation& m) {
+    if (in_script_ || m.target == nullptr) return false;
+    const std::string target = handle(m.target);
+    if (target == "0") return true;
+    eval("__msedgePage.attr(" + mutation_js(m, target) + ");",
+         "<DOMAttrModified>");
+    return true;
   }
 
   std::string handle(const Node* n) {
@@ -277,7 +307,12 @@ struct PageScript::Impl {
     // DOMAttrModified listener exists and drain the queue after mutating ops
     // and at timer ticks.
     if (op == "attrEvents" && args.size() == 2) {
-      document.set_attr_mutation_collection(args[1] == "1");
+      const bool enabled = args[1] == "1";
+      document.set_attr_mutation_collection(enabled);
+      if (enabled) {
+        document.set_attr_mutation_dispatch(
+            [this](const DomAttrMutation& m) { return dispatch_attr_sync(m); });
+      }
       return {};
     }
     if (op == "takeAttrEvent") {
@@ -286,13 +321,7 @@ struct PageScript::Impl {
         const std::string target = m.target != nullptr ? handle(m.target) : "0";
         if (target == "0") continue;
         if (out.size() > 1) out += ',';
-        out += "{\"target\":" + target;
-        out += ",\"change\":" + std::to_string(m.attr_change);
-        out += ",\"name\":" + json_string(m.name);
-        out += ",\"ns\":" + json_string(m.namespace_uri);
-        out += ",\"prev\":" + json_string(m.prev_value);
-        out += ",\"new\":" + json_string(m.new_value);
-        out += '}';
+        out += mutation_js(m, target);
       }
       out += ']';
       return out;

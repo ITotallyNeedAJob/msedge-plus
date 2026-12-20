@@ -5066,13 +5066,27 @@ void Node::set_attr_mutation_collection(bool enabled) {
   root->collect_attr_mutations_ = enabled;
   // Undelivered events are dropped when the last listener goes away, matching
   // a synchronous dispatch that would no longer reach anyone.
-  if (!enabled) root->attr_mutations_.clear();
+  if (!enabled) {
+    root->attr_mutation_dispatch_ = nullptr;
+    root->attr_mutations_.clear();
+  }
+}
+
+void Node::set_attr_mutation_dispatch(AttrMutationDispatch dispatch) {
+  Node* root = this;
+  while (root->parent() != nullptr) root = root->parent();
+  root->attr_mutation_dispatch_ = std::move(dispatch);
 }
 
 void Node::record_attr_mutation(const DomAttrMutation& mutation) {
   Node* root = this;
   while (root->parent() != nullptr) root = root->parent();
   if (!root->collect_attr_mutations_) return;
+  // Prefer synchronous delivery; a dispatcher that declines (because script
+  // is executing) leaves the mutation for the next binding boundary.
+  if (root->attr_mutation_dispatch_ &&
+      root->attr_mutation_dispatch_(mutation))
+    return;
   // A page that registers a listener but never calls back into the bindings
   // would otherwise queue without bound.
   if (root->attr_mutations_.size() >= 1024) return;

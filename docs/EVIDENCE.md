@@ -3918,11 +3918,10 @@ Design:
   a timer tick, and dispatches each entry as a bubbling `DOMAttrModified`
   event.
 
-Limit: this is a pull delivery at binding boundaries. Edge dispatches
-synchronously from wherever the mutation happens (`CEventMgr` calls back into
-the script engine); this port has no DOM-to-engine callback, so a native
-mutation is delivered at the next binding call or timer tick, and not at all if
-the page never calls back into the bindings.
+Limit at the time: pull delivery at binding boundaries. §153 adds the
+DOM-to-engine dispatcher callback, so native mutations are now delivered
+synchronously; only mutations made while script is executing stay queued for
+the next boundary (to avoid re-entering the engine).
 
 Tests:
 
@@ -4912,3 +4911,39 @@ Ported: eight new `*_property_table()` functions in `lib/dom.cpp`.
 
 Tests: per table, the size and three members (lowest, middle and highest
 DISPID), all values generated from the extracted data.
+
+## 153. Synchronous native `DOMAttrModified` delivery
+
+No new DLL claim or IDA session. This closes the pull-based limit recorded in
+§113.
+
+Recovered design (from §98's `dispatch_attr_modified` and §109's
+`SlowGetPropDesc`/event-manager evidence): Edge dispatches `DOMAttrModified`
+from the mutation site, synchronously, into the script engine.
+
+Port:
+
+* `Node::set_attr_mutation_dispatch` in `lib/dom.cpp` installs a
+  `std::function<bool(const DomAttrMutation&)>` on the root document node.
+  `record_attr_mutation` offers each mutation to it first and queues only when
+  it declines or none is registered; `set_attr_mutation_collection(false)`
+  clears both the dispatcher and the queue.
+* `PageScript` registers the dispatcher when the bindings enable collection
+  (`attrEvents 1`) and clears it on `attrEvents 0`. `dispatch_attr_sync`
+  refuses to run while any script evaluation is active (`in_script_` in
+  `lib/page_script.cpp`), which prevents re-entering the engine from inside a
+  host call or a listener; those mutations stay queued and are drained at the
+  next binding boundary.
+* `lib/page_bindings.inc`: `__msedgePage.attr(obj)` fires one mutation and then
+  flushes the queue (`flushAttr`, bounded at 1024 rounds), so mutations made
+  by listeners during the synchronous dispatch are delivered in the same
+  turn, as in Edge's recursive dispatch.
+
+Tests:
+
+* Unit: a dispatcher that accepts `sync` mutations records them and leaves
+  the queue empty; a mutation it declines stays queued; disabling clears the
+  dispatcher.
+* Page script: C++ code sets `data-native` on an element whose script
+  listener writes the value into another element, and the test reads the new
+  text *before* any timer tick.

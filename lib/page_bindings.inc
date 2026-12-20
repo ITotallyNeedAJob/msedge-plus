@@ -160,22 +160,27 @@ R"JS(
     }
   }
   function report(error) { native('error', String(error)); }
-  // DOMAttrModified bridge. The C++ DOM queues every attribute mutation while
-  // a listener exists (script-driven or native) and the bindings drain it
-  // after mutating operations and at timer ticks; Edge dispatches them
-  // synchronously (see docs/EVIDENCE.md §113).
+  // DOMAttrModified bridge. The C++ DOM delivers native attribute mutations
+  // synchronously through __msedgePage.attr (see docs/EVIDENCE.md §153) and
+  // queues the ones made while script is running; the bindings drain that
+  // queue after mutating operations and at timer ticks.
+  function fireAttr(e) {
+    dispatch(e.target, 'DOMAttrModified', true, {
+      attrName: e.name, attrChange: e.change, prevValue: e.prev,
+      newValue: e.new, relatedNode: null, namespaceURI: e.ns || null
+    });
+  }
+  function flushAttr() {
+    for (var guard = 0; guard < 1024; ++guard) {
+      var text = native('takeAttrEvent');
+      if (!text) return;
+      var events = JSON.parse(text);
+      for (var i = 0; i < events.length; ++i) fireAttr(events[i]);
+    }
+  }
   function drainAttrEvents() {
     if (!listenerCount.DOMAttrModified) return;
-    var text = native('takeAttrEvent');
-    if (!text) return;
-    var events = JSON.parse(text);
-    for (var i = 0; i < events.length; ++i) {
-      var e = events[i];
-      dispatch(e.target, 'DOMAttrModified', true, {
-        attrName: e.name, attrChange: e.change, prevValue: e.prev,
-        newValue: e.new, relatedNode: null, namespaceURI: e.ns || null
-      });
-    }
+    flushAttr();
   }
   function dispatch(id, type, bubbles, init) {
     var target = typeof id === 'object' && id !== null ? id : node(id);
@@ -322,6 +327,12 @@ R"JS(
   };
   var bridge = {
     click: function (id) { return dispatch(id, 'click', true); },
+    // Called synchronously by the DOM for a native attribute mutation.
+    attr: function (e) {
+      if (!listenerCount.DOMAttrModified) return;
+      fireAttr(e);
+      flushAttr();
+    },
     ready: function () { return dispatch(1, 'DOMContentLoaded', true); },
     tick: function (now) {
       drainAttrEvents();

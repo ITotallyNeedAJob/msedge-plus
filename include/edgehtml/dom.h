@@ -549,8 +549,14 @@ class Node {
   bool remove_attribute(u16string_view name);
   // ---- Script attribute-mutation bridge ----
   // The root document node holds the queue; the page script enables
-  // collection when a DOMAttrModified listener is registered.
+  // collection when a DOMAttrModified listener is registered. A registered
+  // dispatcher is offered each mutation first and may deliver it
+  // synchronously (returning true); otherwise the mutation is queued for the
+  // next binding boundary. The dispatcher is cleared when collection is
+  // disabled.
+  using AttrMutationDispatch = std::function<bool(const DomAttrMutation&)>;
   void set_attr_mutation_collection(bool enabled);
+  void set_attr_mutation_dispatch(AttrMutationDispatch dispatch);
   void record_attr_mutation(const DomAttrMutation& mutation);
   std::vector<DomAttrMutation> take_attr_mutations();
   u16string id() const;
@@ -643,6 +649,7 @@ class Node {
   std::vector<EventListenerEntry> event_listeners_;
   EventListenerId next_event_listener_id_ = 1;
   std::vector<DomAttrMutation> attr_mutations_;
+  AttrMutationDispatch attr_mutation_dispatch_;
   bool collect_attr_mutations_ = false;
 };
 
