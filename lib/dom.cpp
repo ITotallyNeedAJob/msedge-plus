@@ -1918,6 +1918,103 @@ const PropertyDescriptorTable& media_video_property_table() {
   return table;
 }
 
+const PropertyDescriptorTable& style_element_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"type", 1002, true});
+    t.add(PropertyDescriptor{u"styleSheet", 1004, true});
+    t.add(PropertyDescriptor{u"media", 1006, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& span_element_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"nofocusrect", 1000, true});
+    t.add(PropertyDescriptor{u"cite", 1001, true});
+    t.add(PropertyDescriptor{u"dateTime", 1002, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& param_element_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"name", 1001, true});
+    t.add(PropertyDescriptor{u"value", 1002, true});
+    t.add(PropertyDescriptor{u"type", 1003, true});
+    t.add(PropertyDescriptor{u"valueType", 1004, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& om_history_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"length", 1, true});
+    t.add(PropertyDescriptor{u"back", 2, true});
+    t.add(PropertyDescriptor{u"forward", 3, true});
+    t.add(PropertyDescriptor{u"go", 4, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& om_rect_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"left", 1001, true});
+    t.add(PropertyDescriptor{u"top", 1002, true});
+    t.add(PropertyDescriptor{u"right", 1003, true});
+    t.add(PropertyDescriptor{u"bottom", 1004, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& track_element_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"kind", 1000, true});
+    t.add(PropertyDescriptor{u"src", 1001, true});
+    t.add(PropertyDescriptor{u"srclang", 1002, true});
+    t.add(PropertyDescriptor{u"label", 1003, true});
+    t.add(PropertyDescriptor{u"default", 1004, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& element_collection_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"length", 1500, true});
+    t.add(PropertyDescriptor{u"toString", 1501, true});
+    t.add(PropertyDescriptor{u"tags", 1502, true});
+    t.add(PropertyDescriptor{u"urns", 1505, true});
+    t.add(PropertyDescriptor{u"namedItem", 1506, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& data_transfer_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"setData", 1001, true});
+    t.add(PropertyDescriptor{u"getData", 1002, true});
+    t.add(PropertyDescriptor{u"clearData", 1003, true});
+    t.add(PropertyDescriptor{u"dropEffect", 1004, true});
+    t.add(PropertyDescriptor{u"effectAllowed", 1005, true});
+    return t;
+  }();
+  return table;
+}
+
 const PropertyDescriptorTable& traversal_node_iterator_property_table() {
   static const PropertyDescriptorTable table = [] {
     PropertyDescriptorTable t;

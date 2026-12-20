@@ -322,6 +322,17 @@ const PropertyDescriptorTable& storage_property_table();
 const PropertyDescriptorTable& rules_applied_collection_property_table();
 const PropertyDescriptorTable& traversal_node_iterator_property_table();
 
+// CDataTransfer, CElementCollection, CTrackElement, COMRect, COmHistory,
+// CParamElement, CSpanElement and CStyleElement.
+const PropertyDescriptorTable& data_transfer_property_table();
+const PropertyDescriptorTable& element_collection_property_table();
+const PropertyDescriptorTable& track_element_property_table();
+const PropertyDescriptorTable& om_rect_property_table();
+const PropertyDescriptorTable& om_history_property_table();
+const PropertyDescriptorTable& param_element_property_table();
+const PropertyDescriptorTable& span_element_property_table();
+const PropertyDescriptorTable& style_element_property_table();
+
 // The interface descriptors of the window class. CWindow::s_classdesc and
 // COmWindowProxy::s_classdesc resolve the same 58 positive entries.
 const PropertyDescriptorTable& window_property_table();
