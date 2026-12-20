@@ -5861,6 +5861,29 @@ void test_property_descriptors() {
   CHECK(svg_path.find(u"GETBBOX") != nullptr);
   CHECK(svg_path.find(u"GETBBOX", true) == nullptr);
 
+  // Real subsets for CVideoElement and CAudioElement.
+  const PropertyDescriptorTable& video = media_video_property_table();
+  CHECK(video.size() == 35);
+  CHECK(video.find(u"error")->dispid == 1000);
+  CHECK(video.find(u"src")->dispid == 1001);
+  CHECK(video.find(u"currentTime")->dispid == 1010);
+  CHECK(video.find(u"play")->dispid == 1021);
+  CHECK(video.find(u"volume")->dispid == 1024);
+  // Alias pairs share one DISPID.
+  CHECK(video.find(u"msPlayToDisabled")->dispid == 1033);
+  CHECK(video.find(u"x-ms-playtodisabled")->dispid == 1033);
+  CHECK(video.find(u"videoWidth")->dispid == 1050);
+  CHECK(video.find(u"poster")->dispid == 1052);
+  const PropertyDescriptorTable& audio = media_audio_property_table();
+  CHECK(audio.size() == 32);
+  CHECK(audio.find(u"src")->dispid == 1001);
+  CHECK(audio.find(u"play")->dispid == 1021);
+  // Audio lacks the video-only members.
+  CHECK(audio.find(u"poster") == nullptr);
+  CHECK(audio.find(u"videoWidth") == nullptr);
+  CHECK(audio.find(u"VIDEOHEIGHT") == nullptr);
+  CHECK(video.find(u"VIDEOHEIGHT") != nullptr);
+
   // Real subset for CWindow / COmWindowProxy (identical tables).
   const PropertyDescriptorTable& window = window_property_table();
   CHECK(window.size() == 58);

@@ -4379,3 +4379,34 @@ Ported: `svg_path_property_table()` and `svg_text_property_table()` in
 Tests: table sizes 44 and 36, representative DISPIDs from each specific
 block, the base block shared, and case-insensitive `GETBBOX` versus
 exact-case rejection.
+
+## 131. `CVideoElement` and `CAudioElement` interface descriptors
+
+No new DLL claim or IDA session: this mines
+`edgehtml.class_property_table_owner0.txt` (§121, both VTABLEDESC owner
+paths) for the same `edgehtml.dll` (11.00.17763.9623, same SHA-256 as §9).
+
+`CVideoElement::s_classdesc` yields 35 positive entries and
+`CAudioElement::s_classdesc` 32 - the `HTMLMediaElement` surface:
+
+`error` 1000, `src` 1001, `currentSrc` 1002, `networkState` 1003,
+`preload` 1004, `buffered` 1005, `load` 1006, `canPlayType` 1007,
+`seeking` 1009, `currentTime` 1010, `initialTime` 1011, `duration` 1012,
+`paused` 1013, `defaultPlaybackRate` 1014, `playbackRate` 1015,
+`played` 1016, `seekable` 1017, `ended` 1018, `autoplay` 1019, `loop` 1020,
+`play` 1021, `pause` 1022, `controls` 1023, `volume` 1024, `muted` 1025,
+`autobuffer` 1026, `msPlayToDisabled`/`x-ms-playtodisabled` 1033,
+`msPlayToPrimary`/`x-ms-playtoprimary` 1034,
+`x-ms-playtopreferredsourceuri` 1038, `crossorigin` 1039.
+
+The video class adds `videoWidth` 1050, `videoHeight` 1051 and `poster` 1052;
+the audio class has none of them, and a zero-IDA comparison confirms the rest
+is identical.
+
+Ported: `media_video_property_table()` and `media_audio_property_table()` in
+`lib/dom.cpp`.
+
+Tests: table sizes 35 and 32, representative DISPIDs, the
+`msPlayToDisabled`/`x-ms-playtodisabled` alias pair sharing 1033, the
+video-only members absent from the audio table, and case-insensitive
+`VIDEOHEIGHT` versus exact-case rejection.

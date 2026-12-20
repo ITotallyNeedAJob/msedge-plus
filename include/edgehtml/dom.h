@@ -175,6 +175,12 @@ const PropertyDescriptorTable& svg_path_property_table();
 // text positioning members.
 const PropertyDescriptorTable& svg_text_property_table();
 
+// The interface descriptors of the media element classes. CVideoElement has
+// the video-specific poster/videoWidth/videoHeight members; CAudioElement is
+// the same interface without them.
+const PropertyDescriptorTable& media_video_property_table();
+const PropertyDescriptorTable& media_audio_property_table();
+
 // The interface descriptors of the window class. CWindow::s_classdesc and
 // COmWindowProxy::s_classdesc resolve the same 58 positive entries.
 const PropertyDescriptorTable& window_property_table();

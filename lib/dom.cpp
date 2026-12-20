@@ -1633,6 +1633,89 @@ const PropertyDescriptorTable& window_property_table() {
   return table;
 }
 
+const PropertyDescriptorTable& media_audio_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"error", 1000, true});
+    t.add(PropertyDescriptor{u"src", 1001, true});
+    t.add(PropertyDescriptor{u"currentSrc", 1002, true});
+    t.add(PropertyDescriptor{u"networkState", 1003, true});
+    t.add(PropertyDescriptor{u"preload", 1004, true});
+    t.add(PropertyDescriptor{u"buffered", 1005, true});
+    t.add(PropertyDescriptor{u"load", 1006, true});
+    t.add(PropertyDescriptor{u"canPlayType", 1007, true});
+    t.add(PropertyDescriptor{u"seeking", 1009, true});
+    t.add(PropertyDescriptor{u"currentTime", 1010, true});
+    t.add(PropertyDescriptor{u"initialTime", 1011, true});
+    t.add(PropertyDescriptor{u"duration", 1012, true});
+    t.add(PropertyDescriptor{u"paused", 1013, true});
+    t.add(PropertyDescriptor{u"defaultPlaybackRate", 1014, true});
+    t.add(PropertyDescriptor{u"playbackRate", 1015, true});
+    t.add(PropertyDescriptor{u"played", 1016, true});
+    t.add(PropertyDescriptor{u"seekable", 1017, true});
+    t.add(PropertyDescriptor{u"ended", 1018, true});
+    t.add(PropertyDescriptor{u"autoplay", 1019, true});
+    t.add(PropertyDescriptor{u"loop", 1020, true});
+    t.add(PropertyDescriptor{u"play", 1021, true});
+    t.add(PropertyDescriptor{u"pause", 1022, true});
+    t.add(PropertyDescriptor{u"controls", 1023, true});
+    t.add(PropertyDescriptor{u"volume", 1024, true});
+    t.add(PropertyDescriptor{u"muted", 1025, true});
+    t.add(PropertyDescriptor{u"autobuffer", 1026, true});
+    t.add(PropertyDescriptor{u"msPlayToDisabled", 1033, true});
+    t.add(PropertyDescriptor{u"x-ms-playtodisabled", 1033, true});
+    t.add(PropertyDescriptor{u"msPlayToPrimary", 1034, true});
+    t.add(PropertyDescriptor{u"x-ms-playtoprimary", 1034, true});
+    t.add(PropertyDescriptor{u"x-ms-playtopreferredsourceuri", 1038, true});
+    t.add(PropertyDescriptor{u"crossorigin", 1039, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& media_video_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"error", 1000, true});
+    t.add(PropertyDescriptor{u"src", 1001, true});
+    t.add(PropertyDescriptor{u"currentSrc", 1002, true});
+    t.add(PropertyDescriptor{u"networkState", 1003, true});
+    t.add(PropertyDescriptor{u"preload", 1004, true});
+    t.add(PropertyDescriptor{u"buffered", 1005, true});
+    t.add(PropertyDescriptor{u"load", 1006, true});
+    t.add(PropertyDescriptor{u"canPlayType", 1007, true});
+    t.add(PropertyDescriptor{u"seeking", 1009, true});
+    t.add(PropertyDescriptor{u"currentTime", 1010, true});
+    t.add(PropertyDescriptor{u"initialTime", 1011, true});
+    t.add(PropertyDescriptor{u"duration", 1012, true});
+    t.add(PropertyDescriptor{u"paused", 1013, true});
+    t.add(PropertyDescriptor{u"defaultPlaybackRate", 1014, true});
+    t.add(PropertyDescriptor{u"playbackRate", 1015, true});
+    t.add(PropertyDescriptor{u"played", 1016, true});
+    t.add(PropertyDescriptor{u"seekable", 1017, true});
+    t.add(PropertyDescriptor{u"ended", 1018, true});
+    t.add(PropertyDescriptor{u"autoplay", 1019, true});
+    t.add(PropertyDescriptor{u"loop", 1020, true});
+    t.add(PropertyDescriptor{u"play", 1021, true});
+    t.add(PropertyDescriptor{u"pause", 1022, true});
+    t.add(PropertyDescriptor{u"controls", 1023, true});
+    t.add(PropertyDescriptor{u"volume", 1024, true});
+    t.add(PropertyDescriptor{u"muted", 1025, true});
+    t.add(PropertyDescriptor{u"autobuffer", 1026, true});
+    t.add(PropertyDescriptor{u"msPlayToDisabled", 1033, true});
+    t.add(PropertyDescriptor{u"x-ms-playtodisabled", 1033, true});
+    t.add(PropertyDescriptor{u"msPlayToPrimary", 1034, true});
+    t.add(PropertyDescriptor{u"x-ms-playtoprimary", 1034, true});
+    t.add(PropertyDescriptor{u"x-ms-playtopreferredsourceuri", 1038, true});
+    t.add(PropertyDescriptor{u"crossorigin", 1039, true});
+    t.add(PropertyDescriptor{u"videoWidth", 1050, true});
+    t.add(PropertyDescriptor{u"videoHeight", 1051, true});
+    t.add(PropertyDescriptor{u"poster", 1052, true});
+    return t;
+  }();
+  return table;
+}
+
 const PropertyDescriptorTable& svg_text_property_table() {
   static const PropertyDescriptorTable table = [] {
     PropertyDescriptorTable t;
