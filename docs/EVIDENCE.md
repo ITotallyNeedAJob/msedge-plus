@@ -3387,6 +3387,43 @@ Ported: `Uri(text, flags = 0)` validates the flag groups and applies
 tab/CR/LF removal, the `0x1000` opt-out, a rejected flag group, and the URL
 validation flag set `0x3002B80`.
 
-Not ported: which inputs make `CreateUri` return `0x800C000E` (the
-validation code accepts that code, but the producing branch inside
-`CUri::Init` is not resolved), and the rest of `CUri::Init`.
+Not ported: the rest of `CUri::Init`; the `0x800C000E` producing branch is
+resolved in §100.
+
+## 100. CreateUri error classification (`0x800C000E`)
+
+Target: `iertutil.dll` from the same system image. Saved database:
+`../source-material/ida/work/iertutil.i64`. Dump:
+`iertutil.curiinit.pseudocode.txt`.
+
+| Function | Address | Reconstruction |
+|---|---|---|
+| `CUri::Init` | `0x180011390` | `Uri::create_uri_result` in `lib/uri.cpp` |
+| `CUri::ValidateComponents` | `0x18000F7E0` | inspected; does not produce `0x800C000E` |
+| `CInput::ValidateTypeConstraint` | `0x1802E08A0` | URL branch in `lib/css_parser.cpp` |
+
+Recovered:
+
+* `CUri::Init` sets `INET_E_SECURITY_PROBLEM` (`0x800C000E`) when the parsed
+  scheme is HTTP or HTTPS (scheme ids 2 and 11), userinfo is present, and the
+  `FEATURE_HTTP_USERNAME_PASSWORD_DISABLE` check is not 1. The id-to-scheme
+  mapping (2 = http, 11 = https) is inferred from that feature name.
+* A parse result of `INET_E_INVALID_URL` (`0x800C0002`) is remapped to
+  `E_INVALIDARG` (`0x80070057`).
+* `ValidateTypeConstraint` treats `E_INVALIDARG` and `0x800C0002` as invalid
+  and `0x800C000E` as valid; any other failure propagates.
+
+Ported:
+
+* `Uri::create_uri_result()` returns `0` or `kInetSecurityProblem`, and
+  `UriFormatError` carries a `create_uri_result` code (default
+  `INET_E_INVALID_URL`).
+* The URL type constraint implements the three-code mapping instead of
+  treating every parse failure as invalid.
+
+Tests: HTTP and HTTPS userinfo report the security problem, FTP userinfo and
+plain URLs report `0`, a rejected URI carries `INET_E_INVALID_URL`, and
+`<input type=url value='http://user:secret@example.com/'>` matches `:valid`.
+
+Not resolved: the second `0x800C000E` branch (unknown scheme id 0 whose name
+begins with `URL` and flag `0x2000` is set) and the feature's runtime default.

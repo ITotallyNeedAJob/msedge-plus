@@ -358,6 +358,25 @@ void test_uri() {
   CHECK(flags_threw);
   Uri valid_flags(u"http://example.com", 0x3002B80);
   CHECK_EQ_U16(valid_flags.host(), u"example.com");
+  // CUri::Init reports INET_E_SECURITY_PROBLEM for HTTP(S) with userinfo;
+  // the URL type constraint treats it as valid. Other schemes are not.
+  Uri userinfo(u"http://user:secret@example.com/path");
+  CHECK_EQ_U16(userinfo.host(), u"example.com");
+  CHECK(userinfo.create_uri_result() == Uri::kInetSecurityProblem);
+  Uri userinfo_https(u"https://user@example.com/");
+  CHECK(userinfo_https.create_uri_result() == Uri::kInetSecurityProblem);
+  Uri userinfo_ftp(u"ftp://user:secret@example.com/");
+  CHECK(userinfo_ftp.create_uri_result() == 0);
+  Uri plain(u"https://example.com/");
+  CHECK(plain.create_uri_result() == 0);
+  // A rejected URI carries INET_E_INVALID_URL (remapped to E_INVALIDARG).
+  int rejected_code = 0;
+  try {
+    Uri rejected(u"not a uri");
+  } catch (const Uri::UriFormatError& error) {
+    rejected_code = error.create_uri_result;
+  }
+  CHECK(rejected_code == Uri::kInetInvalidUrl);
 
   Uri o(u"microsoft-edge:about:flags?correlationId=abc");
   CHECK_EQ_U16(o.path(), u"about:flags");
@@ -2177,11 +2196,15 @@ void test_css_parser() {
       u"<input id=u1 type=url value='http://example.com/'>"
       u"<input id=u2 type=url value='abc'>"
       u"<input id=u3 type=url value='about:blank'>"
-      u"<input id=u4 type=url value=''>");
+      u"<input id=u4 type=url value=''>"
+      u"<input id=u5 type=url value='http://user:secret@example.com/'>");
   CHECK(matches(u":valid", url_val->get_element_by_id(u"u1")));
   CHECK(matches(u":invalid", url_val->get_element_by_id(u"u2")));
   CHECK(matches(u":valid", url_val->get_element_by_id(u"u3")));
   CHECK(matches(u":valid", url_val->get_element_by_id(u"u4")));
+  // HTTP(S) userinfo makes CUri::Init return INET_E_SECURITY_PROBLEM, which
+  // the constraint treats as valid.
+  CHECK(matches(u":valid", url_val->get_element_by_id(u"u5")));
   // Numeric constraints (ValidateNumericConstraints 0x1800D2900).
   auto num_doc = parse_html(
       u"<input id=n1 type=number min=5 value=3>"

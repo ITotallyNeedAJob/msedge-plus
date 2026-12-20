@@ -160,7 +160,13 @@ void Uri::parse(u16string_view text) {
     }
     // userinfo@host:port -> host
     std::size_t at = authority.rfind(u'@');
-    if (at != u16string_view::npos) authority = authority.substr(at + 1);
+    const bool has_userinfo = at != u16string_view::npos;
+    if (has_userinfo) authority = authority.substr(at + 1);
+    // CUri::Init (0x180011390) returns INET_E_SECURITY_PROBLEM for HTTP(S)
+    // URIs with userinfo under the HTTP username/password feature; the URL
+    // type constraint treats that code as valid.
+    if (has_userinfo && (scheme_ == u"http" || scheme_ == u"https"))
+      create_uri_result_ = kInetSecurityProblem;
     std::size_t port = authority.rfind(u':');
     if (port != u16string_view::npos && authority.find(u']') == u16string_view::npos)
       authority = authority.substr(0, port);

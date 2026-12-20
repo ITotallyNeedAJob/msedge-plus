@@ -36,6 +36,14 @@ class Uri {
   // CreateUriPriv does.
   explicit Uri(u16string_view text, unsigned int flags = 0);
 
+  // CreateUri results observed by CUri::Init (iertutil 0x180011390).
+  static constexpr int kInvalidArgument = static_cast<int>(0x80070057u);
+  static constexpr int kInetInvalidUrl = static_cast<int>(0x800C0002u);
+  static constexpr int kInetSecurityProblem = static_cast<int>(0x800C000Eu);
+  // 0, or kInetSecurityProblem for an HTTP(S) URI carrying userinfo, which
+  // ValidateTypeConstraint treats as valid.
+  int create_uri_result() const { return create_uri_result_; }
+
   const u16string& scheme() const { return scheme_; }
   const u16string& host() const { return host_; }
   // urlmon IUri::GetDomain equivalent (used by GetIsInAllowedDomainList,
@@ -59,7 +67,10 @@ class Uri {
   const u16string& first_value_by_name(u16string_view name) const;
 
   struct UriFormatError : std::runtime_error {
-    using std::runtime_error::runtime_error;
+    explicit UriFormatError(const char* what,
+                            int result = Uri::kInetInvalidUrl)
+        : std::runtime_error(what), create_uri_result(result) {}
+    int create_uri_result;
   };
   struct QueryParameterNotFound : std::runtime_error {
     using std::runtime_error::runtime_error;
@@ -74,6 +85,7 @@ class Uri {
   u16string query_;
   u16string fragment_;
   u16string absolute_uri_;
+  int create_uri_result_ = 0;
   std::vector<std::pair<u16string, u16string>> query_entries_;
 };
 

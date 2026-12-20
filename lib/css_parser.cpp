@@ -1843,9 +1843,14 @@ bool matches_pseudo_class_impl(const PseudoClass& p, const Node& el) {
       if (is_input && !invalid && type == u"url" && !value.empty()) {
         try {
           Uri uri(value);
+          // INET_E_SECURITY_PROBLEM (HTTP(S) with userinfo) is valid for
+          // the URL type constraint; CUri::Init returns it as an error.
           (void)uri;
-        } catch (const Uri::UriFormatError&) {
-          invalid = true;
+        } catch (const Uri::UriFormatError& error) {
+          // ValidateTypeConstraint (0x1802E08A0): E_INVALIDARG and
+          // INET_E_INVALID_URL are invalid, INET_E_SECURITY_PROBLEM is valid.
+          if (error.create_uri_result != Uri::kInetSecurityProblem)
+            invalid = true;
         }
       }
       // Type mismatch for email inputs (ValidateTypeConstraint
