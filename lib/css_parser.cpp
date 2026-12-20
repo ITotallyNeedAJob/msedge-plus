@@ -1733,7 +1733,10 @@ ValidityState compute_validity_state(const Node& el) {
         return true;  // Invalid pattern: the constraint does not apply.
       }
     };
-    if (type == u"email" && el.has_attribute(u"multiple")) {
+    // CInput::SupportMultiple (0x180085704) is true only for email (17)
+    // and file (3); GetAAmultiple == -1 means the attribute is present.
+    if ((type_id == kInputTypeEmail || type_id == kInputTypeFile) &&
+        el.has_attribute(u"multiple")) {
       std::size_t start = 0;
       while (start <= value.size()) {
         std::size_t comma = value.find(u',', start);

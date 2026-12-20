@@ -5839,3 +5839,32 @@ Open item: `get_resolution` reads the same dwords as `marginRight`/
 `marginBottom`, which is semantically surprising. The arithmetic is ported
 exactly, but whether these members are reused or the getters see different
 interface subobjects is not resolved.
+
+## 187. Pattern validation and SupportMultiple
+
+No new IDA session. `work/edgehtml.constraints.pseudocode.txt` holds
+`CSite::ValidatePatternHelper` (`0x180085728`) and
+`work/edgehtml.validationhelpers.pseudocode.txt` holds
+`CInput::ValidatePatternConstraint` (`0x180085E40`); a zero-IDA objdump window
+resolves `CInput::SupportMultiple` (`0x180085704`).
+
+Recovered:
+* `SupportMultiple` is true only for type bits `0x110` or `0x30`, i.e. email
+  (17) and file (3).
+* `ValidatePatternConstraint` sets valid = true, returns immediately for a
+  null or empty value, and for a multiple-capable control with the `multiple`
+  attribute splits on `,`, whitespace-strips each token, skips empty tokens
+  and stops at the first failing token. Otherwise the whole value is checked.
+* `ValidatePatternHelper` treats a missing or empty pattern as valid, and
+  performs the match through the script engine's RegExp; a pattern that fails
+  to compile leaves the value valid.
+
+Ported: the token branch now tests the exact `SupportMultiple` predicate
+(email or file) plus attribute presence instead of the email-only
+approximation. File inputs are still excluded later by the pattern capability
+mask, so observable behavior is unchanged, but the code now states the DLL
+rule.
+
+Recorded limit (unchanged): the RegExp engine is approximated with
+`std::regex` ECMAScript; anchoring `^(?:...)$` follows the HTML rule, which is
+an inference since `EnsurePatternRegex` has not been dumped.

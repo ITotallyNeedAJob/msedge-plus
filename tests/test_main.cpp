@@ -2213,15 +2213,21 @@ void test_css_parser() {
       u"<input id=y3 type=email multiple value='a@b.com,, c@d.com'"
       u" pattern='[a-z@.]+'>"
       u"<input id=y4 type=email multiple value=' a@b.com , c@d.com '"
-      u" pattern='[a-z@.]+'>");
+      u" pattern='[a-z@.]+'>"
+      // `multiple` on a type that does not support it (text): the value is
+      // checked whole, so the comma makes it fail even though each token
+      // would match on its own.
+      u"<input id=y5 type=text multiple value='a,b' pattern='a|b'>");
   Node* y1 = multi_pat->get_element_by_id(u"y1");
   Node* y2 = multi_pat->get_element_by_id(u"y2");
   Node* y3 = multi_pat->get_element_by_id(u"y3");
   Node* y4 = multi_pat->get_element_by_id(u"y4");
+  Node* y5 = multi_pat->get_element_by_id(u"y5");
   CHECK(matches(u":valid", y1));
   CHECK(matches(u":invalid", y2));
   CHECK(matches(u":valid", y3));
   CHECK(matches(u":valid", y4));
+  CHECK(matches(u":invalid", y5));
   // Radio groups (TraverseGroup 0x180BC6830 + callback 0x180BC1670): a named
   // radio is "Checked" when any same-name radio in the document is checked.
   auto radio_doc = parse_html(
