@@ -402,6 +402,23 @@ const PropertyDescriptorTable& svg_fe_distant_light_property_table();
 const PropertyDescriptorTable& svg_path_seg_curveto_cubic_smooth_rel_property_table();
 const PropertyDescriptorTable& svg_path_seg_curveto_cubic_smooth_abs_property_table();
 
+// CSVGLength, CSVGFEMergeNodeElement, CSVGAngle, CAreasCollection,
+// CSVGMetadataElement, CSVGRect, CSVGPathSegMovetoRel,
+// CSVGPathSegCurvetoQuadraticSmoothRel/Abs, CAttrCollectionator, CSVGPoint
+// and CSVGPathSegLinetoVerticalRel.
+const PropertyDescriptorTable& svg_length_property_table();
+const PropertyDescriptorTable& svg_fe_merge_node_property_table();
+const PropertyDescriptorTable& svg_angle_property_table();
+const PropertyDescriptorTable& areas_collection_property_table();
+const PropertyDescriptorTable& svg_metadata_element_property_table();
+const PropertyDescriptorTable& svg_rect_object_property_table();
+const PropertyDescriptorTable& svg_path_seg_moveto_rel_property_table();
+const PropertyDescriptorTable& svg_path_seg_curveto_quadratic_smooth_rel_property_table();
+const PropertyDescriptorTable& svg_path_seg_curveto_quadratic_smooth_abs_property_table();
+const PropertyDescriptorTable& attr_collectionator_property_table();
+const PropertyDescriptorTable& svg_point_property_table();
+const PropertyDescriptorTable& svg_path_seg_lineto_vertical_rel_property_table();
+
 // The interface descriptors of the window class. CWindow::s_classdesc and
 // COmWindowProxy::s_classdesc resolve the same 58 positive entries.
 const PropertyDescriptorTable& window_property_table();

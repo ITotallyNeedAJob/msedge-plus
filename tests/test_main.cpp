@@ -6965,6 +6965,68 @@ void test_property_descriptors() {
     CHECK(e.find(u"y2")->dispid == 1023);
   }
 
+  // Real subsets for twelve more classes.
+  {
+    const PropertyDescriptorTable& e = svg_length_property_table();
+    CHECK(e.size() == 6);
+    CHECK(e.find(u"convertToSpecifiedUnits")->dispid == 1005);
+  }
+  {
+    const PropertyDescriptorTable& e = svg_fe_merge_node_property_table();
+    CHECK(e.size() == 6);
+    CHECK(e.find(u"in")->dispid == 1050);
+  }
+  {
+    const PropertyDescriptorTable& e = svg_angle_property_table();
+    CHECK(e.size() == 6);
+    CHECK(e.find(u"convertToSpecifiedUnits")->dispid == 1005);
+  }
+  {
+    const PropertyDescriptorTable& e = areas_collection_property_table();
+    CHECK(e.size() == 6);
+    CHECK(e.find(u"namedItem")->dispid == 1506);
+  }
+  {
+    const PropertyDescriptorTable& e = svg_metadata_element_property_table();
+    CHECK(e.size() == 5);
+    CHECK(e.find(u"focusable")->dispid == 1035);
+  }
+  {
+    const PropertyDescriptorTable& e = svg_rect_object_property_table();
+    CHECK(e.size() == 4);
+    CHECK(e.find(u"height")->dispid == 1003);
+  }
+  {
+    const PropertyDescriptorTable& e = svg_path_seg_moveto_rel_property_table();
+    CHECK(e.size() == 4);
+    CHECK(e.find(u"y")->dispid == 1021);
+  }
+  {
+    const PropertyDescriptorTable& e = svg_path_seg_curveto_quadratic_smooth_rel_property_table();
+    CHECK(e.size() == 4);
+    CHECK(e.find(u"y")->dispid == 1021);
+  }
+  {
+    const PropertyDescriptorTable& e = svg_path_seg_curveto_quadratic_smooth_abs_property_table();
+    CHECK(e.size() == 4);
+    CHECK(e.find(u"y")->dispid == 1021);
+  }
+  {
+    const PropertyDescriptorTable& e = attr_collectionator_property_table();
+    CHECK(e.size() == 4);
+    CHECK(e.find(u"removeNamedItem")->dispid == 1503);
+  }
+  {
+    const PropertyDescriptorTable& e = svg_point_property_table();
+    CHECK(e.size() == 3);
+    CHECK(e.find(u"matrixTransform")->dispid == 1002);
+  }
+  {
+    const PropertyDescriptorTable& e = svg_path_seg_lineto_vertical_rel_property_table();
+    CHECK(e.size() == 3);
+    CHECK(e.find(u"y")->dispid == 1020);
+  }
+
   // Real subset for CWindow / COmWindowProxy (identical tables).
   const PropertyDescriptorTable& window = window_property_table();
   CHECK(window.size() == 58);

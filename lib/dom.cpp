@@ -1918,6 +1918,157 @@ const PropertyDescriptorTable& media_video_property_table() {
   return table;
 }
 
+const PropertyDescriptorTable& svg_path_seg_lineto_vertical_rel_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"pathSegType", 1000, true});
+    t.add(PropertyDescriptor{u"pathSegTypeAsLetter", 1001, true});
+    t.add(PropertyDescriptor{u"y", 1020, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& svg_point_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"x", 1000, true});
+    t.add(PropertyDescriptor{u"y", 1001, true});
+    t.add(PropertyDescriptor{u"matrixTransform", 1002, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& attr_collectionator_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"length", 1500, true});
+    t.add(PropertyDescriptor{u"getNamedItem", 1501, true});
+    t.add(PropertyDescriptor{u"setNamedItem", 1502, true});
+    t.add(PropertyDescriptor{u"removeNamedItem", 1503, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& svg_path_seg_curveto_quadratic_smooth_abs_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"pathSegType", 1000, true});
+    t.add(PropertyDescriptor{u"pathSegTypeAsLetter", 1001, true});
+    t.add(PropertyDescriptor{u"x", 1020, true});
+    t.add(PropertyDescriptor{u"y", 1021, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& svg_path_seg_curveto_quadratic_smooth_rel_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"pathSegType", 1000, true});
+    t.add(PropertyDescriptor{u"pathSegTypeAsLetter", 1001, true});
+    t.add(PropertyDescriptor{u"x", 1020, true});
+    t.add(PropertyDescriptor{u"y", 1021, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& svg_path_seg_moveto_rel_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"pathSegType", 1000, true});
+    t.add(PropertyDescriptor{u"pathSegTypeAsLetter", 1001, true});
+    t.add(PropertyDescriptor{u"x", 1020, true});
+    t.add(PropertyDescriptor{u"y", 1021, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& svg_rect_object_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"x", 1000, true});
+    t.add(PropertyDescriptor{u"y", 1001, true});
+    t.add(PropertyDescriptor{u"width", 1002, true});
+    t.add(PropertyDescriptor{u"height", 1003, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& svg_metadata_element_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"base", 1032, true});
+    t.add(PropertyDescriptor{u"xmlbase", 1032, true});
+    t.add(PropertyDescriptor{u"ownerSVGElement", 1033, true});
+    t.add(PropertyDescriptor{u"viewportElement", 1034, true});
+    t.add(PropertyDescriptor{u"focusable", 1035, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& areas_collection_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"length", 1500, true});
+    t.add(PropertyDescriptor{u"tags", 1502, true});
+    t.add(PropertyDescriptor{u"add", 1503, true});
+    t.add(PropertyDescriptor{u"remove", 1504, true});
+    t.add(PropertyDescriptor{u"urns", 1505, true});
+    t.add(PropertyDescriptor{u"namedItem", 1506, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& svg_angle_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"unitType", 1000, true});
+    t.add(PropertyDescriptor{u"value", 1001, true});
+    t.add(PropertyDescriptor{u"valueInSpecifiedUnits", 1002, true});
+    t.add(PropertyDescriptor{u"valueAsString", 1003, true});
+    t.add(PropertyDescriptor{u"newValueSpecifiedUnits", 1004, true});
+    t.add(PropertyDescriptor{u"convertToSpecifiedUnits", 1005, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& svg_fe_merge_node_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"base", 1032, true});
+    t.add(PropertyDescriptor{u"xmlbase", 1032, true});
+    t.add(PropertyDescriptor{u"ownerSVGElement", 1033, true});
+    t.add(PropertyDescriptor{u"viewportElement", 1034, true});
+    t.add(PropertyDescriptor{u"focusable", 1035, true});
+    t.add(PropertyDescriptor{u"in", 1050, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& svg_length_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"unitType", 1000, true});
+    t.add(PropertyDescriptor{u"value", 1001, true});
+    t.add(PropertyDescriptor{u"valueInSpecifiedUnits", 1002, true});
+    t.add(PropertyDescriptor{u"valueAsString", 1003, true});
+    t.add(PropertyDescriptor{u"newValueSpecifiedUnits", 1004, true});
+    t.add(PropertyDescriptor{u"convertToSpecifiedUnits", 1005, true});
+    return t;
+  }();
+  return table;
+}
+
 const PropertyDescriptorTable& svg_path_seg_curveto_cubic_smooth_abs_property_table() {
   static const PropertyDescriptorTable table = [] {
     PropertyDescriptorTable t;
