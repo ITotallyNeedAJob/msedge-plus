@@ -1124,6 +1124,25 @@ const PropertyDescriptorTable& html_image_property_table() {
   return table;
 }
 
+const PropertyDescriptorTable& html_link_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"href", 1005, true});
+    t.add(PropertyDescriptor{u"rel", 1006, true});
+    t.add(PropertyDescriptor{u"rev", 1007, true});
+    t.add(PropertyDescriptor{u"type", 1008, true});
+    t.add(PropertyDescriptor{u"media", 1016, true});
+    t.add(PropertyDescriptor{u"target", 1017, true});
+    t.add(PropertyDescriptor{u"charset", 1018, true});
+    t.add(PropertyDescriptor{u"hreflang", 1019, true});
+    t.add(PropertyDescriptor{u"integrity", 1020, true});
+    t.add(PropertyDescriptor{u"crossorigin", 1021, true});
+    t.add(PropertyDescriptor{u"as", 1022, true});
+    return t;
+  }();
+  return table;
+}
+
 DomPropertyLookup resolve_dom_property(
     u16string_view node_name, bool case_sensitive_attributes,
     bool is_xhtml_element, bool has_namespace_argument,

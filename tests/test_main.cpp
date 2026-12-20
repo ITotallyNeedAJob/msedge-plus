@@ -5666,6 +5666,29 @@ void test_property_descriptors() {
   DomPropertyLookup anchor_target = resolve_dom_property(
       u"target", false, false, false, anchor, &anchor_expando);
   CHECK(anchor_target.descriptor != nullptr && anchor_target.dispid == 1003);
+
+  // Real subset for CLinkElement.
+  const PropertyDescriptorTable& link = html_link_property_table();
+  CHECK(link.size() == 11);
+  CHECK(link.find(u"href")->dispid == 1005);
+  CHECK(link.find(u"rel")->dispid == 1006);
+  CHECK(link.find(u"rev")->dispid == 1007);
+  CHECK(link.find(u"type")->dispid == 1008);
+  CHECK(link.find(u"media")->dispid == 1016);
+  CHECK(link.find(u"target")->dispid == 1017);
+  CHECK(link.find(u"charset")->dispid == 1018);
+  CHECK(link.find(u"hreflang")->dispid == 1019);
+  CHECK(link.find(u"integrity")->dispid == 1020);
+  CHECK(link.find(u"crossorigin")->dispid == 1021);
+  CHECK(link.find(u"as")->dispid == 1022);
+  CHECK(link.find(u"HREF") != nullptr);
+  CHECK(link.find(u"HREF", true) == nullptr);
+  int link_expando = 9800;
+  DomPropertyLookup link_href = resolve_dom_property(
+      u"href", false, false, false, link, &link_expando);
+  CHECK(link_href.descriptor != nullptr && link_href.dispid == 1005);
+  // Unlike the anchor class, the link class's href has a real interface DISPID.
+  CHECK(anchor.find(u"href")->dispid == 0);
 }
 
 int main() {

@@ -3933,3 +3933,31 @@ Tests:
   attribute on the same element, and the next `tick()` delivers
   `data-native:2:>n1` to the JavaScript listener (the existing script-driven
   expectations are unchanged because they now flow through the same queue).
+
+## 114. `CLinkElement` interface descriptors
+
+No new DLL claim or IDA session: this mines
+`edgehtml.class_property_table.txt` (OMVersion 1) for the same `edgehtml.dll`
+(11.00.17763.9623, same SHA-256 as §9).
+
+`CLinkElement::s_classdesc` resolves 217 names; 11 carry plain interface
+DISPIDs, forming the `IHTMLLinkElement` block:
+
+| DISPID | Name | DISPID | Name |
+|---|---|---|---|
+| 1005 | `href` | 1018 | `charset` |
+| 1006 | `rel` | 1019 | `hreflang` |
+| 1007 | `rev` | 1020 | `integrity` |
+| 1008 | `type` | 1021 | `crossorigin` |
+| 1016 | `media` | 1022 | `as` |
+| 1017 | `target` | | |
+
+Ported: `html_link_property_table()` in `lib/dom.cpp`.
+
+Tests: table size 11, every DISPID, case-insensitive `HREF` versus exact-case
+rejection, `resolve_dom_property` integration, and a comparison recording that
+the anchor class resolves `href` to 0 while the link class resolves it to the
+real interface DISPID 1005 (§110's caveat).
+
+Limits are those of §106/§109: entries whose names don't resolve are absent,
+and the names are property names rather than attribute names.

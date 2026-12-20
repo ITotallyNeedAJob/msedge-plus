@@ -123,6 +123,10 @@ const PropertyDescriptorTable& html_anchor_property_table();
 // 1157..1162, 2002..2019).
 const PropertyDescriptorTable& html_image_property_table();
 
+// The HTML-owned OMVersion-1 interface descriptors of the link class
+// (CLinkElement::s_classdesc): the IHTMLLinkElement block (1005..1022).
+const PropertyDescriptorTable& html_link_property_table();
+
 // Models the visible rules of GetPropDescAndDispIDFromNodeNameNS: the name is
 // split at the first ':', a descriptor found for a case-sensitive XHTML element
 // is rejected when the original name contains an ASCII uppercase letter, and
