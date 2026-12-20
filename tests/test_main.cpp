@@ -1886,6 +1886,11 @@ void test_css_parser() {
   CHECK(svg_case != nullptr);
   CHECK(matches(u"svg[viewBox]", svg_case));
   CHECK(!matches(u"svg[viewbox]", svg_case));
+  // Type selectors are case-sensitive for foreign elements, folded for HTML.
+  CHECK(matches(u"SVG", svg_case));
+  CHECK(matches(u"svg", svg_case));
+  Node* html_case = html_p;
+  CHECK(matches(u"DIV", html_case) == matches(u"div", html_case));
   SelectorList case_list;
   CHECK(parse_selector_list(u"[viewBox]", &case_list));
   CHECK_EQ_U16(case_list.to_string(), u"[viewBox]");

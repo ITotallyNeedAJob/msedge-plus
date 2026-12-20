@@ -3050,3 +3050,31 @@ effect in MSEdge+'s selector model.
 
 Ported: the 64-part limit (MSEdge+ accepted arbitrarily long selectors).
 Tests check that a 64-part selector parses and a 65-part one is rejected.
+
+## 90. Type-selector case sensitivity (`CNamespaceSelectorPart::Match`)
+
+Target: `edgehtml.dll` 11.00.17763.9623 (same SHA-256 as §9). Rebuilt database:
+`../source-material/ida/work/edgehtml.i64`. Dump:
+`edgehtml.nsmatch.pseudocode.txt`.
+
+| Function | Address | Reconstruction |
+|---|---|---|
+| `CNamespaceSelectorPart::Match` | `0x180184480` | type-selector matching in `lib/css_parser.cpp` |
+
+Recovered: the matcher first compares the element's tag id against the part's
+stored id (a fast path for known tags). Otherwise it compares the element's
+namespace string with the part's namespace string, case-insensitively only
+when the element is not case-sensitive for attributes (HTML), and then checks
+the namespace atom through the element lookaside or
+`KnownNamespaceMatches`. When the namespace strings differ it falls back to
+composite tag-name matching (`CTagNameSelectorPart::CompositeTagMatches`).
+
+Ported: type selector names keep their original case (they were lowercased),
+and matching now compares exactly for non-HTML elements while keeping the
+case-insensitive comparison for HTML. Tests cover `svg`/`SVG` on an SVG
+element and HTML `div`/`DIV`.
+
+Not ported: `KnownNamespaceMatches` and the lookaside namespace atom (our
+elements always carry an explicit `Namespace`), composite tag-name matching,
+and SVG element-name canonicalization (camelCase names such as
+`linearGradient` are still stored lowercase).

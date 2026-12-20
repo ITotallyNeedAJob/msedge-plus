@@ -1891,10 +1891,13 @@ bool matches_compound(const CompoundSelector& compound, const Node& element) {
     return false;
   }
   if (compound.has_type) {
+    // CNamespaceSelectorPart::Match (0x180184480) compares names
+    // case-insensitively only when the element is not case-sensitive for
+    // attributes (HTML); foreign element names are case-sensitive.
     if (element.ns == Namespace::HTML) {
       if (!equals_ci(element.tag_name, compound.type_name)) return false;
     } else {
-      if (!equals_ci(element.tag_name, compound.type_name)) return false;
+      if (element.tag_name != compound.type_name) return false;
     }
   }
   if (!compound.id.empty()) {
