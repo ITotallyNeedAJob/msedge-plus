@@ -5838,6 +5838,24 @@ void test_property_descriptors() {
   DomPropertyLookup svg_viewbox = resolve_dom_property(
       u"viewBox", false, false, false, svg, &svg_expando);
   CHECK(svg_viewbox.descriptor != nullptr && svg_viewbox.dispid == 1021);
+
+  // Real subset for CWindow / COmWindowProxy (identical tables).
+  const PropertyDescriptorTable& window = window_property_table();
+  CHECK(window.size() == 58);
+  CHECK(window.find(u"history")->dispid == 2);
+  CHECK(window.find(u"location")->dispid == 14);
+  CHECK(window.find(u"length")->dispid == 1001);
+  CHECK(window.find(u"setTimeout")->dispid == 1103);
+  CHECK(window.find(u"document")->dispid == 1151);
+  CHECK(window.find(u"screen")->dispid == 1156);
+  CHECK(window.find(u"postMessage")->dispid == 1196);
+  CHECK(window.find(u"performance")->dispid == 1203);
+  CHECK(window.find(u"SETTIMEOUT") != nullptr);
+  CHECK(window.find(u"SETTIMEOUT", true) == nullptr);
+  int window_expando = 9998;
+  DomPropertyLookup window_location = resolve_dom_property(
+      u"location", false, false, false, window, &window_expando);
+  CHECK(window_location.descriptor != nullptr && window_location.dispid == 14);
 }
 
 int main() {

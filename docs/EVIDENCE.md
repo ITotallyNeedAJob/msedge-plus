@@ -4201,3 +4201,35 @@ Ported: `svg_svg_element_property_table()` in `lib/dom.cpp`.
 Tests: table size 60, representative DISPIDs from across the range, the
 `base`/`xmlbase` alias sharing 1032, case-insensitive `VIEWBOX` versus
 exact-case rejection, and `resolve_dom_property` integration for `viewBox`.
+
+## 124. `CWindow` / `COmWindowProxy` interface descriptors
+
+No new DLL claim or IDA session: this mines
+`edgehtml.class_property_table_owner0.txt` (§121, both VTABLEDESC owner
+paths) for the same `edgehtml.dll` (11.00.17763.9623, same SHA-256 as §9).
+
+Both `CWindow::s_classdesc` and `COmWindowProxy::s_classdesc` resolve the
+same 58 positive entries, so one table serves both:
+
+`history` 2, `close` 3, `opener` 4, `navigator` 5, `moveTo` 6, `name` 11,
+`parent` 12, `open` 13, `location` 14, `self` 20, `top` 21, `window` 22,
+`closed` 23, `navigate` 25, `length` 1001, `frames` 1100,
+`defaultStatus` 1101, `status` 1102, `setTimeout` 1103,
+`clearTimeout` 1104, `alert` 1105, `confirm` 1110, `prompt` 1111,
+`document` 1151, `event` 1152, `_newEnum` 1153, `showModalDialog` 1154,
+`showHelp` 1155, `screen` 1156, `focus` 1158, `blur` 1159, `scroll` 1160,
+`clientInformation` 1161, `setInterval` 1162, `clearInterval` 1163,
+`offscreenBuffering` 1164, `execScript` 1165, `toString` 1166,
+`scrollBy` 1167, `scrollTo` 1168, `external` 1169, `screenLeft` 1170,
+`screenTop` 1171, `print` 1174, `clipboardData` 1175,
+`showModelessDialog` 1176, `createPopup` 1180, `frameElement` 1181,
+`sessionStorage` 1192, `localStorage` 1193, `maxConnectionsPerServer` 1194,
+`postMessage` 1196, `toStaticHTML` 1197, `msWriteProfilerMark` 1198,
+`performance` 1203.
+
+Ported: `window_property_table()` in `lib/dom.cpp`; a zero-IDA comparison
+confirms the two class descriptors are identical.
+
+Tests: table size 58, representative DISPIDs from the low and high blocks,
+case-insensitive `SETTIMEOUT` versus exact-case rejection, and
+`resolve_dom_property` integration for `location`.

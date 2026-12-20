@@ -165,6 +165,10 @@ const PropertyDescriptorTable& html_document_property_table();
 // (CSVGSVGElement::s_classdesc): the SVGSVGElement members 1001..1092.
 const PropertyDescriptorTable& svg_svg_element_property_table();
 
+// The interface descriptors of the window class. CWindow::s_classdesc and
+// COmWindowProxy::s_classdesc resolve the same 58 positive entries.
+const PropertyDescriptorTable& window_property_table();
+
 // Models the visible rules of GetPropDescAndDispIDFromNodeNameNS: the name is
 // split at the first ':', a descriptor found for a case-sensitive XHTML element
 // is rejected when the original name contains an ASCII uppercase letter, and

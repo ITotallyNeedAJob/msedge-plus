@@ -1311,6 +1311,72 @@ const PropertyDescriptorTable& html_select_property_table() {
   return table;
 }
 
+const PropertyDescriptorTable& window_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"history", 2, true});
+    t.add(PropertyDescriptor{u"close", 3, true});
+    t.add(PropertyDescriptor{u"opener", 4, true});
+    t.add(PropertyDescriptor{u"navigator", 5, true});
+    t.add(PropertyDescriptor{u"moveTo", 6, true});
+    t.add(PropertyDescriptor{u"moveBy", 7, true});
+    t.add(PropertyDescriptor{u"resizeBy", 8, true});
+    t.add(PropertyDescriptor{u"resizeTo", 9, true});
+    t.add(PropertyDescriptor{u"name", 11, true});
+    t.add(PropertyDescriptor{u"parent", 12, true});
+    t.add(PropertyDescriptor{u"open", 13, true});
+    t.add(PropertyDescriptor{u"location", 14, true});
+    t.add(PropertyDescriptor{u"self", 20, true});
+    t.add(PropertyDescriptor{u"top", 21, true});
+    t.add(PropertyDescriptor{u"window", 22, true});
+    t.add(PropertyDescriptor{u"closed", 23, true});
+    t.add(PropertyDescriptor{u"navigate", 25, true});
+    t.add(PropertyDescriptor{u"length", 1001, true});
+    t.add(PropertyDescriptor{u"frames", 1100, true});
+    t.add(PropertyDescriptor{u"defaultStatus", 1101, true});
+    t.add(PropertyDescriptor{u"status", 1102, true});
+    t.add(PropertyDescriptor{u"setTimeout", 1103, true});
+    t.add(PropertyDescriptor{u"clearTimeout", 1104, true});
+    t.add(PropertyDescriptor{u"alert", 1105, true});
+    t.add(PropertyDescriptor{u"confirm", 1110, true});
+    t.add(PropertyDescriptor{u"prompt", 1111, true});
+    t.add(PropertyDescriptor{u"document", 1151, true});
+    t.add(PropertyDescriptor{u"event", 1152, true});
+    t.add(PropertyDescriptor{u"_newEnum", 1153, true});
+    t.add(PropertyDescriptor{u"showModalDialog", 1154, true});
+    t.add(PropertyDescriptor{u"showHelp", 1155, true});
+    t.add(PropertyDescriptor{u"screen", 1156, true});
+    t.add(PropertyDescriptor{u"focus", 1158, true});
+    t.add(PropertyDescriptor{u"blur", 1159, true});
+    t.add(PropertyDescriptor{u"scroll", 1160, true});
+    t.add(PropertyDescriptor{u"clientInformation", 1161, true});
+    t.add(PropertyDescriptor{u"setInterval", 1162, true});
+    t.add(PropertyDescriptor{u"clearInterval", 1163, true});
+    t.add(PropertyDescriptor{u"offscreenBuffering", 1164, true});
+    t.add(PropertyDescriptor{u"execScript", 1165, true});
+    t.add(PropertyDescriptor{u"toString", 1166, true});
+    t.add(PropertyDescriptor{u"scrollBy", 1167, true});
+    t.add(PropertyDescriptor{u"scrollTo", 1168, true});
+    t.add(PropertyDescriptor{u"external", 1169, true});
+    t.add(PropertyDescriptor{u"screenLeft", 1170, true});
+    t.add(PropertyDescriptor{u"screenTop", 1171, true});
+    t.add(PropertyDescriptor{u"print", 1174, true});
+    t.add(PropertyDescriptor{u"clipboardData", 1175, true});
+    t.add(PropertyDescriptor{u"showModelessDialog", 1176, true});
+    t.add(PropertyDescriptor{u"createPopup", 1180, true});
+    t.add(PropertyDescriptor{u"frameElement", 1181, true});
+    t.add(PropertyDescriptor{u"sessionStorage", 1192, true});
+    t.add(PropertyDescriptor{u"localStorage", 1193, true});
+    t.add(PropertyDescriptor{u"maxConnectionsPerServer", 1194, true});
+    t.add(PropertyDescriptor{u"postMessage", 1196, true});
+    t.add(PropertyDescriptor{u"toStaticHTML", 1197, true});
+    t.add(PropertyDescriptor{u"msWriteProfilerMark", 1198, true});
+    t.add(PropertyDescriptor{u"performance", 1203, true});
+    return t;
+  }();
+  return table;
+}
+
 const PropertyDescriptorTable& svg_svg_element_property_table() {
   static const PropertyDescriptorTable table = [] {
     PropertyDescriptorTable t;
