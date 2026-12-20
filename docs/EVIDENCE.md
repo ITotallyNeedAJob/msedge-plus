@@ -5266,3 +5266,33 @@ the individual `validity.*` getters in `page_bindings.inc`.
 Tests: each reason check now also asserts its exact bit, the barred and valid
 controls have 0 bits, and the page-script fixture asserts
 `tooShort|tooLong|valueMissing|valid` = `true|false|true|false`.
+
+## 165. The validation capability mask and the input type enum
+
+Investigation only - no code changed, no build (see the end).
+
+`CInput::GetSupportedValidationContraints` (`0x18026FB20`, CSite vtable slot
+405; saved dump `work/edgehtml.validationhelpers.pseudocode.txt`) returns a
+capability mask derived from the input type field
+(`(dword[91] & 0x1F0) >> 4`):
+
+* `0x20..0x30` -> `1`; `0x60`/`0xC0` -> `0x20D`; `0x70` -> `1`;
+* `0xF0` -> `0x71` (number/range, the same value `ValidateNumericConstraints`
+  branches on);
+* `0x100..0x110` -> `2`; `0x120` -> `0x100`; `0x140..0x190` -> `0x71`.
+
+`CSite::ValidatePatternHelper` (`0x180085728`) and
+`CSite::EnsurePatternRegex` (`0x1808C5454`) show the pattern is compiled once
+by the script engine and cached in the validation data, then tested through a
+RegExp-like call - consistent with the port's anchored `^(?:pattern)$`
+approximation, which stays because the regex engine is the JS engine.
+
+Unresolved: the mapping from `htmlInput` enum values to type names. One
+bounded IDA session on `CInput::SetAAtype` (`0x180BC54A4`) showed it is only an
+attribute wrapper (`CAttrArray::SetSimple` on DISPID 2000), and the .rdata
+type-name run at `0x18154D1B8` is element-tag indexed (`htmlarea`, `textarea`,
+`select-one`, ...), not the input enum. Without that mapping the port keeps its
+documented text-like type lists, so `too_short` may be broader than Edge's
+`type == 3` condition in `DoValidation` (§162).
+
+No code changed this turn, so no build ran; `PKGBUILD` stays at 155.
