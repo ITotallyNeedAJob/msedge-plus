@@ -4446,3 +4446,31 @@ Ported: `text_range_property_table()` and `dom_range_property_table()` in
 
 Tests: table sizes 37 and 24, representative DISPIDs from each table, and
 case-insensitive `TEXT` versus exact-case rejection.
+
+## 133. Printing helper interface descriptors
+
+No new DLL claim or IDA session: this mines
+`edgehtml.class_property_table_owner0.txt` (§121, both VTABLEDESC owner
+paths) for the same `edgehtml.dll` (11.00.17763.9623, same SHA-256 as §9).
+
+`CPrintManagerTemplatePrinter::s_classdesc` yields 59 positive entries and
+`CTemplatePrinter::s_classdesc` 50; the manager is a strict superset. The
+shared part is the print pipeline: `startDoc` 1, `stopDoc` 2,
+`printBlankPage` 3, `printPage` 4, `ensurePrintDialogDefaults` 5,
+`showPrintDialog` 6, `showPageSetupDialog` 7, `printNonNative` 8,
+`printNonNativeFrames` 9, `framesetDocument` 10, `frameActive` 11,
+`frameAsShown` 12, `selection` 13, `selectedPages` 14, `currentPage` 15,
+`currentPageAvail` 16, `collate` 17, `duplex` 18, `copies` 19,
+`pageFrom` 20 and the rest of the IPrintManager members.
+
+The manager adds the preview and print-task members: `startPrint` 501,
+`drawPreviewPage` 502, `setPageCount` 503, `invalidatePreview` 504,
+`getPrintTaskOptionValue` 505, `endPrint` 506, `showHeaderFooter` 507,
+`shrinkToFit` 508 and `percentScale` 509.
+
+Ported: `print_manager_property_table()` and `template_printer_property_table()`
+in `lib/dom.cpp`.
+
+Tests: table sizes 59 and 50, representative DISPIDs from the shared and
+manager-only blocks, the manager-only members absent from the base table,
+and case-insensitive `STARTPRINT` versus exact-case rejection.

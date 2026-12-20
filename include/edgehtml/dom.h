@@ -189,6 +189,11 @@ const PropertyDescriptorTable& text_range_property_table();
 // (CDomRange::s_classdesc): the DOM Level 2 Range members.
 const PropertyDescriptorTable& dom_range_property_table();
 
+// The interface descriptors of the printing helper classes.
+// CPrintManagerTemplatePrinter is a superset of CTemplatePrinter.
+const PropertyDescriptorTable& print_manager_property_table();
+const PropertyDescriptorTable& template_printer_property_table();
+
 // The interface descriptors of the window class. CWindow::s_classdesc and
 // COmWindowProxy::s_classdesc resolve the same 58 positive entries.
 const PropertyDescriptorTable& window_property_table();

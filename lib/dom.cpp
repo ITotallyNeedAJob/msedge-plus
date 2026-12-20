@@ -1633,6 +1633,131 @@ const PropertyDescriptorTable& window_property_table() {
   return table;
 }
 
+const PropertyDescriptorTable& template_printer_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"startDoc", 1, true});
+    t.add(PropertyDescriptor{u"stopDoc", 2, true});
+    t.add(PropertyDescriptor{u"printBlankPage", 3, true});
+    t.add(PropertyDescriptor{u"printPage", 4, true});
+    t.add(PropertyDescriptor{u"ensurePrintDialogDefaults", 5, true});
+    t.add(PropertyDescriptor{u"showPrintDialog", 6, true});
+    t.add(PropertyDescriptor{u"showPageSetupDialog", 7, true});
+    t.add(PropertyDescriptor{u"printNonNative", 8, true});
+    t.add(PropertyDescriptor{u"printNonNativeFrames", 9, true});
+    t.add(PropertyDescriptor{u"framesetDocument", 10, true});
+    t.add(PropertyDescriptor{u"frameActive", 11, true});
+    t.add(PropertyDescriptor{u"frameAsShown", 12, true});
+    t.add(PropertyDescriptor{u"selection", 13, true});
+    t.add(PropertyDescriptor{u"selectedPages", 14, true});
+    t.add(PropertyDescriptor{u"currentPage", 15, true});
+    t.add(PropertyDescriptor{u"currentPageAvail", 16, true});
+    t.add(PropertyDescriptor{u"collate", 17, true});
+    t.add(PropertyDescriptor{u"duplex", 18, true});
+    t.add(PropertyDescriptor{u"copies", 19, true});
+    t.add(PropertyDescriptor{u"pageFrom", 20, true});
+    t.add(PropertyDescriptor{u"pageTo", 21, true});
+    t.add(PropertyDescriptor{u"tableOfLinks", 22, true});
+    t.add(PropertyDescriptor{u"allLinkedDocuments", 23, true});
+    t.add(PropertyDescriptor{u"header", 24, true});
+    t.add(PropertyDescriptor{u"footer", 25, true});
+    t.add(PropertyDescriptor{u"marginLeft", 26, true});
+    t.add(PropertyDescriptor{u"marginRight", 27, true});
+    t.add(PropertyDescriptor{u"marginTop", 28, true});
+    t.add(PropertyDescriptor{u"marginBottom", 29, true});
+    t.add(PropertyDescriptor{u"pageWidth", 30, true});
+    t.add(PropertyDescriptor{u"pageHeight", 31, true});
+    t.add(PropertyDescriptor{u"unprintableLeft", 32, true});
+    t.add(PropertyDescriptor{u"unprintableTop", 33, true});
+    t.add(PropertyDescriptor{u"unprintableRight", 34, true});
+    t.add(PropertyDescriptor{u"unprintableBottom", 35, true});
+    t.add(PropertyDescriptor{u"updatePageStatus", 36, true});
+    t.add(PropertyDescriptor{u"selectionEnabled", 37, true});
+    t.add(PropertyDescriptor{u"frameActiveEnabled", 38, true});
+    t.add(PropertyDescriptor{u"orientation", 39, true});
+    t.add(PropertyDescriptor{u"usePrinterCopyCollate", 40, true});
+    t.add(PropertyDescriptor{u"deviceSupports", 41, true});
+    t.add(PropertyDescriptor{u"headerFooterFont", 42, true});
+    t.add(PropertyDescriptor{u"getPageMarginTop", 43, true});
+    t.add(PropertyDescriptor{u"getPageMarginRight", 44, true});
+    t.add(PropertyDescriptor{u"getPageMarginBottom", 45, true});
+    t.add(PropertyDescriptor{u"getPageMarginLeft", 46, true});
+    t.add(PropertyDescriptor{u"getPageMarginTopImportant", 47, true});
+    t.add(PropertyDescriptor{u"getPageMarginRightImportant", 48, true});
+    t.add(PropertyDescriptor{u"getPageMarginBottomImportant", 49, true});
+    t.add(PropertyDescriptor{u"getPageMarginLeftImportant", 50, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& print_manager_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"startDoc", 1, true});
+    t.add(PropertyDescriptor{u"stopDoc", 2, true});
+    t.add(PropertyDescriptor{u"printBlankPage", 3, true});
+    t.add(PropertyDescriptor{u"printPage", 4, true});
+    t.add(PropertyDescriptor{u"ensurePrintDialogDefaults", 5, true});
+    t.add(PropertyDescriptor{u"showPrintDialog", 6, true});
+    t.add(PropertyDescriptor{u"showPageSetupDialog", 7, true});
+    t.add(PropertyDescriptor{u"printNonNative", 8, true});
+    t.add(PropertyDescriptor{u"printNonNativeFrames", 9, true});
+    t.add(PropertyDescriptor{u"framesetDocument", 10, true});
+    t.add(PropertyDescriptor{u"frameActive", 11, true});
+    t.add(PropertyDescriptor{u"frameAsShown", 12, true});
+    t.add(PropertyDescriptor{u"selection", 13, true});
+    t.add(PropertyDescriptor{u"selectedPages", 14, true});
+    t.add(PropertyDescriptor{u"currentPage", 15, true});
+    t.add(PropertyDescriptor{u"currentPageAvail", 16, true});
+    t.add(PropertyDescriptor{u"collate", 17, true});
+    t.add(PropertyDescriptor{u"duplex", 18, true});
+    t.add(PropertyDescriptor{u"copies", 19, true});
+    t.add(PropertyDescriptor{u"pageFrom", 20, true});
+    t.add(PropertyDescriptor{u"pageTo", 21, true});
+    t.add(PropertyDescriptor{u"tableOfLinks", 22, true});
+    t.add(PropertyDescriptor{u"allLinkedDocuments", 23, true});
+    t.add(PropertyDescriptor{u"header", 24, true});
+    t.add(PropertyDescriptor{u"footer", 25, true});
+    t.add(PropertyDescriptor{u"marginLeft", 26, true});
+    t.add(PropertyDescriptor{u"marginRight", 27, true});
+    t.add(PropertyDescriptor{u"marginTop", 28, true});
+    t.add(PropertyDescriptor{u"marginBottom", 29, true});
+    t.add(PropertyDescriptor{u"pageWidth", 30, true});
+    t.add(PropertyDescriptor{u"pageHeight", 31, true});
+    t.add(PropertyDescriptor{u"unprintableLeft", 32, true});
+    t.add(PropertyDescriptor{u"unprintableTop", 33, true});
+    t.add(PropertyDescriptor{u"unprintableRight", 34, true});
+    t.add(PropertyDescriptor{u"unprintableBottom", 35, true});
+    t.add(PropertyDescriptor{u"updatePageStatus", 36, true});
+    t.add(PropertyDescriptor{u"selectionEnabled", 37, true});
+    t.add(PropertyDescriptor{u"frameActiveEnabled", 38, true});
+    t.add(PropertyDescriptor{u"orientation", 39, true});
+    t.add(PropertyDescriptor{u"usePrinterCopyCollate", 40, true});
+    t.add(PropertyDescriptor{u"deviceSupports", 41, true});
+    t.add(PropertyDescriptor{u"headerFooterFont", 42, true});
+    t.add(PropertyDescriptor{u"getPageMarginTop", 43, true});
+    t.add(PropertyDescriptor{u"getPageMarginRight", 44, true});
+    t.add(PropertyDescriptor{u"getPageMarginBottom", 45, true});
+    t.add(PropertyDescriptor{u"getPageMarginLeft", 46, true});
+    t.add(PropertyDescriptor{u"getPageMarginTopImportant", 47, true});
+    t.add(PropertyDescriptor{u"getPageMarginRightImportant", 48, true});
+    t.add(PropertyDescriptor{u"getPageMarginBottomImportant", 49, true});
+    t.add(PropertyDescriptor{u"getPageMarginLeftImportant", 50, true});
+    t.add(PropertyDescriptor{u"startPrint", 501, true});
+    t.add(PropertyDescriptor{u"drawPreviewPage", 502, true});
+    t.add(PropertyDescriptor{u"setPageCount", 503, true});
+    t.add(PropertyDescriptor{u"invalidatePreview", 504, true});
+    t.add(PropertyDescriptor{u"getPrintTaskOptionValue", 505, true});
+    t.add(PropertyDescriptor{u"endPrint", 506, true});
+    t.add(PropertyDescriptor{u"showHeaderFooter", 507, true});
+    t.add(PropertyDescriptor{u"shrinkToFit", 508, true});
+    t.add(PropertyDescriptor{u"percentScale", 509, true});
+    return t;
+  }();
+  return table;
+}
+
 const PropertyDescriptorTable& dom_range_property_table() {
   static const PropertyDescriptorTable table = [] {
     PropertyDescriptorTable t;

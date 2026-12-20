@@ -5904,6 +5904,27 @@ void test_property_descriptors() {
   CHECK(text_range.find(u"TEXT") != nullptr);
   CHECK(text_range.find(u"TEXT", true) == nullptr);
 
+  // Real subsets for the printing helper classes.
+  const PropertyDescriptorTable& print_manager = print_manager_property_table();
+  CHECK(print_manager.size() == 59);
+  CHECK(print_manager.find(u"startDoc")->dispid == 1);
+  CHECK(print_manager.find(u"printPage")->dispid == 4);
+  CHECK(print_manager.find(u"showPrintDialog")->dispid == 6);
+  CHECK(print_manager.find(u"currentPage")->dispid == 15);
+  CHECK(print_manager.find(u"copies")->dispid == 19);
+  CHECK(print_manager.find(u"startPrint")->dispid == 501);
+  CHECK(print_manager.find(u"drawPreviewPage")->dispid == 502);
+  CHECK(print_manager.find(u"percentScale")->dispid == 509);
+  const PropertyDescriptorTable& template_printer = template_printer_property_table();
+  CHECK(template_printer.size() == 50);
+  CHECK(template_printer.find(u"startDoc")->dispid == 1);
+  CHECK(template_printer.find(u"selection")->dispid == 13);
+  // The manager adds the preview/print-task members; the base has none.
+  CHECK(template_printer.find(u"startPrint") == nullptr);
+  CHECK(template_printer.find(u"drawPreviewPage") == nullptr);
+  CHECK(template_printer.find(u"STARTPRINT") == nullptr);
+  CHECK(print_manager.find(u"STARTPRINT") != nullptr);
+
   // Real subset for CWindow / COmWindowProxy (identical tables).
   const PropertyDescriptorTable& window = window_property_table();
   CHECK(window.size() == 58);
