@@ -1918,6 +1918,189 @@ const PropertyDescriptorTable& media_video_property_table() {
   return table;
 }
 
+const PropertyDescriptorTable& marquee_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"scrollDelay", 6000, true});
+    t.add(PropertyDescriptor{u"direction", 6001, true});
+    t.add(PropertyDescriptor{u"behavior", 6002, true});
+    t.add(PropertyDescriptor{u"scrollAmount", 6003, true});
+    t.add(PropertyDescriptor{u"loop", 6004, true});
+    t.add(PropertyDescriptor{u"vspace", 6005, true});
+    t.add(PropertyDescriptor{u"hspace", 6006, true});
+    t.add(PropertyDescriptor{u"trueSpeed", 6007, true});
+    t.add(PropertyDescriptor{u"start", 6010, true});
+    t.add(PropertyDescriptor{u"stop", 6011, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& location_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"protocol", 1, true});
+    t.add(PropertyDescriptor{u"host", 2, true});
+    t.add(PropertyDescriptor{u"hostname", 3, true});
+    t.add(PropertyDescriptor{u"port", 4, true});
+    t.add(PropertyDescriptor{u"pathname", 5, true});
+    t.add(PropertyDescriptor{u"search", 6, true});
+    t.add(PropertyDescriptor{u"hash", 7, true});
+    t.add(PropertyDescriptor{u"reload", 8, true});
+    t.add(PropertyDescriptor{u"replace", 9, true});
+    t.add(PropertyDescriptor{u"assign", 10, true});
+    t.add(PropertyDescriptor{u"toString", 11, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& screen_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"colorDepth", 1001, true});
+    t.add(PropertyDescriptor{u"bufferDepth", 1002, true});
+    t.add(PropertyDescriptor{u"width", 1003, true});
+    t.add(PropertyDescriptor{u"height", 1004, true});
+    t.add(PropertyDescriptor{u"updateInterval", 1005, true});
+    t.add(PropertyDescriptor{u"availHeight", 1006, true});
+    t.add(PropertyDescriptor{u"availWidth", 1007, true});
+    t.add(PropertyDescriptor{u"fontSmoothingEnabled", 1008, true});
+    t.add(PropertyDescriptor{u"logicalXDPI", 1009, true});
+    t.add(PropertyDescriptor{u"logicalYDPI", 1010, true});
+    t.add(PropertyDescriptor{u"deviceXDPI", 1011, true});
+    t.add(PropertyDescriptor{u"deviceYDPI", 1012, true});
+    t.add(PropertyDescriptor{u"systemXDPI", 1013, true});
+    t.add(PropertyDescriptor{u"systemYDPI", 1014, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& html_dialog_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"dialogArguments", 25000, true});
+    t.add(PropertyDescriptor{u"returnValue", 25001, true});
+    t.add(PropertyDescriptor{u"center", 25003, true});
+    t.add(PropertyDescriptor{u"scroll", 25004, true});
+    t.add(PropertyDescriptor{u"border", 25005, true});
+    t.add(PropertyDescriptor{u"edge", 25006, true});
+    t.add(PropertyDescriptor{u"dialogHide", 25007, true});
+    t.add(PropertyDescriptor{u"minimize", 25008, true});
+    t.add(PropertyDescriptor{u"maximize", 25009, true});
+    t.add(PropertyDescriptor{u"close", 25011, true});
+    t.add(PropertyDescriptor{u"toString", 25012, true});
+    t.add(PropertyDescriptor{u"menuArguments", 25013, true});
+    t.add(PropertyDescriptor{u"status", 25014, true});
+    t.add(PropertyDescriptor{u"resizable", 25015, true});
+    t.add(PropertyDescriptor{u"unadorned", 25016, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& area_element_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"shape", 1001, true});
+    t.add(PropertyDescriptor{u"coords", 1002, true});
+    t.add(PropertyDescriptor{u"target", 1004, true});
+    t.add(PropertyDescriptor{u"alt", 1005, true});
+    t.add(PropertyDescriptor{u"noHref", 1006, true});
+    t.add(PropertyDescriptor{u"host", 1007, true});
+    t.add(PropertyDescriptor{u"hostname", 1008, true});
+    t.add(PropertyDescriptor{u"pathname", 1009, true});
+    t.add(PropertyDescriptor{u"port", 1010, true});
+    t.add(PropertyDescriptor{u"protocol", 1011, true});
+    t.add(PropertyDescriptor{u"search", 1012, true});
+    t.add(PropertyDescriptor{u"hash", 1013, true});
+    t.add(PropertyDescriptor{u"rel", 1016, true});
+    t.add(PropertyDescriptor{u"download", 1017, true});
+    t.add(PropertyDescriptor{u"ping", 1018, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& html_selection_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"anchorNode", 1001, true});
+    t.add(PropertyDescriptor{u"anchorOffset", 1002, true});
+    t.add(PropertyDescriptor{u"focusNode", 1003, true});
+    t.add(PropertyDescriptor{u"focusOffset", 1004, true});
+    t.add(PropertyDescriptor{u"isCollapsed", 1005, true});
+    t.add(PropertyDescriptor{u"collapse", 1006, true});
+    t.add(PropertyDescriptor{u"collapseToStart", 1007, true});
+    t.add(PropertyDescriptor{u"collapseToEnd", 1008, true});
+    t.add(PropertyDescriptor{u"selectAllChildren", 1009, true});
+    t.add(PropertyDescriptor{u"deleteFromDocument", 1010, true});
+    t.add(PropertyDescriptor{u"rangeCount", 1011, true});
+    t.add(PropertyDescriptor{u"getRangeAt", 1012, true});
+    t.add(PropertyDescriptor{u"addRange", 1013, true});
+    t.add(PropertyDescriptor{u"removeRange", 1014, true});
+    t.add(PropertyDescriptor{u"removeAllRanges", 1015, true});
+    t.add(PropertyDescriptor{u"toString", 1016, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& stylesheet_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"title", 1001, true});
+    t.add(PropertyDescriptor{u"parentStyleSheet", 1002, true});
+    t.add(PropertyDescriptor{u"owningElement", 1003, true});
+    t.add(PropertyDescriptor{u"readOnly", 1004, true});
+    t.add(PropertyDescriptor{u"imports", 1005, true});
+    t.add(PropertyDescriptor{u"href", 1006, true});
+    t.add(PropertyDescriptor{u"type", 1007, true});
+    t.add(PropertyDescriptor{u"id", 1008, true});
+    t.add(PropertyDescriptor{u"addImport", 1009, true});
+    t.add(PropertyDescriptor{u"addRule", 1010, true});
+    t.add(PropertyDescriptor{u"removeImport", 1011, true});
+    t.add(PropertyDescriptor{u"removeRule", 1012, true});
+    t.add(PropertyDescriptor{u"media", 1013, true});
+    t.add(PropertyDescriptor{u"cssText", 1014, true});
+    t.add(PropertyDescriptor{u"rules", 1015, true});
+    t.add(PropertyDescriptor{u"pages", 1016, true});
+    t.add(PropertyDescriptor{u"addPageRule", 1017, true});
+    t.add(PropertyDescriptor{u"isAlternate", 1151, true});
+    t.add(PropertyDescriptor{u"isPrefAlternate", 1152, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& options_holder_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"document", 1503, true});
+    t.add(PropertyDescriptor{u"fonts", 1504, true});
+    t.add(PropertyDescriptor{u"execArg", 1505, true});
+    t.add(PropertyDescriptor{u"errorLine", 1506, true});
+    t.add(PropertyDescriptor{u"errorCharacter", 1507, true});
+    t.add(PropertyDescriptor{u"errorCode", 1508, true});
+    t.add(PropertyDescriptor{u"errorMessage", 1509, true});
+    t.add(PropertyDescriptor{u"errorDebug", 1510, true});
+    t.add(PropertyDescriptor{u"unsecuredWindowOfDocument", 1511, true});
+    t.add(PropertyDescriptor{u"findText", 1512, true});
+    t.add(PropertyDescriptor{u"anythingAfterFrameset", 1513, true});
+    t.add(PropertyDescriptor{u"sizes", 1514, true});
+    t.add(PropertyDescriptor{u"openfiledlg", 1515, true});
+    t.add(PropertyDescriptor{u"savefiledlg", 1516, true});
+    t.add(PropertyDescriptor{u"choosecolordlg", 1517, true});
+    t.add(PropertyDescriptor{u"showSecurityInfo", 1518, true});
+    t.add(PropertyDescriptor{u"isApartmentModel", 1519, true});
+    t.add(PropertyDescriptor{u"getCharset", 1520, true});
+    t.add(PropertyDescriptor{u"secureConnectionInfo", 1521, true});
+    return t;
+  }();
+  return table;
+}
+
 const PropertyDescriptorTable& svg_path_seg_moveto_abs_property_table() {
   static const PropertyDescriptorTable table = [] {
     PropertyDescriptorTable t;

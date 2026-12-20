@@ -300,6 +300,17 @@ const PropertyDescriptorTable& svg_path_seg_lineto_abs_property_table();
 const PropertyDescriptorTable& svg_path_seg_lineto_rel_property_table();
 const PropertyDescriptorTable& svg_path_seg_moveto_abs_property_table();
 
+// COptionsHolder, CStyleSheet, CHTMLSelection, CAreaElement, CHTMLDlg,
+// CScreen, COmLocation and CMarquee.
+const PropertyDescriptorTable& options_holder_property_table();
+const PropertyDescriptorTable& stylesheet_property_table();
+const PropertyDescriptorTable& html_selection_property_table();
+const PropertyDescriptorTable& area_element_property_table();
+const PropertyDescriptorTable& html_dialog_property_table();
+const PropertyDescriptorTable& screen_property_table();
+const PropertyDescriptorTable& location_property_table();
+const PropertyDescriptorTable& marquee_property_table();
+
 // The interface descriptors of the window class. CWindow::s_classdesc and
 // COmWindowProxy::s_classdesc resolve the same 58 positive entries.
 const PropertyDescriptorTable& window_property_table();

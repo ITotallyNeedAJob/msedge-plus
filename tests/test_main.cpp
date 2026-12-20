@@ -6418,6 +6418,64 @@ void test_property_descriptors() {
     CHECK(e.find(u"y")->dispid == 1021);
   }
 
+  // Real subsets for eight further classes.
+  {
+    const PropertyDescriptorTable& e = options_holder_property_table();
+    CHECK(e.size() == 19);
+    CHECK(e.find(u"document")->dispid == 1503);
+    CHECK(e.find(u"findText")->dispid == 1512);
+    CHECK(e.find(u"secureConnectionInfo")->dispid == 1521);
+  }
+  {
+    const PropertyDescriptorTable& e = stylesheet_property_table();
+    CHECK(e.size() == 19);
+    CHECK(e.find(u"title")->dispid == 1001);
+    CHECK(e.find(u"addRule")->dispid == 1010);
+    CHECK(e.find(u"isPrefAlternate")->dispid == 1152);
+  }
+  {
+    const PropertyDescriptorTable& e = html_selection_property_table();
+    CHECK(e.size() == 16);
+    CHECK(e.find(u"anchorNode")->dispid == 1001);
+    CHECK(e.find(u"selectAllChildren")->dispid == 1009);
+    CHECK(e.find(u"toString")->dispid == 1016);
+  }
+  {
+    const PropertyDescriptorTable& e = area_element_property_table();
+    CHECK(e.size() == 15);
+    CHECK(e.find(u"shape")->dispid == 1001);
+    CHECK(e.find(u"pathname")->dispid == 1009);
+    CHECK(e.find(u"ping")->dispid == 1018);
+  }
+  {
+    const PropertyDescriptorTable& e = html_dialog_property_table();
+    CHECK(e.size() == 15);
+    CHECK(e.find(u"dialogArguments")->dispid == 25000);
+    CHECK(e.find(u"minimize")->dispid == 25008);
+    CHECK(e.find(u"unadorned")->dispid == 25016);
+  }
+  {
+    const PropertyDescriptorTable& e = screen_property_table();
+    CHECK(e.size() == 14);
+    CHECK(e.find(u"colorDepth")->dispid == 1001);
+    CHECK(e.find(u"fontSmoothingEnabled")->dispid == 1008);
+    CHECK(e.find(u"systemYDPI")->dispid == 1014);
+  }
+  {
+    const PropertyDescriptorTable& e = location_property_table();
+    CHECK(e.size() == 11);
+    CHECK(e.find(u"protocol")->dispid == 1);
+    CHECK(e.find(u"search")->dispid == 6);
+    CHECK(e.find(u"toString")->dispid == 11);
+  }
+  {
+    const PropertyDescriptorTable& e = marquee_property_table();
+    CHECK(e.size() == 10);
+    CHECK(e.find(u"scrollDelay")->dispid == 6000);
+    CHECK(e.find(u"vspace")->dispid == 6005);
+    CHECK(e.find(u"stop")->dispid == 6011);
+  }
+
   // Real subset for CWindow / COmWindowProxy (identical tables).
   const PropertyDescriptorTable& window = window_property_table();
   CHECK(window.size() == 58);
