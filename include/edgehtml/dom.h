@@ -181,6 +181,14 @@ const PropertyDescriptorTable& svg_text_property_table();
 const PropertyDescriptorTable& media_video_property_table();
 const PropertyDescriptorTable& media_audio_property_table();
 
+// The interface descriptors of the legacy TextRange class
+// (CAutoRange::s_classdesc): the IHTMLTxtRange members.
+const PropertyDescriptorTable& text_range_property_table();
+
+// The interface descriptors of the DOM Range class
+// (CDomRange::s_classdesc): the DOM Level 2 Range members.
+const PropertyDescriptorTable& dom_range_property_table();
+
 // The interface descriptors of the window class. CWindow::s_classdesc and
 // COmWindowProxy::s_classdesc resolve the same 58 positive entries.
 const PropertyDescriptorTable& window_property_table();

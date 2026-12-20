@@ -4410,3 +4410,39 @@ Tests: table sizes 35 and 32, representative DISPIDs, the
 `msPlayToDisabled`/`x-ms-playtodisabled` alias pair sharing 1033, the
 video-only members absent from the audio table, and case-insensitive
 `VIDEOHEIGHT` versus exact-case rejection.
+
+## 132. `CAutoRange` and `CDomRange` interface descriptors
+
+No new DLL claim or IDA session: this mines
+`edgehtml.class_property_table_owner0.txt` (§121, both VTABLEDESC owner
+paths) for the same `edgehtml.dll` (11.00.17763.9623, same SHA-256 as §9).
+
+`CAutoRange::s_classdesc` (the legacy TextRange) yields 37 positive
+entries: `moveToElementText` 1001, `htmlText` 1003, `text` 1004,
+`parentElement` 1006, `duplicate` 1008, `moveToBookmark` 1009, `inRange` 1010,
+`isEqual` 1011, `scrollIntoView` 1012, `collapse` 1013, `expand` 1014,
+`move` 1015, `moveStart` 1016, `moveEnd` 1017, `compareEndPoints` 1018,
+`findText` 1019, `moveToPoint` 1020, `getBookmark` 1021, `select` 1024,
+`setEndPoint` 1025, `pasteHTML` 1026, `queryCommandSupported` 1027,
+`queryCommandEnabled` 1028, `queryCommandState` 1029,
+`queryCommandIndeterm` 1030, `queryCommandText` 1031,
+`queryCommandValue` 1032, `execCommand` 1033, `execCommandShowHelp` 1034,
+`offsetTop` 1035, `offsetLeft` 1036, `boundingTop` 1037,
+`boundingLeft` 1038, `boundingWidth` 1039, `boundingHeight` 1040,
+`getClientRects` 1041, `getBoundingClientRect` 1042.
+
+`CDomRange::s_classdesc` (DOM Level 2 Range) yields 24 positive entries:
+`startContainer` 1001, `startOffset` 1002, `endContainer` 1003,
+`endOffset` 1004, `collapsed` 1005, `commonAncestorContainer` 1006,
+`setStart` 1007, `setEnd` 1008, `setStartBefore` 1009, `setStartAfter` 1010,
+`setEndBefore` 1011, `setEndAfter` 1012, `collapse` 1013, `selectNode` 1014,
+`selectNodeContents` 1015, `compareBoundaryPoints` 1016,
+`deleteContents` 1017, `extractContents` 1018, `cloneContents` 1019,
+`insertNode` 1020, `surroundContents` 1021, `cloneRange` 1022,
+`toString` 1023, `detach` 1024.
+
+Ported: `text_range_property_table()` and `dom_range_property_table()` in
+`lib/dom.cpp`.
+
+Tests: table sizes 37 and 24, representative DISPIDs from each table, and
+case-insensitive `TEXT` versus exact-case rejection.

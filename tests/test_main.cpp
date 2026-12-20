@@ -5884,6 +5884,26 @@ void test_property_descriptors() {
   CHECK(audio.find(u"VIDEOHEIGHT") == nullptr);
   CHECK(video.find(u"VIDEOHEIGHT") != nullptr);
 
+  // Real subsets for the range classes.
+  const PropertyDescriptorTable& text_range = text_range_property_table();
+  CHECK(text_range.size() == 37);
+  CHECK(text_range.find(u"moveToElementText")->dispid == 1001);
+  CHECK(text_range.find(u"text")->dispid == 1004);
+  CHECK(text_range.find(u"select")->dispid == 1024);
+  CHECK(text_range.find(u"execCommand")->dispid == 1033);
+  CHECK(text_range.find(u"getBoundingClientRect")->dispid == 1042);
+  CHECK(text_range.find(u"collapse")->dispid == 1013);
+  const PropertyDescriptorTable& dom_range = dom_range_property_table();
+  CHECK(dom_range.size() == 24);
+  CHECK(dom_range.find(u"startContainer")->dispid == 1001);
+  CHECK(dom_range.find(u"collapsed")->dispid == 1005);
+  CHECK(dom_range.find(u"cloneRange")->dispid == 1022);
+  CHECK(dom_range.find(u"toString")->dispid == 1023);
+  CHECK(dom_range.find(u"TEXTRANGE") == nullptr);
+  CHECK(text_range.find(u"TEXTRANGE") == nullptr);
+  CHECK(text_range.find(u"TEXT") != nullptr);
+  CHECK(text_range.find(u"TEXT", true) == nullptr);
+
   // Real subset for CWindow / COmWindowProxy (identical tables).
   const PropertyDescriptorTable& window = window_property_table();
   CHECK(window.size() == 58);

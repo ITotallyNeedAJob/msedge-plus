@@ -1633,6 +1633,83 @@ const PropertyDescriptorTable& window_property_table() {
   return table;
 }
 
+const PropertyDescriptorTable& dom_range_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"startContainer", 1001, true});
+    t.add(PropertyDescriptor{u"startOffset", 1002, true});
+    t.add(PropertyDescriptor{u"endContainer", 1003, true});
+    t.add(PropertyDescriptor{u"endOffset", 1004, true});
+    t.add(PropertyDescriptor{u"collapsed", 1005, true});
+    t.add(PropertyDescriptor{u"commonAncestorContainer", 1006, true});
+    t.add(PropertyDescriptor{u"setStart", 1007, true});
+    t.add(PropertyDescriptor{u"setEnd", 1008, true});
+    t.add(PropertyDescriptor{u"setStartBefore", 1009, true});
+    t.add(PropertyDescriptor{u"setStartAfter", 1010, true});
+    t.add(PropertyDescriptor{u"setEndBefore", 1011, true});
+    t.add(PropertyDescriptor{u"setEndAfter", 1012, true});
+    t.add(PropertyDescriptor{u"collapse", 1013, true});
+    t.add(PropertyDescriptor{u"selectNode", 1014, true});
+    t.add(PropertyDescriptor{u"selectNodeContents", 1015, true});
+    t.add(PropertyDescriptor{u"compareBoundaryPoints", 1016, true});
+    t.add(PropertyDescriptor{u"deleteContents", 1017, true});
+    t.add(PropertyDescriptor{u"extractContents", 1018, true});
+    t.add(PropertyDescriptor{u"cloneContents", 1019, true});
+    t.add(PropertyDescriptor{u"insertNode", 1020, true});
+    t.add(PropertyDescriptor{u"surroundContents", 1021, true});
+    t.add(PropertyDescriptor{u"cloneRange", 1022, true});
+    t.add(PropertyDescriptor{u"toString", 1023, true});
+    t.add(PropertyDescriptor{u"detach", 1024, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& text_range_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"moveToElementText", 1001, true});
+    t.add(PropertyDescriptor{u"htmlText", 1003, true});
+    t.add(PropertyDescriptor{u"text", 1004, true});
+    t.add(PropertyDescriptor{u"parentElement", 1006, true});
+    t.add(PropertyDescriptor{u"duplicate", 1008, true});
+    t.add(PropertyDescriptor{u"moveToBookmark", 1009, true});
+    t.add(PropertyDescriptor{u"inRange", 1010, true});
+    t.add(PropertyDescriptor{u"isEqual", 1011, true});
+    t.add(PropertyDescriptor{u"scrollIntoView", 1012, true});
+    t.add(PropertyDescriptor{u"collapse", 1013, true});
+    t.add(PropertyDescriptor{u"expand", 1014, true});
+    t.add(PropertyDescriptor{u"move", 1015, true});
+    t.add(PropertyDescriptor{u"moveStart", 1016, true});
+    t.add(PropertyDescriptor{u"moveEnd", 1017, true});
+    t.add(PropertyDescriptor{u"compareEndPoints", 1018, true});
+    t.add(PropertyDescriptor{u"findText", 1019, true});
+    t.add(PropertyDescriptor{u"moveToPoint", 1020, true});
+    t.add(PropertyDescriptor{u"getBookmark", 1021, true});
+    t.add(PropertyDescriptor{u"select", 1024, true});
+    t.add(PropertyDescriptor{u"setEndPoint", 1025, true});
+    t.add(PropertyDescriptor{u"pasteHTML", 1026, true});
+    t.add(PropertyDescriptor{u"queryCommandSupported", 1027, true});
+    t.add(PropertyDescriptor{u"queryCommandEnabled", 1028, true});
+    t.add(PropertyDescriptor{u"queryCommandState", 1029, true});
+    t.add(PropertyDescriptor{u"queryCommandIndeterm", 1030, true});
+    t.add(PropertyDescriptor{u"queryCommandText", 1031, true});
+    t.add(PropertyDescriptor{u"queryCommandValue", 1032, true});
+    t.add(PropertyDescriptor{u"execCommand", 1033, true});
+    t.add(PropertyDescriptor{u"execCommandShowHelp", 1034, true});
+    t.add(PropertyDescriptor{u"offsetTop", 1035, true});
+    t.add(PropertyDescriptor{u"offsetLeft", 1036, true});
+    t.add(PropertyDescriptor{u"boundingTop", 1037, true});
+    t.add(PropertyDescriptor{u"boundingLeft", 1038, true});
+    t.add(PropertyDescriptor{u"boundingWidth", 1039, true});
+    t.add(PropertyDescriptor{u"boundingHeight", 1040, true});
+    t.add(PropertyDescriptor{u"getClientRects", 1041, true});
+    t.add(PropertyDescriptor{u"getBoundingClientRect", 1042, true});
+    return t;
+  }();
+  return table;
+}
+
 const PropertyDescriptorTable& media_audio_property_table() {
   static const PropertyDescriptorTable table = [] {
     PropertyDescriptorTable t;
