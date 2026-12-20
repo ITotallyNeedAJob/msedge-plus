@@ -4233,3 +4233,33 @@ confirms the two class descriptors are identical.
 Tests: table size 58, representative DISPIDs from the low and high blocks,
 case-insensitive `SETTIMEOUT` versus exact-case rejection, and
 `resolve_dom_property` integration for `location`.
+
+## 125. `CEventObj` interface descriptors
+
+No new DLL claim or IDA session: this mines
+`edgehtml.class_property_table_owner0.txt` (§121, both VTABLEDESC owner
+paths) for the same `edgehtml.dll` (11.00.17763.9623, same SHA-256 as §9).
+
+`CEventObj::s_classdesc` yields 51 positive entries, 1001..1058 - the
+`IHTMLEventObj` surface:
+
+`srcElement` 1001, `altKey` 1002, `ctrlKey` 1003, `shiftKey` 1004, `x` 1005,
+`y` 1006, `returnValue` 1007, `cancelBubble` 1008, `fromElement` 1009,
+`toElement` 1010, `keyCode` 1011, `button` 1012, `type` 1013,
+`qualifier` 1014, `reason` 1015, `clientX` 1020, `clientY` 1021,
+`offsetX` 1022, `offsetY` 1023, `screenX` 1024, `screenY` 1025,
+`srcFilter` 1026, `propertyName` 1027, `bookmarks` 1031, `recordset` 1032,
+`dataFld` 1033, `boundElements` 1034, `repeat` 1035, `srcUrn` 1036,
+`dataTransfer` 1037, `contentOverflow` 1038, `shiftLeft` 1039,
+`altLeft` 1040, `ctrlLeft` 1041, `imeCompositionChange` 1042,
+`imeNotifyCommand` 1043, `imeNotifyData` 1044, `keyboardLayout` 1045,
+`imeRequest` 1046, `imeRequestData` 1047, `behaviorCookie` 1048,
+`behaviorPart` 1049, `nextPage` 1050, `wheelDelta` 1051, `url` 1052,
+`origin` 1053, `data` 1054, `source` 1055, `issession` 1056,
+`buttonID` 1057, `actionURL` 1058.
+
+Ported: `event_object_property_table()` in `lib/dom.cpp`.
+
+Tests: table size 51, representative DISPIDs across the range,
+case-insensitive `SRCELEMENT` versus exact-case rejection, and
+`resolve_dom_property` integration for `keyCode`.

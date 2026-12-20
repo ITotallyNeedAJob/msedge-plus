@@ -169,6 +169,10 @@ const PropertyDescriptorTable& svg_svg_element_property_table();
 // COmWindowProxy::s_classdesc resolve the same 58 positive entries.
 const PropertyDescriptorTable& window_property_table();
 
+// The interface descriptors of the event object class
+// (CEventObj::s_classdesc): the IHTMLEventObj members 1001..1058.
+const PropertyDescriptorTable& event_object_property_table();
+
 // Models the visible rules of GetPropDescAndDispIDFromNodeNameNS: the name is
 // split at the first ':', a descriptor found for a case-sensitive XHTML element
 // is rejected when the original name contains an ASCII uppercase letter, and

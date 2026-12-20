@@ -5856,6 +5856,25 @@ void test_property_descriptors() {
   DomPropertyLookup window_location = resolve_dom_property(
       u"location", false, false, false, window, &window_expando);
   CHECK(window_location.descriptor != nullptr && window_location.dispid == 14);
+
+  // Real subset for CEventObj.
+  const PropertyDescriptorTable& evt = event_object_property_table();
+  CHECK(evt.size() == 51);
+  CHECK(evt.find(u"srcElement")->dispid == 1001);
+  CHECK(evt.find(u"altKey")->dispid == 1002);
+  CHECK(evt.find(u"keyCode")->dispid == 1011);
+  CHECK(evt.find(u"type")->dispid == 1013);
+  CHECK(evt.find(u"clientX")->dispid == 1020);
+  CHECK(evt.find(u"wheelDelta")->dispid == 1051);
+  CHECK(evt.find(u"url")->dispid == 1052);
+  CHECK(evt.find(u"origin")->dispid == 1053);
+  CHECK(evt.find(u"buttonID")->dispid == 1057);
+  CHECK(evt.find(u"SRCELEMENT") != nullptr);
+  CHECK(evt.find(u"SRCELEMENT", true) == nullptr);
+  int evt_expando = 9996;
+  DomPropertyLookup evt_key = resolve_dom_property(
+      u"keyCode", false, false, false, evt, &evt_expando);
+  CHECK(evt_key.descriptor != nullptr && evt_key.dispid == 1011);
 }
 
 int main() {

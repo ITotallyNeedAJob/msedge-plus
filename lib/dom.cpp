@@ -1311,6 +1311,65 @@ const PropertyDescriptorTable& html_select_property_table() {
   return table;
 }
 
+const PropertyDescriptorTable& event_object_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"srcElement", 1001, true});
+    t.add(PropertyDescriptor{u"altKey", 1002, true});
+    t.add(PropertyDescriptor{u"ctrlKey", 1003, true});
+    t.add(PropertyDescriptor{u"shiftKey", 1004, true});
+    t.add(PropertyDescriptor{u"x", 1005, true});
+    t.add(PropertyDescriptor{u"y", 1006, true});
+    t.add(PropertyDescriptor{u"returnValue", 1007, true});
+    t.add(PropertyDescriptor{u"cancelBubble", 1008, true});
+    t.add(PropertyDescriptor{u"fromElement", 1009, true});
+    t.add(PropertyDescriptor{u"toElement", 1010, true});
+    t.add(PropertyDescriptor{u"keyCode", 1011, true});
+    t.add(PropertyDescriptor{u"button", 1012, true});
+    t.add(PropertyDescriptor{u"type", 1013, true});
+    t.add(PropertyDescriptor{u"qualifier", 1014, true});
+    t.add(PropertyDescriptor{u"reason", 1015, true});
+    t.add(PropertyDescriptor{u"clientX", 1020, true});
+    t.add(PropertyDescriptor{u"clientY", 1021, true});
+    t.add(PropertyDescriptor{u"offsetX", 1022, true});
+    t.add(PropertyDescriptor{u"offsetY", 1023, true});
+    t.add(PropertyDescriptor{u"screenX", 1024, true});
+    t.add(PropertyDescriptor{u"screenY", 1025, true});
+    t.add(PropertyDescriptor{u"srcFilter", 1026, true});
+    t.add(PropertyDescriptor{u"propertyName", 1027, true});
+    t.add(PropertyDescriptor{u"bookmarks", 1031, true});
+    t.add(PropertyDescriptor{u"recordset", 1032, true});
+    t.add(PropertyDescriptor{u"dataFld", 1033, true});
+    t.add(PropertyDescriptor{u"boundElements", 1034, true});
+    t.add(PropertyDescriptor{u"repeat", 1035, true});
+    t.add(PropertyDescriptor{u"srcUrn", 1036, true});
+    t.add(PropertyDescriptor{u"dataTransfer", 1037, true});
+    t.add(PropertyDescriptor{u"contentOverflow", 1038, true});
+    t.add(PropertyDescriptor{u"shiftLeft", 1039, true});
+    t.add(PropertyDescriptor{u"altLeft", 1040, true});
+    t.add(PropertyDescriptor{u"ctrlLeft", 1041, true});
+    t.add(PropertyDescriptor{u"imeCompositionChange", 1042, true});
+    t.add(PropertyDescriptor{u"imeNotifyCommand", 1043, true});
+    t.add(PropertyDescriptor{u"imeNotifyData", 1044, true});
+    t.add(PropertyDescriptor{u"keyboardLayout", 1045, true});
+    t.add(PropertyDescriptor{u"imeRequest", 1046, true});
+    t.add(PropertyDescriptor{u"imeRequestData", 1047, true});
+    t.add(PropertyDescriptor{u"behaviorCookie", 1048, true});
+    t.add(PropertyDescriptor{u"behaviorPart", 1049, true});
+    t.add(PropertyDescriptor{u"nextPage", 1050, true});
+    t.add(PropertyDescriptor{u"wheelDelta", 1051, true});
+    t.add(PropertyDescriptor{u"url", 1052, true});
+    t.add(PropertyDescriptor{u"origin", 1053, true});
+    t.add(PropertyDescriptor{u"data", 1054, true});
+    t.add(PropertyDescriptor{u"source", 1055, true});
+    t.add(PropertyDescriptor{u"issession", 1056, true});
+    t.add(PropertyDescriptor{u"buttonID", 1057, true});
+    t.add(PropertyDescriptor{u"actionURL", 1058, true});
+    return t;
+  }();
+  return table;
+}
+
 const PropertyDescriptorTable& window_property_table() {
   static const PropertyDescriptorTable table = [] {
     PropertyDescriptorTable t;
