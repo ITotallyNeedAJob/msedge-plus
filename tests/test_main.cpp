@@ -6244,6 +6244,64 @@ void test_property_descriptors() {
     CHECK(e.find(u"focusable")->dispid == 1035);
   }
 
+  // Real subsets for eight more SVG filter classes.
+  {
+    const PropertyDescriptorTable& e = svg_fe_composite_property_table();
+    CHECK(e.size() == 17);
+    CHECK(e.find(u"base")->dispid == 1032);
+    CHECK(e.find(u"height")->dispid == 1053);
+    CHECK(e.find(u"k4")->dispid == 1061);
+  }
+  {
+    const PropertyDescriptorTable& e = svg_fe_specular_lighting_property_table();
+    CHECK(e.size() == 17);
+    CHECK(e.find(u"base")->dispid == 1032);
+    CHECK(e.find(u"height")->dispid == 1053);
+    CHECK(e.find(u"kernelUnitLengthY_Property")->dispid == 1061);
+  }
+  {
+    const PropertyDescriptorTable& e = svg_fe_turbulence_property_table();
+    CHECK(e.size() == 17);
+    CHECK(e.find(u"base")->dispid == 1032);
+    CHECK(e.find(u"height")->dispid == 1053);
+    CHECK(e.find(u"type")->dispid == 1061);
+  }
+  {
+    const PropertyDescriptorTable& e = svg_fe_diffuse_lighting_property_table();
+    CHECK(e.size() == 16);
+    CHECK(e.find(u"base")->dispid == 1032);
+    CHECK(e.find(u"height")->dispid == 1053);
+    CHECK(e.find(u"kernelUnitLengthY_Property")->dispid == 1060);
+  }
+  {
+    const PropertyDescriptorTable& e = svg_fe_displacement_map_property_table();
+    CHECK(e.size() == 15);
+    CHECK(e.find(u"base")->dispid == 1032);
+    CHECK(e.find(u"width")->dispid == 1052);
+    CHECK(e.find(u"yChannelSelector")->dispid == 1059);
+  }
+  {
+    const PropertyDescriptorTable& e = svg_fe_morphology_property_table();
+    CHECK(e.size() == 15);
+    CHECK(e.find(u"base")->dispid == 1032);
+    CHECK(e.find(u"width")->dispid == 1052);
+    CHECK(e.find(u"radiusY_Property")->dispid == 1059);
+  }
+  {
+    const PropertyDescriptorTable& e = svg_fe_gaussian_blur_property_table();
+    CHECK(e.size() == 14);
+    CHECK(e.find(u"base")->dispid == 1032);
+    CHECK(e.find(u"width")->dispid == 1052);
+    CHECK(e.find(u"stdDeviationY_Property")->dispid == 1058);
+  }
+  {
+    const PropertyDescriptorTable& e = svg_fe_component_transfer_property_table();
+    CHECK(e.size() == 11);
+    CHECK(e.find(u"base")->dispid == 1032);
+    CHECK(e.find(u"x")->dispid == 1050);
+    CHECK(e.find(u"in")->dispid == 1055);
+  }
+
   // Real subset for CWindow / COmWindowProxy (identical tables).
   const PropertyDescriptorTable& window = window_property_table();
   CHECK(window.size() == 58);

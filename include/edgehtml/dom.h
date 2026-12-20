@@ -265,6 +265,19 @@ const PropertyDescriptorTable& svg_title_element_property_table();
 const PropertyDescriptorTable& svg_script_element_property_table();
 const PropertyDescriptorTable& svg_desc_element_property_table();
 
+// CSVGFECompositeElement, CSVGFESpecularLightingElement,
+// CSVGFETurbulenceElement, CSVGFEDiffuseLightingElement,
+// CSVGFEDisplacementMapElement, CSVGFEMorphologyElement,
+// CSVGFEGaussianBlurElement and CSVGFEComponentTransferElement.
+const PropertyDescriptorTable& svg_fe_composite_property_table();
+const PropertyDescriptorTable& svg_fe_specular_lighting_property_table();
+const PropertyDescriptorTable& svg_fe_turbulence_property_table();
+const PropertyDescriptorTable& svg_fe_diffuse_lighting_property_table();
+const PropertyDescriptorTable& svg_fe_displacement_map_property_table();
+const PropertyDescriptorTable& svg_fe_morphology_property_table();
+const PropertyDescriptorTable& svg_fe_gaussian_blur_property_table();
+const PropertyDescriptorTable& svg_fe_component_transfer_property_table();
+
 // The interface descriptors of the window class. CWindow::s_classdesc and
 // COmWindowProxy::s_classdesc resolve the same 58 positive entries.
 const PropertyDescriptorTable& window_property_table();

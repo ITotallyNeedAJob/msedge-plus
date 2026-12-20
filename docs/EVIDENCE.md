@@ -4637,3 +4637,25 @@ Ported: eight `svg_*_property_table()` functions in `lib/dom.cpp`.
 
 Tests: per table, the size and three members (lowest, middle and highest
 DISPID), all values generated from the extracted data.
+
+## 141. Eight SVG filter class descriptor tables
+
+No new DLL claim or IDA session: this mines
+`edgehtml.class_property_table_owner0.txt` (§121, both VTABLEDESC owner
+paths) for the same `edgehtml.dll` (11.00.17763.9623, same SHA-256 as §9).
+
+| Class | Entries | First / middle / last member |
+|---|---|---|
+| `CSVGFECompositeElement` | 17 | `base` 1032, `height` 1053, `k4` 1061 |
+| `CSVGFESpecularLightingElement` | 17 | `base` 1032, `height` 1053, `kernelUnitLengthY_Property` 1061 |
+| `CSVGFETurbulenceElement` | 17 | `base` 1032, `height` 1053, `type` 1061 |
+| `CSVGFEDiffuseLightingElement` | 16 | `base` 1032, `height` 1053, `kernelUnitLengthY_Property` 1060 |
+| `CSVGFEDisplacementMapElement` | 15 | `base` 1032, `width` 1052, `yChannelSelector` 1059 |
+| `CSVGFEMorphologyElement` | 15 | `base` 1032, `width` 1052, `radiusY_Property` 1059 |
+| `CSVGFEGaussianBlurElement` | 14 | `base` 1032, `width` 1052, `stdDeviationY_Property` 1058 |
+| `CSVGFEComponentTransferElement` | 11 | `base` 1032, `x` 1050, `in` 1055 |
+
+Ported: eight `svg_fe_*_property_table()` functions in `lib/dom.cpp`.
+
+Tests: per table, the size and three members (lowest, middle and highest
+DISPID), all values generated from the extracted data.

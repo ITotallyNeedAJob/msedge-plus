@@ -1918,6 +1918,192 @@ const PropertyDescriptorTable& media_video_property_table() {
   return table;
 }
 
+const PropertyDescriptorTable& svg_fe_component_transfer_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"base", 1032, true});
+    t.add(PropertyDescriptor{u"xmlbase", 1032, true});
+    t.add(PropertyDescriptor{u"ownerSVGElement", 1033, true});
+    t.add(PropertyDescriptor{u"viewportElement", 1034, true});
+    t.add(PropertyDescriptor{u"focusable", 1035, true});
+    t.add(PropertyDescriptor{u"x", 1050, true});
+    t.add(PropertyDescriptor{u"y", 1051, true});
+    t.add(PropertyDescriptor{u"width", 1052, true});
+    t.add(PropertyDescriptor{u"height", 1053, true});
+    t.add(PropertyDescriptor{u"result", 1054, true});
+    t.add(PropertyDescriptor{u"in", 1055, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& svg_fe_gaussian_blur_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"base", 1032, true});
+    t.add(PropertyDescriptor{u"xmlbase", 1032, true});
+    t.add(PropertyDescriptor{u"ownerSVGElement", 1033, true});
+    t.add(PropertyDescriptor{u"viewportElement", 1034, true});
+    t.add(PropertyDescriptor{u"focusable", 1035, true});
+    t.add(PropertyDescriptor{u"x", 1050, true});
+    t.add(PropertyDescriptor{u"y", 1051, true});
+    t.add(PropertyDescriptor{u"width", 1052, true});
+    t.add(PropertyDescriptor{u"height", 1053, true});
+    t.add(PropertyDescriptor{u"result", 1054, true});
+    t.add(PropertyDescriptor{u"in", 1055, true});
+    t.add(PropertyDescriptor{u"stdDeviation", 1056, true});
+    t.add(PropertyDescriptor{u"stdDeviationX_Property", 1057, true});
+    t.add(PropertyDescriptor{u"stdDeviationY_Property", 1058, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& svg_fe_morphology_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"base", 1032, true});
+    t.add(PropertyDescriptor{u"xmlbase", 1032, true});
+    t.add(PropertyDescriptor{u"ownerSVGElement", 1033, true});
+    t.add(PropertyDescriptor{u"viewportElement", 1034, true});
+    t.add(PropertyDescriptor{u"focusable", 1035, true});
+    t.add(PropertyDescriptor{u"x", 1050, true});
+    t.add(PropertyDescriptor{u"y", 1051, true});
+    t.add(PropertyDescriptor{u"width", 1052, true});
+    t.add(PropertyDescriptor{u"height", 1053, true});
+    t.add(PropertyDescriptor{u"result", 1054, true});
+    t.add(PropertyDescriptor{u"in", 1055, true});
+    t.add(PropertyDescriptor{u"operator", 1056, true});
+    t.add(PropertyDescriptor{u"radius", 1057, true});
+    t.add(PropertyDescriptor{u"radiusX_Property", 1058, true});
+    t.add(PropertyDescriptor{u"radiusY_Property", 1059, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& svg_fe_displacement_map_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"base", 1032, true});
+    t.add(PropertyDescriptor{u"xmlbase", 1032, true});
+    t.add(PropertyDescriptor{u"ownerSVGElement", 1033, true});
+    t.add(PropertyDescriptor{u"viewportElement", 1034, true});
+    t.add(PropertyDescriptor{u"focusable", 1035, true});
+    t.add(PropertyDescriptor{u"x", 1050, true});
+    t.add(PropertyDescriptor{u"y", 1051, true});
+    t.add(PropertyDescriptor{u"width", 1052, true});
+    t.add(PropertyDescriptor{u"height", 1053, true});
+    t.add(PropertyDescriptor{u"result", 1054, true});
+    t.add(PropertyDescriptor{u"in", 1055, true});
+    t.add(PropertyDescriptor{u"in2", 1056, true});
+    t.add(PropertyDescriptor{u"scale", 1057, true});
+    t.add(PropertyDescriptor{u"xChannelSelector", 1058, true});
+    t.add(PropertyDescriptor{u"yChannelSelector", 1059, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& svg_fe_diffuse_lighting_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"base", 1032, true});
+    t.add(PropertyDescriptor{u"xmlbase", 1032, true});
+    t.add(PropertyDescriptor{u"ownerSVGElement", 1033, true});
+    t.add(PropertyDescriptor{u"viewportElement", 1034, true});
+    t.add(PropertyDescriptor{u"focusable", 1035, true});
+    t.add(PropertyDescriptor{u"x", 1050, true});
+    t.add(PropertyDescriptor{u"y", 1051, true});
+    t.add(PropertyDescriptor{u"width", 1052, true});
+    t.add(PropertyDescriptor{u"height", 1053, true});
+    t.add(PropertyDescriptor{u"result", 1054, true});
+    t.add(PropertyDescriptor{u"in", 1055, true});
+    t.add(PropertyDescriptor{u"surfaceScale", 1056, true});
+    t.add(PropertyDescriptor{u"diffuseConstant", 1057, true});
+    t.add(PropertyDescriptor{u"kernelUnitLength", 1058, true});
+    t.add(PropertyDescriptor{u"kernelUnitLengthX_Property", 1059, true});
+    t.add(PropertyDescriptor{u"kernelUnitLengthY_Property", 1060, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& svg_fe_turbulence_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"base", 1032, true});
+    t.add(PropertyDescriptor{u"xmlbase", 1032, true});
+    t.add(PropertyDescriptor{u"ownerSVGElement", 1033, true});
+    t.add(PropertyDescriptor{u"viewportElement", 1034, true});
+    t.add(PropertyDescriptor{u"focusable", 1035, true});
+    t.add(PropertyDescriptor{u"x", 1050, true});
+    t.add(PropertyDescriptor{u"y", 1051, true});
+    t.add(PropertyDescriptor{u"width", 1052, true});
+    t.add(PropertyDescriptor{u"height", 1053, true});
+    t.add(PropertyDescriptor{u"result", 1054, true});
+    t.add(PropertyDescriptor{u"baseFrequency", 1055, true});
+    t.add(PropertyDescriptor{u"baseFrequencyX_Property", 1056, true});
+    t.add(PropertyDescriptor{u"baseFrequencyY_Property", 1057, true});
+    t.add(PropertyDescriptor{u"numOctaves", 1058, true});
+    t.add(PropertyDescriptor{u"seed", 1059, true});
+    t.add(PropertyDescriptor{u"stitchTiles", 1060, true});
+    t.add(PropertyDescriptor{u"type", 1061, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& svg_fe_specular_lighting_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"base", 1032, true});
+    t.add(PropertyDescriptor{u"xmlbase", 1032, true});
+    t.add(PropertyDescriptor{u"ownerSVGElement", 1033, true});
+    t.add(PropertyDescriptor{u"viewportElement", 1034, true});
+    t.add(PropertyDescriptor{u"focusable", 1035, true});
+    t.add(PropertyDescriptor{u"x", 1050, true});
+    t.add(PropertyDescriptor{u"y", 1051, true});
+    t.add(PropertyDescriptor{u"width", 1052, true});
+    t.add(PropertyDescriptor{u"height", 1053, true});
+    t.add(PropertyDescriptor{u"result", 1054, true});
+    t.add(PropertyDescriptor{u"in", 1055, true});
+    t.add(PropertyDescriptor{u"surfaceScale", 1056, true});
+    t.add(PropertyDescriptor{u"specularConstant", 1057, true});
+    t.add(PropertyDescriptor{u"specularExponent", 1058, true});
+    t.add(PropertyDescriptor{u"kernelUnitLength", 1059, true});
+    t.add(PropertyDescriptor{u"kernelUnitLengthX_Property", 1060, true});
+    t.add(PropertyDescriptor{u"kernelUnitLengthY_Property", 1061, true});
+    return t;
+  }();
+  return table;
+}
+
+const PropertyDescriptorTable& svg_fe_composite_property_table() {
+  static const PropertyDescriptorTable table = [] {
+    PropertyDescriptorTable t;
+    t.add(PropertyDescriptor{u"base", 1032, true});
+    t.add(PropertyDescriptor{u"xmlbase", 1032, true});
+    t.add(PropertyDescriptor{u"ownerSVGElement", 1033, true});
+    t.add(PropertyDescriptor{u"viewportElement", 1034, true});
+    t.add(PropertyDescriptor{u"focusable", 1035, true});
+    t.add(PropertyDescriptor{u"x", 1050, true});
+    t.add(PropertyDescriptor{u"y", 1051, true});
+    t.add(PropertyDescriptor{u"width", 1052, true});
+    t.add(PropertyDescriptor{u"height", 1053, true});
+    t.add(PropertyDescriptor{u"result", 1054, true});
+    t.add(PropertyDescriptor{u"in", 1055, true});
+    t.add(PropertyDescriptor{u"in2", 1056, true});
+    t.add(PropertyDescriptor{u"operator", 1057, true});
+    t.add(PropertyDescriptor{u"k1", 1058, true});
+    t.add(PropertyDescriptor{u"k2", 1059, true});
+    t.add(PropertyDescriptor{u"k3", 1060, true});
+    t.add(PropertyDescriptor{u"k4", 1061, true});
+    return t;
+  }();
+  return table;
+}
+
 const PropertyDescriptorTable& svg_desc_element_property_table() {
   static const PropertyDescriptorTable table = [] {
     PropertyDescriptorTable t;
