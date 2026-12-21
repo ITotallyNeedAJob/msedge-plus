@@ -2529,6 +2529,39 @@ int get_truncated_digits(u16string_view text) {
   return 5;
 }
 
+int css_round_truncated(int value, int truncated_digits, int sign) {
+  // NumberFromString tail (assembly 0x18036CAC1): the counter is zeroed at
+  // 0x18036C824, then incremented once per decimal digit of a positive value.
+  //   1: >= 7 digits  2: >= 6  3: >= 5  4: >= 4  5: always  else: never
+  // Then, unless the buffer starts with '-', value+1 (saturating at
+  // INT_MAX); with '-' value-1 (saturating at INT_MIN).
+  if (truncated_digits == 0) return value;
+  int digits = 0;
+  if (value > 0) {
+    int v = value;
+    do {
+      ++digits;
+      v /= 10;
+    } while (v > 0);
+  }
+  bool round = false;
+  switch (truncated_digits) {
+    case 1: round = digits >= 7; break;
+    case 2: round = digits >= 6; break;
+    case 3: round = digits >= 5; break;
+    case 4: round = digits >= 4; break;
+    case 5: round = true; break;
+    default: round = false; break;
+  }
+  if (!round) return value;
+  if (sign >= 0) {
+    if (value != std::numeric_limits<int>::max()) ++value;
+  } else if (value != std::numeric_limits<int>::min()) {
+    --value;
+  }
+  return value;
+}
+
 namespace {
 bool css_is_digit(char16_t c) { return c >= u'0' && c <= u'9'; }
 

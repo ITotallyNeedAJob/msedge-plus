@@ -329,6 +329,14 @@ bool css_parse_integer(u16string_view text, int* out);
 // NumberFromString's rounding thresholds.
 int get_truncated_digits(u16string_view text);
 
+// NumberFromString rounding tail (0x18036CAC1): once the dropped tail is
+// classified, the value is rounded away from zero only when the decimal digit
+// count of the (already signed) value reaches the class threshold (7/6/5/4
+// digits for classes 1..4, always for 5), saturating at INT_MIN/INT_MAX.
+// `sign` is 0 (no sign), +1 ('+') or -1 ('-'): the value is increased unless
+// the buffer starts with '-'.
+int css_round_truncated(int value, int truncated_digits, int sign);
+
 // SearchOptimizedTypeNames (0x1816DA190): the order ParseValueAndType tries
 // unit names in - px % pt pc in cm mm em ex * float vh vw vmin vmax ch rem fr.
 const CssUnitInfo* const* css_unit_search_order(unsigned* count);

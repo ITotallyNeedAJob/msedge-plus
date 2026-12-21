@@ -6365,3 +6365,31 @@ Still open: wiring it into NumberFromString's rounding. That code counts
 digits into a variable Hex-Rays shows holding the buffer length, so the
 starting count must be settled from the assembly before porting - the
 threshold policy itself is now fully known.
+
+## 203. NumberFromString rounding tail
+
+No new IDA session: zero-IDA `objdump` of `NumberFromString`
+(`0x18036C520`, already saved as pseudocode in §194/§195).
+
+Recovered:
+* the digit counter used by the rounding thresholds is `%r15d`, which is
+  zeroed at `0x18036C824` right before the rounding block - the Hex-Rays
+  listing appeared to reuse the buffer-length variable, but that was a
+  merged-variable artifact. The count is simply the decimal digit count of
+  the (already signed) value, and only for a positive value;
+* thresholds at `0x18036CAC1`: class 1 needs >= 7 digits, 2 >= 6, 3 >= 5,
+  4 >= 4 (`0x18063CC14`), 5 always rounds, other classes never;
+* the step (`0x18036CB4F`, cold `0x18063CC23`): increment unless the buffer
+  starts with '-', saturating at `INT_MAX`/`INT_MIN`.
+
+Ported: `css_round_truncated(value, truncated_digits, sign)` in
+`css_parser.h`/`css_parser.cpp`, combined with `get_truncated_digits` (§202)
+this is the complete rounding policy.
+
+Tests: every threshold at its boundary, class 0, the always-round class
+(including the `0 -> 1` quirk), the negative value having digit count 0, the
+'+'/'-'/no-sign step directions, and both saturation limits.
+
+Limits: this is the rounding decision as a helper; it is not yet wired into a
+complete `NumberFromString` port (the surrounding buffer reconstruction and
+treatment policy are only partly ported).

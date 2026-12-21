@@ -2873,6 +2873,29 @@ void test_css_parser() {
     CHECK(get_truncated_digits(u"99984") == 4);
     CHECK(get_truncated_digits(u"99985") == 5);
   }
+  // NumberFromString rounding tail (0x18036CAC1): digit-count thresholds per
+  // truncated class, then a saturating step away from zero.
+  {
+    const int kIntMax = 2147483647;
+    const int kIntMin = (-2147483647 - 1);
+    CHECK(css_round_truncated(1234567, 0, 0) == 1234567);  // class 0: no round
+    CHECK(css_round_truncated(123456, 1, 0) == 123456);    // 6 digits < 7
+    CHECK(css_round_truncated(1234567, 1, 0) == 1234568);  // 7 digits
+    CHECK(css_round_truncated(12345, 2, 0) == 12345);      // 5 < 6
+    CHECK(css_round_truncated(123456, 2, 0) == 123457);
+    CHECK(css_round_truncated(1234, 3, 0) == 1234);        // 4 < 5
+    CHECK(css_round_truncated(12345, 3, 0) == 12346);
+    CHECK(css_round_truncated(123, 4, 0) == 123);          // 3 < 4
+    CHECK(css_round_truncated(1234, 4, 0) == 1235);
+    CHECK(css_round_truncated(7, 5, 0) == 8);              // always rounds
+    CHECK(css_round_truncated(0, 5, 0) == 1);              // quirk: 0 -> 1
+    CHECK(css_round_truncated(-1234567, 1, -1) == -1234567);  // digit count is 0
+    CHECK(css_round_truncated(-5, 5, -1) == -6);           // '-' decrements
+    CHECK(css_round_truncated(-5, 5, +1) == -4);           // '+' increments
+    CHECK(css_round_truncated(-5, 5, 0) == -4);            // no sign increments
+    CHECK(css_round_truncated(kIntMax, 5, 0) == kIntMax);  // saturates
+    CHECK(css_round_truncated(kIntMin, 5, -1) == kIntMin);
+  }
   // @page page box: GetPageMarginFromRule (0x180B031A4) looks a margin up by
   // internal property id (0x800113AD..B0 = top/right/bottom/left) and receives
   // a value plus a separate !important flag.
