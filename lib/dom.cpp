@@ -746,6 +746,14 @@ int print_margin_inches(int stored_thousandths) {
   return stored_thousandths / 1000;
 }
 
+bool print_margin_thousandths(int inches, int* stored) {
+  // put_margin*: if (inches < 0) return E_INVALIDARG;
+  // *field = 1000 * inches (32-bit wrapping multiply).
+  if (inches < 0 || stored == nullptr) return false;
+  *stored = static_cast<int>(1000u * static_cast<unsigned>(inches));
+  return true;
+}
+
 int print_page_extent(int stored) {
   // get_pageHeight/get_pageWidth (0x180B083F0/0x180B08450) divide by 10 with
   // the magic 0x66666667 and a sign fix, i.e. truncating signed division.

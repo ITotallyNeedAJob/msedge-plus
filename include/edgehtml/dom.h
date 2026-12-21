@@ -133,6 +133,13 @@ int decimal_wchar_to_fixed(u16string_view text);
 // division). A null out-parameter yields E_POINTER (0x80004003).
 int print_margin_inches(int stored_thousandths);
 
+// CTemplatePrinter margin setters (0x180B08B80 top, 0x180B08AF0 bottom,
+// 0x180B08B20 left, 0x180B08B50 right): a negative margin is rejected with
+// E_INVALIDARG (0x80070057) and `stored` is left untouched; otherwise the
+// stored value is 1000 * inches. The DLL multiplies in 32 bits without an
+// overflow check, so large values wrap (reproduced deliberately).
+bool print_margin_thousandths(int inches, int* stored);
+
 // CTemplatePrinter page extent getters (0x180B083F0 pageHeight, 0x180B08450
 // pageWidth): the stored extent is exposed as stored / 10 (truncating integer
 // division). A null out-parameter yields E_POINTER.

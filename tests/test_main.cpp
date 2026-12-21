@@ -2566,6 +2566,22 @@ void test_css_parser() {
   CHECK(print_margin_inches(999) == 0);
   CHECK(print_margin_inches(0) == 0);
   CHECK(print_margin_inches(-1500) == -1);
+  // CTemplatePrinter margin setters: 1000 * inches, negative rejected.
+  {
+    int stored = -1;
+    CHECK(print_margin_thousandths(0, &stored) && stored == 0);
+    CHECK(print_margin_thousandths(1, &stored) && stored == 1000);
+    CHECK(print_margin_thousandths(2, &stored) && stored == 2000);
+    CHECK(!print_margin_thousandths(-1, &stored) && stored == 2000);
+    // Round trip through the getter for representable values.
+    for (int inches : {0, 1, 7, 1234}) {
+      CHECK(print_margin_thousandths(inches, &stored));
+      CHECK(print_margin_inches(stored) == inches);
+    }
+    // No overflow check in the DLL: 1000 * 2147484 wraps to a negative int.
+    CHECK(print_margin_thousandths(2147484, &stored));
+    CHECK(stored == -2147483296);
+  }
   // CTemplatePrinter page extents divide by 10, truncating toward zero.
   CHECK(print_page_extent(11000) == 1100);
   CHECK(print_page_extent(999) == 99);

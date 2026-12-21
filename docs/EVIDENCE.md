@@ -6038,3 +6038,27 @@ three-value shorthand, a later normal declaration losing to an earlier
 Limits: page selectors and multiple `@page` cascade are not modeled; the
 returned value is raw declaration text (no CSS unit resolution), and the
 `IHTMLStyleSheetPagePrivate` interface itself is not reconstructed.
+
+## 193. Print margin setters
+
+One bounded IDA session (`nice -n 15`, saved `edgehtml.i64`) dumped the four
+`put_margin*` methods (`0x180B08AF0..0x180B08B80`):
+`work/edgehtml.putmargin.pseudocode.txt`.
+
+Recovered (identical in all four):
+* a negative value returns `E_INVALIDARG` (`0x80070057`) without storing;
+* otherwise the field is set to `1000 * value` - a plain 32-bit multiply with
+  no overflow check, so it wraps for large inputs;
+* the fields are the same dwords the getters divide by 1000 (§185), so the
+  round trip is exact for representable values.
+
+Ported: `print_margin_thousandths` in `dom.h`/`dom.cpp` (unsigned multiply
+then cast, to reproduce the wrap without C++ signed-overflow UB).
+
+Tests: 0/1/2 inches, negative rejection leaving the value untouched, round
+trips through `print_margin_inches`, and the wrapped result for 2147484
+inches.
+
+Not ported: converting the `@page` margin text (§192) into these thousandths.
+That requires the CSS value/length machinery (`CUnitValue`), which MSEdge+
+has no parser for yet, so the page box stays raw text.
