@@ -773,6 +773,14 @@ int datetime_numeric_error_bits(std::int64_t value, bool has_min,
   return bits;
 }
 
+std::int64_t datetime_step_base(bool has_min, std::int64_t min,
+                                bool has_value, std::int64_t value) {
+  // _GetStepBase (0x180BE3884): min, else value, else the Unix epoch.
+  if (has_min) return min;
+  if (has_value) return value;
+  return kDateTimeUnixEpochTicks;
+}
+
 int print_resolution(int first, int second) {
   // get_resolution (0x180B08490): cmp/cmovge, a signed minimum.
   return second < first ? second : first;

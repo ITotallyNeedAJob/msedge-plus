@@ -157,6 +157,17 @@ int datetime_numeric_error_bits(std::int64_t value, bool has_min,
                                 std::int64_t max, std::int64_t allowed_step,
                                 std::int64_t step_base);
 
+// The Windows DateTime epoch (1601-01-01) to Unix epoch offset in 100 ns
+// ticks: 0x19DB1DED53E8000 = 116444736000000000, used as the default step base.
+constexpr std::int64_t kDateTimeUnixEpochTicks = 116444736000000000;
+
+// InputDateTimeState::_GetStepBase (0x180BE3884): the minimum when present,
+// otherwise the current value when present, otherwise the Unix epoch. The
+// DLL normalizes the result through a CSS value interface afterwards; that
+// normalization is not reconstructed.
+std::int64_t datetime_step_base(bool has_min, std::int64_t min, bool has_value,
+                                std::int64_t value);
+
 // CInput::IsValidNumber (0x1800D30E8): leading spaces are skipped, wcstod
 // must consume a finite number starting at the first non-space, and in strict
 // mode trailing spaces are allowed. `normalized` (optional) receives the

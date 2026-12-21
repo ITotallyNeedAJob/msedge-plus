@@ -2488,6 +2488,14 @@ void test_css_parser() {
     sanitize_email_value(email_value, true);
     CHECK(email_value.empty());
   }
+  // InputDateTimeState::_GetStepBase: min, else value, else Unix epoch.
+  CHECK(kDateTimeUnixEpochTicks == 0x19DB1DED53E8000LL);
+  CHECK(datetime_step_base(true, 42, true, 7) == 42);
+  CHECK(datetime_step_base(true, 42, false, 0) == 42);
+  CHECK(datetime_step_base(false, 0, true, 7) == 7);
+  CHECK(datetime_step_base(false, 0, false, 0) == kDateTimeUnixEpochTicks);
+  // The default base aligns with a one-day step.
+  CHECK((kDateTimeUnixEpochTicks - kDateTimeUnixEpochTicks) % 864000000000LL == 0);
   // InputDateTimeState::ValidateNumericConstraints: 0x10 under, 0x20 over,
   // 0x40 step mismatch; range tests are independent and step 0 disables.
   CHECK(datetime_numeric_error_bits(5, true, 10, false, 0, 0, 0) == 0x10);

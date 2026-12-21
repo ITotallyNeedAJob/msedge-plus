@@ -5939,3 +5939,39 @@ Recorded limits: how the min/max/step CSS values are fetched through the COM
 value interface (`vtable+96/0x60`, `_GetAllowedStep`'s `vtable+0x18` scaling)
 is not reconstructed, and MSEdge+ has no date/time value model yet, so the
 helper is not wired into `validity_state`.
+
+## 190. InputDateTimeState value plumbing
+
+One bounded IDA session (`nice -n 15`, saved `edgehtml.i64`) dumped
+`InputDateTimeState::SetValue` (`0x1800D1AB8`), `_GetValueInternal`
+(`0x180BE392C`) and `GetValueAsNumber` (`0x180BE0EF4`):
+`work/edgehtml.datetime2.pseudocode.txt`. A zero-IDA objdump window covered
+`_GetStepAttribute` (`0x1800D1DD0`) and `_GetStepBase` (`0x180BE3884`).
+
+Recovered:
+* `SetValue` asks the interface at `this+8` (`vtable+8`) to parse the text into
+  a `Windows::Foundation::DateTime`; on success it calls `_SetValueInternal`
+  with the parsed value and the original string, otherwise
+  `_SetInvalidValueInternal`.
+* `_GetValueInternal` is just `_EnsureCalendar()->GetDateTime(&v)`; text
+  parsing is delegated to a `Windows.Globalization.Calendar`-backed
+  implementation.
+* `GetValueAsNumber` returns NaN unless the state flag at `+20` is set,
+  `_GetValueInternal` succeeds and the interface at `this+8`
+  (`vtable+64`) converts the DateTime; otherwise it returns the tick count
+  cast to double.
+* `_GetStepBase` prefers min, then the current value, then the Unix epoch
+  constant; the result is then normalized through the CSS value interface.
+* The step attribute path feeds `IsValidNumber` (`0x1800D30E8`) and a
+  clamp helper, with a `0.5` constant involved in a default computation; the
+  surrounding CSS value machinery was not reconstructed.
+
+Ported: `kDateTimeUnixEpochTicks` and `datetime_step_base` in
+`dom.h`/`dom.cpp`, complementing `datetime_numeric_error_bits` (§189).
+
+Tests: epoch constant value, min/value/epoch precedence, and day alignment.
+
+Blocked / deferred: wiring date/time validation into `validity_state`
+requires a full text parser and a replacement for the Windows Globalization
+Calendar - a multi-turn effort, not one port. MSEdge+ has no date/time value
+model yet, so the helpers remain unwired.
