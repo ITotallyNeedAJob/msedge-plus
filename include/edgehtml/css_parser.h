@@ -309,6 +309,14 @@ const CssUnitInfo* find_css_unit(u16string_view name);
 // otherwise the overflow flag is set and the value is left unchanged.
 bool css_accumulate_digit(unsigned* value, unsigned digit);
 
+// CUnitValue::NumberFromString (0x18036C520), integer path: skips an
+// IsCharSpaceW prefix, takes at most one +/- sign, then accumulates digits
+// with css_accumulate_digit. A missing digit run or an alphabetic character
+// right after the digits rejects the text. Overflow and out-of-range values
+// clamp by sign to INT_MIN/INT_MAX (a negative value is accepted down to
+// 0x80000000). The fractional-digit rounding path is not ported.
+bool css_parse_integer(u16string_view text, int* out);
+
 const CssAtRule* find_page_rule(const CssStylesheet& sheet);
 
 // Looks a margin up in an @page block by internal property id, expanding the

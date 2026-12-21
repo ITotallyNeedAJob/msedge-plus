@@ -2446,6 +2446,58 @@ bool css_accumulate_digit(unsigned* value, unsigned digit) {
   return true;
 }
 
+namespace {
+// IsCharSpaceW (api-ms-win-core-shlwapi-legacy): ASCII whitespace + NBSP.
+bool css_is_space_w(char16_t wch) {
+  return wch == u' ' || (wch >= 0x09 && wch <= 0x0D) || wch == 0x00A0;
+}
+
+// iswalpha in the default C locale: ASCII letters only.
+bool css_is_alpha(char16_t wch) {
+  return (wch >= u'a' && wch <= u'z') || (wch >= u'A' && wch <= u'Z');
+}
+}  // namespace
+
+bool css_parse_integer(u16string_view text, int* out) {
+  if (out == nullptr) return false;
+  std::size_t i = 0;
+  while (i < text.size() && css_is_space_w(text[i])) ++i;
+  bool negative = false;
+  if (i < text.size() && (text[i] == u'-' || text[i] == u'+')) {
+    negative = text[i] == u'-';
+    ++i;
+  }
+  unsigned value = 0;
+  bool overflow = false;
+  bool saw_digit = false;
+  while (i < text.size() && text[i] >= u'0' && text[i] <= u'9') {
+    saw_digit = true;
+    if (css_accumulate_digit(&value, static_cast<unsigned>(text[i] - u'0'))) {
+      overflow = true;
+    }
+    ++i;
+  }
+  // No digit run, or a letter glued to the digits ("12px"), is invalid.
+  if (!saw_digit) return false;
+  if (i < text.size() && css_is_alpha(text[i])) return false;
+  if (overflow) {
+    *out = negative ? std::numeric_limits<int>::min()
+                    : std::numeric_limits<int>::max();
+    return true;
+  }
+  if (negative) {
+    // -v for v <= 0x80000000 (0x80000000 negates to itself = INT_MIN).
+    *out = value <= 0x80000000u
+               ? static_cast<int>(0u - value)
+               : std::numeric_limits<int>::min();
+    return true;
+  }
+  *out = value <= 0x7FFFFFFFu ? static_cast<int>(value)
+                             : std::numeric_limits<int>::max();
+  return true;
+}
+
+
 const CssAtRule* find_page_rule(const CssStylesheet& sheet) {
   for (const CssAtRule& rule : sheet.at_rules) {
     if (rule.name == u"page" && rule.has_block) return &rule;

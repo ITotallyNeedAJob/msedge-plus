@@ -6098,3 +6098,33 @@ Limits: the physical conversion factors live in `CUnitInfo` (pixels per inch,
 font metrics) and are not recovered, so `@page` margin text still cannot be
 converted to inches/thousandths; the table only supplies unit identity and
 storage scale.
+
+## 195. CUnitValue::NumberFromString integer path
+
+No new IDA session: this reads the dump saved in §194
+(`work/edgehtml.unitvalue.pseudocode.txt`, `0x18036C520`).
+
+Recovered from the pseudocode:
+* the numeric text is first matched by `ParseValueAndType` against
+  `SearchOptimizedTypeNames` (value + unit in one pass);
+* the digit loop skips an `IsCharSpaceW` prefix, accepts one `-`/`+`, then
+  accumulates digits; the accumulator sets a "saw digit" flag (bit 2), an
+  overflow flag (bit 4) and a negative flag (bit 1);
+* an alphabetic character immediately after the digits aborts the parse;
+* without any digit the parse fails;
+* the accumulated unsigned value is clamped by sign: negative accepts up to
+  `0x80000000` (negating to `INT_MIN`) and otherwise yields `INT_MIN`;
+  positive accepts up to `0x7FFFFFFF` and otherwise yields `INT_MAX`;
+  overflow clamps the same way.
+
+Ported: `css_parse_integer` in `css_parser.h`/`css_parser.cpp` (reusing
+`css_accumulate_digit`, with a local `IsCharSpaceW` and C-locale `iswalpha`).
+
+Tests: plain, leading-space and signed values, leading zeros, trailing space,
+empty/sign-only/alpha text rejected, `12px` rejected, and the four clamp
+boundaries (`2147483648`, `4294967295`, `4294967296` overflow,
+`-2147483648`, `-2147483649`, `-4294967296` overflow).
+
+Limits: the fractional-digit truncation/rounding path (the `TruncatedDigits`
+logic near the end of the function) is not ported; unit matching
+(`ParseValueAndType`) is only covered by the unit table itself (§194).

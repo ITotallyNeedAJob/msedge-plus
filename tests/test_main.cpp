@@ -2542,6 +2542,29 @@ void test_css_parser() {
     for (unsigned d : {1u, 2u, 3u}) CHECK(!css_accumulate_digit(&w, d));
     CHECK(w == 123u);
   }
+  // CUnitValue::NumberFromString integer path (0x18036C520): sign, saturating
+  // digits, alpha rejection, sign-aware clamp to INT_MIN/INT_MAX.
+  {
+    int v = 12345;
+    CHECK(css_parse_integer(u"42", &v) && v == 42);
+    CHECK(css_parse_integer(u"  \t-7", &v) && v == -7);
+    CHECK(css_parse_integer(u"+5", &v) && v == 5);
+    CHECK(css_parse_integer(u"00042", &v) && v == 42);
+    CHECK(css_parse_integer(u"42 ", &v) && v == 42);
+    CHECK(css_parse_integer(u"0", &v) && v == 0);
+    v = 12345;
+    CHECK(!css_parse_integer(u"", &v) && v == 12345);
+    CHECK(!css_parse_integer(u"-", &v));
+    CHECK(!css_parse_integer(u"abc", &v));
+    CHECK(!css_parse_integer(u"12px", &v));  // alpha glued to digits
+    CHECK(css_parse_integer(u"2147483647", &v) && v == 2147483647);
+    CHECK(css_parse_integer(u"2147483648", &v) && v == 2147483647);
+    CHECK(css_parse_integer(u"4294967295", &v) && v == 2147483647);
+    CHECK(css_parse_integer(u"4294967296", &v) && v == 2147483647);  // overflow
+    CHECK(css_parse_integer(u"-2147483648", &v) && v == (-2147483647 - 1));
+    CHECK(css_parse_integer(u"-2147483649", &v) && v == (-2147483647 - 1));
+    CHECK(css_parse_integer(u"-4294967296", &v) && v == (-2147483647 - 1));
+  }
   // @page page box: GetPageMarginFromRule (0x180B031A4) looks a margin up by
   // internal property id (0x800113AD..B0 = top/right/bottom/left) and receives
   // a value plus a separate !important flag.
