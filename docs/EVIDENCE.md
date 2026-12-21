@@ -6280,3 +6280,34 @@ Limits: `SetFloatValueHelper`'s integer branch (not reachable from this call
 site) is not ported - it scales by the unit's float scale and rounds through
 an unidentified helper (`0x1805C0C62`); the `_wtof` substitution assumes the
 CRT and glibc agree on correct rounding.
+
+## 200. ClampToRange and ClampFloatToRange
+
+One bounded IDA session (`nice -n 15`, saved `edgehtml.i64`) dumped
+`ClampFloatToRange` (`0x180803FB0`) and `ClampToRange` (`0x180804014`):
+`work/edgehtml.clamp.pseudocode.txt`. The accessors they call were resolved
+with zero-IDA `objdump` windows.
+
+Recovered:
+* `ClampToRange(limit)`: float storage routes to `ClampFloatToRange`;
+  otherwise, when the limit is not `INT_MIN` (`0x80000000`), the stored int is
+  raised to `limit >> 4` only when it is strictly smaller (`GetValueHelper`
+  returns the raw int for int storage, assembly at `0x180508F80`).
+* `ClampFloatToRange(limit)`: ignored for `INT_MIN`; the current value (NaN
+  for unit type 0) scaled by the unit's float scale is compared with
+  `(float)(limit >> 4)`, and when the limit is strictly larger the stored
+  float becomes `limit_scaled / scale`. `GetFloatValueInternal` returns the
+  raw float for float storage (assembly at `0x1803DBBB0`), and
+  `SetFloatValueHelper` stores it directly (§199).
+
+Ported: `clamp_to_range` and `clamp_float_to_range` in
+`css_parser.h`/`css_parser.cpp`.
+
+Tests: int raise, strict less-than boundary, negative packed limit, INT_MIN
+ignored; float raise with a scale-1 unit, boundary equality, an exact
+scale-100 case (`0.015625f * 100 == 1.5625f` -> `0.02f`), no lowering,
+INT_MIN, and unit type 0 (NaN comparison) leaving the value untouched.
+
+Limits: `GetValueHelper`/`GetFloatValueInternal`'s int-to-float conversion
+paths are not ported (unreachable from these branches); a unit type outside
+0..31 is guarded instead of reproducing the DLL's out-of-bounds table read.

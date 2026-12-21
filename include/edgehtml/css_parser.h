@@ -402,6 +402,18 @@ int set_float_from_string(const CssParseTreatment& treatment, int unit_type,
                           const NumericValueParseContext& ctx,
                           UnitValueStorage* out);
 
+// CUnitValue::ClampToRange (0x180804014): raises the stored value to
+// `packed_limit >> 4` (arithmetic, unit-scaled) when it is strictly smaller;
+// a limit of INT_MIN (0x80000000) is ignored. Float storage is routed to
+// clamp_float_to_range.
+void clamp_to_range(int packed_limit, UnitValueStorage* value);
+
+// CUnitValue::ClampFloatToRange (0x180803FB0): compares the value, scaled by
+// the unit's float scale, against the limit and stores limit / scale when the
+// limit is strictly larger. A zero unit type makes the comparison a NaN test,
+// so nothing is stored.
+void clamp_float_to_range(int packed_limit, UnitValueStorage* value);
+
 const CssAtRule* find_page_rule(const CssStylesheet& sheet);
 
 // Looks a margin up in an @page block by internal property id, expanding the

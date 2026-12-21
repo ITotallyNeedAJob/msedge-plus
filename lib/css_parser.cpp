@@ -2961,6 +2961,41 @@ int set_float_from_string(const CssParseTreatment& treatment, int unit_type,
   return rc;
 }
 
+void clamp_float_to_range(int packed_limit, UnitValueStorage* value) {
+  // ClampFloatToRange (0x180803FB0):
+  //   if (a2 == 0x80000000) return;
+  //   current = unit ? GetFloatValueInternal(this) : NAN;   // float storage
+  //   v8 = (float)(a2 >> 4);
+  //   if (v8 > current * TypeNames[unit].float_scale)
+  //     SetFloatValueHelper(this, v8 / TypeNames[unit].float_scale);
+  if (packed_limit == std::numeric_limits<int>::min()) return;
+  const CssUnitInfo* unit = css_unit_by_type(value->unit_type);
+  const float scale = unit != nullptr ? unit->float_scale : 0.0f;
+  const float current = value->unit_type != 0
+                            ? value->float_value
+                            : std::numeric_limits<float>::quiet_NaN();
+  const float target = static_cast<float>(packed_limit >> 4);
+  if (target > current * scale) value->float_value = target / scale;
+}
+
+void clamp_to_range(int packed_limit, UnitValueStorage* value) {
+  // ClampToRange (0x180804014):
+  //   if (this[5] == 1) ClampFloatToRange(this, a2);
+  //   else if (a2 != 0x80000000) {
+  //     v3 = a2 >> 4;
+  //     if ((int)GetValueHelper(this) < v3) *(int*)this = v3;
+  //   }
+  // GetValueHelper returns the raw int for int storage (assembly at
+  // 0x180508F80), which is the only case that reaches the else branch.
+  if (value->is_float) {
+    clamp_float_to_range(packed_limit, value);
+    return;
+  }
+  if (packed_limit == std::numeric_limits<int>::min()) return;
+  const int v3 = packed_limit >> 4;
+  if (value->int_value < v3) value->int_value = v3;
+}
+
 
 const CssAtRule* find_page_rule(const CssStylesheet& sheet) {
   for (const CssAtRule& rule : sheet.at_rules) {

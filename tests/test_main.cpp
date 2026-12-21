@@ -2784,6 +2784,50 @@ void test_css_parser() {
     tr.flags40 = 1;
     CHECK(set_float_from_string(tr, 9, ctx, &storage) == 0);
   }
+  // CUnitValue::ClampToRange (0x180804014) and ClampFloatToRange
+  // (0x180803FB0).
+  {
+    const int kIntMin = static_cast<int>(0x80000000u);
+    UnitValueStorage v;
+    v.int_value = 1;
+    clamp_to_range(0x25, &v);  // limit 2
+    CHECK(v.int_value == 2);
+    clamp_to_range(0x25, &v);  // strict less-than: 2 < 2 is false
+    CHECK(v.int_value == 2);
+    v.int_value = 5;
+    clamp_to_range(0x25, &v);
+    CHECK(v.int_value == 5);
+    v.int_value = -20;
+    clamp_to_range(-156, &v);  // -156 >> 4 == -10
+    CHECK(v.int_value == -10);
+    v.int_value = 7;
+    clamp_to_range(kIntMin, &v);
+    CHECK(v.int_value == 7);  // INT_MIN limit ignored
+    // Float storage: unit 24 (rad, scale 1) keeps the arithmetic exact.
+    UnitValueStorage f;
+    f.is_float = true;
+    f.unit_type = 24;
+    f.float_value = 1.5f;
+    clamp_to_range(0x25, &f);  // 2.0 > 1.5 -> 2.0
+    CHECK(f.float_value == 2.0f);
+    clamp_to_range(0x25, &f);  // 2.0 > 2.0 false
+    CHECK(f.float_value == 2.0f);
+    f.float_value = 0.015625f;  // 1/64, exact
+    f.unit_type = 5;           // mm, scale 100 -> 1.5625 exactly
+    clamp_to_range(0x25, &f);   // 2.0 > 1.5625 -> 2.0 / 100
+    CHECK(f.float_value == 0.02f);
+    f.float_value = 3.0f;
+    clamp_to_range(0x25, &f);  // 2.0 > 300.0 false
+    CHECK(f.float_value == 3.0f);
+    f.float_value = 1.0f;
+    clamp_to_range(kIntMin, &f);
+    CHECK(f.float_value == 1.0f);
+    // Unit type 0 compares against NaN, so nothing is stored.
+    f.unit_type = 0;
+    f.float_value = -100.0f;
+    clamp_to_range(0x25, &f);
+    CHECK(f.float_value == -100.0f);
+  }
   // @page page box: GetPageMarginFromRule (0x180B031A4) looks a margin up by
   // internal property id (0x800113AD..B0 = top/right/bottom/left) and receives
   // a value plus a separate !important flag.
