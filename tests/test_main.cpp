@@ -2670,6 +2670,54 @@ void test_css_parser() {
     CHECK(css_unit_by_type(32) == nullptr && css_unit_by_type(-1) == nullptr);
     CHECK(find_css_unit(u"null") != nullptr && find_css_unit(u"null")->type == 0);
   }
+  // ExponentShiftFloatNumber (0x180490100): mode 0 multiplies by 10,
+  // mode 1 divides by 10 up to `shift` times and stops at zero.
+  {
+    float v = 2.0f;
+    exponent_shift_float_number(&v, 3, 0);
+    CHECK(v == 2000.0f);
+    v = 2000.0f;
+    exponent_shift_float_number(&v, 3, 1);
+    CHECK(v == 2.0f);
+    v = 1.5f;
+    exponent_shift_float_number(&v, 1, 0);
+    CHECK(v == 15.0f);
+    v = 1.0f;
+    exponent_shift_float_number(&v, 1, 1);
+    CHECK(v == 0.1f);
+    v = 5.0f;
+    exponent_shift_float_number(&v, 0, 0);  // zero shift
+    CHECK(v == 5.0f);
+    v = 5.0f;
+    exponent_shift_float_number(&v, 0, 1);  // first iteration breaks
+    CHECK(v == 5.0f);
+    v = 0.0f;
+    exponent_shift_float_number(&v, 4, 1);  // zero never divides
+    CHECK(v == 0.0f);
+    v = 3.0f;
+    exponent_shift_float_number(&v, -2, 0);  // negative shift does nothing
+    CHECK(v == 3.0f);
+  }
+  // IsLegalToHaveNoUnitTypeSpecifier (0x1804900BC).
+  {
+    CssParseTreatment tr;
+    CHECK(is_legal_to_have_no_unit_type_specifier(tr, 0, false));
+    tr.flags41 = 4;
+    CHECK(!is_legal_to_have_no_unit_type_specifier(tr, 0, false));  // flags40 bit 0 clear
+    tr.flags40 = 1;
+    CHECK(is_legal_to_have_no_unit_type_specifier(tr, 0, false));
+    CHECK(is_legal_to_have_no_unit_type_specifier(tr, 1, false));  // ctx ok
+    CHECK(is_legal_to_have_no_unit_type_specifier(tr, 0, true));   // tiny value
+    tr.flags41 = 0x1D;  // v4 & 0x19 != 0
+    CHECK(is_legal_to_have_no_unit_type_specifier(tr, 0, false));
+    tr.flags41 = 0x84;  // negative signed char
+    CHECK(is_legal_to_have_no_unit_type_specifier(tr, 0, false));
+    tr.flags41 = 0;
+    tr.flags42 = 4;
+    CHECK(!is_legal_to_have_no_unit_type_specifier(tr, 0, true));
+    CHECK(is_legal_to_have_no_unit_type_specifier(tr, 1, true));
+    CHECK(is_legal_to_have_no_unit_type_specifier(tr, 0, false));
+  }
   // @page page box: GetPageMarginFromRule (0x180B031A4) looks a margin up by
   // internal property id (0x800113AD..B0 = top/right/bottom/left) and receives
   // a value plus a separate !important flag.

@@ -2839,6 +2839,48 @@ void set_legacy_shifted_and_masked_value(int packed, UnitValueStorage* out) {
   }
 }
 
+void exponent_shift_float_number(float* value, int shift, int mode) {
+  // ExponentShiftFloatNumber (0x180490100):
+  //   v3 = *a1;
+  //   if (a3) while (v3 != 0) { v4 = a2--; if (v4 <= 0) break; v3 /= 10.0; }
+  //   else    while (a2 > 0) { v3 *= 10.0; --a2; }
+  //   *a1 = v3;
+  // The constants are doubles in the decompiled source, so the arithmetic is
+  // done in double and rounded back to float.
+  float v3 = *value;
+  if (mode != 0) {
+    while (v3 != 0.0f) {
+      const int v4 = shift--;
+      if (v4 <= 0) break;
+      v3 = static_cast<float>(v3 / 10.0);
+    }
+  } else {
+    while (shift > 0) {
+      v3 = static_cast<float>(v3 * 10.0);
+      --shift;
+    }
+  }
+  *value = v3;
+}
+
+bool is_legal_to_have_no_unit_type_specifier(const CssParseTreatment& treatment,
+                                            int context_ok, bool tiny) {
+  // v4 = treatment[41]; v5 = 1;
+  // if ((v4 & 4) && v4 >= 0 && ctx[3] == 0 && !a4 && !(v4 & 0x19))
+  //   v5 = treatment[40] & 1;
+  // if ((treatment[42] & 4) && a4) return ctx[3] ? v5 : 0;
+  // return v5;
+  const signed char v4 = static_cast<signed char>(treatment.flags41);
+  bool v5 = true;
+  if ((v4 & 4) != 0 && v4 >= 0 && context_ok == 0 && !tiny && (v4 & 0x19) == 0) {
+    v5 = (treatment.flags40 & 1) != 0;
+  }
+  if ((treatment.flags42 & 4) != 0 && tiny) {
+    return context_ok != 0 ? v5 : false;
+  }
+  return v5;
+}
+
 
 const CssAtRule* find_page_rule(const CssStylesheet& sheet) {
   for (const CssAtRule& rule : sheet.at_rules) {

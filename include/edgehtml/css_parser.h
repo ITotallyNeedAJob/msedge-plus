@@ -373,6 +373,17 @@ struct UnitValueStorage {
 // 0); an integer value ignores the scale. `is_float` is only read.
 void set_legacy_shifted_and_masked_value(int packed, UnitValueStorage* out);
 
+// ExponentShiftFloatNumber (0x180490100): scale `*value` by powers of ten.
+// mode != 0 divides by 10 up to `shift` times (stopping at 0); mode == 0
+// multiplies by 10 `shift` times (a negative shift does nothing).
+void exponent_shift_float_number(float* value, int shift, int mode);
+
+// CUnitValue::IsLegalToHaveNoUnitTypeSpecifier (0x1804900BC): whether a
+// unit-less value is acceptable. `context_ok` is SNumericValueParseContext
+// field +12 (the ok flag) and `tiny` is whether |value| < 0.0001.
+bool is_legal_to_have_no_unit_type_specifier(const CssParseTreatment& treatment,
+                                            int context_ok, bool tiny);
+
 const CssAtRule* find_page_rule(const CssStylesheet& sheet);
 
 // Looks a margin up in an @page block by internal property id, expanding the

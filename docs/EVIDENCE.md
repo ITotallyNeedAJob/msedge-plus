@@ -6206,3 +6206,36 @@ bounds, and the record 0 name lookup.
 Limits: `SetFloatFromString` waits on its three callees; the `packed >> 4`
 arithmetic shift is implementation-defined in C++ (all supported compilers
 shift arithmetically for signed int).
+
+## 198. ExponentShiftFloatNumber and IsLegalToHaveNoUnitTypeSpecifier
+
+One bounded IDA session (`nice -n 15`, saved `edgehtml.i64`) dumped
+`SetFloatFromString` (`0x18048FFF0`), `IsLegalToHaveNoUnitTypeSpecifier`
+(`0x1804900BC`), `ExponentShiftFloatNumber` (`0x180490100`) and
+`ConvertFloatNumber` (`0x180490124`):
+`work/edgehtml.setfloat2.pseudocode.txt`.
+
+Recovered and ported:
+* `ExponentShiftFloatNumber(value, shift, mode)`: mode != 0 divides by 10 up
+  to `shift` times, stopping when the value reaches 0; mode == 0 multiplies by
+  10 `shift` times (a negative shift does nothing). The decompiled constants
+  are doubles, so the port computes in double and rounds back to float.
+* `IsLegalToHaveNoUnitTypeSpecifier(treatment, ctx_ok, tiny)`:
+  - starts as true; with treatment `41 & 4` set, a non-negative treatment
+    byte, `ctx_ok == 0`, a non-tiny value and `41 & 0x19 == 0`, the result
+    becomes `treatment[40] & 1`;
+  - with treatment `42 & 4` set and a tiny value, the result is
+    `ctx_ok ? result : false`;
+  - otherwise the result stands.
+
+Tests: multiply/divide shifts, zero shift, zero value, a negative shift,
+`1.5f * 10`, `1.0f / 10`; and each branch of the legality check (flag-driven
+downgrade, `ctx_ok`, tiny value, `41 & 0x19`, a negative signed treatment
+byte, `42 & 4`).
+
+Not ported (blocked, not guessed): `ConvertFloatNumber` calls
+`GetFloatStringRepresentation` and `_wtof`, and `SetFloatFromString` calls
+`ConvertFloatNumber`; neither callee is dumped yet, so the float-string
+conversion and its wrapper stay unported. The Hex-Rays output of
+`SetFloatFromString` also leaves `v13` (the unit byte) uninitialized - a
+decompiler artifact that must be resolved from the assembly before porting.
