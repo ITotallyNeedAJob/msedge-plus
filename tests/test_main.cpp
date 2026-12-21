@@ -2488,6 +2488,23 @@ void test_css_parser() {
     sanitize_email_value(email_value, true);
     CHECK(email_value.empty());
   }
+  // InputDateTimeState::ValidateNumericConstraints: 0x10 under, 0x20 over,
+  // 0x40 step mismatch; range tests are independent and step 0 disables.
+  CHECK(datetime_numeric_error_bits(5, true, 10, false, 0, 0, 0) == 0x10);
+  CHECK(datetime_numeric_error_bits(5, false, 0, true, 3, 0, 0) == 0x20);
+  CHECK(datetime_numeric_error_bits(5, true, 10, true, 3, 0, 0) == 0x30);
+  CHECK(datetime_numeric_error_bits(10, true, 10, true, 10, 0, 0) == 0);
+  CHECK(datetime_numeric_error_bits(7, false, 0, false, 0, 5, 0) == 0x40);
+  CHECK(datetime_numeric_error_bits(10, false, 0, false, 0, 5, 0) == 0);
+  CHECK(datetime_numeric_error_bits(3, false, 0, false, 0, 5, 1) == 0x40);
+  CHECK(datetime_numeric_error_bits(7, false, 0, false, 0, 0, 0) == 0);
+  // FILETIME scale: Unix epoch + two days aligns with a one-day step.
+  constexpr std::int64_t epoch = 116444736000000000;  // 0x19DB1DED53E8000
+  constexpr std::int64_t day = 864000000000;
+  CHECK(datetime_numeric_error_bits(epoch + 2 * day, false, 0, false, 0,
+                                    day, epoch) == 0);
+  CHECK(datetime_numeric_error_bits(epoch + 2 * day + 36000000000LL, false,
+                                    0, false, 0, day, epoch) == 0x40);
   // CCharPreprocess::StripWhiteSpace: IsCharSpaceW = CRT isspace in the C
   // locale (0x09..0x0D and 0x20, including the vertical tab).
   CHECK(strip_char_space_w(u"\va@b.com\v") == u"a@b.com");

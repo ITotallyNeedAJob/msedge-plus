@@ -146,6 +146,17 @@ bool print_is_landscape(int page_width, int page_height);
 // stored dwords (signed minimum). A null out-parameter yields E_POINTER.
 int print_resolution(int first, int second);
 
+// InputDateTimeState::ValidateNumericConstraints (0x1800D32CC): combines the
+// range and step error bits for a date/time value (Windows FILETIME, 100 ns
+// ticks): value < min -> 0x10, value > max -> 0x20, and when the allowed step
+// is non-zero (step_base - value) % step != 0 -> 0x40. The two range tests are
+// independent. C++ integer modulo truncates toward zero exactly like the
+// DLL's idiv.
+int datetime_numeric_error_bits(std::int64_t value, bool has_min,
+                                std::int64_t min, bool has_max,
+                                std::int64_t max, std::int64_t allowed_step,
+                                std::int64_t step_base);
+
 // CInput::IsValidNumber (0x1800D30E8): leading spaces are skipped, wcstod
 // must consume a finite number starting at the first non-space, and in strict
 // mode trailing spaces are allowed. `normalized` (optional) receives the

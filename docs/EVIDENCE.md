@@ -5908,3 +5908,34 @@ strings, and NBSP left intact.
 
 Also resolved with zero IDA: the `get_orientation` string call (§186) is
 `OLEAUT32!SysAllocString` (ordinal 2), confirming that getter returns a BSTR.
+
+## 189. InputDateTimeState::ValidateNumericConstraints
+
+One bounded IDA session (`nice -n 15`, saved `edgehtml.i64`) dumped
+`InputDateTimeState::ValidateNumericConstraints` (`0x1800D32CC`):
+`work/edgehtml.datetime.pseudocode.txt`. Zero-IDA objdump windows resolved
+`_GetMinimumForStep` (`0x180BE2414`), `_GetMaximumForStep` (`0x180BE2318`)
+and `_GetStepBase` (`0x180BE3884`).
+
+Recovered:
+* the function clears the caller's bit mask and only runs when the state flag
+  at `+0x14`... (observed `+20` byte) is set and `_GetValueInternal` succeeds
+  and a vtable `+96` conversion returns non-zero;
+* value < min -> bit `0x10` (rangeUnderflow), value > max -> bit `0x20`
+  (rangeOverflow), and when the allowed step is non-zero,
+  `(step_base - value) % step != 0` -> bit `0x40` (stepMismatch);
+* the values are Windows `DateTime` FILETIME ticks (100 ns). `_GetStepBase`
+  prefers the minimum, then the current value when present, and otherwise
+  uses `0x19DB1DED53E8000` = 116444736000000000 ticks, the 1601->1970 epoch
+  offset, i.e. the Unix epoch.
+
+Ported: `datetime_numeric_error_bits` in `dom.h`/`dom.cpp` (integer modulo
+truncates toward zero exactly like the DLL's `idiv`).
+
+Tests: underflow, overflow, both at once, inclusive bounds, step mismatch with
+positive/negative bases, step 0 disabled, and FILETIME-scale day alignment.
+
+Recorded limits: how the min/max/step CSS values are fetched through the COM
+value interface (`vtable+96/0x60`, `_GetAllowedStep`'s `vtable+0x18` scaling)
+is not reconstructed, and MSEdge+ has no date/time value model yet, so the
+helper is not wired into `validity_state`.

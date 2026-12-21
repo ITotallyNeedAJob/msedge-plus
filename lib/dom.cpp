@@ -759,6 +759,20 @@ bool print_is_landscape(int page_width, int page_height) {
   return page_width > page_height;
 }
 
+int datetime_numeric_error_bits(std::int64_t value, bool has_min,
+                                std::int64_t min, bool has_max,
+                                std::int64_t max, std::int64_t allowed_step,
+                                std::int64_t step_base) {
+  // ValidateNumericConstraints (0x1800D32CC): the bits are OR-ed onto the
+  // caller's mask; each test is independent.
+  int bits = 0;
+  if (has_min && value < min) bits |= 0x10;   // rangeUnderflow
+  if (has_max && value > max) bits |= 0x20;   // rangeOverflow
+  if (allowed_step != 0 && (step_base - value) % allowed_step != 0)
+    bits |= 0x40;                            // stepMismatch
+  return bits;
+}
+
 int print_resolution(int first, int second) {
   // get_resolution (0x180B08490): cmp/cmovge, a signed minimum.
   return second < first ? second : first;
