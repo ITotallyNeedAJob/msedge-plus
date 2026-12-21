@@ -2497,6 +2497,310 @@ bool css_parse_integer(u16string_view text, int* out) {
   return true;
 }
 
+namespace {
+bool css_is_digit(char16_t c) { return c >= u'0' && c <= u'9'; }
+
+void css_skip_spaces(u16string_view text, std::size_t* index) {
+  while (*index < text.size() && css_is_space_w(text[*index])) ++(*index);
+}
+
+std::size_t css_unit_name_length(const CssUnitInfo* unit) {
+  // TypeDesc+20 is the low byte of the flags dword; it equals the UTF-16 name
+  // length for every shipped unit (2 for pt/px/in/..., 5 for float, 4 for
+  // vmin/vmax, 1 for % and *). The internal "zzz" sentinel (4) is not exposed.
+  return std::char_traits<char16_t>::length(unit->name);
+}
+}  // namespace
+
+const CssUnitInfo* const* css_unit_search_order(unsigned* count) {
+  // SearchOptimizedTypeNames (0x1816DA190), in table order.
+  static const char16_t* const kNames[18] = {
+      u"px", u"%",  u"pt",  u"pc", u"in", u"cm", u"mm", u"em", u"ex",
+      u"*",  u"float", u"vh", u"vw", u"vmin", u"vmax", u"ch", u"rem", u"fr"};
+  static const CssUnitInfo* order[18];
+  static bool ready = false;
+  if (!ready) {
+    for (int i = 0; i < 18; ++i) order[i] = find_css_unit(kNames[i]);
+    ready = true;
+  }
+  if (count != nullptr) *count = 18;
+  return order;
+}
+
+int parse_value_and_type(u16string_view text, const CssUnitInfo* const* units,
+                         unsigned unit_count,
+                         const CssParseTreatment& treatment, bool allow_dot,
+                         bool strict, NumericValueParseContext* ctx) {
+  // Faithful transliteration of ParseValueAndType (0x18036CBB0); the labels
+  // match work/edgehtml.parsevaluetype.pseudocode.txt. Indices are 16-bit in
+  // the DLL, so inputs longer than 65535 code units are not modeled.
+  const char16_t* const a1 = text.data();
+  const std::size_t a2 = text.size();
+  char16_t* const buf = ctx->buffer;
+  const int capacity = ctx->capacity;
+  const unsigned char f41 = treatment.flags41;
+  const unsigned char f42 = treatment.flags42;
+
+  int v9 = 0;   // candidate index, then result
+  int v12 = 0;
+  int v14 = 0;  // scan state: 0 start, 1 after '.', 2 after e/E, 3 exponent, 4 after value
+  int v16 = 0;  // buffer length
+  int v17 = 0;
+  int v27 = 0;
+  int v37 = 0;  // ok
+  int v59 = 0;  // exponent accumulator
+  int v60 = 0;  // saw integer digit
+  int v61 = 0;  // negative exponent
+  int v62 = 0;  // remaining length after the value
+  int v63 = 0;  // saw fractional digit
+  int v64 = 0;  // saw sign
+  int v65 = 0;  // reached unit matching
+  int v67 = 0;  // digits written
+  std::size_t v18 = 0;
+  const char16_t* v57 = nullptr;
+  const char16_t* v23 = nullptr;
+  unsigned char v36 = ctx->unit_type;
+  const unsigned char v70 = v36;
+  bool v26 = false;
+
+  if (a2 == 0) goto LABEL_127;
+  for (;;) {
+    if (v16 >= capacity) {
+      v23 = v57;
+      goto LABEL_14;
+    }
+    switch (v14) {
+      case 0: {
+        std::size_t v19 = v18;
+        if (v18 == 0) {
+          const char16_t v24 = a1[0];
+          if (v24 == u'-' || v24 == u'+') {
+            buf[v16++] = v24;
+            ++v17;
+            v64 = 1;
+            v67 = v17;
+            goto LABEL_8;
+          }
+          v19 = 0;
+        }
+        if (css_is_digit(a1[v19])) {
+          buf[v16++] = a1[v19];
+          v17 = v67 + 1;
+          v60 = 1;
+          ++v67;
+          goto LABEL_8;
+        }
+        if (a1[v19] == u'.') {
+          v14 = 1;
+          if (allow_dot) buf[v16++] = u'.';
+          goto LABEL_8;
+        }
+        if ((f41 & 4) == 0 || !css_is_space_w(a1[v19])) {
+          if (f42 & 1) css_skip_spaces(text, &v18);
+          if (v18 >= a2) {
+            v14 = 4;
+          } else {
+            v57 = a1 + v18;
+            v62 = static_cast<int>(a2 - v18);
+            v14 = ((static_cast<int>(a1[v18]) - 69) & 0xFFDF) != 0 ? 4 : 2;
+          }
+          goto LABEL_8;
+        }
+        if (f42 & 1) css_skip_spaces(text, &v18);
+        v36 = v70;
+        if (v18 != a2) {
+          v9 = -2147024809;
+          goto LABEL_76;
+        }
+        goto LABEL_127;
+      }
+      case 1: {
+        const char16_t v39 = a1[v18];
+        if (css_is_digit(v39)) {
+          buf[v16++] = a1[v18];
+          v60 = 1;
+          v63 = 1;
+          goto LABEL_8;
+        }
+        const bool v44 = (f41 & 4) != 0;
+        if (v44 && v63 == 0) goto LABEL_75;
+        if (v44 && css_is_space_w(a1[v18])) {
+          if (f42 & 1) css_skip_spaces(text, &v18);
+          if (v18 != a2) {
+            v37 = 0;
+            v9 = -2147024809;
+            goto LABEL_51;
+          }
+          goto LABEL_50;
+        }
+        if (css_is_space_w(a1[v18])) goto LABEL_66;
+        v57 = a1 + v18;
+        v62 = static_cast<int>(a2 - v18);
+        v14 = ((static_cast<int>(a1[v18]) - 69) & 0xFFDF) != 0 ? 4 : 2;
+        goto LABEL_8;
+      }
+      case 2: {
+        const char16_t v46 = a1[v18];
+        if (((static_cast<int>(v46) - 43) & 0xFFFD) != 0 && !css_is_digit(v46)) {
+          v14 = 4;
+          v18 -= 1;  // v18 >= 1: state 2 is entered after consuming a character
+          goto LABEL_66;
+        }
+        if (css_is_digit(v46)) {
+          v59 = v46 - u'0';
+        } else {
+          if (v46 == u'-') v12 = 1;
+          v61 = v12;
+        }
+        v14 = 3;
+        v57 = nullptr;
+        v62 = 0;
+        goto LABEL_8;
+      }
+      case 3: {
+        const char16_t v51 = a1[v18];
+        if (css_is_digit(v51)) {
+          // v59 = digit + 10 * v59 - '0'; the DLL multiplies in int with no
+          // overflow check, so reproduce the 32-bit wrap.
+          v59 = static_cast<int>(static_cast<unsigned>(v51) +
+                                 10u * static_cast<unsigned>(v59) - 48u);
+          goto LABEL_66;
+        }
+        if ((f42 & 1) != 0 && v18 < a2) css_skip_spaces(text, &v18);
+        if (v18 == a2) goto LABEL_50;
+        v14 = 4;
+        v57 = a1 + v18;
+        v62 = static_cast<int>(a2 - v18);
+        goto LABEL_40;
+      }
+      default:
+        goto LABEL_40;
+    }
+
+  LABEL_66:
+    v17 = v67;
+    goto LABEL_8;
+
+  LABEL_40:
+    if (v18 >= a2) goto LABEL_8;
+    if (!css_is_space_w(a1[v18])) goto LABEL_42;
+    v26 = strict;
+    if (strict) {
+      if (f42 & 1) css_skip_spaces(text, &v18);
+      if (v18 < a2) goto LABEL_75;
+    }
+    v23 = v57;
+    goto LABEL_16;
+
+  LABEL_42:
+    v17 = v67;
+
+  LABEL_8:
+    v23 = v57;
+    ++v18;
+    if (v18 >= a2) goto LABEL_14;
+    v12 = v61;
+  }
+
+LABEL_14:
+  if (v23 == nullptr) goto LABEL_50;
+  v26 = strict;
+
+LABEL_16:
+  v27 = 0;
+  v65 = 1;
+  if (unit_count != 0) {
+    for (;;) {
+      const CssUnitInfo* const unit = units[v9];
+      int v29 = v62;
+      const int v30 = static_cast<int>(css_unit_name_length(unit));
+      if (v62 >= v30) {
+        if (v62 == -1) {
+          // Unknown remaining length: the DLL falls back to strlen.
+          int len = 0;
+          while (v57[len] != 0) ++len;
+          v29 = len;
+        }
+        if (v30 <= v29) {
+          bool matched = v30 == 0;
+          if (!matched) {
+            int remaining = v30;
+            int k = 0;
+            for (;;) {
+              char16_t name_char = unit->name[k];
+              char16_t text_char = v57[k];
+              if (name_char != text_char) {
+                // Asymmetric folding: upper-case the name first, else the text.
+                if (name_char >= u'A' && name_char <= u'Z') {
+                  name_char += 32;
+                } else if (text_char >= u'A' && text_char <= u'Z') {
+                  text_char += 32;
+                }
+                if (name_char != text_char) break;
+              }
+              ++k;
+              if (--remaining == 0) {
+                matched = true;
+                break;
+              }
+            }
+          }
+          if (matched) {
+            if (v62 <= v30 || !v26) goto LABEL_32;
+            if (css_is_space_w(v57[v30]) && (f42 & 1) != 0) goto LABEL_32;
+          }
+        }
+      }
+      ++v9;
+      if (v9 >= static_cast<int>(unit_count)) goto LABEL_32;
+      v23 = v57;
+    }
+  }
+
+LABEL_32:
+  if (v9 == static_cast<int>(unit_count)) {
+    if ((f41 & 4) != 0 || (f42 & 2) != 0) v27 = -2147024809;
+    v36 = v70;
+  } else {
+    v36 = static_cast<unsigned char>(units[v9]->type);
+  }
+  v9 = v27;
+  if (v27 >= 0) {
+    v37 = 1;
+    goto LABEL_36;
+  }
+  goto LABEL_76;
+
+LABEL_50:
+  v37 = 0;
+
+LABEL_51:
+  v36 = v70;
+  goto LABEL_36;
+
+LABEL_75:
+  v37 = 0;
+  v9 = -2147024809;
+  v36 = v70;
+  goto LABEL_36;
+
+LABEL_76:
+LABEL_127:
+  v37 = 0;
+
+LABEL_36:
+  ctx->has_digits = v60;
+  ctx->has_sign = v64;
+  ctx->neg_exponent = v61;
+  ctx->unit_matched = v65;
+  ctx->exponent = v59;
+  ctx->digit_count = v67;
+  ctx->ok = v37;
+  ctx->buffer_len = v16;
+  ctx->unit_type = v36;
+  return v9;
+}
+
 
 const CssAtRule* find_page_rule(const CssStylesheet& sheet) {
   for (const CssAtRule& rule : sheet.at_rules) {

@@ -6128,3 +6128,44 @@ boundaries (`2147483648`, `4294967295`, `4294967296` overflow,
 Limits: the fractional-digit truncation/rounding path (the `TruncatedDigits`
 logic near the end of the function) is not ported; unit matching
 (`ParseValueAndType`) is only covered by the unit table itself (§194).
+
+## 196. ParseValueAndType: value scan and unit matching
+
+One bounded IDA session (`nice -n 15`, saved `edgehtml.i64`) dumped
+`ParseValueAndType` (`0x18036CBB0`):
+`work/edgehtml.parsevaluetype.pseudocode.txt`.
+
+Recovered:
+* a scan state machine (0 start, 1 after `.`, 2 after `e/E`, 3 exponent,
+  4 after the value) that copies sign, digits and (optionally) the decimal
+  point into the caller's buffer and records `has_digits`, `has_sign`,
+  `digit_count`, `buffer_len`, `neg_exponent` and the exponent accumulator
+  (a 32-bit multiply with no overflow check);
+* after the value, the remainder is matched against the `TypeDesc` array in
+  order (the caller passes `SearchOptimizedTypeNames`, 18 entries):
+  case-insensitive compare with asymmetric folding (upper-case the *name*
+  first, else the *text*), a name must fit the remainder, and in strict mode
+  a longer remainder may only continue with a space when treatment
+  flag `42 & 1` allows skipping spaces;
+* on no match, `E_INVALIDARG` (`0x80070057`) only when treatment
+  `41 & 4` or `42 & 2` is set, otherwise success with no unit type;
+* `unit_type` (+44) is in/out - an unmatched unit leaves the incoming value.
+
+Ported: `css_unit_search_order` (the recovered permutation
+`px % pt pc in cm mm em ex * float vh vw vmin vmax ch rem fr`),
+`CssParseTreatment` (raw flag bytes), `NumericValueParseContext` (field
+offsets documented) and `parse_value_and_type` in
+`css_parser.h`/`css_parser.cpp`, transliterated label-for-label from the
+pseudocode.
+
+Tests: `12px` and `12PX`, `.5em` with and without the dot, exponents `1e3`,
+`1e-3`, `1e+3`, no-unit text, space-separated text (matching runs but finds
+no unit), a bare `%` (unit without digits), strict trailing space (error
+without flag `42&1`, match with it, non-strict match), a unit prefix
+followed by a letter, `.` followed by a non-digit with flag `41&4` (error),
+the in/out `unit_type`, and the buffer capacity limit.
+
+Limits: the 16-bit index arithmetic of the DLL is not reproduced (inputs
+over 65535 code units); treatment flag meanings beyond the bits tested are
+not decoded; `SNumericValueParseContext` fields beyond the ones read/written
+here are unknown.

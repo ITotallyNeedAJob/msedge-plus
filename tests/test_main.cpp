@@ -2565,6 +2565,82 @@ void test_css_parser() {
     CHECK(css_parse_integer(u"-2147483649", &v) && v == (-2147483647 - 1));
     CHECK(css_parse_integer(u"-4294967296", &v) && v == (-2147483647 - 1));
   }
+  // ParseValueAndType (0x18036CBB0): value scan into a caller buffer, then
+  // unit matching over SearchOptimizedTypeNames order.
+  {
+    unsigned count = 0;
+    const CssUnitInfo* const* order = css_unit_search_order(&count);
+    CHECK(count == 18);
+    CHECK(order[0]->type == 9);    // px first
+    CHECK(order[1]->type == 10);   // %
+    CHECK(order[17]->type == 22);  // fr last
+    char16_t buffer[129] = {};
+    CssParseTreatment tr;
+    auto parse = [&](u16string_view text, bool allow_dot, bool strict,
+                     NumericValueParseContext* ctx) {
+      *ctx = NumericValueParseContext();
+      ctx->buffer = buffer;
+      ctx->capacity = 129;
+      return parse_value_and_type(text, order, count, tr, allow_dot, strict,
+                                  ctx);
+    };
+    NumericValueParseContext ctx;
+    CHECK(parse(u"12px", true, true, &ctx) == 0);
+    CHECK(ctx.has_digits == 1 && ctx.unit_matched == 1 && ctx.unit_type == 9);
+    CHECK(ctx.digit_count == 2 && ctx.buffer_len == 2 && ctx.ok == 1);
+    CHECK(buffer[0] == u'1' && buffer[1] == u'2');
+    // Case folding matches PX to px.
+    CHECK(parse(u"12PX", true, true, &ctx) == 0 && ctx.unit_type == 9);
+    // '.' copied only with allow_dot; the fraction digit sets has_digits.
+    CHECK(parse(u".5em", true, true, &ctx) == 0);
+    CHECK(ctx.unit_type == 6 && ctx.digit_count == 0 && ctx.buffer_len == 2);
+    CHECK(parse(u".5em", false, true, &ctx) == 0);
+    CHECK(ctx.buffer_len == 1 && buffer[0] == u'5');
+    // Exponent scan: e/E starts state 2, sign sets neg_exponent.
+    CHECK(parse(u"1e3", true, true, &ctx) == 0);
+    CHECK(ctx.exponent == 3 && ctx.neg_exponent == 0 && ctx.unit_matched == 0);
+    CHECK(parse(u"1e-3", true, true, &ctx) == 0);
+    CHECK(ctx.exponent == 3 && ctx.neg_exponent == 1);
+    CHECK(parse(u"1e+3", true, true, &ctx) == 0 && ctx.neg_exponent == 0);
+    // No unit text: ok stays 0 but the call succeeds.
+    CHECK(parse(u"12", true, true, &ctx) == 0);
+    CHECK(ctx.has_digits == 1 && ctx.unit_matched == 0 && ctx.ok == 0);
+    // A space breaks adjacency: matching still runs on " px", finds nothing,
+    // and succeeds with no unit type (unit_matched means "reached matching").
+    CHECK(parse(u"12 px", true, true, &ctx) == 0);
+    CHECK(ctx.unit_matched == 1 && ctx.unit_type == 0 && ctx.ok == 1);
+    // A unit without digits still matches (NumberFromString relies on it).
+    CHECK(parse(u"%", true, true, &ctx) == 0);
+    CHECK(ctx.has_digits == 0 && ctx.unit_type == 10 && ctx.unit_matched == 1);
+    // Trailing space after a unit: strict mode errors unless treatment
+    // flag 42&1 lets it skip spaces; non-strict matches the unit directly.
+    CHECK(parse(u"12px ", true, true, &ctx) == static_cast<int>(0x80070057u));
+    CHECK(parse(u"12px ", true, false, &ctx) == 0 && ctx.unit_type == 9);
+    tr.flags42 = 1;
+    CHECK(parse(u"12px ", true, true, &ctx) == 0 && ctx.unit_type == 9);
+    tr.flags42 = 0;
+    // A unit prefix followed by a letter does not match: no unit type.
+    CHECK(parse(u"12pxx", true, true, &ctx) == 0);
+    CHECK(ctx.unit_matched == 1 && ctx.unit_type == 0);
+    // '.' with a non-digit after it errors when treatment 41&4 set.
+    tr.flags41 = 4;
+    CHECK(parse(u"12.x", true, true, &ctx) == static_cast<int>(0x80070057u));
+    CHECK(parse(u"1. ", true, true, &ctx) == static_cast<int>(0x80070057u));
+    tr.flags41 = 0;
+    // unit_type is in/out: an unmatched unit leaves the incoming value.
+    ctx = NumericValueParseContext();
+    ctx.buffer = buffer;
+    ctx.capacity = 129;
+    ctx.unit_type = 7;
+    CHECK(parse_value_and_type(u"12", order, count, tr, true, true, &ctx) == 0);
+    CHECK(ctx.unit_type == 7);
+    // Buffer capacity stops the scan.
+    ctx = NumericValueParseContext();
+    ctx.buffer = buffer;
+    ctx.capacity = 2;
+    CHECK(parse_value_and_type(u"12345", order, count, tr, true, true, &ctx) == 0);
+    CHECK(ctx.buffer_len == 2 && ctx.digit_count == 2);
+  }
   // @page page box: GetPageMarginFromRule (0x180B031A4) looks a margin up by
   // internal property id (0x800113AD..B0 = top/right/bottom/left) and receives
   // a value plus a separate !important flag.

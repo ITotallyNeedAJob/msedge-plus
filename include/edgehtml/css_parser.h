@@ -317,6 +317,42 @@ bool css_accumulate_digit(unsigned* value, unsigned digit);
 // 0x80000000). The fractional-digit rounding path is not ported.
 bool css_parse_integer(u16string_view text, int* out);
 
+// SearchOptimizedTypeNames (0x1816DA190): the order ParseValueAndType tries
+// unit names in - px % pt pc in cm mm em ex * float vh vw vmin vmax ch rem fr.
+const CssUnitInfo* const* css_unit_search_order(unsigned* count);
+
+// Raw SParseAndFormatTreatment bytes read by ParseValueAndType. The function
+// only tests flags41 & 4, flags42 & 1 and flags42 & 2; their meaning is not
+// decoded yet, so callers pass the same bits the DLL would.
+struct CssParseTreatment {
+  unsigned char flags40 = 0;
+  unsigned char flags41 = 0;
+  unsigned char flags42 = 0;
+};
+
+// SNumericValueParseContext (offsets from the DLL's layout).
+struct NumericValueParseContext {
+  int has_digits = 0;    // +0
+  int has_sign = 0;      // +4
+  int neg_exponent = 0;  // +8
+  int ok = 0;            // +12
+  int unit_matched = 0;  // +16
+  int exponent = 0;      // +20
+  int digit_count = 0;   // +24
+  int buffer_len = 0;    // +28
+  char16_t* buffer = nullptr;   // +32 caller-owned normalized value buffer
+  int capacity = 0;            // +40
+  unsigned char unit_type = 0;  // +44, in/out (UNITVALUETYPE)
+};
+
+// ParseValueAndType (0x18036CBB0): scans the numeric value into ctx->buffer,
+// then matches the remaining text against `units` (in search order). Returns
+// 0 on success or E_INVALIDARG (0x80070057).
+int parse_value_and_type(u16string_view text, const CssUnitInfo* const* units,
+                         unsigned unit_count,
+                         const CssParseTreatment& treatment, bool allow_dot,
+                         bool strict, NumericValueParseContext* ctx);
+
 const CssAtRule* find_page_rule(const CssStylesheet& sheet);
 
 // Looks a margin up in an @page block by internal property id, expanding the
