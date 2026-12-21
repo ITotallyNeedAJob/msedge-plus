@@ -322,6 +322,13 @@ bool css_accumulate_digit(unsigned* value, unsigned digit);
 // 0x80000000). The fractional-digit rounding path is not ported.
 bool css_parse_integer(u16string_view text, int* out);
 
+// GetTruncatedDigits (0x180294EC4): classifies the dropped tail of a number.
+// Returns 0 when the text is empty or starts below '5' (no rounding), else
+// 1 + min(carry count, 4), where the carry count is the run of leading '9's
+// (a leading '8' followed by '5'..'9' counts as one more). The values feed
+// NumberFromString's rounding thresholds.
+int get_truncated_digits(u16string_view text);
+
 // SearchOptimizedTypeNames (0x1816DA190): the order ParseValueAndType tries
 // unit names in - px % pt pc in cm mm em ex * float vh vw vmin vmax ch rem fr.
 const CssUnitInfo* const* css_unit_search_order(unsigned* count);

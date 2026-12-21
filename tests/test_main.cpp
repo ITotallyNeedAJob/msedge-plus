@@ -2855,6 +2855,24 @@ void test_css_parser() {
     set_float_value_helper(&v, std::numeric_limits<float>::quiet_NaN());
     CHECK(v.int_value == kIntMin);
   }
+  // GetTruncatedDigits (0x180294EC4): 0 when the first dropped digit is
+  // below '5', else 1 + min(carry run, 4).
+  {
+    CHECK(get_truncated_digits(u"") == 0);
+    CHECK(get_truncated_digits(u"4999") == 0);
+    CHECK(get_truncated_digits(u"5") == 1);
+    CHECK(get_truncated_digits(u"50") == 1);
+    CHECK(get_truncated_digits(u"8") == 1);
+    CHECK(get_truncated_digits(u"84") == 1);   // 8 followed by < 5
+    CHECK(get_truncated_digits(u"85") == 2);   // 8 followed by >= 5 carries
+    CHECK(get_truncated_digits(u"9") == 2);
+    CHECK(get_truncated_digits(u"99") == 3);
+    CHECK(get_truncated_digits(u"999") == 4);
+    CHECK(get_truncated_digits(u"9999") == 5);
+    CHECK(get_truncated_digits(u"99999") == 5);
+    CHECK(get_truncated_digits(u"99984") == 4);
+    CHECK(get_truncated_digits(u"99985") == 5);
+  }
   // @page page box: GetPageMarginFromRule (0x180B031A4) looks a margin up by
   // internal property id (0x800113AD..B0 = top/right/bottom/left) and receives
   // a value plus a separate !important flag.

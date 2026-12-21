@@ -2515,6 +2515,20 @@ bool css_parse_integer(u16string_view text, int* out) {
   return true;
 }
 
+int get_truncated_digits(u16string_view text) {
+  // GetTruncatedDigits (0x180294EC4):
+  //   if (!a2 || *a1 < '5') return 0;
+  //   i = leading run of '9's;
+  //   if (i + 1 < a2 && a1[i] == '8' && a1[i+1] >= '5') ++i;
+  //   return i <= 3 ? i + 1 : 5;
+  if (text.empty() || text[0] < u'5') return 0;
+  std::size_t i = 0;
+  while (i < text.size() && text[i] == u'9') ++i;
+  if (i + 1 < text.size() && text[i] == u'8' && text[i + 1] >= u'5') ++i;
+  if (i <= 3) return static_cast<int>(i) + 1;
+  return 5;
+}
+
 namespace {
 bool css_is_digit(char16_t c) { return c >= u'0' && c <= u'9'; }
 

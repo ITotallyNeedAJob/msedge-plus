@@ -6337,3 +6337,31 @@ toward-zero truncation (-2); `3e9f` and NaN give `INT_MIN`.
 Limits: none for this function - both branches are recovered. The
 `cvttss2si` boundary is modeled as `[-2^31, 2^31)` on the float input, which
 matches the ISA for every representable float.
+
+## 202. GetTruncatedDigits
+
+One bounded IDA session (`nice -n 15`, saved `edgehtml.i64`) dumped
+`GetTruncatedDigits` (`0x180294EC4`):
+`work/edgehtml.truncdigits.pseudocode.txt`.
+
+Recovered:
+* 0 when the text is empty or its first character is below `'5'` - no
+  rounding is needed;
+* otherwise `i` = the run of leading `'9'`s, increased by one when the
+  character after the run is `'8'` and the next one is `'5'` or more (a carry
+  from `8.5..8.9` behaves like one extra 9);
+* the result is `i + 1` for `i <= 3`, else 5.
+
+So the enum is "0 = no round, 1..4 = round with 0..3 guaranteed carries,
+5 = 4+ carries" - which is why NumberFromString's thresholds require more
+significant digits for small values and always round at 5.
+
+Ported: `get_truncated_digits` in `css_parser.h`/`css_parser.cpp`.
+
+Tests: empty, a first digit below 5, single digits 5/8/9, the `84` vs `85`
+carry difference, runs of 9s (2/3/4/5), and `99984` vs `99985`.
+
+Still open: wiring it into NumberFromString's rounding. That code counts
+digits into a variable Hex-Rays shows holding the buffer length, so the
+starting count must be settled from the assembly before porting - the
+threshold policy itself is now fully known.
