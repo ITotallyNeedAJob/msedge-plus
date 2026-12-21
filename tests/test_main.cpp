@@ -2513,6 +2513,35 @@ void test_css_parser() {
                                     day, epoch) == 0);
   CHECK(datetime_numeric_error_bits(epoch + 2 * day + 36000000000LL, false,
                                     0, false, 0, day, epoch) == 0x40);
+  // Shipped CSS unit table (CTypedValue::TypeNames 0x1812B1B50).
+  CHECK(find_css_unit(u"in") != nullptr && find_css_unit(u"in")->type == 3);
+  CHECK(find_css_unit(u"IN") != nullptr && find_css_unit(u"IN")->scale == 1000);
+  CHECK(find_css_unit(u"px")->type == 9 && find_css_unit(u"px")->scale == 100);
+  CHECK(find_css_unit(u"mm")->type == 5 && find_css_unit(u"mm")->scale == 100);
+  CHECK(find_css_unit(u"cm")->scale == 1000);
+  CHECK(find_css_unit(u"pt")->scale == 1000);
+  CHECK(find_css_unit(u"fr")->scale == 10000);
+  CHECK(find_css_unit(u"turn")->type == 27);
+  CHECK(find_css_unit(u"ms")->type == 30);
+  CHECK(find_css_unit(u"s")->type == 31);
+  CHECK(find_css_unit(u"zzz") == nullptr);
+  CHECK(find_css_unit(u"") == nullptr);
+  // NumberFromString digit accumulation saturates at 32 bits.
+  {
+    unsigned v = 0;
+    for (unsigned d : {4u, 2u, 9u, 4u, 9u, 6u, 7u, 2u, 9u}) CHECK(!css_accumulate_digit(&v, d));
+    CHECK(v == 429496729u);  // 0x19999999
+    CHECK(!css_accumulate_digit(&v, 5u));
+    CHECK(v == 4294967295u);
+    v = 429496729u;
+    CHECK(css_accumulate_digit(&v, 6u));
+    CHECK(v == 429496729u);
+    v = 429496730u;
+    CHECK(css_accumulate_digit(&v, 0u));
+    unsigned w = 0;
+    for (unsigned d : {1u, 2u, 3u}) CHECK(!css_accumulate_digit(&w, d));
+    CHECK(w == 123u);
+  }
   // @page page box: GetPageMarginFromRule (0x180B031A4) looks a margin up by
   // internal property id (0x800113AD..B0 = top/right/bottom/left) and receives
   // a value plus a separate !important flag.

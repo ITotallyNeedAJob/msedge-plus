@@ -293,6 +293,22 @@ struct PageMargin {
 // Minimal @page page box. Edge cascades every matching @page rule (including
 // :first/:left/:right selectors); this model selects the first top-level
 // @page block, a recorded limit.
+// CTypedValue::TypeNames (0x1812B1B50): shipped CSS unit table (24-byte
+// records: UTF-16 name, UNITVALUETYPE id, storage scale). The "zzz" record
+// (type 8) is an internal sentinel for "no unit" and is not exposed.
+struct CssUnitInfo {
+  const char16_t* name;
+  int type;
+  int scale;
+};
+// Exact unit-name lookup (ASCII case-insensitive, as CSS units are).
+const CssUnitInfo* find_css_unit(u16string_view name);
+
+// CUnitValue::NumberFromString (0x18036C520) digit accumulation. The value is
+// kept while below 0x19999999, or equal to it with a digit of at most 5;
+// otherwise the overflow flag is set and the value is left unchanged.
+bool css_accumulate_digit(unsigned* value, unsigned digit);
+
 const CssAtRule* find_page_rule(const CssStylesheet& sheet);
 
 // Looks a margin up in an @page block by internal property id, expanding the

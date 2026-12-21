@@ -2413,6 +2413,39 @@ std::vector<u16string> split_component_values(const std::vector<CssToken>& value
 }
 }  // namespace
 
+namespace {
+// CTypedValue::TypeNames (0x1812B1B50), records 1..31 (the sentinel "zzz"
+// record 8 and the unnamed internal types are omitted).
+constexpr CssUnitInfo kCssUnits[] = {
+    {u"pt", 1, 1000},  {u"pc", 2, 100},   {u"in", 3, 1000},
+    {u"cm", 4, 1000},  {u"mm", 5, 100},   {u"em", 6, 100},
+    {u"ex", 7, 100},   {u"px", 9, 100},   {u"%", 10, 100},
+    {u"*", 11, 100},   {u"float", 12, 10000}, {u"vh", 16, 100},
+    {u"vw", 17, 100},  {u"vmin", 18, 100}, {u"vmax", 19, 100},
+    {u"ch", 20, 100},  {u"rem", 21, 100}, {u"fr", 22, 10000},
+    {u"rad", 24, 1},   {u"deg", 25, 1},   {u"grad", 26, 1},
+    {u"turn", 27, 1},  {u"ms", 30, 100},  {u"s", 31, 100},
+};
+}  // namespace
+
+const CssUnitInfo* find_css_unit(u16string_view name) {
+  const u16string lower = ascii_lower(name);
+  for (const CssUnitInfo& unit : kCssUnits) {
+    if (lower == unit.name) return &unit;
+  }
+  return nullptr;
+}
+
+bool css_accumulate_digit(unsigned* value, unsigned digit) {
+  // if (v < 0x19999999 || (v == 0x19999999 && d <= 5)) v = d + 10*v;
+  // else overflow (v unchanged).
+  if (*value < 0x19999999u || (*value == 0x19999999u && digit <= 5u)) {
+    *value = digit + 10u * *value;
+    return false;
+  }
+  return true;
+}
+
 const CssAtRule* find_page_rule(const CssStylesheet& sheet) {
   for (const CssAtRule& rule : sheet.at_rules) {
     if (rule.name == u"page" && rule.has_block) return &rule;

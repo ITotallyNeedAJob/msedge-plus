@@ -6062,3 +6062,39 @@ inches.
 Not ported: converting the `@page` margin text (§192) into these thousandths.
 That requires the CSS value/length machinery (`CUnitValue`), which MSEdge+
 has no parser for yet, so the page box stays raw text.
+
+## 194. The shipped CSS unit table
+
+One bounded IDA session (`nice -n 15`, saved `edgehtml.i64`) dumped
+`CUnitValue::FromString` (`0x180369E50`) and `CUnitValue::NumberFromString`
+(`0x18036C520`): `work/edgehtml.unitvalue.pseudocode.txt`. The tables they
+use were then read directly from `edgehtml.dll` (zero IDA).
+
+Recovered:
+* `CTypedValue::TypeNames` (`0x1812B1B50`) is an array of 24-byte records:
+  UTF-16 unit name, `UNITVALUETYPE` id, a match length, a storage scale and
+  flags. Names: `pt pc in cm mm em ex (zzz) px % * float vh vw vmin vmax ch
+  rem fr rad deg grad turn ms s`. Scales: `1000` for pt/in/cm, `100` for
+  pc/mm/em/ex/px/%/vh/vw/vmin/vmax/ch/rem/ms/s, `10000` for float/fr, `1`
+  for the angle units.
+* `SearchOptimizedTypeNames` (`0x1816DA190`) is an 18-entry permutation of
+  those records used for fast unit matching.
+* `FromString` accepts a value only when the first non-space character is a
+  digit, `+`/`-`, `.` or `*`, and otherwise falls back to an enum lookup.
+* `NumberFromString` accumulates digits with an exact 32-bit overflow check:
+  keep while `v < 0x19999999` or `v == 0x19999999 && digit <= 5`, otherwise
+  set the overflow flag and leave `v` unchanged (the result is later clamped
+  to INT_MAX/INT_MIN by sign).
+
+Ported: the unit table with `find_css_unit` (ASCII case-insensitive exact
+match; the internal `zzz` sentinel is omitted) and `css_accumulate_digit` in
+`css_parser.h`/`css_parser.cpp`.
+
+Tests: representative type/scale lookups, case folding, the sentinel and
+empty string rejected, and the saturation boundary (`4294967295` accepted,
+the next digit overflowing without changing the value).
+
+Limits: the physical conversion factors live in `CUnitInfo` (pixels per inch,
+font metrics) and are not recovered, so `@page` margin text still cannot be
+converted to inches/thousandths; the table only supplies unit identity and
+storage scale.
