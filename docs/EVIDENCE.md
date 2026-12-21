@@ -5975,3 +5975,34 @@ Blocked / deferred: wiring date/time validation into `validity_state`
 requires a full text parser and a replacement for the Windows Globalization
 Calendar - a multi-turn effort, not one port. MSEdge+ has no date/time value
 model yet, so the helpers remain unwired.
+
+## 191. CDOMMutationEvent payload
+
+One bounded IDA session (`nice -n 15`, saved `edgehtml.i64`) dumped the three
+`CEventMgr::DispatchDOMAttrModified` overloads (`0x18107AE8C`, `0x18107AF50`,
+`0x18107B04C`): `work/edgehtml.attrmod.pseudocode.txt`. Zero-IDA call-site
+scans and objdump windows located their callers; the shipped classdesc
+extraction supplied the member DISPIDs.
+
+Recovered:
+* Each overload allocates a `CDOMMutationEvent`, calls
+  `CDOMEvent::initFromPropDesc` with `s_propdescCIE9EventListDOMAttrModified`,
+  fills the payload and calls `CEventMgr::Dispatch(event, element, false, -1,
+  nullptr, false)` synchronously, then releases.
+* Payload fields: related node (attribute / `CNSAttr`), attribute name
+  (falling back to `PROPERTYDESC+8` when the explicit name is null),
+  attrChange, previous and new value, and a flag byte at `+216`.
+* attrChange values from callers: `1` modification, `2` addition, `3`
+  removal (`removeAttributeNodeInternal` passes 3; `NotifyAfterAttributeChange`
+  computes 3 for old-only, 1 for old+new, and preserves 2 for new-only).
+* `CDOMMutationEvent` shipped members: `relatedNode` 1226, `prevValue` 1227,
+  `newValue` 1228, `attrName` 1229, `attrChange` 1230.
+
+MSEdge+ already ports attrChange 1/2/3 with tests (§153 and the attribute
+mutation tests), and exposes attrName, attrChange, prevValue, newValue and
+namespaceURI to script.
+
+Recorded limits: `relatedNode` is null because MSEdge+ has no Attr node
+objects; the `+216` flag is not decoded; and CSSOM-driven style mutations
+(which in Edge dispatch this event with the CSS property name) have no target
+in MSEdge+ yet because its bindings expose no `style.setProperty`.
