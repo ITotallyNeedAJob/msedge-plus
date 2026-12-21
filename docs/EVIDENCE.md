@@ -6006,3 +6006,35 @@ Recorded limits: `relatedNode` is null because MSEdge+ has no Attr node
 objects; the `+216` flag is not decoded; and CSSOM-driven style mutations
 (which in Edge dispatch this event with the CSS property name) have no target
 in MSEdge+ yet because its bindings expose no `style.setProperty`.
+
+## 192. Minimal @page page box
+
+No new IDA session: the `GetPageMarginFromRule` dump from §186's session
+(`work/edgehtml.pagemargin.pseudocode.txt`) plus zero-IDA objdump windows over
+the four `getPageMargin*Important` methods.
+
+Recovered:
+* `GetPageMarginFromRule` (`0x180B031A4`) clears the out VARIANT and the
+  `short*` flag, QIs the page rule for `IHTMLStyleSheetPagePrivate`, calls its
+  first method with `(propertyId, index, &variant, &short)` and copies the
+  results on success.
+* The internal property ids passed by the getters are consecutive:
+  `0x800113AD` top (`0x180B07C80`), `0x800113AE` right (`0x180B07C20`),
+  `0x800113AF` bottom (`0x180B07B60`), `0x800113B0` left (`0x180B07BC0`).
+  Every getter passes index 0.
+
+Ported in `css_parser.h`/`css_parser.cpp`:
+* the four id constants and `PageMargin { value, important }`;
+* `find_page_rule`: the first top-level `@page` block (Edge cascades every
+  matching `@page`, including `:first/:left/:right` selectors - a limit);
+* `page_margin_from_rule`: maps the id to a longhand, expands the `margin`
+  shorthand (1-4 values) and applies the in-block cascade (`!important`
+  wins, otherwise the later declaration wins).
+
+Tests: two-value shorthand across all four ids, an `!important` longhand,
+three-value shorthand, a later normal declaration losing to an earlier
+`!important` one, an unknown property id, and a sheet without `@page`.
+
+Limits: page selectors and multiple `@page` cascade are not modeled; the
+returned value is raw declaration text (no CSS unit resolution), and the
+`IHTMLStyleSheetPagePrivate` interface itself is not reconstructed.

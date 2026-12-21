@@ -274,6 +274,33 @@ struct CssStylesheet {
 
 CssStylesheet parse_stylesheet(u16string_view css);
 
+// Internal CSS property ids that CTemplatePrinter::getPageMargin*Important
+// passes to the page-rule lookup (0x180B07B60 bottom, 0x180B07BC0 left,
+// 0x180B07C20 right, 0x180B07C80 top; each passes index 0).
+constexpr int kPageMarginTopId = static_cast<int>(0x800113ADu);
+constexpr int kPageMarginRightId = static_cast<int>(0x800113AEu);
+constexpr int kPageMarginBottomId = static_cast<int>(0x800113AFu);
+constexpr int kPageMarginLeftId = static_cast<int>(0x800113B0u);
+
+// One margin as returned by IHTMLStyleSheetPagePrivate, the interface
+// CTemplatePrinter::GetPageMarginFromRule (0x180B031A4) queries: the value
+// text plus the separate !important flag (`short*` out-parameter).
+struct PageMargin {
+  u16string value;
+  bool important = false;
+};
+
+// Minimal @page page box. Edge cascades every matching @page rule (including
+// :first/:left/:right selectors); this model selects the first top-level
+// @page block, a recorded limit.
+const CssAtRule* find_page_rule(const CssStylesheet& sheet);
+
+// Looks a margin up in an @page block by internal property id, expanding the
+// `margin` shorthand (1-4 values) and applying the in-block cascade
+// (!important wins, otherwise the later declaration wins).
+bool page_margin_from_rule(const CssAtRule& page, int property_id,
+                           PageMargin* out);
+
 struct MediaContext {
   float width = 1024.0f;
   float height = 768.0f;

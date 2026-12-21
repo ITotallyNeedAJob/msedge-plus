@@ -2513,6 +2513,44 @@ void test_css_parser() {
                                     day, epoch) == 0);
   CHECK(datetime_numeric_error_bits(epoch + 2 * day + 36000000000LL, false,
                                     0, false, 0, day, epoch) == 0x40);
+  // @page page box: GetPageMarginFromRule (0x180B031A4) looks a margin up by
+  // internal property id (0x800113AD..B0 = top/right/bottom/left) and receives
+  // a value plus a separate !important flag.
+  {
+    const CssStylesheet sheet = parse_stylesheet(
+        u"@page { margin: 1in 2in; margin-left: 5in !important; }");
+    const CssAtRule* page = find_page_rule(sheet);
+    CHECK(page != nullptr);
+    PageMargin m;
+    CHECK(page_margin_from_rule(*page, kPageMarginTopId, &m));
+    CHECK(m.value == u"1in" && !m.important);
+    CHECK(page_margin_from_rule(*page, kPageMarginRightId, &m));
+    CHECK(m.value == u"2in" && !m.important);
+    CHECK(page_margin_from_rule(*page, kPageMarginBottomId, &m));
+    CHECK(m.value == u"1in" && !m.important);
+    CHECK(page_margin_from_rule(*page, kPageMarginLeftId, &m));
+    CHECK(m.value == u"5in" && m.important);
+    CHECK(!page_margin_from_rule(*page, 0x1234, &m));
+  }
+  {
+    // Three- and four-value shorthands, and the in-block cascade: a later
+    // normal declaration does not override an earlier !important one.
+    const CssStylesheet sheet = parse_stylesheet(
+        u"@page { margin: 1in 2in 3in; margin-top: 9in !important;"
+        u" margin-top: 4in; }");
+    const CssAtRule* page = find_page_rule(sheet);
+    CHECK(page != nullptr);
+    PageMargin m;
+    CHECK(page_margin_from_rule(*page, kPageMarginTopId, &m));
+    CHECK(m.value == u"9in" && m.important);
+    CHECK(page_margin_from_rule(*page, kPageMarginRightId, &m));
+    CHECK(m.value == u"2in");
+    CHECK(page_margin_from_rule(*page, kPageMarginBottomId, &m));
+    CHECK(m.value == u"3in");
+    CHECK(page_margin_from_rule(*page, kPageMarginLeftId, &m));
+    CHECK(m.value == u"2in");
+  }
+  CHECK(find_page_rule(parse_stylesheet(u"body { margin: 0; }")) == nullptr);
   // CCharPreprocess::StripWhiteSpace: IsCharSpaceW = CRT isspace in the C
   // locale (0x09..0x0D and 0x20, including the vertical tab).
   CHECK(strip_char_space_w(u"\va@b.com\v") == u"a@b.com");

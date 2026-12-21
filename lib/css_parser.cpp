@@ -2390,6 +2390,83 @@ std::vector<CssDeclaration> parse_declarations(u16string_view css) {
 
 // ---- Stylesheets -----------------------------------------------------------
 
+namespace {
+// Splits a declaration value into top-level space-separated components.
+std::vector<u16string> split_component_values(const std::vector<CssToken>& value) {
+  std::vector<u16string> parts;
+  std::size_t i = 0;
+  while (i < value.size()) {
+    while (i < value.size() && value[i].type == CssTokenType::Whitespace) ++i;
+    if (i >= value.size()) break;
+    const std::size_t start = i;
+    int depth = 0;
+    while (i < value.size()) {
+      const CssToken& token = value[i];
+      if (depth == 0 && token.type == CssTokenType::Whitespace) break;
+      depth += token.nesting_depth_change();
+      if (depth < 0) depth = 0;
+      ++i;
+    }
+    parts.push_back(css_tokens_text(value, start, i));
+  }
+  return parts;
+}
+}  // namespace
+
+const CssAtRule* find_page_rule(const CssStylesheet& sheet) {
+  for (const CssAtRule& rule : sheet.at_rules) {
+    if (rule.name == u"page" && rule.has_block) return &rule;
+  }
+  return nullptr;
+}
+
+bool page_margin_from_rule(const CssAtRule& page, int property_id,
+                           PageMargin* out) {
+  if (out == nullptr) return false;
+  out->value.clear();
+  out->important = false;
+  u16string longhand;
+  int index = -1;  // 0 top, 1 right, 2 bottom, 3 left
+  switch (property_id) {
+    case kPageMarginTopId: longhand = u"margin-top"; index = 0; break;
+    case kPageMarginRightId: longhand = u"margin-right"; index = 1; break;
+    case kPageMarginBottomId: longhand = u"margin-bottom"; index = 2; break;
+    case kPageMarginLeftId: longhand = u"margin-left"; index = 3; break;
+    default: return false;
+  }
+  bool found = false;
+  for (const CssDeclaration& decl : page.declarations) {
+    u16string candidate;
+    if (decl.property == longhand) {
+      candidate = css_tokens_text(decl.value, 0, decl.value.size());
+    } else if (decl.property == u"margin") {
+      const std::vector<u16string> parts = split_component_values(decl.value);
+      if (parts.empty()) continue;
+      switch (parts.size()) {
+        case 1: candidate = parts[0]; break;
+        case 2: candidate = parts[index % 2]; break;
+        case 3: {
+          // top, left/right, bottom
+          static const int kMap[4] = {0, 1, 2, 1};
+          candidate = parts[kMap[index]];
+          break;
+        }
+        default: candidate = parts[index]; break;  // 4+ (extras ignored)
+      }
+    } else {
+      continue;
+    }
+    if (candidate.empty()) continue;
+    // In-block cascade: !important beats normal, otherwise later wins.
+    if (!found || !out->important || decl.important) {
+      out->value = candidate;
+      out->important = decl.important;
+      found = true;
+    }
+  }
+  return found;
+}
+
 CssStylesheet parse_stylesheet(u16string_view css) {
   CssTokenizer tokenizer;
   std::vector<CssToken> tokens = tokenizer.tokenize(css);
