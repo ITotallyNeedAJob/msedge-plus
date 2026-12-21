@@ -6169,3 +6169,40 @@ Limits: the 16-bit index arithmetic of the DLL is not reproduced (inputs
 over 65535 code units); treatment flag meanings beyond the bits tested are
 not decoded; `SNumericValueParseContext` fields beyond the ones read/written
 here are unknown.
+
+## 197. SetLegacyShiftedAndMaskedValue and the full TypeNames table
+
+One bounded IDA session (`nice -n 15`, saved `edgehtml.i64`) dumped
+`SetFloatFromString` (`0x18048FFF0`) and `SetLegacyShiftedAndMaskedValue`
+(`0x18053BAEC`): `work/edgehtml.setfloat.pseudocode.txt`.
+
+Recovered:
+* `SetLegacyShiftedAndMaskedValue(packed)`: `type = packed & 0xF` is stored in
+  the object's unit byte (+4); `value = packed >> 4` (arithmetic). If the
+  object holds a float (+5 == 1) the stored float is
+  `value / TypeNames[type].float_scale`, or `0.0f` when that scale is 0;
+  otherwise the int value is stored raw.
+* `TypeNames[type].float_scale` lives at record offset 16, i.e.
+  `qword_1812B1B60[3 * type]` - the same table as §194, indexed by type id.
+* `SetFloatFromString` is a thin wrapper over three callees that are not
+  recovered yet (`ConvertFloatNumber`, `ExponentShiftFloatNumber`,
+  `IsLegalToHaveNoUnitType`), so it is not ported this round.
+
+Ported (zero-IDA table read of all 32 records + the dumped function):
+* `CssUnitInfo` gained `float_scale`; the table now holds all 32 records
+  (index == type id), including the null record 0 ("null", scale 0), the
+  internal `zzz` sentinel (scale 1), the unnamed records 13-15/23/28 and the
+  empty-named record 29. `find_css_unit` skips unnamed records and the `zzz`
+  sentinel (it is absent from `SearchOptimizedTypeNames`); `css_unit_by_type`
+  indexes the table by id.
+* `UnitValueStorage` (the 8-byte CUnitValue layout: value at +0, unit type at
+  +4, float flag at +5) and `set_legacy_shifted_and_masked_value`.
+
+Tests: integer and float storage for `0x25` (2 mm), float `0x33` (3 in),
+type 0 (scale 0 gives 0.0f), type 8 (scale 1), a negative packed value
+(`-156` -> value -10, type 4, -0.01f; raw -10 for integers), `css_unit_by_type`
+bounds, and the record 0 name lookup.
+
+Limits: `SetFloatFromString` waits on its three callees; the `packed >> 4`
+arithmetic shift is implementation-defined in C++ (all supported compilers
+shift arithmetically for signed int).

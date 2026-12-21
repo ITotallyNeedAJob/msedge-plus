@@ -2641,6 +2641,35 @@ void test_css_parser() {
     CHECK(parse_value_and_type(u"12345", order, count, tr, true, true, &ctx) == 0);
     CHECK(ctx.buffer_len == 2 && ctx.digit_count == 2);
   }
+  // CUnitValue::SetLegacyShiftedAndMaskedValue (0x18053BAEC): the low nibble
+  // is the unit type, packed >> 4 (arithmetic) the value; float storage
+  // divides by the TypeNames float scale, int storage ignores it.
+  {
+    UnitValueStorage storage;
+    set_legacy_shifted_and_masked_value(0x25, &storage);  // 2, type 5 (mm)
+    CHECK(storage.unit_type == 5 && storage.int_value == 2);
+    storage.is_float = true;
+    set_legacy_shifted_and_masked_value(0x25, &storage);
+    CHECK(storage.float_value == 0.02f);  // 2 / 100
+    set_legacy_shifted_and_masked_value(0x33, &storage);  // 3, type 3 (in)
+    CHECK(storage.float_value == 0.003f);  // 3 / 1000
+    set_legacy_shifted_and_masked_value(0x10, &storage);  // 1, type 0 (null)
+    CHECK(storage.float_value == 0.0f);  // scale 0 -> 0
+    set_legacy_shifted_and_masked_value(0x78, &storage);  // 7, type 8 (zzz)
+    CHECK(storage.float_value == 7.0f);  // scale 1
+    // Negative packed: arithmetic shift keeps the sign, type is the low
+    // nibble: -156 = 0xFFFFFF64 -> value -10, type 4 (cm).
+    set_legacy_shifted_and_masked_value(-156, &storage);
+    CHECK(storage.unit_type == 4 && storage.float_value == -0.01f);
+    storage.is_float = false;
+    set_legacy_shifted_and_masked_value(-156, &storage);
+    CHECK(storage.int_value == -10);
+    // TypeNames is indexed by type id.
+    CHECK(css_unit_by_type(8) != nullptr && css_unit_by_type(8)->float_scale == 1.0f);
+    CHECK(css_unit_by_type(3)->scale == 1000 && css_unit_by_type(3)->float_scale == 1000.0f);
+    CHECK(css_unit_by_type(32) == nullptr && css_unit_by_type(-1) == nullptr);
+    CHECK(find_css_unit(u"null") != nullptr && find_css_unit(u"null")->type == 0);
+  }
   // @page page box: GetPageMarginFromRule (0x180B031A4) looks a margin up by
   // internal property id (0x800113AD..B0 = top/right/bottom/left) and receives
   // a value plus a separate !important flag.

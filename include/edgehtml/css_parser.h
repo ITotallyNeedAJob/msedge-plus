@@ -297,12 +297,17 @@ struct PageMargin {
 // records: UTF-16 name, UNITVALUETYPE id, storage scale). The "zzz" record
 // (type 8) is an internal sentinel for "no unit" and is not exposed.
 struct CssUnitInfo {
-  const char16_t* name;
-  int type;
-  int scale;
+  const char16_t* name;  // may be null or empty for internal records
+  int type;             // UNITVALUETYPE (record index)
+  int scale;            // integer storage scale
+  float float_scale;    // the same factor as a float
 };
-// Exact unit-name lookup (ASCII case-insensitive, as CSS units are).
+// Exact unit-name lookup (ASCII case-insensitive, as CSS units are). The
+// internal "zzz" sentinel is never matched: it is absent from
+// SearchOptimizedTypeNames.
 const CssUnitInfo* find_css_unit(u16string_view name);
+// TypeNames record by UNITVALUETYPE id (0..31), or null when out of range.
+const CssUnitInfo* css_unit_by_type(int type);
 
 // CUnitValue::NumberFromString (0x18036C520) digit accumulation. The value is
 // kept while below 0x19999999, or equal to it with a digit of at most 5;
@@ -352,6 +357,21 @@ int parse_value_and_type(u16string_view text, const CssUnitInfo* const* units,
                          unsigned unit_count,
                          const CssParseTreatment& treatment, bool allow_dot,
                          bool strict, NumericValueParseContext* ctx);
+
+// CUnitValue storage (the DLL object is 8 bytes): the value at +0 is either
+// an int or a float (flag at +5), with the unit type byte at +4.
+struct UnitValueStorage {
+  int int_value = 0;            // +0 when !is_float
+  float float_value = 0.0f;      // +0 when is_float
+  unsigned char unit_type = 0;  // +4
+  bool is_float = false;        // +5
+};
+
+// CUnitValue::SetLegacyShiftedAndMaskedValue (0x18053BAEC): the low nibble of
+// `packed` is the unit type and `packed >> 4` (arithmetic) the value. A float
+// value is divided by the TypeNames record's float scale (0 when the scale is
+// 0); an integer value ignores the scale. `is_float` is only read.
+void set_legacy_shifted_and_masked_value(int packed, UnitValueStorage* out);
 
 const CssAtRule* find_page_rule(const CssStylesheet& sheet);
 

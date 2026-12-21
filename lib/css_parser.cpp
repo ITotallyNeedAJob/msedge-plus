@@ -2414,26 +2414,44 @@ std::vector<u16string> split_component_values(const std::vector<CssToken>& value
 }  // namespace
 
 namespace {
-// CTypedValue::TypeNames (0x1812B1B50), records 1..31 (the sentinel "zzz"
-// record 8 and the unnamed internal types are omitted).
-constexpr CssUnitInfo kCssUnits[] = {
-    {u"pt", 1, 1000},  {u"pc", 2, 100},   {u"in", 3, 1000},
-    {u"cm", 4, 1000},  {u"mm", 5, 100},   {u"em", 6, 100},
-    {u"ex", 7, 100},   {u"px", 9, 100},   {u"%", 10, 100},
-    {u"*", 11, 100},   {u"float", 12, 10000}, {u"vh", 16, 100},
-    {u"vw", 17, 100},  {u"vmin", 18, 100}, {u"vmax", 19, 100},
-    {u"ch", 20, 100},  {u"rem", 21, 100}, {u"fr", 22, 10000},
-    {u"rad", 24, 1},   {u"deg", 25, 1},   {u"grad", 26, 1},
-    {u"turn", 27, 1},  {u"ms", 30, 100},  {u"s", 31, 100},
+// CTypedValue::TypeNames (0x1812B1B50), all 32 records (24-byte records:
+// UTF-16 name, UNITVALUETYPE id, match length, integer scale, float scale,
+// flags). Index == type id. Records 13-15, 23 and 28 have no name; record 29
+// has an empty one; record 8 is the internal "zzz" sentinel.
+constexpr CssUnitInfo kTypeNames[32] = {
+    {u"null", 0, 0, 0.0f},        {u"pt", 1, 1000, 1000.0f},
+    {u"pc", 2, 100, 100.0f},      {u"in", 3, 1000, 1000.0f},
+    {u"cm", 4, 1000, 1000.0f},    {u"mm", 5, 100, 100.0f},
+    {u"em", 6, 100, 100.0f},      {u"ex", 7, 100, 100.0f},
+    {u"zzz", 8, 1, 1.0f},         {u"px", 9, 100, 100.0f},
+    {u"%", 10, 100, 100.0f},      {u"*", 11, 100, 100.0f},
+    {u"float", 12, 10000, 10000.0f}, {nullptr, 13, 1, 1.0f},
+    {nullptr, 14, 1, 1.0f},       {nullptr, 15, 1, 1.0f},
+    {u"vh", 16, 100, 100.0f},     {u"vw", 17, 100, 100.0f},
+    {u"vmin", 18, 100, 100.0f},   {u"vmax", 19, 100, 100.0f},
+    {u"ch", 20, 100, 100.0f},     {u"rem", 21, 100, 100.0f},
+    {u"fr", 22, 10000, 10000.0f}, {nullptr, 23, 1, 1.0f},
+    {u"rad", 24, 1, 1.0f},        {u"deg", 25, 1, 1.0f},
+    {u"grad", 26, 1, 1.0f},       {u"turn", 27, 1, 1.0f},
+    {nullptr, 28, 1, 1.0f},       {u"", 29, 1, 1.0f},
+    {u"ms", 30, 100, 100.0f},     {u"s", 31, 100, 100.0f},
 };
 }  // namespace
 
 const CssUnitInfo* find_css_unit(u16string_view name) {
   const u16string lower = ascii_lower(name);
-  for (const CssUnitInfo& unit : kCssUnits) {
+  if (lower.empty()) return nullptr;
+  for (const CssUnitInfo& unit : kTypeNames) {
+    if (unit.name == nullptr || unit.name[0] == 0) continue;
+    if (unit.type == 8) continue;  // internal sentinel, never name-matched
     if (lower == unit.name) return &unit;
   }
   return nullptr;
+}
+
+const CssUnitInfo* css_unit_by_type(int type) {
+  if (type < 0 || type >= 32) return nullptr;
+  return &kTypeNames[type];
 }
 
 bool css_accumulate_digit(unsigned* value, unsigned digit) {
@@ -2799,6 +2817,26 @@ LABEL_36:
   ctx->buffer_len = v16;
   ctx->unit_type = v36;
   return v9;
+}
+
+void set_legacy_shifted_and_masked_value(int packed, UnitValueStorage* out) {
+  // CUnitValue::SetLegacyShiftedAndMaskedValue (0x18053BAEC):
+  //   value = packed >> 4 (arithmetic); type = packed & 0xF;
+  //   this[4] = type;
+  //   if (this[5] == 1)   // value stored as float
+  //     *this = (float)value / TypeNames[type].float_scale (0 if scale == 0)
+  //   else *this = value;
+  const int value = packed >> 4;  // the DLL uses an arithmetic shift
+  const unsigned char type = static_cast<unsigned char>(packed & 0xF);
+  out->unit_type = type;
+  if (out->is_float) {
+    const CssUnitInfo* unit = css_unit_by_type(type);
+    const float scale = unit != nullptr ? unit->float_scale : 0.0f;
+    out->float_value =
+        scale != 0.0f ? static_cast<float>(value) / scale : 0.0f;
+  } else {
+    out->int_value = value;
+  }
 }
 
 
