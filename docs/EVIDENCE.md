@@ -6311,3 +6311,29 @@ INT_MIN, and unit type 0 (NaN comparison) leaving the value untouched.
 Limits: `GetValueHelper`/`GetFloatValueInternal`'s int-to-float conversion
 paths are not ported (unreachable from these branches); a unit type outside
 0..31 is guarded instead of reproducing the DLL's out-of-bounds table read.
+
+## 201. CTypedValue::SetFloatValueHelper
+
+No new IDA session: zero-IDA `objdump` windows over `0x18052E450`, the
+12-byte helper it calls (`0x1805C0C62`, a thunk to the CRT `fmodf`) and the
+comparison constant (`0x18154B09C` = `0.5f`).
+
+Recovered:
+* float storage: the value is stored as a float and nothing else happens;
+* int storage: `scaled = v * TypeNames[unit].float_scale`;
+  `t = cvttss2si(scaled)` (NaN and out-of-range give `INT_MIN`);
+  `eax = t + 1`; then `comiss xmm0, 0.5f` + `cmovb` keep `t` when
+  `fmodf(scaled, 1.0f) < 0.5f` or the fraction is unordered (NaN), and take
+  `t + 1` otherwise. The `+ 1` wraps for `INT_MAX` (32-bit add).
+
+Ported: `set_float_value_helper` in `css_parser.h`/`css_parser.cpp`, with a
+`truncate_float_to_int32` helper mirroring `cvttss2si`. `set_float_from_string`
+and `clamp_float_to_range` now call it, matching the DLL call sites.
+
+Tests: float storage; exact scale-100 cases (`0.015625f` -> 2, `0.0125f` ->
+1); exact half rounds up (`2.5f` -> 3) while `-2.5f` and `-2.7f` keep the
+toward-zero truncation (-2); `3e9f` and NaN give `INT_MIN`.
+
+Limits: none for this function - both branches are recovered. The
+`cvttss2si` boundary is modeled as `[-2^31, 2^31)` on the float input, which
+matches the ISA for every representable float.

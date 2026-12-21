@@ -2828,6 +2828,33 @@ void test_css_parser() {
     clamp_to_range(0x25, &f);
     CHECK(f.float_value == -100.0f);
   }
+  // CTypedValue::SetFloatValueHelper (0x18052E450): float storage stores
+  // directly; int storage rounds value * float_scale half-up via fmodf.
+  {
+    const int kIntMin = static_cast<int>(0x80000000u);
+    UnitValueStorage v;
+    v.is_float = true;
+    v.unit_type = 5;
+    set_float_value_helper(&v, 0.123f);
+    CHECK(v.float_value == 0.123f);
+    v.is_float = false;
+    v.unit_type = 5;  // mm, scale 100
+    set_float_value_helper(&v, 0.015625f);  // 1.5625 -> 2 (exact)
+    CHECK(v.int_value == 2);
+    set_float_value_helper(&v, 0.0125f);  // 1.25 -> 1
+    CHECK(v.int_value == 1);
+    v.unit_type = 24;  // rad, scale 1
+    set_float_value_helper(&v, 2.5f);  // exact half rounds up
+    CHECK(v.int_value == 3);
+    set_float_value_helper(&v, -2.5f);  // frac -0.5 keeps the truncation
+    CHECK(v.int_value == -2);
+    set_float_value_helper(&v, -2.7f);  // frac -0.7 keeps -2
+    CHECK(v.int_value == -2);
+    set_float_value_helper(&v, 3e9f);  // cvttss2si overflow -> INT_MIN
+    CHECK(v.int_value == kIntMin);
+    set_float_value_helper(&v, std::numeric_limits<float>::quiet_NaN());
+    CHECK(v.int_value == kIntMin);
+  }
   // @page page box: GetPageMarginFromRule (0x180B031A4) looks a margin up by
   // internal property id (0x800113AD..B0 = top/right/bottom/left) and receives
   // a value plus a separate !important flag.

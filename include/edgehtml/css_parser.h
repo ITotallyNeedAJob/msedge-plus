@@ -414,6 +414,12 @@ void clamp_to_range(int packed_limit, UnitValueStorage* value);
 // so nothing is stored.
 void clamp_float_to_range(int packed_limit, UnitValueStorage* value);
 
+// CTypedValue::SetFloatValueHelper (0x18052E450): float storage takes the
+// value as-is; int storage stores the truncation of value * float_scale,
+// increased by one when its fractional part is >= 0.5 (fmodf, compared with
+// 0.5f; NaN keeps the truncated value).
+void set_float_value_helper(UnitValueStorage* value, float v);
+
 const CssAtRule* find_page_rule(const CssStylesheet& sheet);
 
 // Looks a margin up in an @page block by internal property id, expanding the

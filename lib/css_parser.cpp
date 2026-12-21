@@ -2956,9 +2956,44 @@ int set_float_from_string(const CssParseTreatment& treatment, int unit_type,
     out->unit_type = static_cast<unsigned char>(v9);
     // CTypedValue::SetFloatValueHelper (0x18052E450) with the float flag
     // set: the value is stored as a float.
-    out->float_value = value;
+    set_float_value_helper(out, value);
   }
   return rc;
+}
+
+namespace {
+// cvttss2si: NaN and out-of-range values produce INT_MIN.
+int truncate_float_to_int32(float x) {
+  if (!(x >= -2147483648.0f && x < 2147483648.0f)) {
+    return std::numeric_limits<int>::min();
+  }
+  return static_cast<int>(x);
+}
+}  // namespace
+
+void set_float_value_helper(UnitValueStorage* value, float v) {
+  // SetFloatValueHelper (0x18052E450):
+  //   if (this[5] == 1) { *(float*)this = v; return; }
+  //   scaled = v * TypeNames[this[4]].float_scale;
+  //   t = cvttss2si(scaled);
+  //   eax = t + 1;
+  //   if (fmodf(scaled, 1.0f) < 0.5f) eax = t;   // comiss + cmovb
+  //   *(int*)this = eax;
+  if (value->is_float) {
+    value->float_value = v;
+    return;
+  }
+  const CssUnitInfo* unit = css_unit_by_type(value->unit_type);
+  const float scale = unit != nullptr ? unit->float_scale : 0.0f;
+  const float scaled = v * scale;
+  const int truncated = truncate_float_to_int32(scaled);
+  const float fraction = std::fmod(scaled, 1.0f);
+  // comiss sets CF when fraction < 0.5 or unordered (NaN); cmovb keeps the
+  // truncated value then.
+  const bool keep_truncated = !(fraction >= 0.5f);
+  value->int_value =
+      keep_truncated ? truncated
+                     : static_cast<int>(static_cast<unsigned>(truncated) + 1u);
 }
 
 void clamp_float_to_range(int packed_limit, UnitValueStorage* value) {
@@ -2975,7 +3010,7 @@ void clamp_float_to_range(int packed_limit, UnitValueStorage* value) {
                             ? value->float_value
                             : std::numeric_limits<float>::quiet_NaN();
   const float target = static_cast<float>(packed_limit >> 4);
-  if (target > current * scale) value->float_value = target / scale;
+  if (target > current * scale) set_float_value_helper(value, target / scale);
 }
 
 void clamp_to_range(int packed_limit, UnitValueStorage* value) {
