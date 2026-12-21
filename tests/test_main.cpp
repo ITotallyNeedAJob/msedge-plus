@@ -2718,6 +2718,72 @@ void test_css_parser() {
     CHECK(is_legal_to_have_no_unit_type_specifier(tr, 1, true));
     CHECK(is_legal_to_have_no_unit_type_specifier(tr, 0, false));
   }
+  // GetFloatStringRepresentation (0x180490178), ConvertFloatNumber
+  // (0x180490124) and SetFloatFromString (0x18048FFF0).
+  {
+    char16_t buffer[16] = {u'0', u'0', u'1', u'2', u'3'};
+    NumericValueParseContext ctx;
+    ctx.buffer = buffer;
+    ctx.capacity = 16;
+    ctx.buffer_len = 5;
+    const char16_t* string = nullptr;
+    bool nonempty = false;
+    CHECK(get_float_string_representation(ctx, &string, &nonempty) == 0);
+    CHECK(nonempty && string == buffer + 2);  // two leading zeros skipped
+    float value = -1.0f;
+    CHECK(convert_float_number(ctx, &value) == 0 && value == 123.0f);
+    // buffer_len beyond capacity terminates at capacity - 1.
+    char16_t short_buffer[4] = {u'1', u'2', u'3', u'4'};
+    ctx.buffer = short_buffer;
+    ctx.capacity = 2;
+    ctx.buffer_len = 4;
+    CHECK(convert_float_number(ctx, &value) == 0 && value == 1.0f);
+    // All zeroes: the pointer lands on the last '0' and stays nonempty.
+    char16_t zeros[4] = {u'0', u'0', u'0', 0};
+    ctx.buffer = zeros;
+    ctx.capacity = 4;
+    ctx.buffer_len = 3;
+    CHECK(get_float_string_representation(ctx, &string, &nonempty) == 0);
+    CHECK(nonempty && string == zeros + 2);
+    CHECK(convert_float_number(ctx, &value) == 0 && value == 0.0f);
+    // Empty buffer -> 0.0f.
+    char16_t empty[4] = {0};
+    ctx.buffer = empty;
+    ctx.buffer_len = 0;
+    CHECK(convert_float_number(ctx, &value) == 0 && value == 0.0f);
+    // SetFloatFromString: unit stored, value shifted by the exponent.
+    char16_t digits[16] = {u'1', u'2'};
+    ctx.buffer = digits;
+    ctx.buffer_len = 2;
+    ctx.exponent = 0;
+    ctx.neg_exponent = 0;
+    ctx.ok = 0;
+    CssParseTreatment tr;
+    UnitValueStorage storage;
+    storage.is_float = true;
+    CHECK(set_float_from_string(tr, 9, ctx, &storage) == 0);
+    CHECK(storage.unit_type == 9 && storage.float_value == 12.0f);
+    CHECK(set_float_from_string(tr, 13, ctx, &storage) == 0);  // 13 -> 12
+    CHECK(storage.unit_type == 12);
+    ctx.exponent = 2;
+    CHECK(set_float_from_string(tr, 9, ctx, &storage) == 0);
+    CHECK(storage.float_value == 1200.0f);
+    ctx.exponent = 0;
+    // '*' (11) is allowed even with an empty value.
+    ctx.buffer = empty;
+    ctx.buffer_len = 0;
+    CHECK(set_float_from_string(tr, 11, ctx, &storage) == 0);
+    CHECK(storage.unit_type == 11 && storage.float_value == 0.0f);
+    // An empty value with a normal unit is rejected.
+    CHECK(set_float_from_string(tr, 9, ctx, &storage) == static_cast<int>(0x80070057u));
+    // Treatment 41&4 with ctx.ok == 0 rejects a non-tiny value unless 40&1.
+    ctx.buffer = digits;
+    ctx.buffer_len = 2;
+    tr.flags41 = 4;
+    CHECK(set_float_from_string(tr, 9, ctx, &storage) == static_cast<int>(0x80070057u));
+    tr.flags40 = 1;
+    CHECK(set_float_from_string(tr, 9, ctx, &storage) == 0);
+  }
   // @page page box: GetPageMarginFromRule (0x180B031A4) looks a margin up by
   // internal property id (0x800113AD..B0 = top/right/bottom/left) and receives
   // a value plus a separate !important flag.

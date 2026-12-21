@@ -6239,3 +6239,44 @@ Not ported (blocked, not guessed): `ConvertFloatNumber` calls
 conversion and its wrapper stay unported. The Hex-Rays output of
 `SetFloatFromString` also leaves `v13` (the unit byte) uninitialized - a
 decompiler artifact that must be resolved from the assembly before porting.
+
+## 199. GetFloatStringRepresentation, ConvertFloatNumber and SetFloatFromString
+
+One bounded IDA session (`nice -n 15`, saved `edgehtml.i64`) dumped
+`GetFloatStringRepresentation` (`0x180490178`):
+`work/edgehtml.getfloatstr.pseudocode.txt`. The remaining callees were
+resolved with zero-IDA `objdump` windows.
+
+Recovered:
+* `GetFloatStringRepresentation`: terminates the normalized buffer at
+  `min(buffer_len, capacity - 1)`, skips leading '0's (stopping at the
+  terminator, so an all-zero buffer yields a pointer to its last '0'), and
+  reports the first non-zero character; always returns 0.
+* `ConvertFloatNumber` (assembly at `0x180490124`): starts the result at
+  `0.0f`, calls the above, and only when it succeeded and the bool is set
+  converts the string with the CRT `_wtof`; the result is always stored.
+* `SetFloatFromString` (assembly at `0x18048FFF0`): unit type 13 maps to 12;
+  on success it requires a non-empty value or unit `*` (11), applies the
+  exponent shift, computes `tiny = |value| < 0.0001f` (absolute value in
+  double per the assembly) and requires `IsLegalToHaveNoUnitTypeSpecifier`
+  (§198). It then stores the unit byte and the float. The Hex-Rays listing
+  leaves the unit byte uninitialized - the assembly shows it is the mapped
+  unit type.
+* `CTypedValue::SetFloatValueHelper` (`0x18052E450`) stores the float directly
+  when the object's float flag is set - the only way `SetFloatFromString` is
+  reached (its caller checks that flag first).
+
+Ported: `get_float_string_representation`, `convert_float_number` and
+`set_float_from_string` in `css_parser.h`/`css_parser.cpp`. `_wtof` is
+modeled with `strtod` over an ASCII copy of the buffer: the buffer can only
+hold a sign, digits and '.', and both runtimes convert correctly rounded.
+
+Tests: leading-zero skipping, `123`, capacity clamping, the all-zero buffer,
+an empty buffer, unit storage, 13 -> 12, exponent shifting, `*` with an empty
+value, an empty value with a normal unit rejected, and the treatment
+`41 & 4` rejection with and without `40 & 1`.
+
+Limits: `SetFloatValueHelper`'s integer branch (not reachable from this call
+site) is not ported - it scales by the unit's float scale and rounds through
+an unidentified helper (`0x1805C0C62`); the `_wtof` substitution assumes the
+CRT and glibc agree on correct rounding.

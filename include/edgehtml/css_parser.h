@@ -384,6 +384,24 @@ void exponent_shift_float_number(float* value, int shift, int mode);
 bool is_legal_to_have_no_unit_type_specifier(const CssParseTreatment& treatment,
                                             int context_ok, bool tiny);
 
+// GetFloatStringRepresentation (0x180490178): terminates the normalized
+// buffer at min(buffer_len, capacity - 1), skips leading '0's and returns the
+// first non-zero character (nonempty false when the buffer is all zeroes).
+int get_float_string_representation(const NumericValueParseContext& ctx,
+                                    const char16_t** string, bool* nonempty);
+
+// ConvertFloatNumber (0x180490124): the buffer text as a float. The CRT
+// _wtof is modeled with strtod over the buffer grammar.
+int convert_float_number(const NumericValueParseContext& ctx, float* out);
+
+// CUnitValue::SetFloatFromString (0x18048FFF0): only reached when the object
+// stores floats. Applies the exponent shift and stores the value and the unit
+// type (12 when `unit_type` is 13) when the value has a unit or is legal
+// without one; otherwise returns E_INVALIDARG (0x80070057).
+int set_float_from_string(const CssParseTreatment& treatment, int unit_type,
+                          const NumericValueParseContext& ctx,
+                          UnitValueStorage* out);
+
 const CssAtRule* find_page_rule(const CssStylesheet& sheet);
 
 // Looks a margin up in an @page block by internal property id, expanding the

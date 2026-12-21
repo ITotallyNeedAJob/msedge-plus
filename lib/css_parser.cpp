@@ -2881,6 +2881,86 @@ bool is_legal_to_have_no_unit_type_specifier(const CssParseTreatment& treatment,
   return v5;
 }
 
+namespace {
+// CRT _wtof for the strings the normalized buffer can hold (optional sign,
+// digits, optional '.', digits): an ASCII copy converted with strtod, which is
+// correctly rounded like the CRT conversion.
+double wtof_buffer(const char16_t* text) {
+  std::string ascii;
+  for (const char16_t* p = text; *p != 0; ++p) {
+    ascii.push_back(static_cast<char>(*p));
+  }
+  return std::strtod(ascii.c_str(), nullptr);
+}
+}  // namespace
+
+int get_float_string_representation(const NumericValueParseContext& ctx,
+                                    const char16_t** string, bool* nonempty) {
+  // v3 = capacity; v4 = buffer; *a2 = null; *a3 = false;
+  // v5 = (buffer_len >= capacity) ? capacity - 1 : buffer_len;
+  // buffer[v5] = 0;
+  // skip leading '0's (stopping at the terminator)
+  // if (*p) { *a3 = true; *a2 = p; }
+  // return 0;
+  char16_t* const buffer = ctx.buffer;
+  *string = nullptr;
+  *nonempty = false;
+  const int capacity = ctx.capacity;
+  const int index = ctx.buffer_len >= capacity ? capacity - 1 : ctx.buffer_len;
+  if (index >= 0) {  // the DLL writes unconditionally; capacity >= 1 in practice
+    buffer[index] = 0;
+  }
+  const char16_t* p = buffer;
+  if (p[0] == u'0') {
+    do {
+      if (p[1] == 0) break;
+      ++p;
+    } while (*p == u'0');
+  }
+  if (*p != 0) {
+    *nonempty = true;
+    *string = p;
+  }
+  return 0;
+}
+
+int convert_float_number(const NumericValueParseContext& ctx, float* out) {
+  // value = 0; rc = GetFloatStringRepresentation(ctx, &string, &nonempty);
+  // if (rc >= 0 && nonempty) value = (float)_wtof(string);
+  // *a2 = value; return rc;
+  float value = 0.0f;
+  const char16_t* string = nullptr;
+  bool nonempty = false;
+  const int rc = get_float_string_representation(ctx, &string, &nonempty);
+  if (rc >= 0 && nonempty) value = static_cast<float>(wtof_buffer(string));
+  *out = value;
+  return rc;
+}
+
+int set_float_from_string(const CssParseTreatment& treatment, int unit_type,
+                          const NumericValueParseContext& ctx,
+                          UnitValueStorage* out) {
+  float value = 0.0f;
+  const char16_t* string = nullptr;
+  bool nonempty = false;
+  const int rc = get_float_string_representation(ctx, &string, &nonempty);
+  if (rc >= 0 && nonempty) value = static_cast<float>(wtof_buffer(string));
+  const int v9 = unit_type != 13 ? unit_type : 12;
+  if (rc >= 0) {
+    if (!(nonempty || v9 == 11)) return -2147024809;
+    exponent_shift_float_number(&value, ctx.exponent, ctx.neg_exponent);
+    if (!is_legal_to_have_no_unit_type_specifier(
+            treatment, ctx.ok, std::fabs(value) < 0.0001f)) {
+      return -2147024809;
+    }
+    out->unit_type = static_cast<unsigned char>(v9);
+    // CTypedValue::SetFloatValueHelper (0x18052E450) with the float flag
+    // set: the value is stored as a float.
+    out->float_value = value;
+  }
+  return rc;
+}
+
 
 const CssAtRule* find_page_rule(const CssStylesheet& sheet) {
   for (const CssAtRule& rule : sheet.at_rules) {
