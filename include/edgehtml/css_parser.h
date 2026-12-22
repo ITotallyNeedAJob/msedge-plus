@@ -9,6 +9,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <memory>
 #include <string>
 #include <vector>
@@ -481,6 +482,15 @@ bool format_buffer_enum(char16_t* buffer, std::size_t capacity,
 // dimension (38) only when flag bit 0 is set; anything else is rejected.
 enum class ColorConsumeTarget { Text, Function, Reject };
 ColorConsumeTarget try_consume_color_value_target(int token_kind, int flags);
+
+// CssValueParsingHelpers::AppendTokenToBuffer (0x18036D2F0): the text a token
+// appends to the value buffer - the decoded string for ident/hash/string/url,
+// the numeric text for number/percentage/dimension (plus '%' or the unit),
+// the raw source text for the delimiter tokens, brackets and parentheses, and
+// '(' after a function name. `source` is the tokenizer input the raw spans
+// index into. Returns nullopt for kinds that append nothing.
+std::optional<u16string> append_token_to_buffer(const CssToken& token,
+                                               u16string_view source);
 
 // CssValueParsingHelpers::TryConsumeColorText (0x18043D860): the text is the
 // token's string span when it has string data (with '#' prepended for hash

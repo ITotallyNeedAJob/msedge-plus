@@ -5839,4 +5839,50 @@ FromStringResult from_string(UnitValueStorage* value, u16string_view text,
   return FromStringResult::Ok;
 }
 
+std::optional<u16string> append_token_to_buffer(const CssToken& token,
+                                               u16string_view source) {
+  // AppendTokenToBuffer (0x18036D2F0):
+  //   1 ident: string text;  2 number: numeric text;
+  //   4/5/6/7/12: raw source text;  17: '(';  18: ')';
+  //   23 string: '"' text '"';  24/57: '#' text;
+  //   30: '[';  31: ']';  37: numeric text + '%';
+  //   38 dimension: numeric text + unit;  39 url: "url(" text ")";
+  //   42 function: text '(';  default: nothing.
+  switch (token.type) {
+    case CssTokenType::Ident:
+      return token.string;
+    case CssTokenType::Number:
+      return token.number_text;
+    case CssTokenType::Minus:
+    case CssTokenType::Plus:
+    case CssTokenType::Slash:
+    case CssTokenType::Comma:
+    case CssTokenType::Star:
+      return u16string(source.substr(token.raw_start, token.raw_length));
+    case CssTokenType::LParen:
+      return u"(";
+    case CssTokenType::RParen:
+      return u")";
+    case CssTokenType::String:
+      return u"\"" + token.string + u"\"";
+    case CssTokenType::Hash:
+    case CssTokenType::HashId:
+      return u"#" + token.string;
+    case CssTokenType::LBracket:
+      return u"[";
+    case CssTokenType::RBracket:
+      return u"]";
+    case CssTokenType::Percentage:
+      return token.number_text + u"%";
+    case CssTokenType::Dimension:
+      return token.number_text + token.string;
+    case CssTokenType::Uri:
+      return u"url(" + token.string + u")";
+    case CssTokenType::Function:
+      return token.string + u"(";
+    default:
+      return std::nullopt;
+  }
+}
+
 }  // namespace edgehtml

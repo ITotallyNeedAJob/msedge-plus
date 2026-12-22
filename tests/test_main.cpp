@@ -3814,6 +3814,52 @@ void test_css_parser() {
     CHECK(!evaluate_to_unit_value({a, b}, ctx, &result));  // not a single value
     CHECK(!evaluate_to_unit_value({}, ctx, &result));      // empty
   }
+  // AppendTokenToBuffer (0x18036D2F0).
+  {
+    CssToken t;
+    t.type = CssTokenType::Ident;
+    t.string = u"abc";
+    CHECK(append_token_to_buffer(t, u"") == u"abc");
+    t = CssToken{};
+    t.type = CssTokenType::Number;
+    t.number_text = u"12.5";
+    CHECK(append_token_to_buffer(t, u"") == u"12.5");
+    t = CssToken{};
+    t.type = CssTokenType::Minus;
+    t.raw_start = 2;
+    t.raw_length = 1;
+    CHECK(append_token_to_buffer(t, u"  -  ") == u"-");
+    t = CssToken{};
+    t.type = CssTokenType::String;
+    t.string = u"x y";
+    CHECK(append_token_to_buffer(t, u"") == u"\"x y\"");
+    t = CssToken{};
+    t.type = CssTokenType::HashId;
+    t.string = u"id";
+    CHECK(append_token_to_buffer(t, u"") == u"#id");
+    t = CssToken{};
+    t.type = CssTokenType::Percentage;
+    t.number_text = u"50";
+    CHECK(append_token_to_buffer(t, u"") == u"50%");
+    t = CssToken{};
+    t.type = CssTokenType::Dimension;
+    t.number_text = u"2";
+    t.string = u"cm";
+    CHECK(append_token_to_buffer(t, u"") == u"2cm");
+    t = CssToken{};
+    t.type = CssTokenType::Uri;
+    t.string = u"a.png";
+    CHECK(append_token_to_buffer(t, u"") == u"url(a.png)");
+    t = CssToken{};
+    t.type = CssTokenType::Function;
+    t.string = u"rgb";
+    CHECK(append_token_to_buffer(t, u"") == u"rgb(");
+    t = CssToken{};
+    t.type = CssTokenType::LBracket;
+    CHECK(append_token_to_buffer(t, u"") == u"[");
+    t.type = CssTokenType::Delim;
+    CHECK(!append_token_to_buffer(t, u"").has_value());
+  }
   // DetermineStripState (0x1804AA138), StringStripWhitespace (0x1804A9FA8)
   // and SzStringStripWhitespace (0x1804A9F60).
   {

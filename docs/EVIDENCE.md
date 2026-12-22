@@ -8125,3 +8125,27 @@ elements or an empty array failing.
 Limits: `CollectOneComponentIntoBuffer` is not ported - the token stream
 interface it walks (`AppendTokenToBuffer`, `StringSpan`, the peek/consume
 vtable) is not modeled by the port.
+
+## 264. AppendTokenToBuffer
+
+One bounded IDA session (`nice -n 15`, saved `edgehtml.i64`) dumped
+`AppendTokenToBuffer` (`0x18036D2F0`):
+`work/edgehtml.appendtok.pseudocode.txt`.
+
+Recovered (token kind -> appended text):
+* ident (1): the decoded string; number (2): the numeric text;
+* 4/5/6/7/12: the raw source text; 17: `(`; 18: `)`;
+* string (23): `"` text `"`; hash (24) and 57: `#` text;
+* 30: `[`; 31: `]`; percentage (37): numeric text + `%`;
+* dimension (38): numeric text + unit; url (39): `url(` text `)`;
+* function (42): text + `(`; anything else appends nothing.
+
+Ported: `append_token_to_buffer` in `css_parser.h`/`css_parser.cpp`, using
+the repo's `CssToken` (whose type ids match the DLL's) and the tokenizer
+input for the raw spans.
+
+Tests: ident, number, a raw `-` span, a quoted string, a hash id, `50%`,
+`2cm`, `url(a.png)`, `rgb(`, `[`, and a delimiter appending nothing.
+
+Limits: the DLL's buffered-string path (`EnsureStringBuffered`) is not
+modeled - the repo's token already holds the decoded string.
