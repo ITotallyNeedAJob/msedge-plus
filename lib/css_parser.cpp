@@ -3819,6 +3819,14 @@ int evaluate_expression(const std::vector<CalcStackElement>& elements,
   return 0;
 }
 
+bool evaluate_to_unit_value(const std::vector<CalcStackElement>& elements,
+                            const CalcEvalContext& ctx,
+                            UnitValueStorage* result) {
+  // EvaluateToUnitValue (0x18080B894):
+  //   return EvaluateExpression(this, ctx, a3) == 0;
+  return evaluate_expression(elements, ctx, result) == 0;
+}
+
 int viewport_unit_in_layout(int unit_type, int width, int height) {
   // ViewportUnitInLayout (0x1802B5C64):
   //   layout->vtable[+256](&width, &height);

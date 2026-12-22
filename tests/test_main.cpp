@@ -3795,6 +3795,25 @@ void test_css_parser() {
     CHECK(evaluate_expression({}, ctx, &result) ==
           static_cast<int>(0x80004005u));  // empty stack
   }
+  // EvaluateToUnitValue (0x18080B894): EvaluateExpression == 0.
+  {
+    CalcEvalContext ctx;
+    ctx.info.dpi = 96;
+    ctx.info.field_8 = 96;
+    UnitValueStorage result;
+    CalcStackElement a;
+    a.value.is_float = true;
+    a.value.unit_type = 12;
+    a.value.float_value = 2.5f;
+    CalcStackElement b = a;
+    b.value.float_value = 1.5f;
+    CalcStackElement add;
+    add.kind = 2;
+    CHECK(evaluate_to_unit_value({a, b, add}, ctx, &result));
+    CHECK(evaluate_to_unit_value({a}, ctx, &result));
+    CHECK(!evaluate_to_unit_value({a, b}, ctx, &result));  // not a single value
+    CHECK(!evaluate_to_unit_value({}, ctx, &result));      // empty
+  }
   // DetermineStripState (0x1804AA138), StringStripWhitespace (0x1804A9FA8)
   // and SzStringStripWhitespace (0x1804A9F60).
   {

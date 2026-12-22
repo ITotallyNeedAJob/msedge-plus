@@ -966,6 +966,12 @@ void get_calc_stats(const std::vector<CalcStackElement>& elements,
 int evaluate_expression(const std::vector<CalcStackElement>& elements,
                         const CalcEvalContext& ctx, UnitValueStorage* result);
 
+// Css3Calc::EvaluateToUnitValue (0x18080B894): true when
+// evaluate_expression succeeds.
+bool evaluate_to_unit_value(const std::vector<CalcStackElement>& elements,
+                            const CalcEvalContext& ctx,
+                            UnitValueStorage* result);
+
 // Tree::ElementNode::ViewportUnitInLayout (0x1802B5C64), the recovered
 // selection: vh (16) is the layout height, vw (17) the width, vmin (18) and
 // vmax (19) their minimum/maximum, anything else 0. The layout width/height

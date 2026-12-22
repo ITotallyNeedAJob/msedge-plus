@@ -8099,3 +8099,29 @@ Limits: `TryConsumeTypedValue` itself needs the token buffer collection, and
 `TryConsumeReducibleFunctionValue` needs the calc holder and
 `Css3Calc::EvaluateToUnitValue`; `NumberFromString` is still not ported as a
 whole (the numeric path is reported as Number).
+
+## 263. EvaluateToUnitValue; CollectOneComponentIntoBuffer mapped
+
+One bounded IDA session (`nice -n 15`, saved `edgehtml.i64`) dumped
+`CollectOneComponentIntoBuffer` (`0x180369470`) and
+`Css3Calc::EvaluateToUnitValue` (`0x18080B894`):
+`work/edgehtml.collect.pseudocode.txt`.
+
+Recovered:
+* `EvaluateToUnitValue` is only `EvaluateExpression(this, ctx, result) == 0`.
+* `CollectOneComponentIntoBuffer` collects one CSS component into a
+  `CBuffer`: numbers and percentages append the token text, hash and kind 57
+  tokens get a `#` prefix, url tokens are wrapped in `url(...)`, and a
+  function token is followed to its matching `)` with space separation and
+  nesting counters; an unbalanced or unappended token clears the buffer and
+  fails. It needs the `ICssTokenStream`/`CBuffer`/`CssToken` model.
+
+Ported: `evaluate_to_unit_value` in `css_parser.h`/`css_parser.cpp`, reusing
+`evaluate_expression`.
+
+Tests: `[a, b, +]` and a single element succeeding, and two leftover
+elements or an empty array failing.
+
+Limits: `CollectOneComponentIntoBuffer` is not ported - the token stream
+interface it walks (`AppendTokenToBuffer`, `StringSpan`, the peek/consume
+vtable) is not modeled by the port.
