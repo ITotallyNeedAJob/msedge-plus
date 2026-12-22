@@ -3392,6 +3392,46 @@ int simplify_binary_op(CalcStackElement* left, std::size_t left_count,
   return 0;
 }
 
+void ensure_simplified_and_serialized(CalcSerializerState* calc,
+                                      const CUnitInfoFields& info) {
+  // EnsureSimplifiedAndSerialized (0x18005E16C), decoded from the DLL's
+  // assembly:
+  //   if (this[121]) return;
+  //   SimplifyPostfixExpression(this);
+  //   first = true; CStr::Set(this + 24, L"calc(");
+  //   for (i = 0; i < this[11]; ++i)
+  //     if (element[i].kind == 0) {
+  //       if (!first) CStr::Append(this + 24, L" + ");
+  //       v7 = {is_float = 1}; AssignmentHelper(&v7, element[i].value);
+  //       if (v7.unit == 8) ConvertToUnitType(&v7, info, 9, 0, 1, 1, 1);
+  //       FormatCStrAppend(&v7, this + 24, &LengthNumberPercentageStylesheet,
+  //                        true);
+  //       first = false;
+  //     }
+  //   CStr::Append(this + 24, L")"); this[121] = 1;
+  if (calc->serialized) return;
+  simplify_postfix_expression(&calc->elements, &calc->simplified);
+  bool first = true;
+  calc->text.Set(u"calc(", 5);
+  // SParseAndFormatTreatment::LengthNumberPercentageStylesheet lives at
+  // 0x1817025A8, in the zero-filled tail of .data: every field is zero.
+  const CssParseTreatment treatment;
+  for (std::size_t i = 0; i < calc->elements.size(); ++i) {
+    if (calc->elements[i].kind != 0) continue;
+    if (!first) calc->text.Append(u" + ");
+    UnitValueStorage value;
+    value.is_float = true;
+    assignment_helper(&value, calc->elements[i].value);
+    if (value.unit_type == 8) {
+      convert_to_unit_type(&value, info, 9, 0, 1, 1, 1);
+    }
+    format_cstr_append(&calc->text, value, treatment, nullptr, 0, true);
+    first = false;
+  }
+  calc->text.Append(u")");
+  calc->serialized = true;
+}
+
 int simplify_postfix_expression(std::vector<CalcStackElement>* elements,
                                 bool* simplified) {
   // SimplifyPostfixExpression (0x18041FF18):

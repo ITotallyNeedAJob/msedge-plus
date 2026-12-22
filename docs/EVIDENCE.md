@@ -8318,3 +8318,34 @@ Limits: when a group cannot be converted to pixels `get_calc_stack_group_float_s
 reports failure and the port returns 2 (the DLL would continue with its
 partial float sum); `std::sort` inside the merge may order equal elements
 differently from the DLL's `_Sort`.
+
+## 270. EnsureSimplifiedAndSerialized
+
+No new IDA session: `EnsureSimplifiedAndSerialized` (`0x18005E16C`) comes from
+the saved `work/edgehtml.serializer.pseudocode.txt`, and its call arguments
+were pinned from the DLL's assembly with `objdump` (zero IDA).
+
+Recovered:
+* Once (the serialized flag at +121), it simplifies the element array
+  (`SimplifyPostfixExpression`), then builds `calc(` + operands + `)` in the
+  CStr at +24, joining operands with ` + `.
+* Every operand element (kind 0) is assigned into a float-valued CUnitValue;
+  when its unit is 8 it is converted with `ConvertToUnitType(info, 9, 0, 1, 1,
+  1)` - target px, the four long arguments 0,1,1,1 - and formatted with
+  `FormatCStrAppend` keeping the unit name.
+* The treatment is `SParseAndFormatTreatment::LengthNumberPercentageStylesheet`
+  at `0x1817025A8`. That address lies in the zero-filled tail of `.data`
+  (offset `0x2E5A8`, past the raw size `0x2D400`), so every field
+  (legacy value, flags at +40/+41/+42) is zero at runtime.
+
+Ported: `CalcSerializerState` and `ensure_simplified_and_serialized` in
+`css_parser.h`/`css_parser.cpp`, composing `simplify_postfix_expression`,
+`assignment_helper`, `convert_to_unit_type` and `format_cstr_append`.
+
+Tests: `1.5px + 2.5px` simplifies and serializes to `calc(4px)`, a second call
+is a no-op, and a `px, em, add` postfix stack merges to `calc(2em + 1px)`
+(the operands sorted by type index and joined by ` + `).
+
+Limits: the unit-8 conversion uses the recovered `ConvertToUnitType` paths;
+`CCssCalcHolder` (unit 23) remains unmodeled, so a calc operand of that unit
+is reported unsupported by `format_buffer` and simply appends nothing.

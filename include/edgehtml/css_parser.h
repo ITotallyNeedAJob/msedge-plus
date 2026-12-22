@@ -899,6 +899,15 @@ struct CalcStackElement {
   int group_length = 0;    // +12
 };
 
+// Css3Calc serialization state: the element array (+32), the text at +24 and
+// the simplified (+120) / serialized (+121) flags.
+struct CalcSerializerState {
+  std::vector<CalcStackElement> elements;
+  CStrModel text;
+  bool simplified = false;
+  bool serialized = false;
+};
+
 // The binary-op callback: the left and right operand groups, the operator
 // element, the context, and how many stack elements the result consumed.
 using CalcBinaryOp = int (*)(CalcStackElement* left, std::size_t left_count,
@@ -987,6 +996,15 @@ int simplify_binary_op(CalcStackElement* left, std::size_t left_count,
 // zeroed context, setting `simplified` on success.
 int simplify_postfix_expression(std::vector<CalcStackElement>* elements,
                                 bool* simplified);
+
+// Css3Calc::EnsureSimplifiedAndSerialized (0x18005E16C): once, simplifies the
+// element array, then builds "calc(" + operands joined by " + " + ")" in the
+// text. Each operand is assigned from its element as a float value, a unit-8
+// value is converted to px with `info` (target 9, arguments 0,1,1,1), and it is
+// formatted with FormatCStrAppend and the LengthNumberPercentageStylesheet
+// treatment (all zero fields), keeping the unit name.
+void ensure_simplified_and_serialized(CalcSerializerState* calc,
+                                      const CUnitInfoFields& info);
 
 // CssCalcExpressionHelpers::EvaluateBinaryOp (0x1801559C0) with its real
 // inputs: both group number tests and sums, then evaluate_binary_op into the

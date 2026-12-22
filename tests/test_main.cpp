@@ -3938,6 +3938,44 @@ void test_css_parser() {
           FormatBufferResult::Ok);
     CHECK(u16string(buf) == u"1.5px");
   }
+  // EnsureSimplifiedAndSerialized (0x18005E16C).
+  {
+    CalcSerializerState calc;
+    CalcStackElement a;
+    a.kind = 0;
+    a.value.unit_type = 9;  // px
+    a.value.is_float = true;
+    a.value.float_value = 1.5f;
+    CalcStackElement b = a;
+    b.value.float_value = 2.5f;
+    CalcStackElement add;
+    add.kind = 2;
+    calc.elements = {a, b, add};
+    CUnitInfoFields info;
+    ensure_simplified_and_serialized(&calc, info);
+    CHECK(u16string(calc.text.text()) == u"calc(4px)");
+    CHECK(calc.serialized);
+    // A second call is a no-op.
+    ensure_simplified_and_serialized(&calc, info);
+    CHECK(u16string(calc.text.text()) == u"calc(4px)");
+    // Two operands are joined by " + ", sorted by type index (em before px).
+    CalcSerializerState pair;
+    CalcStackElement px;
+    px.kind = 0;
+    px.value.unit_type = 9;
+    px.value.is_float = true;
+    px.value.float_value = 1.0f;
+    CalcStackElement em;
+    em.kind = 0;
+    em.value.unit_type = 6;
+    em.value.is_float = true;
+    em.value.float_value = 2.0f;
+    CalcStackElement op;
+    op.kind = 2;
+    pair.elements = {px, em, op};
+    ensure_simplified_and_serialized(&pair, info);
+    CHECK(u16string(pair.text.text()) == u"calc(2em + 1px)");
+  }
   // AreCloseF (0x1803B3010).
   {
     CHECK(are_close_f(0.0f, 0.0f));          // both tiny
