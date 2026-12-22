@@ -5797,4 +5797,38 @@ UnitValueTextResult unit_value_text_target(u16string_view text,
   return result;
 }
 
+FromStringResult from_string(UnitValueStorage* value, u16string_view text,
+                             const CssParseTreatment& treatment,
+                             const EnumDesc* enum_desc) {
+  // FromString (0x180369E50):
+  //   if (treatment[+40] & 8) this[5] = 1;
+  //   if (treatment[+42] & 1) skip leading spaces (bounded by the length);
+  //   if (len && first char is digit/sign/'.'/'*'/ '+')
+  //     return NumberFromString(this, text, len, treatment);
+  //   if (!treatment[+0]
+  //       || EnumFromString(desc, text, len, &v, (treatment[+40] & 4) != 0))
+  //     return E_INVALIDARG;
+  //   SetValue(this, v, 15); return 0;
+  if ((treatment.flags40 & 8) != 0) value->is_float = true;
+  std::size_t start = 0;
+  if ((treatment.flags42 & 1) != 0) {
+    while (start < text.size() && css_is_space_w(text[start])) ++start;
+  }
+  const u16string_view rest = text.substr(start);
+  if (!rest.empty()) {
+    const unsigned int c = static_cast<unsigned>(rest[0]);
+    if (c - 48 <= 9u || c - 45 <= 1u || c - 42 <= 1u) {
+      return FromStringResult::Number;  // NumberFromString
+    }
+  }
+  int parsed = 0;
+  if (enum_desc == nullptr ||
+      enum_from_string(*enum_desc, rest, &parsed,
+                       (treatment.flags40 & 4) != 0) != 0) {
+    return FromStringResult::Invalid;
+  }
+  set_unit_value(value, parsed, 15);
+  return FromStringResult::Ok;
+}
+
 }  // namespace edgehtml

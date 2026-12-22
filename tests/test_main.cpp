@@ -4329,6 +4329,36 @@ void test_css_parser() {
     r = unit_value_text_target(u"", true, 0, 0);
     CHECK(r.target == UnitValueTextTarget::Enum);
   }
+  // CUnitValue::FromString (0x180369E50).
+  {
+    EnumDesc desc;
+    desc.entries.push_back(EnumDescEntry{u"red", 3, 7});
+    desc.entries.push_back(EnumDescEntry{u"blue", 4, 9});
+    CssParseTreatment treatment;
+    UnitValueStorage value;
+    CHECK(from_string(&value, u"blue", treatment, &desc) ==
+          FromStringResult::Ok);
+    CHECK(value.unit_type == 15 && value.int_value == 9);
+    UnitValueStorage numeric;
+    CHECK(from_string(&numeric, u"123", treatment, &desc) ==
+          FromStringResult::Number);
+    treatment.flags40 = 8;  // sets the float flag before the numeric path
+    CHECK(from_string(&numeric, u"-5", treatment, &desc) ==
+          FromStringResult::Number);
+    CHECK(numeric.is_float);
+    treatment.flags40 = 0;
+    treatment.flags42 = 1;
+    UnitValueStorage trimmed;
+    CHECK(from_string(&trimmed, u" red", treatment, &desc) ==
+          FromStringResult::Ok);
+    treatment.flags42 = 0;
+    UnitValueStorage untrimmed;
+    CHECK(from_string(&untrimmed, u" red", treatment, &desc) ==
+          FromStringResult::Invalid);
+    UnitValueStorage no_desc;
+    CHECK(from_string(&no_desc, u"red", treatment, nullptr) ==
+          FromStringResult::Invalid);
+  }
   // NumberFromString's digit-buffer assembly (0x18036C520).
   {
     // "12.5px" with 2 integer digits and a 2-char unit at capacity 129: the

@@ -8070,3 +8070,32 @@ descriptor and an empty text.
 
 Limits: `NumberFromString` is still not ported as a whole, and
 `TryConsumeReducibleFunctionValue` / `TryConsumeTypedValue` are not dumped.
+
+## 262. CUnitValue::FromString
+
+One bounded IDA session (`nice -n 15`, saved `edgehtml.i64`) dumped
+`TryConsumeTypedValue<CUnitValue>` (`0x1802D6554`) and
+`TryConsumeReducibleFunctionValue` (`0x1808327F4`):
+`work/edgehtml.consume2.pseudocode.txt`. `FromString` comes from the saved
+`work/edgehtml.unitvalue.pseudocode.txt`.
+
+Recovered and ported (`FromString`, `0x180369E50`):
+* treatment+40 bit 3 sets the value's float flag;
+* treatment+42 bit 0 skips leading whitespace (bounded by the length);
+* text starting with a digit, '+', '-', '.', '*' or '+' goes to
+  `NumberFromString`;
+* otherwise the enum descriptor must parse it (`exact` from treatment+40
+  bit 2), storing a unit-15 value, or E_INVALIDARG is returned.
+
+Ported: `FromStringResult` and `from_string` in
+`css_parser.h`/`css_parser.cpp`, reusing `enum_from_string` and
+`set_unit_value`.
+
+Tests: a descriptor ident (`blue` -> unit 15, 9), a numeric start, the float
+flag set before the numeric path, a trimmed ` red` matching and the
+untrimmed one failing, and a missing descriptor.
+
+Limits: `TryConsumeTypedValue` itself needs the token buffer collection, and
+`TryConsumeReducibleFunctionValue` needs the calc holder and
+`Css3Calc::EvaluateToUnitValue`; `NumberFromString` is still not ported as a
+whole (the numeric path is reported as Number).

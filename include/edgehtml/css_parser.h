@@ -643,6 +643,16 @@ bool wcs_matches(u16string_view text, const char16_t* name, int name_length);
 int enum_from_string(const EnumDesc& desc, u16string_view text, int* out,
                      bool exact);
 
+// CUnitValue::FromString (0x180369E50): treatment+40 bit 3 sets the value's
+// float flag; treatment+42 bit 0 skips leading whitespace; text starting with
+// a digit, '+', '-', '.', '*' or '+' goes to NumberFromString (not ported as
+// a whole, reported as Number); otherwise the enum descriptor must parse it,
+// storing a unit-15 value.
+enum class FromStringResult { Ok, Number, Invalid };
+FromStringResult from_string(UnitValueStorage* value, u16string_view text,
+                             const CssParseTreatment& treatment,
+                             const EnumDesc* enum_desc);
+
 // ttol_with_error (0x18046FD9C): signed decimal parse with saturation -
 // optional IsCharSpaceW prefix, one sign, saturating digits, an alphabetic
 // character after the digits is an error, and the result clamps by sign to
