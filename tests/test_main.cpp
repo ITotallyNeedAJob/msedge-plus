@@ -4237,6 +4237,22 @@ void test_css_parser() {
     CHECK(try_consume_color_value_target(38, 1) == ColorConsumeTarget::Text);
     CHECK(try_consume_color_value_target(7, 1) == ColorConsumeTarget::Reject);
   }
+  // TryConsumeColorText (0x18043D860), the text assembly and parse.
+  {
+    CColorValue color;
+    bool consumed = false;
+    CHECK(try_consume_color_text(1, true, u"red", 0, &color, &consumed) &&
+          consumed);
+    CHECK(try_consume_color_text(24, true, u"ff0000", 0, &color, &consumed) &&
+          consumed);  // '#' prepended
+    CHECK(try_consume_color_text(57, true, u"00ff00", 1, &color, &consumed) &&
+          consumed);
+    CHECK(!try_consume_color_text(2, true, u"12", 0, &color, &consumed) &&
+          !consumed);
+    CHECK(!try_consume_color_text(1, true, u"notacolor", 0, &color,
+                                  &consumed) &&
+          !consumed);
+  }
   // NumberFromString's digit-buffer assembly (0x18036C520).
   {
     // "12.5px" with 2 integer digits and a 2-char unit at capacity 129: the

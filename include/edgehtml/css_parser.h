@@ -13,6 +13,7 @@
 #include <string>
 #include <vector>
 
+#include "edgehtml/color_value.h"
 #include "edgehtml/css_tokenizer.h"
 #include "edgehtml/types.h"
 
@@ -480,6 +481,14 @@ bool format_buffer_enum(char16_t* buffer, std::size_t capacity,
 // dimension (38) only when flag bit 0 is set; anything else is rejected.
 enum class ColorConsumeTarget { Text, Function, Reject };
 ColorConsumeTarget try_consume_color_value_target(int token_kind, int flags);
+
+// CssValueParsingHelpers::TryConsumeColorText (0x18043D860): the text is the
+// token's string span when it has string data (with '#' prepended for hash
+// (24) and kind 57 tokens), otherwise the token text; the color is parsed
+// with ParsingFlags 4 * (bit 0) + 8 and the token is consumed on success.
+bool try_consume_color_text(int token_kind, bool has_string_data,
+                            u16string_view token_text, int flags,
+                            CColorValue* out, bool* consumed);
 
 // SearchOptimizedTypeNames (0x1816DA190): the order ParseValueAndType tries
 // unit names in - px % pt pc in cm mm em ex * float vh vw vmin vmax ch rem fr.

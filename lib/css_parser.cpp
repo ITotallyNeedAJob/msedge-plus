@@ -5630,4 +5630,36 @@ ColorConsumeTarget try_consume_color_value_target(int token_kind, int flags) {
   }
 }
 
+bool try_consume_color_text(int token_kind, bool has_string_data,
+                            u16string_view token_text, int flags,
+                            CColorValue* out, bool* consumed) {
+  // TryConsumeColorText (0x18043D860):
+  //   v5 = 4 * (a2 & 1) + 8;  token = peek();
+  //   if (token[+64] & 1) {
+  //     if (len > 0xFFFFFFFF) return false;
+  //     if (kind == 24 || kind == 57) buffer += '#';
+  //     buffer += StringSpan(token);
+  //   } else { text = token[+8]; len = token[+16]; }
+  //   if (len <= 0x7FFFFFFF && FromHtmlString(text, len, v5) == 0) {
+  //     consume(); return true;
+  //   }
+  //   return false;
+  const int parsing_flags = 4 * (flags & 1) + 8;
+  u16string text(token_text);
+  if (has_string_data) {
+    if (text.size() > 0xFFFFFFFFull) return false;
+    if (token_kind == 24 || token_kind == 57) {
+      text.insert(text.begin(), u'#');
+    }
+  }
+  *consumed = false;
+  if (text.size() > 0x7FFFFFFFull) return false;
+  // The flags value 8 is ParsingFlags::NoTrim and bit 0 adds HexFallback.
+  if (out->from_html_string(u16string_view(text),
+                            static_cast<ParsingFlags>(parsing_flags)) != 0)
+    return false;
+  *consumed = true;
+  return true;
+}
+
 }  // namespace edgehtml

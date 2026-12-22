@@ -7962,3 +7962,28 @@ an unknown kind.
 
 No port for `PopElement`: its behavior is the tree/selection model, which
 this port does not model (the same boundary as §227, §253 and §256).
+
+## 258. TryConsumeColorText
+
+One bounded IDA session (`nice -n 15`, saved `edgehtml.i64`) dumped
+`TryConsumeColorText` (`0x18043D860`) and `TryConsumeColorFunction`
+(`0x18036A3F0`): `work/edgehtml.colortext.pseudocode.txt`.
+
+Recovered:
+* `TryConsumeColorText` takes the current token: when it carries string
+  data the text is its span (prefixed with `#` for hash (24) and kind 57),
+  otherwise the token's own text. The color is parsed with ParsingFlags
+  `4 * (bit 0) + 8` - that is `NoTrim` plus `HexFallback` when bit 0 is set -
+  only when the length fits 0x7FFFFFFF, and the token is consumed on success.
+* `TryConsumeColorFunction` parses `rgb`/`rgba`/`hsl`/`hsla`, converting each
+  component with `UnitValueToRgb` / `UnitValueToHslPercent` (hsl goes through
+  `GetRGBFromHSL`), packing the result and clamping the alpha to 0..1.
+
+Ported: `try_consume_color_text` in `css_parser.h`/`css_parser.cpp`,
+reusing the existing `CColorValue::from_html_string`.
+
+Tests: the `red` ident, hash `ff0000` -> `#ff0000`, kind 57 with bit 0,
+a rejected number token and a rejected unknown name (never consumed).
+
+Limits: `TryConsumeColorFunction` needs `TryConsumeUnitValueOrReducibleFunction`,
+`UnitValueToRgb`, `UnitValueToHslPercent` and `GetRGBFromHSL`, none dumped.
