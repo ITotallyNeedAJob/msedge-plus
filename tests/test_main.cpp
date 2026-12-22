@@ -3976,6 +3976,23 @@ void test_css_parser() {
     ensure_simplified_and_serialized(&pair, info);
     CHECK(u16string(pair.text.text()) == u"calc(2em + 1px)");
   }
+  // IsTemporaryDISPID (0x18033A0F8): the fixed values and the 0x8001177D
+  // range are temporary; ordinary DISPIDs are not.
+  {
+    CHECK(is_temporary_dispid(-2147411920));
+    CHECK(is_temporary_dispid(-2147412003));
+    CHECK(is_temporary_dispid(-2147411873));
+    CHECK(is_temporary_dispid(-2147411872));
+    CHECK(is_temporary_dispid(-2147411853));
+    CHECK(is_temporary_dispid(-2147412099));  // 0x8001177D
+    CHECK(is_temporary_dispid(-2147412098));
+    CHECK(!is_temporary_dispid(0));
+    CHECK(!is_temporary_dispid(1));
+    CHECK(!is_temporary_dispid(125));
+    CHECK(!is_temporary_dispid(0x1234));
+    // Every temporary DISPID is in the internal 0x8001xxxx space.
+    CHECK(is_internal_dispid(-2147412099));
+  }
   // IsEmptyOrIsValidNumber (0x1800D30B0) and SanitizeEmailValue
   // (0x1802DD94C).
   {

@@ -8436,3 +8436,22 @@ Tests: empty text clearing the normalized string, `1.5` accepted and `abc`
 rejected; `"  a  b  "` -> `"a  b"` (the run is kept, the ends dropped),
 `"a , b"` kept without `strip_comma` and `"a,b"` with it, leading `\t\n`
 dropped, and an all-whitespace text becoming empty.
+
+## 275. IsTemporaryDISPID
+
+No new IDA session: `CMarkup::IsTemporaryDISPID` (`0x18033A0F8`) comes from
+the saved `work/edgehtml.tempdispid.pseudocode.txt`.
+
+Recovered: a DISPID is temporary when the wrapped range test
+`(unsigned)(dispid + 2147412099) <= 0x36` holds and bit
+`(dispid - 125) & 63` is set in the mask `0x600000049C0007` - or when it is one
+of the fixed values -2147411920, -2147412003, -2147411873, -2147411872 or
+-2147411853. All of these lie in the internal `0x8001xxxx` DISPID space
+(e.g. -2147412099 is `0x8001177D`).
+
+Ported: `is_temporary_dispid` in `dom.h`/`dom.cpp`, next to
+`is_internal_dispid`.
+
+Tests: the five fixed values, two values of the masked range
+(`0x8001177D`/`0x8001177E`), and the non-temporary 0, 1, 125 and 0x1234,
+checking that a temporary DISPID is also an internal one.

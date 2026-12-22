@@ -243,6 +243,10 @@ constexpr int kNameDispId = static_cast<int>(0x80010000u);
 constexpr int kIdDispId = static_cast<int>(0x800103EAu);
 bool is_internal_dispid(int dispid);
 
+// CMarkup::IsTemporaryDISPID (0x18033A0F8): a range/bit-mask test over the
+// internal 0x8001xxxx DISPID space (plus a few fixed values).
+bool is_temporary_dispid(int dispid);
+
 enum class IdentifierKind { Id, Name, Unique };
 IdentifierKind identifier_kind_for_dispid(int dispid);
 

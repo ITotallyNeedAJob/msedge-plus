@@ -1081,6 +1081,33 @@ bool is_internal_dispid(int dispid) {
   return (static_cast<unsigned int>(dispid) & 0xFFFF0000u) == 0x80010000u;
 }
 
+bool is_temporary_dispid(int dispid) {
+  // IsTemporaryDISPID (0x18033A0F8):
+  //   if ((unsigned)(dispid + 2147412099) > 0x36
+  //       || !_bittest64(&0x600000049C0007, (unsigned char)(dispid - 125))) {
+  //     if (dispid != -2147411920 && dispid != -2147412003
+  //         && (unsigned)(dispid + 2147411873) > 1 && dispid != -2147411853)
+  //       return false;
+  //   }
+  //   return true;
+  const auto bit_test = [](std::uint64_t mask, unsigned index) {
+    return ((mask >> (index & 63)) & 1u) != 0;
+  };
+  const unsigned wrapped =
+      static_cast<unsigned int>(dispid) + 2147412099u;
+  if (wrapped > 0x36u ||
+      !bit_test(0x600000049C0007ull,
+                static_cast<unsigned char>(static_cast<unsigned int>(dispid) -
+                                           125u))) {
+    if (dispid != -2147411920 && dispid != -2147412003 &&
+        static_cast<unsigned int>(dispid) + 2147411873u > 1u &&
+        dispid != -2147411853) {
+      return false;
+    }
+  }
+  return true;
+}
+
 IdentifierKind identifier_kind_for_dispid(int dispid) {
   if (dispid == kIdDispId) return IdentifierKind::Id;
   if (dispid == kNameDispId) return IdentifierKind::Name;
