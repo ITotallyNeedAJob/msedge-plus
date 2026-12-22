@@ -5662,4 +5662,83 @@ bool try_consume_color_text(int token_kind, bool has_string_data,
   return true;
 }
 
+int unit_value_to_hsl_percent(const UnitValueStorage& value) {
+  // UnitValueToHslPercent (0x18030696C):
+  //   v2 = MulDiv(GetValueHelper(a1), 10, 100);
+  //   v3 = max(v2, 0);
+  //   return min(v3, 1000);
+  const int v2 = mul_div(get_value_helper(value), 10, 100);
+  const int v3 = v2 > 0 ? v2 : 0;
+  return v3 < 1000 ? v3 : 1000;
+}
+
+unsigned char get_rgb_from_hue(int min, int max, int hue) {
+  // GetRGBFromHue (0x180306D94), from the assembly:
+  //   if (hue < 0) hue += 360; if (hue >= 360) hue -= 360;
+  //   if (6 * hue < 360) channel = min + MulDiv(max - min, 6 * hue, 360);
+  //   else if (2 * hue < 360) channel = max;
+  //   else if (3 * hue < 720) channel = min + MulDiv(max - min, 6 * (240 - hue), 360);
+  //   else channel = min;
+  //   return MulDiv(channel, 255, 1000);
+  if (hue < 0) hue += 360;
+  if (hue >= 360) hue -= 360;
+  int channel = min;
+  if (6 * hue < 360) {
+    channel = min + mul_div(max - min, 6 * hue, 360);
+  } else if (2 * hue < 360) {
+    channel = max;
+  } else if (3 * hue < 720) {
+    channel = min + mul_div(max - min, 6 * (240 - hue), 360);
+  }
+  return static_cast<unsigned char>(mul_div(channel, 255, 1000));
+}
+
+void get_rgb_from_hsl(int h, int s, int l, unsigned char* r,
+                      unsigned char* g, unsigned char* b) {
+  // GetRGBFromHSL (0x180306CE4):
+  //   if (s != 0) {
+  //     max = l < 500 ? MulDiv(l, s + 1000, 1000) : l + s - MulDiv(l, s, 1000);
+  //     min = 2 * l - max;
+  //     *r = GetRGBFromHue(min, max, h + 120);
+  //     *g = GetRGBFromHue(min, max, h);
+  //     *b = GetRGBFromHue(min, max, h - 120);
+  //   } else {
+  //     v = MulDiv(l, 255, 1000); *r = *g = *b = v;
+  //   }
+  if (s != 0) {
+    const int max = l < 500 ? mul_div(l, s + 1000, 1000)
+                           : l + s - mul_div(l, s, 1000);
+    const int min = 2 * l - max;
+    *r = get_rgb_from_hue(min, max, h + 120);
+    *g = get_rgb_from_hue(min, max, h);
+    *b = get_rgb_from_hue(min, max, h - 120);
+  } else {
+    const unsigned char v =
+        static_cast<unsigned char>(mul_div(l, 255, 1000));
+    *r = v;
+    *g = v;
+    *b = v;
+  }
+}
+
+bool unit_value_to_rgb(const UnitValueStorage& value, unsigned char* out) {
+  // UnitValueToRgb (0x180369F40):
+  //   v = unit == 10 ? GetPercentValue(a1, 255, 0) : GetUnscaledUnitValue(a1);
+  //   return v <= 0 ? 0 : v >= 255 ? 255 : v;
+  int v = 0;
+  if (value.unit_type == 10) {
+    if (!get_percent_value(value, 255, false, &v)) return false;
+  } else {
+    return false;  // GetUnscaledUnitValue not recovered
+  }
+  if (v <= 0) {
+    *out = 0;
+  } else if (v >= 255) {
+    *out = 0xFF;
+  } else {
+    *out = static_cast<unsigned char>(v);
+  }
+  return true;
+}
+
 }  // namespace edgehtml

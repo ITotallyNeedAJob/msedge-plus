@@ -490,6 +490,7 @@ bool try_consume_color_text(int token_kind, bool has_string_data,
                             u16string_view token_text, int flags,
                             CColorValue* out, bool* consumed);
 
+
 // SearchOptimizedTypeNames (0x1816DA190): the order ParseValueAndType tries
 // unit names in - px % pt pc in cm mm em ex * float vh vw vmin vmax ch rem fr.
 const CssUnitInfo* const* css_unit_search_order(unsigned* count);
@@ -534,6 +535,24 @@ struct UnitValueStorage {
   unsigned char unit_type = 0;  // +4
   bool is_float = false;        // +5
 };
+
+// UnitValueToHslPercent (0x18030696C): GetValueHelper / 10, clamped to
+// [0, 1000].
+int unit_value_to_hsl_percent(const UnitValueStorage& value);
+
+// GetRGBFromHue (0x180306D94): the hue channel (in 0..1000) scaled to a byte
+// with MulDiv(channel, 255, 1000), the hue normalized to [0, 360).
+unsigned char get_rgb_from_hue(int min, int max, int hue);
+
+// GetRGBFromHSL (0x180306CE4): channel bounds from the saturation and
+// lightness (0..1000), then the hue offsets 120, 0, -120; zero saturation
+// gives a gray from the lightness.
+void get_rgb_from_hsl(int h, int s, int l, unsigned char* r,
+                      unsigned char* g, unsigned char* b);
+
+// UnitValueToRgb (0x180369F40): for '%' the percent value with basis 255,
+// otherwise the unscaled value (not recovered), clamped to 0..255.
+bool unit_value_to_rgb(const UnitValueStorage& value, unsigned char* out);
 
 // CUnitValue::SetLegacyShiftedAndMaskedValue (0x18053BAEC): the low nibble of
 // `packed` is the unit type and `packed >> 4` (arithmetic) the value. A float

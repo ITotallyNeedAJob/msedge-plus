@@ -4253,6 +4253,43 @@ void test_css_parser() {
                                   &consumed) &&
           !consumed);
   }
+  // UnitValueToHslPercent (0x18030696C), GetRGBFromHue (0x180306D94),
+  // GetRGBFromHSL (0x180306CE4) and UnitValueToRgb (0x180369F40).
+  {
+    UnitValueStorage v;
+    v.unit_type = 8;
+    v.int_value = 250;
+    CHECK(unit_value_to_hsl_percent(v) == 25);
+    v.int_value = -50;  // MulDiv rounds to -5, then clamps to 0
+    CHECK(unit_value_to_hsl_percent(v) == 0);
+    v.int_value = 20000;  // 2000 -> clamped
+    CHECK(unit_value_to_hsl_percent(v) == 1000);
+
+    CHECK(get_rgb_from_hue(0, 1000, 0) == 0);
+    CHECK(get_rgb_from_hue(0, 1000, 60) == 255);
+    CHECK(get_rgb_from_hue(0, 1000, 120) == 255);
+    CHECK(get_rgb_from_hue(0, 1000, 180) == 255);
+    CHECK(get_rgb_from_hue(0, 1000, 240) == 0);
+    CHECK(get_rgb_from_hue(0, 1000, -120) == 0);   // normalized to 240
+    CHECK(get_rgb_from_hue(0, 1000, 400) == 170);  // normalized to 40
+
+    unsigned char r = 0, g = 0, b = 0;
+    get_rgb_from_hsl(0, 0, 500, &r, &g, &b);  // gray
+    CHECK(r == 128 && g == 128 && b == 128);
+    get_rgb_from_hsl(0, 1000, 500, &r, &g, &b);  // pure red
+    CHECK(r == 255 && g == 0 && b == 0);
+
+    UnitValueStorage pct;
+    pct.is_float = true;
+    pct.unit_type = 10;  // %
+    pct.float_value = 50.0f;  // helper 5000
+    unsigned char channel = 0;
+    CHECK(unit_value_to_rgb(pct, &channel) && channel == 128);
+    pct.float_value = 100.0f;  // helper 10000 -> clamped to 255
+    CHECK(unit_value_to_rgb(pct, &channel) && channel == 255);
+    pct.unit_type = 9;  // GetUnscaledUnitValue not recovered
+    CHECK(!unit_value_to_rgb(pct, &channel));
+  }
   // NumberFromString's digit-buffer assembly (0x18036C520).
   {
     // "12.5px" with 2 integer digits and a 2-char unit at capacity 129: the

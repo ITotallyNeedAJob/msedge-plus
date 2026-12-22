@@ -7987,3 +7987,36 @@ a rejected number token and a rejected unknown name (never consumed).
 
 Limits: `TryConsumeColorFunction` needs `TryConsumeUnitValueOrReducibleFunction`,
 `UnitValueToRgb`, `UnitValueToHslPercent` and `GetRGBFromHSL`, none dumped.
+
+## 259. The HSL/RGB helpers
+
+One bounded IDA session (`nice -n 15`, saved `edgehtml.i64`) dumped
+`UnitValueToRgb` (`0x180369F40`), `GetRGBFromHSL` (`0x180306CE4`) and
+`UnitValueToHslPercent` (`0x18030696C`):
+`work/edgehtml.rgbhsl.pseudocode.txt`. `GetRGBFromHue` (`0x180306D94`) was
+read from the DLL with `objdump` (zero IDA).
+
+Recovered:
+* `UnitValueToHslPercent`: `MulDiv(GetValueHelper, 10, 100)` clamped to
+  [0, 1000].
+* `GetRGBFromHue`: the hue is normalized to [0, 360); below 60 the channel is
+  `min + MulDiv(max - min, 6 * hue, 360)`, below 180 it is `max`, below 240
+  `min + MulDiv(max - min, 6 * (240 - hue), 360)`, otherwise `min`; the
+  result is `MulDiv(channel, 255, 1000)`.
+* `GetRGBFromHSL`: with saturation, `max` is `MulDiv(l, s + 1000, 1000)` below
+  lightness 500 and `l + s - MulDiv(l, s, 1000)` otherwise, `min = 2l - max`,
+  and the three channels use the hue offsets +120, 0, -120; zero saturation
+  gives `MulDiv(l, 255, 1000)` on all three.
+* `UnitValueToRgb`: `%` goes through `GetPercentValue(value, 255, false)`,
+  other units through `GetUnscaledUnitValue`; the result is clamped to
+  0..255.
+
+Ported: `unit_value_to_hsl_percent`, `get_rgb_from_hue`, `get_rgb_from_hsl`
+and the `%` path of `unit_value_to_rgb` in `css_parser.h`/`css_parser.cpp`.
+
+Tests: hsl percent (25, clamped 0 and 1000), the hue channel at 0/60/120/180/
+240 with normalization (-120, 400 -> 170), gray 128, pure red, and
+`UnitValueToRgb` for 50% (128), 100% (255) and the unresolved non-`%` unit.
+
+Limits: `GetUnscaledUnitValue` is not recovered, so `unit_value_to_rgb`
+returns false for every non-`%` unit.
