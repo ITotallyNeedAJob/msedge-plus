@@ -2946,6 +2946,44 @@ int get_pixel_value_points(const UnitValueStorage& value, int dpi) {
   return convert_to_worker_points(round_scaled_unit_value(value), dpi);
 }
 
+int find_pseudo_map_index(std::u16string_view name,
+                          const char16_t* const* map_names,
+                          std::size_t count) {
+  // AddPseudoFromPartMap (0x18034E950), the table loop:
+  //   for (entry = 0; entry < 0x3F; ++entry, map += 2) {
+  //     p = map[0]; remaining = name.length;
+  //     while (remaining != 0) {
+  //       c = *p; if (!c) break;
+  //       t = name[i];
+  //       if (t != c && ((c ^ t) != 32 || (c - 65 > 25 && c - 97 > 25)))
+  //         goto next;
+  //       ++p; --remaining;
+  //     }
+  //     if (remaining == 0 && *p == 0) break;   // matched
+  //   next:;
+  //   }
+  for (std::size_t entry = 0; entry < count; ++entry) {
+    const char16_t* candidate = map_names[entry];
+    std::size_t i = 0;
+    bool mismatch = false;
+    for (; i < name.size(); ++i) {
+      const char16_t c = candidate[i];
+      if (c == 0) break;
+      const char16_t t = name[i];
+      if (t != c &&
+          ((c ^ t) != 0x20u ||
+           ((static_cast<unsigned>(c) - 65u > 25u) &&
+            (static_cast<unsigned>(c) - 97u > 25u)))) {
+        mismatch = true;
+        break;
+      }
+    }
+    if (mismatch) continue;
+    if (i == name.size() && candidate[i] == 0) return static_cast<int>(entry);
+  }
+  return -1;
+}
+
 bool is_equal_helper(const UnitValueStorage& value,
                      const UnitValueStorage& other) {
   // IsEqualHelper (0x1804FB4B0):

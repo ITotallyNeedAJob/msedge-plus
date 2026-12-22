@@ -8874,3 +8874,22 @@ flag not found.
 Limits: the CBase-dependent parts of `FindPropDescForName` (the class
 descriptor at vtable+672 and the final property check at +464) are not
 modeled.
+
+## 292. AddPseudoFromPartMap's table lookup
+
+No new IDA session: `AddPseudoFromPartMap` (`0x18034E950`) comes from the
+saved `work/edgehtml.pseudomap.pseudocode.txt`.
+
+Recovered: walk the {name, handler} pairs (up to 0x3F); for each, compare the
+span against the name code unit by code unit, stopping at the name's
+terminator. A differing pair is accepted only when it differs by 0x20 and the
+*name's* code unit is an ASCII letter (the span's is not checked). A match
+requires the span to be exhausted and the name terminated.
+
+Ported: `find_pseudo_map_index` in `css_parser.h`/`css_parser.cpp`.
+
+Tests: exact and case-folded matches, an absent name, a prefix and a longer
+name failing, the asymmetric fold ('@' vs '`' rejected, 'a' vs 'A' accepted).
+
+Limits: the handler invocation and the XPath fallback of the full function
+need the CSS selector object model, which is not part of this helper.

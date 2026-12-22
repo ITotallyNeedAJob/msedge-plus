@@ -4387,6 +4387,23 @@ void test_css_parser() {
       CHECK(!collect_one_component_into_buffer(&stream, &buffer, u""));
     }
   }
+  // AddPseudoFromPartMap's table lookup (0x18034E950).
+  {
+    const char16_t* names[3] = {u"first", u"dEf", u"last"};
+    CHECK(find_pseudo_map_index(u"FIRST", names, 3) == 0);
+    CHECK(find_pseudo_map_index(u"Def", names, 3) == 1);  // case-folded
+    CHECK(find_pseudo_map_index(u"last", names, 3) == 2);
+    CHECK(find_pseudo_map_index(u"missing", names, 3) == -1);
+    // A prefix or a longer name does not match.
+    CHECK(find_pseudo_map_index(u"fir", names, 3) == -1);
+    CHECK(find_pseudo_map_index(u"firstx", names, 3) == -1);
+    // The fold is accepted only when the table name's code unit is a letter:
+    // '@' (0x40) vs '`' (0x60) differs by 0x20 but '@' is not a letter.
+    const char16_t* punct[1] = {u"@"};
+    CHECK(find_pseudo_map_index(u"`", punct, 1) == -1);
+    const char16_t* letter[1] = {u"a"};
+    CHECK(find_pseudo_map_index(u"A", letter, 1) == 0);
+  }
   // CBase::FindPropDescForName (0x18034A320), the aggregate search.
   {
     const void* names[3] = {u"pd", u"foo", nullptr};

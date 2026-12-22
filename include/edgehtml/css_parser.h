@@ -635,6 +635,14 @@ void get_rgb_from_hsl(int h, int s, int l, unsigned char* r,
 // truncated and rounded half-up without scaling.
 int get_unscaled_unit_value(const UnitValueStorage& value);
 
+// AddPseudoFromPartMap's table lookup (0x18034E950): the index of the first
+// table name that equals `name` as a whole, ASCII case-insensitively (a fold
+// by 0x20 is accepted only when the table name's code unit is a letter), or
+// -1 when none matches or the count is reached.
+int find_pseudo_map_index(std::u16string_view name,
+                          const char16_t* const* map_names,
+                          std::size_t count);
+
 // NumberFromString's buffer preparation (0x18036C520), after
 // ParseValueAndType: the unit's decimal count is adjusted by a positive
 // remaining exponent that fits, the truncation index and its digit count are
