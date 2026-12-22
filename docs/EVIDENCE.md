@@ -8798,3 +8798,34 @@ bag.
 Limits: the container model is reconstructed from these functions (the entry
 view splits the descriptor pointer from the counts dword the DLL stores at
 descriptor+8); a null entry is guarded where the DLL would dereference it.
+
+## 289. AssocFromString and the name-equality helpers
+
+One bounded IDA session (`nice -n 15`, saved `edgehtml.i64`) dumped
+`CAssocArrayVTable::AssocFromString` (`0x18034E218`) and `AssocFromStringCi`
+(`0x18034A790`): `work/edgehtml.assoc.pseudocode.txt`. Their name comparison
+helpers `_wcsnzequal` (`0x18034A6E0`) and `_7csnziequal` (`0x18034B2A0`) were
+decoded from the DLL's assembly with `objdump` (zero IDA).
+
+Recovered:
+* `_wcsnzequal(text, count, candidate)`: the candidate is exactly `count` code
+  units long and equals the first `count` of text (text may be longer).
+  `_7csnziequal` also accepts a differing pair that differs by 0x20 when one
+  is an ASCII letter.
+* `AssocFromString`: probe `hash % bucket_count` (bucket count at +10, the
+  entries at +0), with step `(hash & mask) + 1` (mask at +12), until an empty
+  bucket; an entry matches when its hash (+24) equals and its
+  `VTableDescToString` name equals the text. The Ci variant compares
+  case-insensitively (its 1499 special case is the same divisor).
+
+Ported: `names_equal_exact`, `names_equal_ci`, `AssocArrayVTableModel` and
+`assoc_from_string` in `dom.h`/`dom.cpp`; `VTableDescView` gained its +24
+`hash`.
+
+Tests: exact and case-folded name equality (length mismatches and a non-letter
+pair rejected); a 4-bucket table where hash 5 probes index 1 then 0, matching
+the target by name, returning null past an empty bucket, matching
+case-insensitively, and rejecting a case-mismatched exact lookup.
+
+Limits: `GetCs` (the caller) still needs a CPtrBagVTableAggregate model for its
+bag walk; a zero bucket count is guarded where the DLL would divide by zero.

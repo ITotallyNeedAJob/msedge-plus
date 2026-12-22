@@ -253,6 +253,7 @@ struct VTableDescView {
   const void* const* data = nullptr;  // +0
   std::uint32_t flags = 0;            // +12
   const VTableDescView* next = nullptr;  // +16, the version chain
+  std::uint32_t hash = 0;             // +24, the name hash
 };
 
 // VTableDescToString (0x18034A580): with flags bit 28 the array is indirected
@@ -271,6 +272,27 @@ const void* slow_get_prop_desc(const VTableDescView& desc, int owner);
 // 28 is set, in which case that entry points to an array whose first (owner 0)
 // or second (owner 1) entry is returned.
 const void* fast_get_prop_desc(const VTableDescView& desc, int owner);
+
+// _wcsnzequal (0x18034A6E0): the candidate is exactly `count` code units long
+// and equals the first `count` of `text`. _7csnziequal (0x18034B2A0) also
+// folds ASCII letter case.
+bool names_equal_exact(std::u16string_view text, std::u16string_view candidate);
+bool names_equal_ci(std::u16string_view text, std::u16string_view candidate);
+
+// CAssocArrayVTable: the bucket array at +0, the bucket count at +10 and the
+// probe mask at +12.
+struct AssocArrayVTableModel {
+  const VTableDescView* const* entries = nullptr;  // +0
+  std::uint16_t bucket_count = 0;                  // +10
+  std::uint16_t mask = 0;                          // +12
+};
+
+// CAssocArrayVTable::AssocFromString (0x18034E218) / AssocFromStringCi
+// (0x18034A790): probes `hash % bucket_count` with step `(hash & mask) + 1`
+// until an empty bucket, comparing each entry's hash (+24) and name.
+const VTableDescView* assoc_from_string(const AssocArrayVTableModel& table,
+                                        std::u16string_view text,
+                                        unsigned hash, bool case_insensitive);
 
 // CPtrBagVTable::VTableDescToOMVersionedDesc (0x18034A530): follows the +16
 // chain to the descriptor whose version field ((flags >> 20) & 0x3F) equals

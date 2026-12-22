@@ -4387,6 +4387,37 @@ void test_css_parser() {
       CHECK(!collect_one_component_into_buffer(&stream, &buffer, u""));
     }
   }
+  // _wcsnzequal (0x18034A6E0), _7csnziequal (0x18034B2A0) and
+  // CAssocArrayVTable::AssocFromString (0x18034E218).
+  {
+    CHECK(names_equal_exact(u"abc", u"abc"));
+    CHECK(!names_equal_exact(u"abcd", u"abc"));  // the candidate is shorter
+    CHECK(!names_equal_exact(u"abc", u"abcd"));  // and longer
+    CHECK(!names_equal_exact(u"abc", u"abd"));
+    CHECK(names_equal_ci(u"AbC", u"aBc"));
+    CHECK(!names_equal_ci(u"a_c", u"a1c"));  // not a case pair
+    // A hash table of 4 buckets; hash 5 starts at index 1 with step 1.
+    const void* first_names[3] = {nullptr, u"other", nullptr};
+    VTableDescView first;
+    first.hash = 6;  // same probe chain, different hash
+    first.data = first_names;
+    first.flags = 1u << 27;  // VTableDescToString reads names[1]
+    const void* target_names[3] = {nullptr, u"foo", nullptr};
+    VTableDescView target;
+    target.hash = 5;
+    target.data = target_names;
+    target.flags = 1u << 27;
+    // Probe order from index 1 with step 1: 1, 0, 3, 2.
+    const VTableDescView* buckets[4] = {&target, &first, nullptr, nullptr};
+    AssocArrayVTableModel table;
+    table.entries = buckets;
+    table.bucket_count = 4;
+    table.mask = 0;
+    CHECK(assoc_from_string(table, u"foo", 5, false) == &target);
+    CHECK(assoc_from_string(table, u"bar", 5, false) == nullptr);
+    CHECK(assoc_from_string(table, u"FOO", 5, true) == &target);
+    CHECK(assoc_from_string(table, u"FOO", 5, false) == nullptr);
+  }
   // CPtrBagVTable::CIterator Start/Next (0x1804DFA84/0x1804DF958) and
   // CPtrBagVTableAggregate::CIterator Item/Next (0x1801FDE7C/0x1804DF8FC).
   {

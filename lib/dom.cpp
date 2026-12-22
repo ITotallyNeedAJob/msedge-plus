@@ -1157,6 +1157,72 @@ const void* slow_get_prop_desc(const VTableDescView& desc, int owner) {
   return inner[1];
 }
 
+bool names_equal_exact(std::u16string_view text,
+                        std::u16string_view candidate) {
+  // _wcsnzequal (0x18034A6E0), decoded from the assembly:
+  //   for (i = 0; i < count; ++i) {
+  //     if (candidate[i] == 0) break;
+  //     if (text[i] != candidate[i]) return false;
+  //   }
+  //   return i == count && candidate[count] == 0;
+  const std::size_t count = text.size();
+  if (candidate.size() != count) return false;
+  for (std::size_t i = 0; i < count; ++i) {
+    if (text[i] != candidate[i]) return false;
+  }
+  return true;
+}
+
+bool names_equal_ci(std::u16string_view text, std::u16string_view candidate) {
+  // _7csnziequal (0x18034B2A0): as above, but a differing pair is accepted
+  // when it differs by 0x20 and one of them is an ASCII letter.
+  const std::size_t count = text.size();
+  if (candidate.size() != count) return false;
+  for (std::size_t i = 0; i < count; ++i) {
+    char16_t a = text[i];
+    char16_t b = candidate[i];
+    if (a == b) continue;
+    if ((a ^ b) != 0x20u) return false;
+    const auto is_letter = [](char16_t c) {
+      return (c >= u'A' && c <= u'Z') || (c >= u'a' && c <= u'z');
+    };
+    if (!is_letter(a) && !is_letter(b)) return false;
+  }
+  return true;
+}
+
+const VTableDescView* assoc_from_string(const AssocArrayVTableModel& table,
+                                        std::u16string_view text,
+                                        unsigned hash, bool case_insensitive) {
+  // AssocFromString (0x18034E218) / AssocFromStringCi (0x18034A790):
+  //   buckets = table[+10]; index = hash % buckets;
+  //   step = (hash & table[+12]) + 1;
+  //   for (;;) {
+  //     entry = table[0][index];
+  //     if (!entry) return nullptr;
+  //     if (entry[+24] == hash
+  //         && names_equal(text, VTableDescToString(entry))) return entry;
+  //     index = (index + buckets - step) % buckets;
+  //   }
+  if (table.entries == nullptr || table.bucket_count == 0) return nullptr;
+  const unsigned buckets = table.bucket_count;
+  unsigned index = hash % buckets;
+  const unsigned step = (hash & table.mask) + 1u;
+  for (;;) {
+    const VTableDescView* const entry = table.entries[index];
+    if (entry == nullptr) return nullptr;
+    if (entry->hash == hash) {
+      const char16_t* const name = vtable_desc_to_string(*entry);
+      const std::u16string_view candidate =
+          name != nullptr ? std::u16string_view(name) : std::u16string_view();
+      const bool equal = case_insensitive ? names_equal_ci(text, candidate)
+                                          : names_equal_exact(text, candidate);
+      if (equal) return entry;
+    }
+    index = (index + buckets - step) % buckets;
+  }
+}
+
 const void* fast_get_prop_desc(const VTableDescView& desc, int owner) {
   // FastGetPropDesc (0x1804DF9D8):
   //   result = desc[0];
