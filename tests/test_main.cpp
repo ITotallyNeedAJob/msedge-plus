@@ -2966,6 +2966,68 @@ void test_css_parser() {
     const char16_t embedded[5] = {u'a', u'b', 0, u'c', 0};
     CHECK(enum_lookup_length(embedded) == 2);
   }
+  // ENUMDESC::EnumFromString (0x180368840) and _wcsMatches (0x18028E9E0).
+  {
+    EnumDesc desc;
+    desc.entries = {{u"auto", 4, 1}, {u"none", 4, 2}, {u"auto", 4, 3}};
+    int out = 42;
+    // The last record wins: the search runs backwards.
+    CHECK(enum_from_string(desc, u"auto", &out, false) == 0 && out == 3);
+    CHECK(enum_from_string(desc, u"none", &out, false) == 0 && out == 2);
+    CHECK(enum_from_string(desc, u"NONE", &out, false) == 0 && out == 2);
+    // The exact path is case-sensitive.
+    CHECK(enum_from_string(desc, u"NONE", &out, true) == static_cast<int>(0x80070057u));
+    CHECK(enum_from_string(desc, u"none", &out, true) == 0 && out == 2);
+    out = 42;
+    CHECK(enum_from_string(desc, u"other", &out, false) == static_cast<int>(0x80070057u));
+    CHECK(out == 42);  // untouched on failure
+    // A stored -1 length only resolves after the raw length comparison.
+    EnumDesc dash;
+    dash.entries = {{u"abc", -1, 7}};
+    CHECK(enum_from_string(dash, u"abc", &out, false) == static_cast<int>(0x80070057u));
+    CHECK(wcs_matches(u"abc", u"abc", 3));
+    CHECK(!wcs_matches(u"abc", u"abd", 3));
+    CHECK(!wcs_matches(u"abc", u"ABC", 3));
+    CHECK(!wcs_matches(u"abc", u"abc", 2));
+  }
+  // ttol_with_error (0x18046FD9C): signed decimal with saturation.
+  {
+    int out = 42;
+    CHECK(ttol_with_error(u"0", &out) == 0 && out == 0);
+    CHECK(ttol_with_error(u"123", &out) == 0 && out == 123);
+    CHECK(ttol_with_error(u"-45", &out) == 0 && out == -45);
+    CHECK(ttol_with_error(u"+7", &out) == 0 && out == 7);
+    CHECK(ttol_with_error(u"  -8", &out) == 0 && out == -8);
+    CHECK(ttol_with_error(u"12 ", &out) == 0 && out == 12);  // space after digits
+    CHECK(ttol_with_error(u"", &out) == static_cast<int>(0x80070057u) && out == 0);
+    CHECK(ttol_with_error(u"12abc", &out) == static_cast<int>(0x80070057u));
+    CHECK(ttol_with_error(u"abc", &out) == static_cast<int>(0x80070057u));
+    CHECK(ttol_with_error(u"2147483647", &out) == 0 && out == 2147483647);
+    CHECK(ttol_with_error(u"2147483648", &out) == 0 && out == 2147483647);
+    CHECK(ttol_with_error(u"4294967295", &out) == 0 && out == 2147483647);
+    CHECK(ttol_with_error(u"999999999999", &out) == 0 && out == 2147483647);
+    CHECK(ttol_with_error(u"-2147483648", &out) == 0 && out == (-2147483647 - 1));
+    CHECK(ttol_with_error(u"-4294967295", &out) == 0 && out == (-2147483647 - 1));
+  }
+  // LookupEnumString (0x1803587B8): null descriptor, enum match and the
+  // decimal fallback under treatment flag 40&2.
+  {
+    EnumDesc desc;
+    desc.entries = {{u"auto", 4, 1}};
+    CssParseTreatment tr;
+    int out = 42;
+    CHECK(lookup_enum_string(nullptr, u"auto", &out, tr) ==
+          static_cast<int>(0x80070057u));
+    CHECK(lookup_enum_string(&desc, u"auto", &out, tr) == 0 && out == 1);
+    CHECK(lookup_enum_string(&desc, u"42", &out, tr) ==
+          static_cast<int>(0x80070057u));
+    tr.flags40 = 2;
+    CHECK(lookup_enum_string(&desc, u"42", &out, tr) == 0 && out == 42);
+    tr.flags40 = 4;  // exact matching
+    CHECK(lookup_enum_string(&desc, u"AUTO", &out, tr) ==
+          static_cast<int>(0x80070057u));
+    CHECK(lookup_enum_string(&desc, u"auto", &out, tr) == 0 && out == 1);
+  }
   // @page page box: GetPageMarginFromRule (0x180B031A4) looks a margin up by
   // internal property id (0x800113AD..B0 = top/right/bottom/left) and receives
   // a value plus a separate !important flag.

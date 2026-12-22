@@ -2627,6 +2627,157 @@ std::size_t enum_lookup_length(const char16_t* text) {
 }
 
 namespace {
+constexpr int kInvalidArgument = static_cast<int>(0x80070057u);
+}  // namespace
+
+bool wcs_matches(u16string_view text, const char16_t* name, int name_length) {
+  // _wcsMatches (0x18028E9E0): if (len != name_len) false;
+  // for (i = 0; i < len; ++i) if (text[i] != name[i]) false; true.
+  if (static_cast<int>(text.size()) != name_length) return false;
+  for (int i = 0; i < name_length; ++i) {
+    if (text[i] != name[i]) return false;
+  }
+  return true;
+}
+
+int enum_from_string(const EnumDesc& desc, u16string_view text, int* out,
+                     bool exact) {
+  // ENUMDESC::EnumFromString (0x180368840).
+  const int count = static_cast<int>(desc.entries.size());
+  const int text_len = static_cast<int>(text.size());
+  int index = -1;
+  for (int i = count - 1; i >= 0; --i) {
+    const EnumDescEntry& entry = desc.entries[i];
+    if (exact) {
+      if (wcs_matches(text, entry.name, entry.length)) {
+        index = i;
+        break;
+      }
+      continue;
+    }
+    // Raw length equality first; -1 lengths are resolved only inside.
+    if (text_len != entry.length) continue;
+    const int name_len =
+        entry.length == -1
+            ? static_cast<int>(std::char_traits<char16_t>::length(entry.name))
+            : entry.length;
+    if (text_len > name_len) continue;
+    bool matched = true;
+    for (int k = 0; k < text_len; ++k) {
+      char16_t a = text[k];
+      char16_t b = entry.name[k];
+      if (a != b) {
+        // The text character is folded first, then the name character.
+        if (a >= u'A' && a <= u'Z') {
+          a = static_cast<char16_t>(a + 32);
+        } else if (b >= u'A' && b <= u'Z') {
+          b = static_cast<char16_t>(b + 32);
+        }
+        if (a != b) {
+          matched = false;
+          break;
+        }
+      }
+    }
+    if (matched) {
+      index = i;
+      break;
+    }
+  }
+  if (index < 0) return kInvalidArgument;
+  *out = desc.entries[index].value;
+  return 0;
+}
+
+int ttol_with_error(u16string_view text, int* out) {
+  // ttol_with_error (0x18046FD9C), counter names from the dump.
+  *out = 0;
+  const std::size_t v9 = text.size();
+  std::size_t v6 = 0;
+  if (v9 == 1) {
+    if (text[0] == u'0') return 0;
+  } else if (v9 == 0) {
+    return kInvalidArgument;
+  }
+  bool v7;
+  if (text[0] >= u'0' && text[0] <= u'9') {
+    v7 = true;
+  } else {
+    v7 = false;
+    if (((static_cast<int>(text[0]) - 43) & 0xFFFD) != 0 &&
+        !css_is_space_w(text[0])) {
+      return kInvalidArgument;
+    }
+  }
+  int v11 = 0;  // bit 0 negative, bit 1 overflow, bit 2 saw a digit
+  unsigned v10 = 0;
+  if (!v7) {
+    while (v6 < v9 && css_is_space_w(text[v6])) ++v6;
+    if (v6 < v9) {
+      if (text[v6] == u'-') {
+        v11 = 1;
+        ++v6;
+      } else if (text[v6] == u'+') {
+        ++v6;
+      }
+    }
+  }
+  while (v6 < v9) {
+    const char16_t c = text[v6];
+    if (!(c >= u'0' && c <= u'9')) {
+      // iswalpha in the default C locale: ASCII letters only.
+      if ((c >= u'a' && c <= u'z') || (c >= u'A' && c <= u'Z')) {
+        return kInvalidArgument;  // *out stays 0
+      }
+      break;
+    }
+    v11 |= 4;
+    const unsigned d = c - u'0';
+    if (v10 < 0x19999999u || (v10 == 429496729u && d <= 5u)) {
+      v10 = d + 10u * v10;
+    } else {
+      v11 |= 2;
+    }
+    ++v6;
+  }
+  bool stored = false;
+  if ((v11 & 4) != 0) {
+    if ((v11 & 2) == 0) {
+      if ((v11 & 1) != 0) {
+        if (v10 <= 0x80000000u) {
+          v10 = 0u - v10;
+          stored = true;
+        }
+      } else if (v10 <= 0x7FFFFFFFu) {
+        stored = true;
+      }
+    }
+    if (!stored) {
+      v10 = static_cast<unsigned>((v11 & 1) != 0) + 0x7FFFFFFFu;
+    }
+    *out = static_cast<int>(v10);
+    return 0;
+  }
+  return kInvalidArgument;
+}
+
+int lookup_enum_string(const EnumDesc* desc, u16string_view text, int* out,
+                       const CssParseTreatment& treatment) {
+  // LookupEnumString (0x1803587B8): a1 is the treatment, *a1 the ENUMDESC.
+  //   if (!*a1) return E_INVALIDARG;
+  //   result = EnumFromString(..., ((_BYTE)a1[5] & 4) != 0);
+  //   if (result == E_INVALIDARG && ((_BYTE)a1[5] & 2)) return ttol_with_error(...);
+  //   return result;
+  if (desc == nullptr) return kInvalidArgument;
+  const int result =
+      enum_from_string(*desc, text, out, (treatment.flags40 & 4) != 0);
+  if (result == kInvalidArgument && (treatment.flags40 & 2) != 0) {
+    return ttol_with_error(text, out);
+  }
+  return result;
+}
+
+namespace {
 bool css_is_digit(char16_t c) { return c >= u'0' && c <= u'9'; }
 
 void css_skip_spaces(u16string_view text, std::size_t* index) {

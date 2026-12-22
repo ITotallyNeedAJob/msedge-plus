@@ -6447,3 +6447,44 @@ Blocked: the lookup itself needs `ENUMDESC::EnumFromString` and
 `ttol_with_error`, neither recovered yet; both are queued for the next
 bounded session. The `ENUMDESC` table data in the DLL can then be mined
 directly.
+
+## 206. LookupEnumString, EnumFromString and ttol_with_error
+
+One bounded IDA session (`nice -n 15`, saved `edgehtml.i64`) dumped the four
+overloads (`0x180368840`, `0x180083D44`, `0x18046FD9C`, `0x18046FD74`):
+`work/edgehtml.enumstr.pseudocode.txt`. `_wcsMatches` (`0x18028E9E0`) was
+resolved with a zero-IDA `objdump` window.
+
+Recovered:
+* `_wcsMatches(text, text_len, name, name_len)`: equal lengths, then a
+  case-sensitive character compare.
+* `ENUMDESC::EnumFromString`: records are searched from the **last** one
+  backwards. Exact mode uses `_wcsMatches`; otherwise the raw lengths must be
+  equal (a stored `-1` length only resolves to the name length after that
+  check) and the text is compared case-insensitively, folding the **text**
+  character first and the name character second (the opposite order to the
+  unit matching in §196). On a match the record value is written and 0
+  returned; otherwise `E_INVALIDARG`.
+* `ttol_with_error`: a lone "0" returns 0 directly, empty text is invalid; an
+  optional `IsCharSpaceW` prefix and one sign are skipped; digits saturate
+  with the same `0x19999999` rule as §195; an alpha character after the
+  digits is an error (leaving the out value at 0); the result clamps by sign
+  to `INT_MIN`/`INT_MAX`.
+* `LookupEnumString`: a null descriptor is `E_INVALIDARG`; exact mode is
+  treatment byte `+40 & 4`; a failed lookup falls back to the decimal parse
+  when `+40 & 2` is set.
+
+Ported in `css_parser.h`/`css_parser.cpp`: `EnumDescEntry`, `EnumDesc`,
+`wcs_matches`, `enum_from_string`, `ttol_with_error` and
+`lookup_enum_string` (the Length overload's rule was already ported in
+§205).
+
+Tests: last-record-wins search, case-insensitivity, exact-mode case
+sensitivity, untouched out value on failure, the raw `-1` length quirk,
+`_wcsMatches` length/case behavior; saturated decimals for both signs, sign
+and space prefixes, trailing space, alpha rejection and empty text; and the
+lookup's null descriptor, match and decimal-fallback paths.
+
+Limits: a null text pointer (the DLL substitutes an empty string) is
+represented as an empty view; the `-1` text length path is unreachable from
+a view.

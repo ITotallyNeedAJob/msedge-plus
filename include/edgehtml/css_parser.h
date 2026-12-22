@@ -425,6 +425,43 @@ int get_string_representation(NumericValueParseContext* ctx,
 // not recovered yet.
 std::size_t enum_lookup_length(const char16_t* text);
 
+// One ENUMDESC record: name at +0, stored length at +8 (-1 = up to the
+// terminator) and the value written on a match.
+struct EnumDescEntry {
+  const char16_t* name;
+  int length;
+  int value;
+};
+
+// ENUMDESC: a count followed by records; the DLL searches from the last
+// record backwards.
+struct EnumDesc {
+  std::vector<EnumDescEntry> entries;
+};
+
+// _wcsMatches (0x18028E9E0): equal lengths, then a case-sensitive compare.
+bool wcs_matches(u16string_view text, const char16_t* name, int name_length);
+
+// ENUMDESC::EnumFromString (0x180368840): searches the records from the last
+// one. `exact` selects the _wcsMatches path; otherwise the raw lengths must
+// be equal and the text is compared case-insensitively (folding the text
+// character first, then the name one). Returns 0 with *out set, or
+// E_INVALIDARG (0x80070057).
+int enum_from_string(const EnumDesc& desc, u16string_view text, int* out,
+                     bool exact);
+
+// ttol_with_error (0x18046FD9C): signed decimal parse with saturation -
+// optional IsCharSpaceW prefix, one sign, saturating digits, an alphabetic
+// character after the digits is an error, and the result clamps by sign to
+// INT_MIN/INT_MAX. A single "0" is accepted directly; empty text is invalid.
+int ttol_with_error(u16string_view text, int* out);
+
+// LookupEnumString (0x1803587B8): a null descriptor yields E_INVALIDARG;
+// otherwise the enum is searched and, when that fails with E_INVALIDARG and
+// treatment flag 40&2 is set, the text is parsed as a decimal number.
+int lookup_enum_string(const EnumDesc* desc, u16string_view text, int* out,
+                       const CssParseTreatment& treatment);
+
 // CUnitValue::SetFloatFromString (0x18048FFF0): only reached when the object
 // stores floats. Applies the exponent shift and stores the value and the unit
 // type (12 when `unit_type` is 13) when the value has a unit or is legal
