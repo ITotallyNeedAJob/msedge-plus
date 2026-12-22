@@ -252,6 +252,7 @@ bool is_temporary_dispid(int dispid);
 struct VTableDescView {
   const void* const* data = nullptr;  // +0
   std::uint32_t flags = 0;            // +12
+  const VTableDescView* next = nullptr;  // +16, the version chain
 };
 
 // VTableDescToString (0x18034A580): with flags bit 28 the array is indirected
@@ -265,6 +266,17 @@ const char16_t* vtable_desc_to_string(const VTableDescView& desc);
 // first entry points to an array whose first (owner 0) or second (owner 1)
 // entry is returned. Other owners give null.
 const void* slow_get_prop_desc(const VTableDescView& desc, int owner);
+
+// VTABLEDESC::FastGetPropDesc (0x1804DF9D8): the first entry, unless flags bit
+// 28 is set, in which case that entry points to an array whose first (owner 0)
+// or second (owner 1) entry is returned.
+const void* fast_get_prop_desc(const VTableDescView& desc, int owner);
+
+// CPtrBagVTable::VTableDescToOMVersionedDesc (0x18034A530): follows the +16
+// chain to the descriptor whose version field ((flags >> 20) & 0x3F) equals
+// `version` (0 is treated as 1), returning the last one not above it.
+const VTableDescView* vtable_desc_to_om_versioned_desc(
+    const VTableDescView* desc, int version);
 
 enum class IdentifierKind { Id, Name, Unique };
 IdentifierKind identifier_kind_for_dispid(int dispid);

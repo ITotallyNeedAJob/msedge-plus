@@ -4387,6 +4387,38 @@ void test_css_parser() {
       CHECK(!collect_one_component_into_buffer(&stream, &buffer, u""));
     }
   }
+  // VTABLEDESC::FastGetPropDesc (0x1804DF9D8).
+  {
+    const void* inner[2] = {u"zero", u"one"};
+    const void* names[1] = {u"first"};
+    VTableDescView desc;
+    desc.data = names;
+    CHECK(fast_get_prop_desc(desc, 0) == names[0]);
+    const void* outer[1] = {inner};  // data[0] points at the inner array
+    desc.data = outer;
+    desc.flags = 1u << 28;
+    CHECK(fast_get_prop_desc(desc, 0) == inner[0]);
+    CHECK(fast_get_prop_desc(desc, 1) == inner[1]);
+  }
+  // CPtrBagVTable::VTableDescToOMVersionedDesc (0x18034A530).
+  {
+    VTableDescView c;
+    c.flags = 5u << 20;  // version 5
+    VTableDescView b;
+    b.flags = 3u << 20;  // version 3
+    b.next = &c;
+    VTableDescView a;
+    a.flags = 1u << 20;  // version 1
+    a.next = &b;
+    CHECK(vtable_desc_to_om_versioned_desc(&a, 3) == &b);
+    CHECK(vtable_desc_to_om_versioned_desc(&a, 4) == &b);
+    CHECK(vtable_desc_to_om_versioned_desc(&a, 0) == &a);  // 0 means 1
+    CHECK(vtable_desc_to_om_versioned_desc(&a, 2) == &a);
+    CHECK(vtable_desc_to_om_versioned_desc(&a, 6) == &c);
+    VTableDescView none;  // version 0 returns it unchanged
+    CHECK(vtable_desc_to_om_versioned_desc(&none, 3) == &none);
+    CHECK(vtable_desc_to_om_versioned_desc(nullptr, 3) == nullptr);
+  }
   // VTABLEDESC::SlowGetPropDesc (0x18034A740).
   {
     const void* inner[2] = {u"zero", u"one"};

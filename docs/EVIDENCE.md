@@ -8746,3 +8746,24 @@ Ported: `slow_get_prop_desc` in `dom.h`/`dom.cpp`.
 Tests: no flag -> null; bit 27 -> owner 0 gets the entry, owner 1 null; bit 26
 -> the reverse; bit 28 with an inner array -> owner 0 the first, owner 1 the
 second, owner 2 null.
+
+## 287. FastGetPropDesc and VTableDescToOMVersionedDesc
+
+No new IDA session: both come from the saved
+`work/edgehtml.omversion.pseudocode.txt`.
+
+Recovered:
+* `FastGetPropDesc`: the first entry, unless flags bit 28 is set, in which
+  case that entry points to an array whose first (owner 0) or second (owner 1)
+  entry is returned.
+* `VTableDescToOMVersionedDesc`: when the version field
+  `(flags >> 20) & 0x3F` is non-zero, walk the +16 chain to the entry whose
+  version equals `version` (0 treated as 1), keeping the last one not above
+  it; otherwise return the descriptor unchanged.
+
+Ported: `fast_get_prop_desc` and `vtable_desc_to_om_versioned_desc` in
+`dom.h`/`dom.cpp`; `VTableDescView` gained its +16 `next` field.
+
+Tests: `FastGetPropDesc` without and with the indirect flag (owner 0/1); a
+version chain 1 -> 3 -> 5 looked up with 3, 4, 0, 2 and 6, a descriptor with
+version 0 returned unchanged, and a null descriptor.

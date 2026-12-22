@@ -1157,6 +1157,56 @@ const void* slow_get_prop_desc(const VTableDescView& desc, int owner) {
   return inner[1];
 }
 
+const void* fast_get_prop_desc(const VTableDescView& desc, int owner) {
+  // FastGetPropDesc (0x1804DF9D8):
+  //   result = desc[0];
+  //   if (desc[+12] & 0x10000000) {
+  //     if (owner != 0) return result[1];
+  //     return result[0];
+  //   }
+  //   return result;
+  const void* const result = desc.data[0];
+  if ((desc.flags & 0x10000000u) != 0) {
+    const void* const* const inner = static_cast<const void* const*>(result);
+    return owner != 0 ? inner[1] : inner[0];
+  }
+  return result;
+}
+
+const VTableDescView* vtable_desc_to_om_versioned_desc(
+    const VTableDescView* desc, int version) {
+  // VTableDescToOMVersionedDesc (0x18034A530):
+  //   if (desc && ((desc[+12] >> 20) & 0x3F) != 0) {
+  //     if (version == 0) version = 1;
+  //     v3 = nullptr;
+  //     while (true) {
+  //       v4 = (desc[+12] >> 20) & 0x3F;
+  //       if (v4 == version) break;
+  //       if (v4 <= version) {
+  //         v3 = desc; desc = desc[+16];
+  //         if (desc != nullptr) continue;
+  //       }
+  //       return v3;
+  //     }
+  //   }
+  //   return desc;
+  if (desc != nullptr && ((desc->flags >> 20) & 0x3Fu) != 0) {
+    if (version == 0) version = 1;
+    const VTableDescView* previous = nullptr;
+    while (true) {
+      const unsigned int current = (desc->flags >> 20) & 0x3Fu;
+      if (static_cast<int>(current) == version) break;
+      if (static_cast<int>(current) <= version) {
+        previous = desc;
+        desc = desc->next;
+        if (desc != nullptr) continue;
+      }
+      return previous;
+    }
+  }
+  return desc;
+}
+
 IdentifierKind identifier_kind_for_dispid(int dispid) {
   if (dispid == kIdDispId) return IdentifierKind::Id;
   if (dispid == kNameDispId) return IdentifierKind::Name;
