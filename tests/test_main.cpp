@@ -3938,6 +3938,59 @@ void test_css_parser() {
           FormatBufferResult::Ok);
     CHECK(u16string(buf) == u"1.5px");
   }
+  // GetUnitValueTypeIndex (0x18041FCA8) and CompareCalcStackElements
+  // (0x18041FC60).
+  {
+    UnitValueStorage v;
+    v.unit_type = 9;  // px
+    CHECK(get_unit_value_type_index(v) == 10);
+    v.unit_type = 6;  // em
+    CHECK(get_unit_value_type_index(v) == 3);
+    v.unit_type = 10;  // %
+    CHECK(get_unit_value_type_index(v) == 16);
+    v.unit_type = 4;  // cm
+    CHECK(get_unit_value_type_index(v) == 2);
+    v.unit_type = 25;  // deg: no index
+    CHECK(get_unit_value_type_index(v) == -1);
+    CalcStackElement em, px, op;
+    em.kind = 0;
+    em.value.unit_type = 6;
+    px.kind = 0;
+    px.value.unit_type = 9;
+    op.kind = 2;
+    CHECK(compare_calc_stack_elements(em, px));
+    CHECK(!compare_calc_stack_elements(px, em));
+    CHECK(compare_calc_stack_elements(em, op));   // an operand sorts first
+    CHECK(!compare_calc_stack_elements(op, em));
+    CHECK(!compare_calc_stack_elements(op, op));
+  }
+  // MergeCalcStackGroups (0x18041FA3C).
+  {
+    CalcStackElement group[4];
+    group[0].kind = 0;
+    group[0].value.unit_type = 9;  // px
+    group[0].value.is_float = true;
+    group[0].value.float_value = 1.0f;
+    group[1].kind = 0;
+    group[1].value.unit_type = 6;  // em
+    group[1].value.is_float = true;
+    group[1].value.float_value = 3.0f;
+    group[2].kind = 0;
+    group[2].value.unit_type = 9;  // px
+    group[2].value.is_float = true;
+    group[2].value.float_value = 2.0f;
+    group[3].kind = 0;
+    group[3].value.unit_type = 15;  // a type with no index
+    std::size_t out_count = 0;
+    merge_calc_stack_groups(group, 3, &out_count);
+    CHECK(out_count == 3);  // two merged operands padded to 2*2-1
+    CHECK(group[0].value.unit_type == 6 && group[0].value.float_value == 3.0f);
+    CHECK(group[1].value.unit_type == 9 && group[1].value.float_value == 3.0f);
+    CHECK(group[2].kind == 2);
+    CHECK(group[0].group_length == 0);
+    CHECK(group[1].group_length == 1);
+    CHECK(group[2].group_length == 2);
+  }
   // ApplyScalarToCalcStackGroup (0x18041F804).
   {
     CalcStackElement group[3];

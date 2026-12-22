@@ -3323,6 +3323,117 @@ bool evaluate_binary_op(float left_sum, bool left_is_number, float right_sum,
   return true;
 }
 
+int get_unit_value_type_index(const UnitValueStorage& value) {
+  // GetUnitValueTypeIndex (0x18041FCA8), decoded from the DLL's assembly: the
+  // switch on the unit type (+4) returns a class index; unlisted types take
+  // the abandonment path, reported here as -1.
+  switch (value.unit_type) {
+    case 1: return 9;
+    case 2: return 8;
+    case 3: return 6;
+    case 4: return 2;
+    case 5: return 7;
+    case 6: return 3;
+    case 7: return 4;
+    case 8: return 10;
+    case 9: return 10;
+    case 10: return 16;
+    case 12: return 0;
+    case 13: return 0;
+    case 16: return 12;
+    case 17: return 15;
+    case 18: return 14;
+    case 19: return 13;
+    case 20: return 1;
+    case 21: return 11;
+    default: return -1;  // the DLL abandons
+  }
+}
+
+bool compare_calc_stack_elements(const CalcStackElement& left,
+                                 const CalcStackElement& right) {
+  // CompareCalcStackElements (0x18041FC60):
+  //   if (left.kind == 0) {
+  //     if (right.kind == 0)
+  //       return GetUnitValueTypeIndex(left.value) <
+  //              GetUnitValueTypeIndex(right.value);
+  //     return true;
+  //   }
+  //   return false;
+  if (left.kind == 0) {
+    if (right.kind == 0) {
+      return get_unit_value_type_index(left.value) <
+             get_unit_value_type_index(right.value);
+    }
+    return true;
+  }
+  return false;
+}
+
+void merge_calc_stack_groups(CalcStackElement* group, std::size_t count,
+                             std::size_t* out_count) {
+  // MergeCalcStackGroups (0x18041FA3C):
+  //   sort(group, group + count, CompareCalcStackElements);
+  //   *out = 0; sum = element[0].unit ? GetFloatValueInternal : NAN;
+  //   type = element[0].unit;
+  //   for (i = 1; i < count; ++i) {
+  //     if (element[i].kind != 0) break;
+  //     if (element[i].unit == type) sum += (unit ? value : NAN);
+  //     else { store {kind 0, float value sum, unit type}; sum = element[i]
+  //            value; type = element[i].unit; }
+  //   }
+  //   store the final merged operand;
+  //   while (*out < 2 * *out - 1) store {kind 2, zero value};
+  //   for (i = 0; i < *out; ++i) element[i].group_length = i;
+  std::sort(group, group + count, compare_calc_stack_elements);
+  *out_count = 0;
+  float sum = group[0].value.unit_type != 0
+                  ? get_float_value_internal(group[0].value)
+                  : std::numeric_limits<float>::quiet_NaN();
+  unsigned char type = group[0].value.unit_type;
+  for (std::size_t i = 1; i < count; ++i) {
+    if (group[i].kind != 0) break;
+    if (group[i].value.unit_type == type) {
+      sum += group[i].value.unit_type != 0
+                 ? get_float_value_internal(group[i].value)
+                 : std::numeric_limits<float>::quiet_NaN();
+    } else {
+      UnitValueStorage merged;
+      merged.unit_type = type;
+      merged.is_float = true;
+      set_float_value_helper(&merged, sum);
+      CalcStackElement& slot = group[(*out_count)++];
+      slot.kind = 0;
+      slot.value = merged;
+      slot.group_length = 0;
+      sum = group[i].value.unit_type != 0
+                ? get_float_value_internal(group[i].value)
+                : std::numeric_limits<float>::quiet_NaN();
+      type = group[i].value.unit_type;
+    }
+  }
+  UnitValueStorage last;
+  last.unit_type = type;
+  last.is_float = true;
+  set_float_value_helper(&last, sum);
+  {
+    CalcStackElement& slot = group[(*out_count)++];
+    slot.kind = 0;
+    slot.value = last;
+    slot.group_length = 0;
+  }
+  const std::size_t target = 2 * *out_count - 1;
+  while (*out_count < target) {
+    CalcStackElement& slot = group[(*out_count)++];
+    slot.kind = 2;
+    slot.value = UnitValueStorage{};
+    slot.group_length = 0;
+  }
+  for (std::size_t i = 0; i < *out_count; ++i) {
+    group[i].group_length = static_cast<int>(i);
+  }
+}
+
 void apply_scalar_to_calc_stack_group(CalcStackElement* group,
                                       std::size_t count, float scalar,
                                       int opcode) {

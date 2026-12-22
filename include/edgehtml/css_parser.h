@@ -946,6 +946,25 @@ void apply_scalar_to_calc_stack_group(CalcStackElement* group,
                                       std::size_t count, float scalar,
                                       int opcode);
 
+// CssCalcExpressionHelpers::GetUnitValueTypeIndex (0x18041FCA8): a unit-type
+// class index used to order calc operands. The DLL abandons for a unit with no
+// index; the port returns -1.
+int get_unit_value_type_index(const UnitValueStorage& value);
+
+// CssCalcExpressionHelpers::CompareCalcStackElements (0x18041FC60): an
+// operand (kind 0) sorts before a non-operand, and two operands compare by
+// get_unit_value_type_index.
+bool compare_calc_stack_elements(const CalcStackElement& left,
+                                 const CalcStackElement& right);
+
+// CssCalcExpressionHelpers::MergeCalcStackGroups (0x18041FA3C): sorts the
+// group, folds adjacent operands of the same unit type by summing their float
+// values, writes the merged operands to the front, pads with kind-2 elements
+// until the count is 2*n-1 (a postfix expression), and sets each element's
+// group length to its index. `out_count` receives the final count.
+void merge_calc_stack_groups(CalcStackElement* group, std::size_t count,
+                             std::size_t* out_count);
+
 // CssCalcExpressionHelpers::EvaluateBinaryOp (0x1801559C0) with its real
 // inputs: both group number tests and sums, then evaluate_binary_op into the
 // left element's value, consuming one element. Returns false when a sum is

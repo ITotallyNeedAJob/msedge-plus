@@ -8246,3 +8246,38 @@ throughout, and an unknown opcode leaving the values unchanged.
 Limits: none for this helper; its callers (`SimplifyBinaryOp` and
 `MergeCalcStackGroups`) remain unported - `MergeCalcStackGroups` also needs
 `CompareCalcStackElements`, which is not dumped.
+
+## 268. CompareCalcStackElements, GetUnitValueTypeIndex, MergeCalcStackGroups
+
+One bounded IDA session (`nice -n 15`, saved `edgehtml.i64`) dumped
+`CompareCalcStackElements` (`0x18041FC60`):
+`work/edgehtml.compare.pseudocode.txt`. `GetUnitValueTypeIndex`
+(`0x18041FCA8`), its neighbour, was not in that dump; it was recovered from
+the DLL's assembly with `objdump` (zero IDA), decoding the switch and the
+remote thunks at `0x180677CE6`-`0x180677D27`. `MergeCalcStackGroups`
+(`0x18041FA3C`) comes from the saved `work/edgehtml.simplify2.pseudocode.txt`.
+
+Recovered:
+* `GetUnitValueTypeIndex` maps the unit type to a class index: 1->9, 2->8,
+  3->6, 4->2, 5->7, 6->3, 7->4, 8->10, 9->10, 10->16, 12->0, 13->0, 16->12,
+  17->15, 18->14, 19->13, 20->1, 21->11; every other type abandons.
+* `CompareCalcStackElements`: an operand (kind 0) is less than a
+  non-operand; two operands compare by their type index; a non-operand is
+  never less.
+* `MergeCalcStackGroups`: sort the group; fold adjacent operands of the
+  same unit type by summing their float values (a zero unit contributes
+  NaN); write the merged operands to the front; pad with kind-2 zero
+  elements until the count is `2*n-1`; set every element's group length to
+  its index.
+
+Ported: `get_unit_value_type_index` (returning -1 for the abandonment path),
+`compare_calc_stack_elements` and `merge_calc_stack_groups` in
+`css_parser.h`/`css_parser.cpp`.
+
+Tests: the type indices for px, em, %, cm and an unlisted deg; the operand
+ordering (em before px, an operand before an operator, an operator never
+first); and a merge of three operands (em 3.0f, px 1.0f, px 2.0f) yielding the
+em operand, the folded px 3.0f, one kind-2 pad, and group lengths 0,1,2.
+
+Limits: the sort is `std::sort`, whose permutation of equal elements may
+differ from the DLL's MSVC `_Sort`.
