@@ -723,6 +723,17 @@ int convert_to_worker_value(int value, int from_unit, int to_unit, int a4,
 bool get_percent_value(const UnitValueStorage& value, int basis, bool a3,
                        int* out);
 
+// CUnitValue::SetValue (0x180441180): sets the unit type; float storage
+// stores `v / float_scale` (0 when the scale is 0), int storage the raw `v`.
+void set_unit_value(UnitValueStorage* value, int v, int unit_type);
+
+// CTypedValue::AssignmentHelper (0x180508F30): when both sides share the
+// storage kind the eight value bytes are copied; otherwise the unit type
+// comes from the source and the value is converted to the destination's
+// storage kind (GetFloatValueInternal / GetValueHelper).
+void assignment_helper(UnitValueStorage* value,
+                       const UnitValueStorage& source);
+
 // CUnitValue::GetFloatValueInDocPixels (0x180157878): unit type 0 yields 0,
 // '%' (10) yields the internal float times `percentage_base` over 100, 13
 // yields the internal float, and every other unit goes through

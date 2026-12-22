@@ -3648,6 +3648,48 @@ bool get_percent_value(const UnitValueStorage& value, int basis, bool a3,
   return true;
 }
 
+void set_unit_value(UnitValueStorage* value, int v, int unit_type) {
+  // SetValue (0x180441180):
+  //   this[4] = unit;
+  //   if (this[5]) { v3 = 0; v4 = TypeNames[unit].float_scale;
+  //                  if (v4) v3 = (float)v / v4; *(float*)this = v3; }
+  //   else *(int*)this = v;
+  value->unit_type = static_cast<unsigned char>(unit_type);
+  if (value->is_float) {
+    const CssUnitInfo* unit = css_unit_by_type(unit_type);
+    const float scale = unit != nullptr ? unit->float_scale : 0.0f;
+    value->float_value =
+        scale != 0.0f ? static_cast<float>(v) / scale : 0.0f;
+  } else {
+    value->int_value = v;
+  }
+}
+
+void assignment_helper(UnitValueStorage* value,
+                       const UnitValueStorage& source) {
+  // AssignmentHelper (0x180508F30):
+  //   v3 = this[5];
+  //   if (v3 == a2[5]) *(QWORD*)this = *(QWORD*)a2;
+  //   else { this[4] = a2[4];
+  //          if (v3 == 1) *(float*)this = GetFloatValueInternal(a2);
+  //          else *(int*)this = GetValueHelper(a2); }
+  const bool is_float = value->is_float;
+  if (is_float == source.is_float) {
+    // The DLL copies the eight bytes (int/float overlap, unit, is_float).
+    value->int_value = source.int_value;
+    value->float_value = source.float_value;
+    value->unit_type = source.unit_type;
+    value->is_float = source.is_float;
+  } else {
+    value->unit_type = source.unit_type;
+    if (is_float) {
+      value->float_value = get_float_value_internal(source);
+    } else {
+      value->int_value = get_value_helper(source);
+    }
+  }
+}
+
 bool get_float_value_in_doc_pixels(const UnitValueStorage& value,
                                    const LengthsToResolveUnitValue& lengths,
                                    const CUnitInfoFields& info,

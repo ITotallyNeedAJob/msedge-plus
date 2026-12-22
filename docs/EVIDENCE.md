@@ -7025,3 +7025,38 @@ reported as false.
 Limits: `MulDiv` is not recovered (unit 12 in the pixel core and the
 flag-clear percent paths); the CUnitInfo field meanings beyond their roles
 here are still not established.
+
+## 224. SetValue, AssignmentHelper and the calc context chain
+
+One bounded IDA session (`nice -n 15`, saved `edgehtml.i64`) dumped
+`CUnitValue::SetValue` (`0x180441180`), `CTypedValue::AssignmentHelper`
+(`0x180508F30`), `Css3Calc::GetStats` (`0x180155540`) and
+`GetCalcCtxFromNode` (`0x1801555E8`):
+`work/edgehtml.calcchain.pseudocode.txt`.
+
+Recovered and ported:
+* `SetValue`: stores the unit type, then either the raw int or
+  `value / float_scale` (0 when the scale is 0) for float storage.
+* `AssignmentHelper`: equal storage kinds copy the eight value bytes;
+  otherwise the unit type comes from the source and the value is converted
+  with `GetFloatValueInternal` or `GetValueHelper` for the destination's
+  storage kind.
+Ported as `set_unit_value` and `assignment_helper` in
+`css_parser.h`/`css_parser.cpp`.
+
+Tests: int storage (42), float storage 50 / scale 100 = 0.5, the zero-scale
+case, a same-kind copy, and both cross-kind conversions
+(2.5 -> 250 for an int destination, 42 -> 42.0 for a float one).
+
+Not ported:
+* `GetStats`: iterates the calc's opcode elements (count at +44, array at
+  +32) and calls `SCalcStats::SetOnUnitType` for operand elements - that
+  setter is not dumped.
+* `GetCalcCtxFromNode`: builds the evaluation context from the element's
+  font heights, viewport units and ancestor markup, so it needs the layout
+  and DOM model rather than a self-contained algorithm.
+
+`MulDiv` is not part of the target at all - it is a Win32 import, absent
+from `edgehtml.dll`, so no `.i64` session can recover it. The unit-12 pixel
+branch and the flag-clear percent paths stay unresolved until its exact
+rounding is established from another binary.

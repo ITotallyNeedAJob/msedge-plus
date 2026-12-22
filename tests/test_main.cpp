@@ -3633,6 +3633,40 @@ void test_css_parser() {
     CHECK(get_percent_value(v, 200, true, &percent) && percent == 1);
     CHECK(!get_percent_value(v, 200, false, &percent));  // MulDiv
   }
+  // SetValue (0x180441180) and AssignmentHelper (0x180508F30).
+  {
+    UnitValueStorage v;
+    set_unit_value(&v, 42, 8);
+    CHECK(v.unit_type == 8 && v.int_value == 42);
+    v.is_float = true;
+    set_unit_value(&v, 50, 9);  // px, scale 100
+    CHECK(v.unit_type == 9 && v.float_value == 0.5f);
+    set_unit_value(&v, 50, 0);  // scale 0 -> 0.0
+    CHECK(v.unit_type == 0 && v.float_value == 0.0f);
+
+    UnitValueStorage dest;
+    UnitValueStorage src;
+    dest.int_value = 7;
+    src.int_value = 9;
+    src.unit_type = 8;
+    assignment_helper(&dest, src);  // same storage: byte copy
+    CHECK(dest.int_value == 9 && dest.unit_type == 8);
+    UnitValueStorage float_src;
+    float_src.is_float = true;
+    float_src.unit_type = 9;
+    float_src.float_value = 2.5f;
+    dest.int_value = 0;
+    dest.unit_type = 0;
+    assignment_helper(&dest, float_src);  // int destination: GetValueHelper
+    CHECK(dest.unit_type == 9 && dest.int_value == 250);
+    UnitValueStorage float_dest;
+    float_dest.is_float = true;
+    UnitValueStorage int_src;
+    int_src.int_value = 42;
+    int_src.unit_type = 8;
+    assignment_helper(&float_dest, int_src);  // float destination
+    CHECK(float_dest.unit_type == 8 && float_dest.float_value == 42.0f);
+  }
   // @page page box: GetPageMarginFromRule (0x180B031A4) looks a margin up by
   // internal property id (0x800113AD..B0 = top/right/bottom/left) and receives
   // a value plus a separate !important flag.
