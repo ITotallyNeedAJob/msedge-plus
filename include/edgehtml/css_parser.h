@@ -536,6 +536,28 @@ bool collect_one_component_into_buffer(CssTokenStreamModel* stream,
                                        u16string* buffer,
                                        u16string_view source);
 
+// CssValueParsingHelpers::TryConsumeColorValue (0x18043B5DC) result. The
+// function-token path (TryConsumeColorFunction) and the numeric text mapping
+// are not modeled yet and are reported.
+enum class ColorValueResult {
+  Consumed,     // parsed as a color and the token consumed
+  Rejected,     // not a color (the token is left in place)
+  Unsupported,  // a token kind whose text mapping is not modeled (see above)
+};
+// CssValueParsingHelpers::TryConsumeColorValue (0x18043B5DC): ident, hash and
+// hash id go to TryConsumeColorText; number and dimension only with `flags`
+// bit 0; function would go to TryConsumeColorFunction. On success the current
+// token is consumed. `has_string_data` is the port's stand-in for the DLL's
+// token flag (non-empty decoded text).
+ColorValueResult try_consume_color_value(CssTokenStreamModel* stream,
+                                         int flags, CColorValue* out);
+
+// CssValueParser (helper) ParseColorValue (0x1800E7044): initializes the
+// reader over the text, skips whitespace tokens, then dispatches to
+// TryConsumeColorValue.
+ColorValueResult parse_color_value(CssTokenStreamModel* stream, int flags,
+                                   CColorValue* out);
+
 // CssValueParsingHelpers::TryConsumeColorText (0x18043D860): the text is the
 // token's string span when it has string data (with '#' prepended for hash
 // (24) and kind 57 tokens), otherwise the token text; the color is parsed

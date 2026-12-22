@@ -8510,3 +8510,33 @@ nested token stream; an unbalanced function failing; and a delimiter failing.
 Limits: the stream is a cursor over a token vector, not the DLL's tokenizer-
 backed `CssValueTokenStream`; the vtable slot identities are inferred from
 their use here.
+
+## 278. TryConsumeColorValue and ParseColorValue
+
+No new IDA session: `TryConsumeColorValue` (`0x18043B5DC`) and
+`ParseColorValue` (`0x1800E7044`) come from the saved
+`work/edgehtml.trycolor.pseudocode.txt` and
+`work/edgehtml.colorparse.pseudocode.txt`.
+
+Recovered:
+* `ParseColorValue` initializes a string reader, skips whitespace tokens
+  (`while (NextToken() == 41)`), then dispatches.
+* `TryConsumeColorValue`: ident (1), hash (24) and hash id (57) go to
+  `TryConsumeColorText`; number (2) and dimension (38) only with flags bit 0;
+  function (42) goes to `TryConsumeColorFunction`; anything else is rejected.
+  A successful text parse consumes the token.
+
+Ported: `ColorValueResult`, `try_consume_color_value` and
+`parse_color_value` in `css_parser.h`/`css_parser.cpp`, reusing the ported
+`try_consume_color_text` and the token-stream model.
+
+Tests: whitespace skipped and an ident consumed; hash and hash id consumed; a
+number rejected without flags bit 0 (and left in place) and reported
+unsupported with it; a function reported unsupported; a delimiter rejected.
+
+Limits: `TryConsumeColorFunction` (`0x18036A3F0`) is not ported - it needs
+`TryConsumeUnitValueOrReducibleFunction` and several treatments - so the
+function path is reported. The `has_string_data` argument is the port's
+stand-in for the DLL's token flag (non-empty decoded text), and the numeric
+token text (number plus '%' or the unit) is not mapped, so those kinds are
+reported rather than mis-parsed.

@@ -6415,6 +6415,57 @@ FormatBufferResult format_cstr_append(CStrModel* out,
   return FormatBufferResult::Ok;
 }
 
+ColorValueResult try_consume_color_value(CssTokenStreamModel* stream,
+                                         int flags, CColorValue* out) {
+  // TryConsumeColorValue (0x18043B5DC):
+  //   v6 = current token;
+  //   if (*v6 == 1) return TryConsumeColorText(...);
+  //   if (*v6 == 2 || *v6 == 38) { if (!(flags & 1)) return false; ...text... }
+  //   if (*v6 == 24 || *v6 == 57) return TryConsumeColorText(...);
+  //   if (*v6 == 42) return TryConsumeColorFunction(...);
+  //   return false;
+  const CssToken* const token = stream->current();
+  const int kind = token != nullptr ? static_cast<int>(token->type) : 0;
+  const auto consume_text = [&](int token_kind) {
+    bool consumed = false;
+    try_consume_color_text(token_kind, token != nullptr && !token->string.empty(),
+                           token != nullptr ? token->string : u"", flags, out,
+                           &consumed);
+    if (!consumed) return ColorValueResult::Rejected;
+    stream->advance();  // the DLL's TryConsumeColorText consumes the token
+    return ColorValueResult::Consumed;
+  };
+  switch (kind) {
+    case 1:
+    case 24:
+    case 57:
+      return consume_text(kind);
+    case 2:
+    case 38:
+      if ((flags & 1) == 0) return ColorValueResult::Rejected;
+      // The numeric token's text mapping is not modeled (number_text plus a
+      // '%' or the unit).
+      return ColorValueResult::Unsupported;
+    case 42:
+      return ColorValueResult::Unsupported;  // TryConsumeColorFunction
+    default:
+      return ColorValueResult::Rejected;
+  }
+}
+
+ColorValueResult parse_color_value(CssTokenStreamModel* stream, int flags,
+                                   CColorValue* out) {
+  // ParseColorValue (0x1800E7044):
+  //   reader.Initialize(span);
+  //   while (stream.NextToken() == 41) ;
+  //   return TryConsumeColorValue(stream, flags, color);
+  while (!stream->at_end() &&
+         stream->current_type() == CssTokenType::Whitespace) {
+    stream->advance();
+  }
+  return try_consume_color_value(stream, flags, out);
+}
+
 bool collect_one_component_into_buffer(CssTokenStreamModel* stream,
                                        u16string* buffer,
                                        u16string_view source) {

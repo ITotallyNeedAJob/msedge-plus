@@ -4010,6 +4010,51 @@ void test_css_parser() {
     // With an info supplied the conversion runs.
     CHECK(get_calc_string(&zzz, &info) != nullptr);
   }
+  // ParseColorValue (0x1800E7044) and TryConsumeColorValue (0x18043B5DC).
+  {
+    auto tok = [](CssTokenType type) {
+      CssToken t;
+      t.type = type;
+      return t;
+    };
+    CColorValue color;
+    // Leading whitespace is skipped, then the ident is consumed.
+    CssToken ws = tok(CssTokenType::Whitespace);
+    CssToken ident = tok(CssTokenType::Ident);
+    ident.string = u"red";
+    CssTokenStreamModel stream({ws, ident});
+    CHECK(parse_color_value(&stream, 0, &color) == ColorValueResult::Consumed);
+    CHECK(stream.at_end());
+    // A hash and a hash id are text colors.
+    CssToken hash = tok(CssTokenType::Hash);
+    hash.string = u"ff0000";
+    CssTokenStreamModel hash_stream({hash});
+    CHECK(parse_color_value(&hash_stream, 0, &color) ==
+          ColorValueResult::Consumed);
+    CssToken hash_id = tok(CssTokenType::HashId);
+    hash_id.string = u"00ff00";
+    CssTokenStreamModel id_stream({hash_id});
+    CHECK(parse_color_value(&id_stream, 0, &color) ==
+          ColorValueResult::Consumed);
+    // A number needs flags bit 0, and its text mapping is reported.
+    CssToken number = tok(CssTokenType::Number);
+    number.number_text = u"12";
+    CssTokenStreamModel num_stream({number});
+    CHECK(parse_color_value(&num_stream, 0, &color) ==
+          ColorValueResult::Rejected);
+    CHECK(!num_stream.at_end());  // not consumed
+    CHECK(parse_color_value(&num_stream, 1, &color) ==
+          ColorValueResult::Unsupported);
+    // A function is reported, a delimiter rejected.
+    CssToken fn = tok(CssTokenType::Function);
+    fn.string = u"rgb";
+    CssTokenStreamModel fn_stream({fn});
+    CHECK(parse_color_value(&fn_stream, 0, &color) ==
+          ColorValueResult::Unsupported);
+    CssTokenStreamModel delim_stream({tok(CssTokenType::Delim)});
+    CHECK(parse_color_value(&delim_stream, 0, &color) ==
+          ColorValueResult::Rejected);
+  }
   // CollectOneComponentIntoBuffer (0x180369470).
   {
     auto tok = [](CssTokenType type) {
