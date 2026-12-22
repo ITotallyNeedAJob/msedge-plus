@@ -3750,6 +3750,42 @@ void get_calc_stats(const std::vector<CalcStackElement>& elements,
   }
 }
 
+int evaluate_expression(const std::vector<CalcStackElement>& elements,
+                        const CalcEvalContext& ctx, UnitValueStorage* result) {
+  // EvaluateExpression (0x1802601BC):
+  //   if (calc[+44] == 1) AssignmentHelper(a4, calc[+32] + 4);
+  //   else {
+  //     stack = copy of calc[+32] x calc[+44];
+  //     rc = EvaluatePostfixStack(&stack, EvaluateBinaryOp, ctx);
+  //     if (rc == 0) {
+  //       if (stack.size == 1) AssignmentHelper(a4, stack.data + 4);
+  //       else rc = E_INVALIDARG;
+  //     }
+  //   }
+  //   return rc;
+  if (elements.size() == 1) {
+    assignment_helper(result, elements[0].value);
+    return 0;
+  }
+  std::vector<CalcStackElement> stack = elements;
+  const auto op = [](CalcStackElement* left, std::size_t left_count,
+                     CalcStackElement* right, std::size_t right_count,
+                     CalcStackElement* op_element, const CalcEvalContext& op_ctx,
+                     std::size_t* consumed) -> int {
+    // EvaluateBinaryOp: an unresolved group is an abandonment, mapped to the
+    // error result 2.
+    return evaluate_binary_op_groups(left, left_count, right, right_count,
+                                     op_element, op_ctx, consumed)
+               ? 0
+               : 2;
+  };
+  const int rc = evaluate_postfix_stack(&stack, op, ctx);
+  if (rc != 0) return rc;
+  if (stack.size() != 1) return kInvalidArgument;
+  assignment_helper(result, stack[0].value);
+  return 0;
+}
+
 int viewport_unit_in_layout(int unit_type, int width, int height) {
   // ViewportUnitInLayout (0x1802B5C64):
   //   layout->vtable[+256](&width, &height);

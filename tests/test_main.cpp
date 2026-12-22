@@ -3751,6 +3751,42 @@ void test_css_parser() {
     CHECK(ch_width_in_twips(100, 200, 50) == 25);
     CHECK(ch_width_in_twips(100, 200, 0) == 50);  // falls back to height / 2
   }
+  // EvaluateExpression (0x1802601BC) over the opcode array.
+  {
+    CalcEvalContext ctx;
+    ctx.info.dpi = 96;
+    ctx.info.field_8 = 96;
+    UnitValueStorage result;
+    CalcStackElement single;
+    single.value.is_float = true;
+    single.value.unit_type = 9;
+    single.value.float_value = 2.5f;
+    CHECK(evaluate_expression({single}, ctx, &result) == 0 &&
+          result.unit_type == 9 && result.int_value == 250);
+
+    CalcStackElement a;
+    a.value.is_float = true;
+    a.value.unit_type = 12;
+    a.value.float_value = 2.5f;
+    CalcStackElement b;
+    b.value.is_float = true;
+    b.value.unit_type = 12;
+    b.value.float_value = 1.5f;
+    CalcStackElement add;
+    add.kind = 2;
+    CHECK(evaluate_expression({a, b, add}, ctx, &result) == 0 &&
+          result.unit_type == 12 && result.int_value == 40000);
+
+    CalcStackElement op_only;
+    op_only.kind = 2;
+    // A one-element array is assigned as-is, even if it is an operator.
+    CHECK(evaluate_expression({op_only}, ctx, &result) == 0 &&
+          result.unit_type == 0 && result.int_value == 0);
+    CHECK(evaluate_expression({a, b}, ctx, &result) ==
+          static_cast<int>(0x80070057u));  // two results left
+    CHECK(evaluate_expression({}, ctx, &result) ==
+          static_cast<int>(0x80004005u));  // empty stack
+  }
   // @page page box: GetPageMarginFromRule (0x180B031A4) looks a margin up by
   // internal property id (0x800113AD..B0 = top/right/bottom/left) and receives
   // a value plus a separate !important flag.

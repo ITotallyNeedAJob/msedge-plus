@@ -755,6 +755,14 @@ void set_on_unit_type(CalcStats* stats, int unit_type);
 void get_calc_stats(const std::vector<CalcStackElement>& elements,
                     CalcStats* stats);
 
+// Css3Calc::EvaluateExpression (0x1802601BC): a one-element calc assigns its
+// stored value; otherwise the opcode array is copied and evaluated as a
+// postfix stack with the binary-op callback, and a one-element result is
+// assigned. Returns 0 on success, E_INVALIDARG when the result is not a
+// single value, or the stack evaluator's error.
+int evaluate_expression(const std::vector<CalcStackElement>& elements,
+                        const CalcEvalContext& ctx, UnitValueStorage* result);
+
 // Tree::ElementNode::ViewportUnitInLayout (0x1802B5C64), the recovered
 // selection: vh (16) is the layout height, vw (17) the width, vmin (18) and
 // vmax (19) their minimum/maximum, anything else 0. The layout width/height

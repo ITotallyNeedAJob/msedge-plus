@@ -7206,3 +7206,32 @@ flag-clear path (1); and unit 12 (1000000 -> 7).
 
 Limits: the MulDiv rounding is Wine's implementation, not Microsoft's - the
 DLL only imports it. `SFontSizeContext::Init` needs the layout/font model.
+
+## 230. EvaluateExpression over the opcode array
+
+This iteration reused the saved dump (no IDA session):
+`EvaluateExpression` (`0x1802601BC`) from
+`work/edgehtml.evalexpr.pseudocode.txt`, with the ported
+`AssignmentHelper`, `EvaluatePostfixStack` and `EvaluateBinaryOp`.
+
+Recovered:
+* A calc whose opcode count (+44) is 1 assigns the value of its single
+  element (+32, the CUnitValue at +4) with `AssignmentHelper`, regardless of
+  the element's kind.
+* Otherwise the opcode array is copied into a `CImplAry`, evaluated by
+  `EvaluatePostfixStack` with `EvaluateBinaryOp`, and, when that succeeds and
+  one element remains, its value is assigned; a different count is
+  `E_INVALIDARG`. The stack error is returned unchanged.
+
+Ported: `evaluate_expression(elements, ctx, result)` in
+`css_parser.h`/`css_parser.cpp`, modeling the `CImplAry` with a vector and
+mapping an unresolved binary-op group to the error result 2.
+
+Tests: a single element assigned through a storage-kind change
+(2.5 px -> 250), `[2.5, 1.5, +]` -> 40000 at unit 12, a one-element array
+that is an operator still assigned, two leftover results (E_INVALIDARG) and
+an empty array (E_FAIL).
+
+Limits: the binary-op group sums still depend on `get_pixels_from_unit_value`
+(whose px branch needs `GetPixelValueCore`, now ported except for unit 12) and
+the `SCalcEvalCtx` construction is still not ported.
