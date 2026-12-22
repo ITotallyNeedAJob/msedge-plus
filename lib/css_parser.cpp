@@ -5207,4 +5207,23 @@ int format_plural(const char16_t*& format, OutputBuffer* out, int count) {
   return 0;
 }
 
+int format_guid(OutputBuffer* out, const Guid& guid) {
+  // FormatGuid (0x1807F1B00):
+  //   if (StringFromGUID2(*a3, sz, 40) <= 0) AssertionFailed();
+  //   return Put(a2, sz);
+  char buffer[40] = {};
+  const int written = std::snprintf(
+      buffer, sizeof(buffer),
+      "{%08X-%04X-%04X-%02X%02X-%02X%02X%02X%02X%02X%02X}", guid.data1,
+      guid.data2, guid.data3, guid.data4[0], guid.data4[1], guid.data4[2],
+      guid.data4[3], guid.data4[4], guid.data4[5], guid.data4[6],
+      guid.data4[7]);
+  if (written <= 0) return static_cast<int>(0x80004005u);  // AssertionFailed
+  char16_t text[40] = {};
+  for (int i = 0; i < written && i < 39; ++i) {
+    text[i] = static_cast<char16_t>(buffer[i]);
+  }
+  return output_put_string(out, text);
+}
+
 }  // namespace edgehtml

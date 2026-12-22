@@ -4034,6 +4034,20 @@ void test_css_parser() {
     CHECK(format_plural(format, &plural, 2) == 0);
     CHECK(plural.text == u"two" && *format == 0);
   }
+  // FormatGuid (0x1807F1B00).
+  {
+    OutputBuffer out;
+    out.remaining = 64;
+    out.capacity = 64;
+    Guid guid;
+    guid.data1 = 0x6BA7B810u;
+    guid.data2 = 0x9DAD;
+    guid.data3 = 0x11D1;
+    const unsigned char tail[8] = {0x80, 0xB4, 0x00, 0xC0, 0x4F, 0xC3, 0x22, 0x60};
+    for (int i = 0; i < 8; ++i) guid.data4[i] = tail[i];
+    CHECK(format_guid(&out, guid) == 0);
+    CHECK(out.text == u"{6BA7B810-9DAD-11D1-80B4-00C04FC32260}");
+  }
   // @page page box: GetPageMarginFromRule (0x180B031A4) looks a margin up by
   // internal property id (0x800113AD..B0 = top/right/bottom/left) and receives
   // a value plus a separate !important flag.

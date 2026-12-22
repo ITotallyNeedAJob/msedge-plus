@@ -7520,3 +7520,28 @@ Tests: `0x332211` -> `#112233`, `0x123456` -> `#563412`, `0x0000FF` ->
 `/one/two` with counts 1 (`one`) and 2 (`two`, pointer at the end).
 
 Limits: `FormatGuid` and `FormatRsrc` remain undumped.
+
+## 241. FormatGuid and FormatRsrc
+
+One bounded IDA session (`nice -n 15`, saved `edgehtml.i64`) dumped
+`FormatGuid` (`0x1807F1B00`) and `FormatRsrc` (`0x1807F1D10`):
+`work/edgehtml.format4.pseudocode.txt`.
+
+Recovered:
+* `FormatGuid`: `StringFromGUID2(guid, sz, 40)` (assertion on failure) and
+  the result to the stream. `StringFromGUID2` is an ole32 import; the local
+  `StringFromGUID2_0` is only an IAT thunk (read with `objdump`, zero IDA).
+* `FormatRsrc`: `LoadStringW(module, id, &length, &text)` (the DLL's own
+  helper at `0x1804A01BC`) and then `length` code units to the stream.
+
+Ported: `format_guid` in `css_parser.h`/`css_parser.cpp` (reusing the
+existing `Guid` from `types.h`), following the documented
+`{XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX}` uppercase form since the real
+`StringFromGUID2` is not in the DLL.
+
+Tests: the well-known GUID
+`6BA7B810-9DAD-11D1-80B4-00C04FC32260` -> `{6BA7B810-9DAD-11D1-80B4-00C04FC32260}`.
+
+Limits: `FormatRsrc` is not ported - it needs the MUI string resources,
+which are not on this machine (§158); the GUID text format is the documented
+contract rather than a DLL-read implementation.

@@ -907,6 +907,12 @@ int format_pound3(OutputBuffer* out, unsigned int value);
 // otherwise the text after it. The pointer advances past the used part.
 int format_plural(const char16_t*& format, OutputBuffer* out, int count);
 
+
+// FormatGuid (0x1807F1B00): StringFromGUID2 into a 40-code-unit buffer, then
+// the stream. StringFromGUID2 is an ole32 import, so the port follows its
+// documented form {XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX} (uppercase hex).
+int format_guid(OutputBuffer* out, const Guid& guid);
+
 // CUnitValue::GetFloatValueInDocPixels (0x180157878): unit type 0 yields 0,
 // '%' (10) yields the internal float times `percentage_base` over 100, 13
 // yields the internal float, and every other unit goes through
