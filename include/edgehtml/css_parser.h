@@ -343,6 +343,24 @@ int css_round_truncated(int value, int truncated_digits, int sign);
 // INT_MAX as soon as the mantissa exceeds 214748364.
 int adjust_mantissa(int mantissa, int exponent, bool divide);
 
+// The digit buffer NumberFromString builds before rounding.
+struct NumberBuffer {
+  std::u16string digits;             // after skipping leading zeros
+  std::size_t truncated_digits = 0;  // GetTruncatedDigits class, 0 if none
+  int remaining_exponent = 0;        // the exponent not absorbed by the text
+};
+
+// NumberFromString's digit-buffer assembly (0x18036C520): the unit name
+// starts at `digit_count + unit_length`, plus the positive exponent clamped
+// to the text left after it, bounded by `capacity - 1`. The truncated digits
+// are classified from that position (0 when it lies outside the text), the
+// text is terminated there, a shorter text is zero-padded up to it, and
+// leading zeros are skipped (keeping one).
+NumberBuffer assemble_number_buffer(std::u16string text,
+                                    std::size_t digit_count,
+                                    int unit_length, int exponent,
+                                    bool neg_exponent, std::size_t capacity);
+
 // CMarkupVersion's mode state, kept as raw bytes with the DLL's offsets:
 // +16 inherited mode, +17 inherited flag, +22, +24 quirks mode, +25 finalized,
 // +26, +28 quirks emulation, +29 stopped looking for a doctype, +30 parser

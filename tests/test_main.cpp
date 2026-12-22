@@ -4215,6 +4215,32 @@ void test_css_parser() {
     CHECK(!format_buffer_enum(buffer, 2, entries, 2, 1));  // copy truncated
     CHECK(u16string(buffer) == u"r");
   }
+  // NumberFromString's digit-buffer assembly (0x18036C520).
+  {
+    // "12.5px" with 2 integer digits and a 2-char unit at capacity 129: the
+    // text is terminated where the unit starts.
+    NumberBuffer b = assemble_number_buffer(u"12.5px", 2, 2, 0, false, 129);
+    // The dropped "px" starts above '5', so it classifies as 1.
+    CHECK(b.digits == u"12.5" && b.truncated_digits == 1 &&
+          b.remaining_exponent == 0);
+    // A positive exponent extends the digits over the unit text.
+    b = assemble_number_buffer(u"1.5e", 1, 1, 2, false, 129);
+    CHECK(b.digits == u"1.5e" && b.remaining_exponent == 0);
+    // The exponent is clamped to what the text allows.
+    b = assemble_number_buffer(u"1.5e", 1, 1, 5, false, 129);
+    CHECK(b.digits == u"1.5e" && b.remaining_exponent == 3);
+    // A negative exponent is left to the mantissa adjustment; the truncated
+    // "5e" classifies as 1.
+    b = assemble_number_buffer(u"1.5e", 1, 1, 2, true, 129);
+    CHECK(b.digits == u"1." && b.truncated_digits == 1 &&
+          b.remaining_exponent == 2);
+    // Leading zeros are skipped but one is kept; the dropped "5" is class 1.
+    b = assemble_number_buffer(u"000.5", 3, 1, 0, false, 129);
+    CHECK(b.digits == u"0." && b.truncated_digits == 1);
+    // A short text is zero-padded up to the position.
+    b = assemble_number_buffer(u"1", 1, 1, 0, false, 4);
+    CHECK(b.digits == u"10" && b.truncated_digits == 0);
+  }
   // @page page box: GetPageMarginFromRule (0x180B031A4) looks a margin up by
   // internal property id (0x800113AD..B0 = top/right/bottom/left) and receives
   // a value plus a separate !important flag.

@@ -7779,3 +7779,35 @@ leaves `r`).
 
 Limits: the other FormatBuffer cases still need the property-descriptor
 treatment object, which is not modeled.
+
+## 251. NumberFromString's digit-buffer assembly
+
+No new IDA session: this reads the saved `NumberFromString` dump
+(`work/edgehtml.unitvalue.pseudocode.txt`, `0x18036C520`) in full.
+
+Recovered:
+* With a positive exponent and text left after the unit name, the exponent
+  is absorbed into the digit run: `n = min(exponent, len - unit_len -
+  digit_count)`, the unit offset grows by `n` and the rest stays for the
+  mantissa adjustment.
+* The cut position is `digit_count + unit_offset`, or `capacity - 1` when
+  that does not fit.
+* The truncated-digit class is taken from the text at that position (0 when
+  the position is outside the text or the text exceeds the capacity), the
+  text is terminated there, a shorter text is zero-padded up to it, and
+  leading zeros are skipped keeping one.
+
+Ported: `NumberBuffer` and `assemble_number_buffer` in
+`css_parser.h`/`css_parser.cpp`, reusing `get_truncated_digits`.
+
+Tests: `12.5px` -> `12.5` (the dropped `px` classifies as 1 because `p` is
+above `5`), exponent absorption (`1.5e` stays with 0 left), clamping
+(3 left of 5), a negative exponent keeping the text at `1.` with class 1, the
+leading-zero skip (`000.5` -> `0.`), and zero-padding a short text (`1` ->
+`10` at capacity 4).
+
+Every first expectation of mine was wrong because I misread where the buffer
+is cut; the port follows the recovered rules and the tests now assert them.
+
+Limits: the surrounding NumberFromString control flow (the rounding decision
+that consumes this buffer) is still not ported as a whole.

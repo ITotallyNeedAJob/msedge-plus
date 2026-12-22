@@ -5535,4 +5535,57 @@ bool format_buffer_enum(char16_t* buffer, std::size_t capacity,
   return string_cch_copy_w(buffer, capacity, name) == 0;
 }
 
+NumberBuffer assemble_number_buffer(std::u16string text,
+                                    std::size_t digit_count,
+                                    int unit_length, int exponent,
+                                    bool neg_exponent, std::size_t capacity) {
+  // NumberFromString (0x18036C520):
+  //   if (exponent && !neg_exponent && unit_len + digit_count < len) {
+  //     n = min(exponent, len - unit_len - digit_count);
+  //     unit_len += n; remaining = exponent - n;
+  //   }
+  //   pos = capacity - 1;
+  //   if ((unsigned)(digit_count + unit_len) < capacity)
+  //     pos = unit_len + digit_count;
+  //   truncated = (pos >= len || len > capacity)
+  //       ? 0 : GetTruncatedDigits(&text[pos], len - pos);
+  //   text[pos] = 0;
+  //   if (len < pos) fill [len, pos) with '0';
+  //   skip leading '0's (keeping one).
+  NumberBuffer result;
+  const std::size_t length = text.size();
+  int remaining = exponent;
+  int unit_offset = unit_length;
+  if (exponent != 0 && !neg_exponent &&
+      unit_length + static_cast<int>(digit_count) <
+          static_cast<int>(length)) {
+    int absorbed = exponent;
+    const int available = static_cast<int>(length) - unit_length -
+                          static_cast<int>(digit_count);
+    if (available <= exponent) absorbed = available;
+    unit_offset += absorbed;
+    remaining = exponent - absorbed;
+  }
+  std::size_t position = capacity - 1;
+  const unsigned int target =
+      static_cast<unsigned int>(digit_count) +
+      static_cast<unsigned int>(unit_offset);
+  if (target < capacity) position = digit_count + static_cast<std::size_t>(unit_offset);
+  if (position >= length || length > capacity) {
+    result.truncated_digits = 0;
+  } else {
+    result.truncated_digits =
+        static_cast<std::size_t>(get_truncated_digits(text.substr(position)));
+  }
+  text.resize(position);  // text[position] = 0 (truncate or pad)
+  for (std::size_t i = length; i < position; ++i) text[i] = u'0';
+  std::size_t start = 0;
+  if (!text.empty() && text[0] == u'0') {
+    while (start + 1 < text.size() && text[start + 1] == u'0') ++start;
+  }
+  result.digits = text.substr(start);
+  result.remaining_exponent = remaining;
+  return result;
+}
+
 }  // namespace edgehtml
