@@ -5885,4 +5885,32 @@ std::optional<u16string> append_token_to_buffer(const CssToken& token,
   }
 }
 
+int number_from_string_tail(int mantissa, int truncated_digits, bool has_sign,
+                            char16_t first_digit_char, int unit_type,
+                            int remaining_exponent, bool neg_exponent,
+                            int treatment_41, int treatment_40,
+                            int treatment_42, bool unit_matched,
+                            UnitValueStorage* out, int error) {
+  // NumberFromString (0x18036C520), LABEL_57 to the store:
+  //   v35 = v28;
+  //   if (TruncatedDigits) { count digits of v28; threshold by class;
+  //     if (v57 == 0 || *v18 == '+') { if (v28 != INT_MAX) ++v28; }
+  //     else if (v28 != INT_MIN) --v28; }
+  //   v16 = 0;
+  //   if (v12 == 11 && v28 == 0) v28 = 100;
+  //   exponent adjustment;
+  //   if (gate) { this[4] = v12; store v28; } else return v27;
+  //   return v16;
+  const int sign = has_sign ? (first_digit_char == u'-' ? -1 : 1) : 0;
+  int value = css_round_truncated(mantissa, truncated_digits, sign);
+  if (unit_type == 11 && value == 0) value = 100;
+  value = adjust_mantissa(value, remaining_exponent, neg_exponent);
+  if (!should_store_number(treatment_41, treatment_40, treatment_42,
+                           unit_matched, value)) {
+    return error;
+  }
+  set_unit_value(out, value, unit_type);
+  return 0;
+}
+
 }  // namespace edgehtml

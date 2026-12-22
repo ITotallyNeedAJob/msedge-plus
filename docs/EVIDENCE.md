@@ -8149,3 +8149,36 @@ Tests: ident, number, a raw `-` span, a quoted string, a hash id, `50%`,
 
 Limits: the DLL's buffered-string path (`EnsureStringBuffered`) is not
 modeled - the repo's token already holds the decoded string.
+
+## 265. NumberFromString's tail composed
+
+No new IDA session: the saved `NumberFromString` dump
+(`work/edgehtml.unitvalue.pseudocode.txt`, `0x18036C520`) is now read end to
+end, and the merged fractional-tail variables resolve against the pieces
+already established in §202-203 and §251-252.
+
+Recovered tail (LABEL_57 to the store):
+* the mantissa is rounded by `css_round_truncated` with the sign taken from
+  `has_sign` and the first digit character (no sign or '+' increments, '-'
+  decrements);
+* a zero value with unit '*' (11) becomes 100;
+* the remaining exponent is applied with `adjust_mantissa` (divide for a
+  negative exponent, saturating multiply otherwise);
+* `should_store_number` decides storage; otherwise the pending error
+  (E_INVALIDARG) is returned;
+* the value is stored with `set_unit_value` (unit byte plus int or
+  scaled float), and success returns 0.
+
+Ported: `number_from_string_tail` in `css_parser.h`/`css_parser.cpp`,
+composing `css_round_truncated`, `adjust_mantissa`, `should_store_number`
+and `set_unit_value`.
+
+Tests: no rounding (5), class-5 always rounding (6), class 1 with 7 digits
+(1234568) versus 6 (unchanged), the '-' decrement (4), a zero '*' value
+(100), a positive exponent (500) and a negative one (5), and the gate veto
+returning the error without touching the value.
+
+Limits: the front half of NumberFromString (unit adjustment, the legacy
+path and the digit scan) still interleaves merged variables with the parse
+context; its recovered pieces are ported individually (§194-195, §251-252,
+§260-262).

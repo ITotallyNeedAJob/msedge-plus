@@ -371,6 +371,7 @@ NumberBuffer assemble_number_buffer(std::u16string text,
 bool should_store_number(int treatment_41, int treatment_40,
                          int treatment_42, bool unit_matched, int mantissa);
 
+
 // CMarkupVersion's mode state, kept as raw bytes with the DLL's offsets:
 // +16 inherited mode, +17 inherited flag, +22, +24 quirks mode, +25 finalized,
 // +26, +28 quirks emulation, +29 stopped looking for a doctype, +30 parser
@@ -564,6 +565,17 @@ void get_rgb_from_hsl(int h, int s, int l, unsigned char* r,
 // integer scale; int storage is divided by that scale; float storage is
 // truncated and rounded half-up without scaling.
 int get_unscaled_unit_value(const UnitValueStorage& value);
+// NumberFromString's tail (0x18036C520), composing the ported pieces: the
+// mantissa is rounded by css_round_truncated (the sign from `has_sign` and
+// the first digit character), a zero '%' value becomes 100, the remaining
+// exponent is applied with adjust_mantissa, the storage gate decides and the
+// value is stored with set_unit_value. Returns 0 on success or `error`.
+int number_from_string_tail(int mantissa, int truncated_digits, bool has_sign,
+                            char16_t first_digit_char, int unit_type,
+                            int remaining_exponent, bool neg_exponent,
+                            int treatment_41, int treatment_40,
+                            int treatment_42, bool unit_matched,
+                            UnitValueStorage* out, int error);
 
 // UnitValueToRgb (0x180369F40): for '%' the percent value with basis 255,
 // otherwise the unscaled value, clamped to 0..255.

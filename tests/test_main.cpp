@@ -4463,6 +4463,40 @@ void test_css_parser() {
     CHECK(should_store_number(0, 0, 4, true, 0));
     CHECK(should_store_number(0, 0, 4, false, 3));
   }
+  // NumberFromString's tail (0x18036C520).
+  {
+    UnitValueStorage out;
+    CHECK(number_from_string_tail(5, 0, false, 0, 12, 0, false, 0, 0, 0,
+                                  false, &out, static_cast<int>(0x80070057u)) == 0);
+    CHECK(out.unit_type == 12 && out.int_value == 5);
+    CHECK(number_from_string_tail(5, 5, false, 0, 12, 0, false, 0, 0, 0,
+                                  false, &out, 0) == 0);
+    CHECK(out.int_value == 6);  // class 5 always rounds
+    CHECK(number_from_string_tail(1234567, 1, false, 0, 12, 0, false, 0, 0, 0,
+                                  false, &out, 0) == 0);
+    CHECK(out.int_value == 1234568);  // 7 digits meet class 1
+    CHECK(number_from_string_tail(123456, 1, false, 0, 12, 0, false, 0, 0, 0,
+                                  false, &out, 0) == 0);
+    CHECK(out.int_value == 123456);  // 6 digits do not
+    CHECK(number_from_string_tail(5, 5, true, u'-', 12, 0, false, 0, 0, 0,
+                                  false, &out, 0) == 0);
+    CHECK(out.int_value == 4);  // '-' decrements
+    CHECK(number_from_string_tail(0, 0, false, 0, 11, 0, false, 0, 0, 0,
+                                  false, &out, 0) == 0);
+    CHECK(out.unit_type == 11 && out.int_value == 100);  // zero '%'
+    CHECK(number_from_string_tail(5, 0, false, 0, 12, 2, false, 0, 0, 0,
+                                  false, &out, 0) == 0);
+    CHECK(out.int_value == 500);  // exponent applied
+    CHECK(number_from_string_tail(500, 0, false, 0, 12, 2, true, 0, 0, 0,
+                                  false, &out, 0) == 0);
+    CHECK(out.int_value == 5);  // negative exponent divides
+    UnitValueStorage untouched;
+    CHECK(number_from_string_tail(5, 0, false, 0, 12, 0, false, 4, 0, 0,
+                                  false, &untouched,
+                                  static_cast<int>(0x80070057u)) ==
+          static_cast<int>(0x80070057u));  // storage gate vetoes
+    CHECK(untouched.unit_type == 0);
+  }
   // @page page box: GetPageMarginFromRule (0x180B031A4) looks a margin up by
   // internal property id (0x800113AD..B0 = top/right/bottom/left) and receives
   // a value plus a separate !important flag.
