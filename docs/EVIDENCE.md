@@ -7235,3 +7235,34 @@ an empty array (E_FAIL).
 Limits: the binary-op group sums still depend on `get_pixels_from_unit_value`
 (whose px branch needs `GetPixelValueCore`, now ported except for unit 12) and
 the `SCalcEvalCtx` construction is still not ported.
+
+## 231. The whitespace-strip state machine
+
+One bounded IDA session (`nice -n 15`, saved `edgehtml.i64`) dumped
+`DetermineStripState` (`0x1804AA138`):
+`work/edgehtml.stripstate.pseudocode.txt`; the callers come from the saved
+`edgehtml.stripws.pseudocode.txt`.
+
+Recovered:
+* The state machine (0 start, 1 skip leading, 2 copy, 3 collapse an interior
+  run, 4 skip trailing, 5 done): start classifies the first code unit
+  (space, tab..CR -> skip, else copy); copy scans ahead and returns collapse
+  when a non-space follows, otherwise skip-trailing; collapse returns to
+  copy; skip-trailing ends. The `flags` argument is never read.
+* `StringStripWhitespace` runs the machine in place over `length` code units:
+  skips leading/trailing space, copies text, collapses interior runs to one
+  space (only while the destination is before the end), updates the length,
+  writes the terminator when the result shrank and the scan stopped on one,
+  and returns whether anything changed.
+* `SzStringStripWhitespace` passes `wcslen + 1` (the terminator included).
+
+Ported: `StripState`, `determine_strip_state`, `string_strip_whitespace` and
+`sz_string_strip_whitespace` in `css_parser.h`/`css_parser.cpp`.
+
+Tests: every state transition, `"  a  b  "` -> `"a b"` (length 3), the
+unchanged `"abc"`, all-spaces -> length 0 with a terminator, `"a  b"` ->
+`"a b"`, a null buffer and a zero length returning false, and the
+null-terminated wrapper.
+
+Limits: the meaning of the strip flags is not established - the recovered
+machine ignores them.

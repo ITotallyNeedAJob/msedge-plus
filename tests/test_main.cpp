@@ -3787,6 +3787,59 @@ void test_css_parser() {
     CHECK(evaluate_expression({}, ctx, &result) ==
           static_cast<int>(0x80004005u));  // empty stack
   }
+  // DetermineStripState (0x1804AA138), StringStripWhitespace (0x1804A9FA8)
+  // and SzStringStripWhitespace (0x1804A9F60).
+  {
+    CHECK(determine_strip_state(StripState::Start, 0, u" ", 1) ==
+          StripState::SkipLeading);
+    CHECK(determine_strip_state(StripState::Start, 0, u"\t", 1) ==
+          StripState::SkipLeading);
+    CHECK(determine_strip_state(StripState::Start, 0, u"x", 1) ==
+          StripState::Copy);
+    CHECK(determine_strip_state(StripState::SkipLeading, 0, u"", 0) ==
+          StripState::Done);
+    CHECK(determine_strip_state(StripState::SkipLeading, 0, u"x", 1) ==
+          StripState::Copy);
+    CHECK(determine_strip_state(StripState::Copy, 0, u"x y", 3) ==
+          StripState::Collapse);
+    CHECK(determine_strip_state(StripState::Copy, 0, u"  ", 2) ==
+          StripState::SkipTrailing);
+    CHECK(determine_strip_state(StripState::Copy, 0, u"", 0) ==
+          StripState::Done);
+    CHECK(determine_strip_state(StripState::Collapse, 0, u"x", 1) ==
+          StripState::Copy);
+    CHECK(determine_strip_state(StripState::SkipTrailing, 0, u"x", 1) ==
+          StripState::Done);
+
+    char16_t buffer[16] = u"  a  b  ";
+    std::size_t length = 9;  // includes the terminator
+    CHECK(string_strip_whitespace(buffer, &length, 0));
+    CHECK(length == 3 && u16string(buffer) == u"a b");
+
+    char16_t plain[8] = u"abc";
+    length = 4;
+    CHECK(!string_strip_whitespace(plain, &length, 0));  // nothing changed
+    CHECK(length == 3 && u16string(plain) == u"abc");
+
+    char16_t spaces[8] = u"   ";
+    length = 4;
+    CHECK(string_strip_whitespace(spaces, &length, 0));
+    CHECK(length == 0 && spaces[0] == 0);
+
+    char16_t interior[8] = u"a  b";
+    length = 5;
+    CHECK(string_strip_whitespace(interior, &length, 0));
+    CHECK(length == 3 && u16string(interior) == u"a b");
+
+    CHECK(!string_strip_whitespace(nullptr, &length, 0));
+    char16_t zero[2] = u"x";
+    length = 0;
+    CHECK(!string_strip_whitespace(zero, &length, 0));
+
+    char16_t wrapped[8] = u"  x  ";
+    CHECK(sz_string_strip_whitespace(wrapped, 0));
+    CHECK(u16string(wrapped) == u"x");
+  }
   // @page page box: GetPageMarginFromRule (0x180B031A4) looks a margin up by
   // internal property id (0x800113AD..B0 = top/right/bottom/left) and receives
   // a value plus a separate !important flag.

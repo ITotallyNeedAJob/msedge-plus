@@ -797,6 +797,33 @@ int ex_height_in_twips(int height, int context_0, int context_1);
 // ctx[0]) when positive, else height / 2.
 int ch_width_in_twips(int height, int context_0, int context_2);
 
+// The StripState values of the whitespace state machine (0 start, 1 skip
+// leading, 2 copy, 3 collapse an interior run, 4 skip trailing, 5 done).
+enum class StripState {
+  Start = 0,
+  SkipLeading = 1,
+  Copy = 2,
+  Collapse = 3,
+  SkipTrailing = 4,
+  Done = 5,
+};
+
+// DetermineStripState (0x1804AA138): one step of the state machine at
+// `position` with `remaining` code units. The flags argument is not read by
+// the body.
+StripState determine_strip_state(StripState state, int flags,
+                                 const char16_t* position,
+                                 std::size_t remaining);
+
+// StringStripWhitespace (0x1804A9FA8): strips leading and trailing
+// whitespace and collapses interior runs to one space, in place. `*length`
+// is updated and the return says whether anything changed.
+bool string_strip_whitespace(char16_t* text, std::size_t* length, int flags);
+
+// SzStringStripWhitespace (0x1804A9F60): the null-terminated wrapper - the
+// length passed on includes the terminator.
+bool sz_string_strip_whitespace(char16_t* text, int flags);
+
 // CUnitValue::GetFloatValueInDocPixels (0x180157878): unit type 0 yields 0,
 // '%' (10) yields the internal float times `percentage_base` over 100, 13
 // yields the internal float, and every other unit goes through

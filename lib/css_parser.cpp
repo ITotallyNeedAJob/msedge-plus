@@ -3924,6 +3924,134 @@ int ch_width_in_twips(int height, int context_0, int context_2) {
   return ch > 0 ? ch : height / 2;
 }
 
+namespace {
+bool is_space_char(char16_t c) {
+  return c == u' ' || static_cast<unsigned>(c) - 9u <= 4u;
+}
+}  // namespace
+
+StripState determine_strip_state(StripState state, int flags,
+                                 const char16_t* position,
+                                 std::size_t remaining) {
+  // DetermineStripState (0x1804AA138); `flags` (a3) is not read.
+  (void)flags;
+  const char16_t* const end = position + remaining;
+  switch (state) {
+    case StripState::Start:
+      // The DLL reads *position without a bounds check; the caller only
+      // enters with a non-empty buffer.
+      if (is_space_char(*position)) return StripState::SkipLeading;
+      return StripState::Copy;
+    case StripState::SkipLeading:
+      if (position == end || *position == 0) return StripState::Done;
+      return StripState::Copy;
+    case StripState::Copy: {
+      if (position == end || *position == 0) return StripState::Done;
+      const char16_t* p = position;
+      while (p < end && *p != 0) {
+        if (!is_space_char(*p)) return StripState::Collapse;
+        ++p;
+      }
+      return StripState::SkipTrailing;
+    }
+    case StripState::Collapse:
+      return StripState::Copy;
+    case StripState::SkipTrailing:
+      return StripState::Done;
+    default:
+      return StripState::Start;  // unreachable in the loop
+  }
+}
+
+bool string_strip_whitespace(char16_t* text, std::size_t* length, int flags) {
+  // StringStripWhitespace (0x1804A9FA8):
+  //   if (!text || !length || !*length) return false;
+  //   n = *length; end = text + n; dst = text; *length = 0;
+  //   changed = false; state = 0;
+  //   do {
+  //     state = DetermineStripState(state, ...);
+  //     state 1: skip whitespace, changed = true;
+  //     state 2: copy non-whitespace, ++*length;
+  //     state 3: collapse a run to one space when found and dst < end,
+  //              changed = true;
+  //     state 4: skip whitespace, changed = true;
+  //   } while (state != 5);
+  //   if (*length < n && position && *position == 0) *dst = 0;
+  //   return changed;
+  if (text == nullptr || length == nullptr) return false;
+  const std::size_t n = *length;
+  if (n == 0) return false;
+  char16_t* position = text;
+  char16_t* const end = text + n;
+  char16_t* destination = text;
+  *length = 0;
+  bool changed = false;
+  StripState state = StripState::Start;
+  do {
+    state = determine_strip_state(
+        state, flags, position,
+        static_cast<std::size_t>(end - position));
+    switch (state) {
+      case StripState::SkipLeading:
+        while (position < end && *position != 0 && is_space_char(*position)) {
+          ++position;
+        }
+        changed = true;
+        break;
+      case StripState::Copy:
+        while (position < end) {
+          const char16_t c = *position;
+          if (c == 0 || is_space_char(c)) break;
+          *destination++ = c;
+          ++position;
+          ++*length;
+        }
+        break;
+      case StripState::Collapse: {
+        bool found = false;
+        if (position < end) {
+          do {
+            if (*position == 0 || !is_space_char(*position)) break;
+            ++position;
+            found = true;
+          } while (position < end);
+          if (found && destination < end) {
+            *destination++ = u' ';
+            ++*length;
+            changed = true;
+          }
+        }
+        break;
+      }
+      case StripState::SkipTrailing:
+        while (position < end && *position != 0 && is_space_char(*position)) {
+          ++position;
+        }
+        changed = true;
+        break;
+      case StripState::Done:
+      case StripState::Start:
+        break;
+    }
+  } while (state != StripState::Done);
+  if (*length < n && position != nullptr && *position == 0) {
+    *destination = 0;
+  }
+  return changed;
+}
+
+bool sz_string_strip_whitespace(char16_t* text, int flags) {
+  // SzStringStripWhitespace (0x1804A9F60):
+  //   n = text ? wcslen(text) + 1 : 0; length = n;
+  //   return StringStripWhitespace(text, &length, flags);
+  std::size_t length = 0;
+  if (text != nullptr) {
+    while (text[length] != 0) ++length;
+    ++length;  // the terminator is included
+  }
+  return string_strip_whitespace(text, &length, flags);
+}
+
 bool get_float_value_in_doc_pixels(const UnitValueStorage& value,
                                    const LengthsToResolveUnitValue& lengths,
                                    const CUnitInfoFields& info,
