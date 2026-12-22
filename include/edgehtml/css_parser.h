@@ -554,6 +554,9 @@ struct CUnitInfoFields {
   int dpi = 0;              // +0, device DPI (ConvertFloatTo, ConvertToWorker)
   int field_8 = 0;          // +8, the px scale in ConvertFloatTo (meaning not
                             //     established; compared with +0 for px->zzz)
+  int field_4 = 0;          // +4, SnapLayoutToDocument threshold (<= 400)
+  int field_144 = 0;        // +144, SnapLayoutToDocument multiplier
+  int field_148 = 0;        // +148, SnapLayoutToDocument shift + 1
   int layout_unit = 0;       // +192, divided by 2^layout_shift
   int layout_shift = 0;      // +196
   float optical_zoom = 1.0f;  // +208
@@ -700,6 +703,25 @@ bool is_value_zero(const UnitValueStorage& value);
 bool get_pixel_value_core(const UnitValueStorage& value,
                           const CUnitInfoFields& info, int a3, int a4,
                           bool a5, int* out);
+
+// CUnitInfo::SnapLayoutToDocument (0x180804444): when CUnitInfo+4 <= 400, the
+// value is scaled by +144 shifted by (+148 - 1), halved, multiplied by +64 and
+// shifted by +68; otherwise it is returned unchanged.
+int snap_layout_to_document(const CUnitInfoFields& info, int value);
+
+// CUnitValue::ConvertToWorker (0x1803A9420): converts a stored value from one
+// unit type to another using the unit record scales, the BasicConversions
+// pairs and CUnitInfo (the viewport lengths are a6/a7, a4 is the em size, and
+// a8 suppresses the final layout->document snap). Fully recovered.
+int convert_to_worker_value(int value, int from_unit, int to_unit, int a4,
+                            const CUnitInfoFields& info, int a6, int a7,
+                            bool a8);
+
+// CUnitValue::GetPercentValue (0x18023EDB8), the recovered paths: with `a3`
+// set the value is scaled by `basis` over 100 (over 10000 for '%'); the
+// `a3`-clear paths use MulDiv, so they return false.
+bool get_percent_value(const UnitValueStorage& value, int basis, bool a3,
+                       int* out);
 
 // CUnitValue::GetFloatValueInDocPixels (0x180157878): unit type 0 yields 0,
 // '%' (10) yields the internal float times `percentage_base` over 100, 13

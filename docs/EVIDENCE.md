@@ -6988,3 +6988,40 @@ units 0/15 (0), 8 (42), 14 (unclamped -3), 11 (`50 * 200 / 100 = 100` and
 Limits: `ConvertToWorker`, `GetPercentValue`, `CUnitInfo::SnapLayoutToDocument`
 and `MulDiv` are not recovered, so units 1..7, unit 9 with a scale mismatch,
 units above 19, 10 and 12 stay unresolved; `a4`/`a5` are only read there.
+
+## 223. ConvertToWorker, SnapLayoutToDocument and GetPercentValue
+
+One bounded IDA session (`nice -n 15`, saved `edgehtml.i64`) dumped
+`CUnitValue::ConvertToWorker` (`0x1803A9420`), `GetPercentValue`
+(`0x18023EDB8`) and `CUnitInfo::SnapLayoutToDocument` (`0x180804444`):
+`work/edgehtml.convtoworker.pseudocode.txt`.
+
+Recovered:
+* `ConvertToWorker`: maps the source unit to a base pair (em/ch/rem use
+  `a4`, ex half of it, zzz and px `72000` over DPI or the +8 scale, viewport
+  units over `100 * scale` and the viewport lengths), does the same for the
+  target, then scales the pair by `BasicConversions` (the -14 index offset
+  in the dump is the same table) times the unit scales, and divides in
+  64-bit with a half-element rounding for non-zzz targets, the ±clamps, and
+  a final layout->document snap for zzz targets.
+* `SnapLayoutToDocument`: when CUnitInfo+4 <= 400, scales by +144, shifts
+  by (+148 - 1), increments and halves, multiplies by +64 and shifts by +68;
+  otherwise returns the value.
+* `GetPercentValue`: `basis * GetValueHelper` over 100 (or 10000 for '%')
+  when the flag is set; the flag-clear paths call `MulDiv`.
+
+Ported: `snap_layout_to_document`, `convert_to_worker_value` and the
+recovered `get_percent_value` paths in `css_parser.h`/`css_parser.cpp`;
+`get_pixel_value_core` now uses them, so only its unit-12 (`MulDiv`) branch
+remains unresolved.
+
+Tests: px->zzz 1 and zzz->px 100 at 96 DPI, em->pt 8 from a 16-unit em, a
+zero denominator (0), in->zzz truncating to 0, the snap running (default
+fields -> 0) or not (threshold 401, or the a8 flag), the snap arithmetic
+(6, 2, -4 for a negative value, 3 after a +68 shift of 1), and the percent
+paths (250 * 40 / 100 = 100, -100, `%` 0.5 -> 1) with the MulDiv path
+reported as false.
+
+Limits: `MulDiv` is not recovered (unit 12 in the pixel core and the
+flag-clear percent paths); the CUnitInfo field meanings beyond their roles
+here are still not established.

@@ -3377,9 +3377,6 @@ bool get_pixel_value_core(const UnitValueStorage& value,
   //     case 16..19: return v7 * GetValueHelper(this) / 10000;
   //   }
   // clamp: negative -> max(v12, -1073741823), else min(v12, 0x3FFFFFFF).
-  (void)a4;
-  (void)a5;  // both are only read by the unresolved paths
-  // v10: float storage is scaled and rounded half-up, int storage is raw.
   const int stored =
       value.is_float ? round_scaled_unit_value(value) : value.int_value;
   const auto clamp = [](int v) -> int {
@@ -3387,11 +3384,18 @@ bool get_pixel_value_core(const UnitValueStorage& value,
     return v >= 0x3FFFFFFF ? 0x3FFFFFFF : v;
   };
   if (value.unit_type == 9) {
-    if (100 * info.field_8 != info.dpi) return false;  // ConvertToWorker
+    if (100 * info.field_8 != info.dpi) {
+      *out = convert_to_worker_value(stored, 9, 8, a4, info, 1, 1, a5);
+      return true;
+    }
     *out = clamp(stored);
     return true;
   }
-  if (value.unit_type > 19) return false;  // ConvertToWorker
+  if (value.unit_type > 19) {
+    *out = convert_to_worker_value(stored, value.unit_type, 8, a4, info, 1, 1,
+                                   a5);
+    return true;
+  }
   switch (value.unit_type) {
     case 0:
     case 15:
@@ -3413,12 +3417,235 @@ bool get_pixel_value_core(const UnitValueStorage& value,
       *out = static_cast<int>(static_cast<std::int64_t>(a3) *
                               get_value_helper(value) / 10000);
       return true;
-    case 10:
+    case 10: {
+      int v12 = 0;
+      if (!get_percent_value(value, a3, true, &v12)) return false;
+      *out = a5 ? clamp(v12) : snap_layout_to_document(info, v12);
+      return true;
+    }
     case 12:
-      return false;  // GetPercentValue/SnapLayoutToDocument, MulDiv
+      return false;  // MulDiv
     default:  // 1..7
-      return false;  // ConvertToWorker
+      *out = convert_to_worker_value(stored, value.unit_type, 8, a4, info, 1, 1,
+                                     a5);
+      return true;
   }
+}
+
+int snap_layout_to_document(const CUnitInfoFields& info, int value) {
+  // SnapLayoutToDocument (0x180804444):
+  //   if (this[+4] <= 400)
+  //     return (this[+64] * (int64)(int)(((this[+144] * (int64)a2)
+  //             >> ((uint8)this[+148] - 1)) + 1) >> 1) >> this[+68];
+  //   return a2;
+  // (the 64-bit shifts mask their count to 6 bits on x86-64)
+  if (info.field_4 > 400) return value;
+  const std::int64_t shifted =
+      (static_cast<std::int64_t>(info.field_144) * value) >>
+      ((static_cast<unsigned char>(info.field_148) - 1) & 63);
+  const std::int64_t half =
+      static_cast<std::int64_t>(static_cast<int>(shifted) + 1) >> 1;
+  const std::int64_t scaled =
+      static_cast<std::int64_t>(info.layout_doc_unit) * half;
+  return static_cast<int>(scaled >> (info.layout_doc_shift & 63));
+}
+
+int convert_to_worker_value(int value, int from_unit, int to_unit, int a4,
+                            const CUnitInfoFields& info, int a6, int a7,
+                            bool a8) {
+  // ConvertToWorker (0x1803A9420). The unit scales are the low 16 bits of the
+  // TypeNames record's int scale; the products are 32-bit; the final
+  // division is 64-bit. The BasicConversions lookups with a -14 index offset
+  // are the same table `find_basic_conversion` uses.
+  const auto scale16 = [](int unit_type) -> int {
+    const CssUnitInfo* unit = css_unit_by_type(unit_type);
+    return unit != nullptr
+               ? static_cast<int>(static_cast<unsigned short>(unit->scale))
+               : 0;
+  };
+  const auto mul32 = [](int a, int b) -> int {
+    return static_cast<int>(static_cast<unsigned>(a) *
+                            static_cast<unsigned>(b));
+  };
+  int v8 = a7;
+  std::int64_t v9 = 1;
+  int v10 = from_unit;
+  const int v11 = to_unit;
+  const std::int64_t v12 = value;
+  std::int64_t v13 = 1;
+  int base_to = to_unit;
+  switch (from_unit) {
+    case 6:
+    case 20:
+    case 21:
+      v9 = a4;
+      v10 = 6;
+      break;
+    case 7:
+      v10 = 6;
+      v9 = a4 / 2;
+      break;
+    case 8: {
+      const int v14 = mul32(info.dpi, scale16(8));
+      v10 = 1;
+      v9 = 72000;
+      v13 = v14;
+      break;
+    }
+    case 9: {
+      const int v14 = mul32(info.field_8, scale16(9));
+      v10 = 1;
+      v9 = 72000;
+      v13 = v14;
+      break;
+    }
+    case 16:
+      v10 = 1;
+      v13 = mul32(mul32(100, info.field_8), scale16(16));
+      v9 = 72000LL * a7;
+      break;
+    case 17:
+      v10 = 1;
+      v13 = mul32(mul32(100, info.field_8), scale16(17));
+      v9 = 72000LL * a6;
+      break;
+    case 18: {
+      v10 = 1;
+      v13 = mul32(mul32(100, info.field_8), scale16(18));
+      const int v22 = a7 >= a6 ? a6 : a7;
+      v9 = 72000LL * v22;
+      break;
+    }
+    case 19: {
+      v10 = 1;
+      v13 = mul32(mul32(100, info.field_8), scale16(19));
+      const int v23 = a7 <= a6 ? a6 : a7;
+      v9 = 72000LL * v23;
+      break;
+    }
+    default:
+      break;
+  }
+  if (to_unit >= 6) {
+    switch (to_unit) {
+      case 6:
+      case 20:
+      case 21:
+        base_to = 6;
+        v13 *= a4;
+        break;
+      case 7:
+        base_to = 6;
+        v13 = v13 * a4 / 2;
+        break;
+      case 8:
+        v9 *= static_cast<std::int64_t>(
+            mul32(info.dpi, scale16(to_unit)));
+        v13 *= 72000;
+        base_to = 1;
+        break;
+      case 9:
+        v9 *= static_cast<std::int64_t>(
+            mul32(info.field_8, scale16(to_unit)));
+        v13 *= 72000;
+        base_to = 1;
+        break;
+      case 16: {
+        v9 *= static_cast<std::int64_t>(
+            mul32(mul32(100, info.field_8), scale16(to_unit)));
+        const std::int64_t v24 = 72000LL * a7;
+        v13 *= v24;
+        base_to = 1;
+        break;
+      }
+      case 17: {
+        v9 *= static_cast<std::int64_t>(
+            mul32(mul32(100, info.field_8), scale16(to_unit)));
+        const std::int64_t v24 = 72000LL * a6;
+        v13 *= v24;
+        base_to = 1;
+        break;
+      }
+      case 18: {
+        v9 *= static_cast<std::int64_t>(
+            mul32(mul32(100, info.field_8), scale16(to_unit)));
+        if (a7 >= a6) v8 = a6;
+        const std::int64_t v24 = 72000LL * v8;
+        v13 *= v24;
+        base_to = 1;
+        break;
+      }
+      case 19: {
+        v9 *= static_cast<std::int64_t>(
+            mul32(mul32(100, info.field_8), scale16(to_unit)));
+        if (a7 <= a6) v8 = a6;
+        const std::int64_t v24 = 72000LL * v8;
+        v13 *= v24;
+        base_to = 1;
+        break;
+      }
+      default:
+        break;
+    }
+  }
+  if (v10 != base_to) {
+    if (v10 <= 0 || v10 - 1 >= 6 || base_to <= 0 || base_to - 1 >= 6)
+      return value;  // (unsigned int)v12
+    const CssConversionFactor* factor =
+        find_basic_conversion(v10, base_to);
+    if (factor == nullptr) return value;
+    v9 *= static_cast<std::int64_t>(
+        mul32(factor->numerator, scale16(base_to)) / 100);
+    v13 *= static_cast<std::int64_t>(
+        mul32(factor->denominator, scale16(v10)) / 100);
+  }
+  int v17 = 0;
+  if (v13 != 0) {
+    const std::int64_t v15 = v9 * v12;
+    if (static_cast<int>(v12) <= 0) {
+      if (v11 == 8) {
+        const std::int64_t q = v15 / v13;
+        v17 = q > -1073741823 ? static_cast<int>(q) : -1073741823;
+      } else {
+        const std::int64_t q = (v15 - (v13 >> 1)) / v13;
+        v17 = q > -1073741823 ? static_cast<int>(q) : -1073741823;
+      }
+    } else {
+      std::int64_t q;
+      if (v11 == 8) {
+        q = v13 == 1440000 ? v15 / 1440000 : v15 / v13;
+      } else {
+        const std::int64_t v16 = v15 + (v13 >> 1);
+        q = v13 == 9600 ? v16 / 9600 : v16 / v13;
+      }
+      if (q >= 0x3FFFFFFF) q = 0x3FFFFFFF;
+      v17 = static_cast<int>(q);
+    }
+  }
+  if (v11 != 8 || a8) return v17;
+  return snap_layout_to_document(info, v17);
+}
+
+bool get_percent_value(const UnitValueStorage& value, int basis, bool a3,
+                       int* out) {
+  // GetPercentValue (0x18023EDB8):
+  //   v = GetValueHelper(this); v4 = basis;
+  //   if (unit != 10) {
+  //     if (a3) return (v4 * v) / 100;   // magic-number signed division
+  //     return MulDiv(v4, v, 100);       // not recovered
+  //   }
+  //   if (!a3) return MulDiv(v4, v, 10000);  // not recovered
+  //   return (v4 * v) / 10000;
+  const int v = get_value_helper(value);
+  const std::int64_t product = static_cast<std::int64_t>(basis) * v;
+  if (value.unit_type != 10) {
+    if (!a3) return false;  // MulDiv
+    *out = static_cast<int>(product / 100);
+    return true;
+  }
+  if (!a3) return false;  // MulDiv
+  *out = static_cast<int>(product / 10000);
+  return true;
 }
 
 bool get_float_value_in_doc_pixels(const UnitValueStorage& value,

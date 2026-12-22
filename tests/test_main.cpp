@@ -3552,7 +3552,8 @@ void test_css_parser() {
           out == 0x3FFFFFFF);
     info.field_8 = 96;
     info.dpi = 96;  // 100 * 96 != 96 -> ConvertToWorker
-    CHECK(!get_pixel_value_core(px, info, 0, 1, false, &out));
+    CHECK(get_pixel_value_core(px, info, 0, 1, true, &out) &&
+          out == 20000000);  // 2e9 / 100
 
     UnitValueStorage u;
     u.unit_type = 0;
@@ -3574,11 +3575,63 @@ void test_css_parser() {
     u.int_value = 5;
     CHECK(get_pixel_value_core(u, info, 10000, 1, false, &out) && out == 5);
     u.unit_type = 3;  // ConvertToWorker
-    CHECK(!get_pixel_value_core(u, info, 0, 1, false, &out));
-    u.unit_type = 10;  // GetPercentValue / SnapLayoutToDocument
-    CHECK(!get_pixel_value_core(u, info, 0, 1, false, &out));
+    CHECK(get_pixel_value_core(u, info, 0, 1, false, &out) && out == 0);
+    u.unit_type = 10;  // GetPercentValue then SnapLayoutToDocument
+    CHECK(get_pixel_value_core(u, info, 0, 1, false, &out) && out == 0);
     u.unit_type = 12;  // MulDiv
     CHECK(!get_pixel_value_core(u, info, 0, 1, false, &out));
+  }
+  // ConvertToWorker (0x1803A9420), SnapLayoutToDocument (0x180804444) and
+  // GetPercentValue (0x18023EDB8).
+  {
+    CUnitInfoFields info;
+    info.dpi = 96;
+    info.field_8 = 96;
+    // px -> zzz and back at 96 DPI: 100px -> 1, 1 -> 100.
+    CHECK(convert_to_worker_value(100, 9, 8, 1, info, 0, 0, true) == 1);
+    CHECK(convert_to_worker_value(1, 8, 9, 1, info, 0, 0, true) == 100);
+    // em -> pt with a 16-unit em: 16 / 20 * 10 = 8.
+    CHECK(convert_to_worker_value(1, 6, 1, 16, info, 0, 0, true) == 8);
+    // A zero denominator yields 0.
+    CUnitInfoFields zero_dpi;
+    CHECK(convert_to_worker_value(5, 8, 8, 1, zero_dpi, 0, 0, true) == 0);
+    // In -> zzz truncates to 0 for 1in at 96 DPI.
+    CHECK(convert_to_worker_value(1, 3, 8, 1, info, 0, 0, true) == 0);
+    // The final snap runs only for target 8 without a8.
+    CUnitInfoFields snap;
+    snap.dpi = 96;
+    snap.field_8 = 96;
+    snap.field_4 = 401;  // above the threshold: no snap
+    CHECK(convert_to_worker_value(100, 9, 8, 1, snap, 0, 0, false) == 1);
+    CHECK(convert_to_worker_value(100, 9, 8, 1, info, 0, 0, false) ==
+          0);  // default fields snap to 0
+    CHECK(convert_to_worker_value(100, 9, 8, 1, info, 0, 0, true) == 1);
+
+    CHECK(snap_layout_to_document(snap, 1234) == 1234);
+    CUnitInfoFields s;
+    s.field_144 = 1;
+    s.field_148 = 1;
+    s.layout_doc_unit = 2;
+    CHECK(snap_layout_to_document(s, 5) == 6);  // 2 * ((5 + 1) >> 1)
+    s.field_148 = 2;
+    CHECK(snap_layout_to_document(s, 5) == 2);  // 2 * ((5 >> 1) + 1 >> 1)
+    s.field_148 = 1;
+    CHECK(snap_layout_to_document(s, -5) == -4);  // arithmetic shift
+    s.layout_doc_shift = 1;
+    CHECK(snap_layout_to_document(s, 5) == 3);  // 6 >> 1
+
+    UnitValueStorage v;
+    v.unit_type = 8;  // zzz, scale 1
+    v.int_value = 250;
+    int percent = -1;
+    CHECK(get_percent_value(v, 40, true, &percent) && percent == 100);
+    v.int_value = -250;
+    CHECK(get_percent_value(v, 40, true, &percent) && percent == -100);
+    v.is_float = true;
+    v.unit_type = 10;  // %: scale 100 -> helper 50
+    v.float_value = 0.5f;
+    CHECK(get_percent_value(v, 200, true, &percent) && percent == 1);
+    CHECK(!get_percent_value(v, 200, false, &percent));  // MulDiv
   }
   // @page page box: GetPageMarginFromRule (0x180B031A4) looks a margin up by
   // internal property id (0x800113AD..B0 = top/right/bottom/left) and receives
