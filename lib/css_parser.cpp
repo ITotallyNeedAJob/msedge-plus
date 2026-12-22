@@ -6674,13 +6674,13 @@ bool collect_one_component_into_buffer(CssTokenStreamModel* stream,
       case 57:
         buffer->push_back(u'#');
         if (stream->current() != nullptr) {
-          buffer->append(stream->current()->string);
+          buffer->append(string_span(*stream->current(), source));
         }
         break;
       case 39:
         buffer->append(u"url(");
         if (stream->current() != nullptr) {
-          buffer->append(stream->current()->string);
+          buffer->append(string_span(*stream->current(), source));
         }
         buffer->push_back(u')');
         break;

@@ -922,4 +922,20 @@ std::vector<CssToken> CssTokenizer::tokenize(u16string_view input) {
   return out;
 }
 
+std::u16string_view string_span(const CssToken& token,
+                                std::u16string_view source) {
+  // StringSpan (0x180438060):
+  //   if (token[+64] & 1) { EnsureStringBuffered(token);
+  //                        return {token[+56]->text, token[+56]->length}; }
+  //   return {token[+40], token[+48]};
+  // The port's token always holds its decoded string, so a non-empty one
+  // stands for the buffered case.
+  if (!token.string.empty()) return token.string;
+  if (token.raw_start <= source.size() &&
+      token.raw_length <= source.size() - token.raw_start) {
+    return source.substr(token.raw_start, token.raw_length);
+  }
+  return {};
+}
+
 }  // namespace edgehtml

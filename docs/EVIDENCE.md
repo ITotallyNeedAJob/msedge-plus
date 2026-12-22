@@ -8638,3 +8638,27 @@ one truncated digit); and leading-zero skipping (`0005` -> `5`, `000` -> `0`).
 
 Limits: the helper is a stage of `NumberFromString` and is not yet wired into
 `from_string`'s numeric path, which still reports Number.
+
+## 283. CssToken::StringSpan
+
+One bounded IDA session (`nice -n 15`, saved `edgehtml.i64`) dumped
+`StringSpan` (`0x180438060`): `work/edgehtml.stringspan.pseudocode.txt`.
+
+Recovered: when the token's +64 bit 0 is set it ensures the string is
+buffered and returns the buffer's text and length (the object at +56, its
+pointer at +0 and length at +24); otherwise it returns the raw source span at
++40/+48.
+
+Ported: `string_span` in `css_tokenizer.h`/`css_tokenizer.cpp`. The port's
+token always holds its decoded string, so a non-empty one stands for the
+buffered case; otherwise the raw span is bounded by the source length.
+`CollectOneComponentIntoBuffer`'s hash and url cases now use it instead of the
+token string directly.
+
+Tests: a token with a decoded string returning it; a token with only a raw
+span (1,3) in "xyz12" returning "yz1"; and an out-of-range span returning an
+empty view.
+
+Limits: the +64 bit is modelled by "has decoded text" rather than by the
+port's `flags` bit 0, whose meaning (escaped content) differs from the DLL's
+buffered-string flag.

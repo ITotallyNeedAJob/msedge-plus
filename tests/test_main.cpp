@@ -4154,6 +4154,17 @@ void test_css_parser() {
               &delim_stream, &delim_buffer, treatment, 0, &num_value, u"") ==
           UnitValueConsumeResult::Rejected);
   }
+  // CssToken::StringSpan (0x180438060).
+  {
+    CssToken t;
+    t.string = u"abc";
+    CHECK(string_span(t, u"") == u"abc");  // the decoded string wins
+    CssToken raw;
+    raw.raw_start = 1;
+    raw.raw_length = 3;
+    CHECK(string_span(raw, u"xyz12") == u"yz1");  // the raw source span
+    CHECK(string_span(raw, u"x").empty());        // out of range
+  }
   // ParseColorValue (0x1800E7044) and TryConsumeColorValue (0x18043B5DC).
   {
     auto tok = [](CssTokenType type) {

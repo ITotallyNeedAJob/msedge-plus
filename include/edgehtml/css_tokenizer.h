@@ -106,6 +106,7 @@ struct CssToken {
   bool is_function(u16string_view name) const;
   bool is_string_equal_to(u16string_view literal) const;
 
+
   // CssToken::GetNumericDouble (0x180431c48): wcstod over the numeric text.
   double get_numeric_double() const;
   // CssToken::GetNumericInteger (0x1804aba8c): wcstoul base 10, or
@@ -115,6 +116,13 @@ struct CssToken {
   // CssToken::NestingDepthChange (0x180832910).
   int nesting_depth_change() const;
 };
+
+// CssToken::StringSpan (0x180438060): the token's decoded string when it has
+// one (the DLL buffers it and returns the buffer text and length), otherwise
+// its raw source span at +40/+48. `source` is the tokenizer input.
+std::u16string_view string_span(const CssToken& token,
+                                std::u16string_view source);
+
 
 class CssTokenizer {
  public:
