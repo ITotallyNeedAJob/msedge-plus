@@ -530,6 +530,23 @@ int convert_to_worker(int value, int multiplier, int dpi);
 // the unit record's float scale, rounded half-up, converted to pixels.
 int get_pixel_value(const UnitValueStorage& value, int multiplier, int dpi);
 
+// The CUnitInfo fields recovered so far (offsets from the DLL layout).
+struct CUnitInfoFields {
+  int layout_unit = 0;       // +192, divided by 2^layout_shift
+  int layout_shift = 0;      // +196
+  float optical_zoom = 1.0f;  // +208
+  bool has_optical_zoom = false;  // +224
+};
+
+// CUnitInfo::GlobalFromLayoutFl (0x18023444C): value * (layout_unit /
+// 2^layout_shift), with the value first zoomed and floored (x + 0.5) when the
+// optical zoom flag is set.
+float global_from_layout_fl(const CUnitInfoFields& info, int value);
+
+// CUnitInfo::ApplyOpticalZoom (0x180234220): zoom applied when set, then
+// floor(x + 0.5) as an int.
+int apply_optical_zoom(const CUnitInfoFields& info, float value);
+
 struct MediaContext {
   float width = 1024.0f;
   float height = 768.0f;

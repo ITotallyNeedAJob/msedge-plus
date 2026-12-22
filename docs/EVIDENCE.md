@@ -6582,3 +6582,23 @@ first product), 1440 em-reference units -> 96 px, and half-up rounding
 Limits: only this one instantiation is ported; the template parameters of the
 other instantiations select different source units, and the `CUnitInfo` DPI
 is a caller-provided value (the runtime accessors are not reconstructed).
+
+## 210. CUnitInfo accessors: GlobalFromLayoutFl and ApplyOpticalZoom
+
+No new IDA session: both functions were already dumped in §208's bounded
+session (`work/edgehtml.convert.pseudocode.txt`).
+
+Recovered and ported:
+* `CUnitInfoFields` - the fields read so far: +192 `layout_unit`, +196
+  `layout_shift`, +208 `optical_zoom` (float) and the +224 zoom flag.
+* `GlobalFromLayoutFl`: `v2 = layout_unit / 2^layout_shift` as float; when the
+  zoom flag is set the value is first `floor(value * zoom + 0.5)`; result
+  `value * v2`.
+* `ApplyOpticalZoom`: zoom when the flag is set, then `floor(x + 0.5)`.
+
+Tests: layout factor with and without a shift, zoomed flooring (`2.5 -> 2`,
+`5.0 -> 5`), a negative value, and `floor(x + 0.5)` for positive, half and
+negative inputs with and without zoom.
+
+Limits: `CUnitInfo` is a runtime structure; only these fields are modeled,
+and the layout factor's exact DPI meaning is not established.

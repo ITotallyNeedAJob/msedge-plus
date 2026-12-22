@@ -3091,6 +3091,33 @@ void test_css_parser() {
     v.float_value = 2.4f;
     CHECK(get_pixel_value(v, 144000, 96) == 192);
   }
+  // CUnitInfo::GlobalFromLayoutFl (0x18023444C) and ApplyOpticalZoom
+  // (0x180234220) from the §208 dump.
+  {
+    CUnitInfoFields info;
+    info.layout_unit = 96;
+    CHECK(global_from_layout_fl(info, 1) == 96.0f);
+    info.layout_unit = 192;
+    info.layout_shift = 1;
+    CHECK(global_from_layout_fl(info, 2) == 192.0f);  // (192 / 2) * 2
+    info.layout_unit = 96;
+    info.layout_shift = 0;
+    info.has_optical_zoom = true;
+    info.optical_zoom = 2.0f;
+    CHECK(global_from_layout_fl(info, 1) == 192.0f);  // floor(2.5) = 2
+    info.optical_zoom = 1.5f;
+    CHECK(global_from_layout_fl(info, 3) == 480.0f);  // floor(5.0) = 5
+    info.has_optical_zoom = false;
+    CHECK(global_from_layout_fl(info, -1) == -96.0f);
+    CHECK(apply_optical_zoom(info, 1.4f) == 1);   // floor(1.9)
+    CHECK(apply_optical_zoom(info, 1.5f) == 2);   // floor(2.0)
+    CHECK(apply_optical_zoom(info, -1.6f) == -2); // floor(-1.1)
+    info.has_optical_zoom = true;
+    info.optical_zoom = 2.0f;
+    CHECK(apply_optical_zoom(info, 1.4f) == 3);   // floor(3.3)
+    info.optical_zoom = 0.5f;
+    CHECK(apply_optical_zoom(info, 3.0f) == 2);   // floor(2.0)
+  }
   // @page page box: GetPageMarginFromRule (0x180B031A4) looks a margin up by
   // internal property id (0x800113AD..B0 = top/right/bottom/left) and receives
   // a value plus a separate !important flag.

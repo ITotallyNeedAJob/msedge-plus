@@ -2887,6 +2887,31 @@ int get_pixel_value(const UnitValueStorage& value, int multiplier, int dpi) {
   return convert_to_worker(v8, multiplier, dpi);
 }
 
+float global_from_layout_fl(const CUnitInfoFields& info, int value) {
+  // GlobalFromLayoutFl (0x18023444C):
+  //   v2 = (float)this[48] / (float)(1LL << this[49]);
+  //   if (this[224]) a2 = _IntFloor((float)((float)a2 * this[52]) + 0.5);
+  //   return (float)a2 * v2;
+  const float v2 =
+      static_cast<float>(info.layout_unit) /
+      static_cast<float>(static_cast<std::int64_t>(1) << info.layout_shift);
+  int scaled = value;
+  if (info.has_optical_zoom) {
+    const float zoomed = static_cast<float>(value) * info.optical_zoom;
+    scaled = static_cast<int>(std::floor(static_cast<double>(zoomed) + 0.5));
+  }
+  return static_cast<float>(scaled) * v2;
+}
+
+int apply_optical_zoom(const CUnitInfoFields& info, float value) {
+  // ApplyOpticalZoom (0x180234220):
+  //   if (this[224]) a2 = a2 * this[52];
+  //   return _IntFloor(a2 + 0.5);
+  float a2 = value;
+  if (info.has_optical_zoom) a2 = a2 * info.optical_zoom;
+  return static_cast<int>(std::floor(static_cast<double>(a2) + 0.5));
+}
+
 namespace {
 bool css_is_digit(char16_t c) { return c >= u'0' && c <= u'9'; }
 
