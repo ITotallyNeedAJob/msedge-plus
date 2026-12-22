@@ -549,16 +549,11 @@ int get_value_helper(const UnitValueStorage& value);
 // scale is 0).
 float get_float_value_internal(const UnitValueStorage& value);
 
-// CUnitValue::GetFloatValueInDocPixels (0x180157878), only the branches whose
-// callees are recovered: unit type 0 yields 0, '%' (10) yields the internal
-// float times `percentage_base` over 100, and 13 yields the internal float.
-// Returns false for the other units - they need GetFloatValueInUnits or
-// GetCalcPixelValueFloat, which are not recovered yet.
-bool get_float_value_in_doc_pixels(const UnitValueStorage& value,
-                                   float percentage_base, float* out);
-
 // The CUnitInfo fields recovered so far (offsets from the DLL layout).
 struct CUnitInfoFields {
+  int dpi = 0;              // +0, device DPI (ConvertFloatTo, ConvertToWorker)
+  int field_8 = 0;          // +8, the px scale in ConvertFloatTo (meaning not
+                            //     established; compared with +0 for px->zzz)
   int layout_unit = 0;       // +192, divided by 2^layout_shift
   int layout_shift = 0;      // +196
   float optical_zoom = 1.0f;  // +208
@@ -568,6 +563,51 @@ struct CUnitInfoFields {
   int layout_doc_unit = 0;   // +64 (LayoutFromDocument)
   int layout_doc_shift = 0;  // +68
 };
+
+// SLengthsToResolveUnitValue: six int32 fields at offsets 0..20. Which field
+// each relative unit reads is recovered from ConvertFloatTo (em +0, ex +4,
+// ch +8, rem +12, vh +16, vw +20; vmin/vmax clamp between +16 and +20). The
+// fields' physical meanings and scales are not established, so they keep
+// offset names.
+struct LengthsToResolveUnitValue {
+  int field_0 = 0;   // +0
+  int field_4 = 0;   // +4
+  int field_8 = 0;   // +8
+  int field_12 = 0;  // +12
+  int field_16 = 0;  // +16
+  int field_20 = 0;  // +20
+};
+
+// CUnitValue::ConvertFloatTo (0x18053AAD0): converts `value` between unit
+// types. Rejects unit types 0 and 10..15 with E_INVALIDARG. Each unit becomes
+// a numerator/denominator pair over the internal base types (font-relative
+// units from `lengths`, px and the 100%-related units from CUnitInfo), then
+// the BasicConversions table scales the pair. The result is the double
+// quotient times the value, stored back as a float.
+int convert_float_to(float value, int from_unit, int to_unit,
+                     const LengthsToResolveUnitValue& lengths,
+                     const CUnitInfoFields& info, float* out);
+
+// CUnitValue::GetFloatValueInUnits (0x18053AA88): the internal float value
+// (NAN for unit type 0) converted to `target_unit` with convert_float_to.
+int get_float_value_in_units(const UnitValueStorage& value, int target_unit,
+                             const LengthsToResolveUnitValue& lengths,
+                             const CUnitInfoFields& info, float* out);
+
+// CUnitValue::GetCalcPixelValueFloat (0x1808041E4): 0 for any unit but 23;
+// for 23 it evaluates the calc expression (Css3Calc::EvaluateToLayoutFloat,
+// 0x18080B7BC, not recovered), so it returns false for 23.
+bool get_calc_pixel_value_float(const UnitValueStorage& value, float* out);
+
+// CUnitValue::GetFloatValueInDocPixels (0x180157878): unit type 0 yields 0,
+// '%' (10) yields the internal float times `percentage_base` over 100, 13
+// yields the internal float, and every other unit goes through
+// GetFloatValueInUnits to px. Unit 23 (calc) additionally needs the calc
+// evaluation, so it returns false.
+bool get_float_value_in_doc_pixels(const UnitValueStorage& value,
+                                   const LengthsToResolveUnitValue& lengths,
+                                   const CUnitInfoFields& info,
+                                   float percentage_base, float* out);
 
 // CUnitInfo::GlobalFromLayoutFl (0x18023444C): value * (layout_unit /
 // 2^layout_shift), with the value first zoomed and floored (x + 0.5) when the

@@ -6732,3 +6732,49 @@ the false return for units 3 and 23.
 Blocked: the default and calc branches need `GetFloatValueInUnits`
 (`0x18053AA88`) and `GetCalcPixelValueFloat` (`0x1808041E4`), neither dumped
 yet - queued for the next bounded session.
+
+## 216. ConvertFloatTo completed; GetFloatValueInUnits and GetCalcPixelValueFloat
+
+This iteration reused the saved dumps only (no IDA session):
+`ConvertFloatTo` (`0x18053AAD0`) from `work/edgehtml.convert.pseudocode.txt`,
+`GetFloatValueInUnits` (`0x18053AA88`) and `GetCalcPixelValueFloat`
+(`0x1808041E4`) from `work/edgehtml.fvinunits.pseudocode.txt`, and
+`GetFloatValueInDocPixels` (`0x180157878`) from
+`work/edgehtml.docpixels.pseudocode.txt`.
+
+Recovered:
+* `ConvertFloatTo` in full: rejects unit types 0 and 10..15; the px -> zzz
+  shortcut when the CUnitInfo +8 field equals +0; the source switch (em +0,
+  ex +4, ch +8, rem +12, vh +16, vw +20, vmin/vmax clamping between +16 and
+  +20, zzz and px through 72 / CUnitInfo, 100%-related units through
+  `100 * DPI`); the target switch doing the same in reverse; and the final
+  `BasicConversions[(from-1)*6 + (to-1)]` scaling. The result is
+  `numerator / denominator * value` in double, stored as a float.
+* `GetFloatValueInUnits`: the internal float (NAN for unit type 0) passed to
+  `ConvertFloatTo` with the unit's own type as the source.
+* `GetCalcPixelValueFloat`: 0 for every unit but 23; for 23 it calls
+  `Css3Calc::EvaluateToLayoutFloat(GetValueHelper(this), ...)`.
+* `GetFloatValueInDocPixels` is now complete except the calc evaluation: the
+  default branch converts through `GetFloatValueInUnits(..., px, ...)`, the
+  calc branch converts the percentage base px -> zzz, evaluates the calc,
+  then converts zzz -> px.
+
+Ported: `LengthsToResolveUnitValue` (six int fields), `CUnitInfoFields::dpi`
+(+0) and `field_8` (+8), `convert_float_to`, `get_float_value_in_units`,
+`get_calc_pixel_value_float`, and the completed
+`get_float_value_in_doc_pixels` in `css_parser.h`/`css_parser.cpp`.
+
+Tests: identity, rejection of units 0/10/15, in->pt 72, pt->in 1, in->cm
+2.54, 96px->72pt, 1in->96px, the zzz->px shortcut and its loss when +8
+differs (factor 2), em/ex/ch/rem through their length fields, vh->px 1080
+from 108000/192000 hundredths, vmin->pt 810, the vmin identity, and the
+recovered quirks (viewport targets from pt and ch/rem targets return
+E_INVALIDARG); plus the NAN path of `GetFloatValueInUnits`, the
+`GetCalcPixelValueFloat` zero and unit-23 paths, and the doc-pixels paths
+(0, %, 13, px identity, 2in -> 192px, calc stopping at the missing
+evaluation).
+
+Limits: the six `SLengthsToResolveUnitValue` fields and CUnitInfo +8 keep
+offset names - their physical meanings and scales are not established.
+`Css3Calc::EvaluateToLayoutFloat` (`0x18080B7BC`) is not recovered, so unit
+23 still returns false.

@@ -3194,22 +3194,124 @@ void test_css_parser() {
     v.unit_type = 0;  // unit type 0 short-circuits even for float storage
     CHECK(get_float_value_internal(v) == 0.0f);
   }
-  // GetFloatValueInDocPixels (0x180157878), recovered branches only.
+  // GetFloatValueInDocPixels (0x180157878) with the complete default branch.
   {
+    LengthsToResolveUnitValue lengths;
+    CUnitInfoFields info;
+    info.dpi = 96;
+    info.field_8 = 96;
     UnitValueStorage v;
     float out = -1.0f;
-    CHECK(get_float_value_in_doc_pixels(v, 100.0f, &out) && out == 0.0f);
+    CHECK(get_float_value_in_doc_pixels(v, lengths, info, 100.0f, &out) &&
+          out == 0.0f);
     v.is_float = true;
     v.unit_type = 10;  // %
     v.float_value = 0.5f;
-    CHECK(get_float_value_in_doc_pixels(v, 200.0f, &out) && out == 1.0f);
+    CHECK(get_float_value_in_doc_pixels(v, lengths, info, 200.0f, &out) &&
+          out == 1.0f);
     v.unit_type = 13;
     v.float_value = 7.5f;
-    CHECK(get_float_value_in_doc_pixels(v, 200.0f, &out) && out == 7.5f);
-    v.unit_type = 3;   // needs GetFloatValueInUnits
-    CHECK(!get_float_value_in_doc_pixels(v, 100.0f, &out));
-    v.unit_type = 23;  // needs GetCalcPixelValueFloat
-    CHECK(!get_float_value_in_doc_pixels(v, 100.0f, &out));
+    CHECK(get_float_value_in_doc_pixels(v, lengths, info, 200.0f, &out) &&
+          out == 7.5f);
+    v.unit_type = 9;  // px -> px is the identity
+    v.float_value = 12.5f;
+    CHECK(get_float_value_in_doc_pixels(v, lengths, info, 100.0f, &out) &&
+          out == 12.5f);
+    v.unit_type = 3;  // in, float storage: internal 2 -> 2in -> 144pt -> 192px
+    v.float_value = 2.0f;
+    CHECK(get_float_value_in_doc_pixels(v, lengths, info, 100.0f, &out) &&
+          out == 192.0f);
+    v.unit_type = 23;  // calc: stops at Css3Calc::EvaluateToLayoutFloat
+    CHECK(!get_float_value_in_doc_pixels(v, lengths, info, 100.0f, &out));
+  }
+  // ConvertFloatTo (0x18053AAD0): identity, rejection, base-unit pairs and
+  // the px/relative-unit paths.
+  {
+    LengthsToResolveUnitValue lengths;
+    CUnitInfoFields info;
+    info.dpi = 96;
+    info.field_8 = 96;
+    float out = -1.0f;
+    CHECK(convert_float_to(3.5f, 3, 3, lengths, info, &out) == 0 &&
+          out == 3.5f);
+    CHECK(convert_float_to(3.5f, 10, 3, lengths, info, &out) != 0);
+    CHECK(convert_float_to(3.5f, 3, 0, lengths, info, &out) != 0);
+    CHECK(convert_float_to(3.5f, 15, 3, lengths, info, &out) != 0);
+    CHECK(convert_float_to(1.0f, 3, 1, lengths, info, &out) == 0 &&
+          out == 72.0f);  // in -> pt
+    CHECK(convert_float_to(72.0f, 1, 3, lengths, info, &out) == 0 &&
+          out == 1.0f);  // pt -> in
+    CHECK(convert_float_to(1.0f, 3, 4, lengths, info, &out) == 0 &&
+          out == 2.54f);  // in -> cm (254 / 100)
+    CHECK(convert_float_to(96.0f, 9, 1, lengths, info, &out) == 0 &&
+          out == 72.0f);  // 96px -> 72pt at 96 DPI
+    CHECK(convert_float_to(1.0f, 3, 9, lengths, info, &out) == 0 &&
+          out == 96.0f);  // 1in -> 96px
+    CHECK(convert_float_to(5.0f, 8, 9, lengths, info, &out) == 0 &&
+          out == 5.0f);  // zzz -> px when field_8 == dpi
+    info.field_8 = 192;  // px scale differs: no identity
+    CHECK(convert_float_to(5.0f, 8, 9, lengths, info, &out) == 0 &&
+          out == 10.0f);  // 72*192 / (96*72) * 5
+    info.field_8 = 96;
+    lengths.field_0 = 16;  // em reads +0
+    CHECK(convert_float_to(1.0f, 6, 3, lengths, info, &out) == 0 &&
+          out == static_cast<float>(16.0 / 1440.0));  // em -> in
+    lengths.field_4 = 8;  // ex reads +4, mapped to em
+    CHECK(convert_float_to(1.0f, 7, 3, lengths, info, &out) == 0 &&
+          out == static_cast<float>(8.0 / 1440.0));
+    lengths.field_8 = 30;  // ch reads +8
+    CHECK(convert_float_to(1.0f, 20, 6, lengths, info, &out) == 0 &&
+          out == static_cast<float>(30.0 / 16.0));  // ch -> em divides by +0
+    lengths.field_12 = 45;  // rem reads +12
+    CHECK(convert_float_to(1.0f, 21, 3, lengths, info, &out) == 0 &&
+          out == static_cast<float>(45.0 / 1440.0));
+    lengths.field_16 = 108000;  // vh in hundredths: 1080px
+    lengths.field_20 = 192000;  // vw in hundredths: 1920px
+    CHECK(convert_float_to(1.0f, 16, 9, lengths, info, &out) == 0 &&
+          out == 1080.0f);  // 72*108000 / (100*96) then px scaling
+    CHECK(convert_float_to(1.0f, 18, 1, lengths, info, &out) == 0 &&
+          out == 810.0f);  // vmin -> pt: 72*108000 / (100*96)
+    CHECK(convert_float_to(1.0f, 1, 18, lengths, info, &out) != 0);
+
+    // The vmin target keeps the equality check (LABEL_23): from vmin the
+    // bases match (1 == 1) before the BasicConversions gate.
+    CHECK(convert_float_to(1.0f, 18, 18, lengths, info, &out) == 0 &&
+          out == 1.0f);  // identity shortcut
+    // A viewport target from pt: base_from becomes 1 but base_to stays 16,
+    // so the BasicConversions gate rejects it (recovered quirk).
+    CHECK(convert_float_to(1.0f, 1, 16, lengths, info, &out) != 0);
+    // ch/rem targets: the DLL reaches LABEL_31 with base_to = 20/21 and
+    // returns E_INVALIDARG.
+    CHECK(convert_float_to(1.0f, 3, 20, lengths, info, &out) != 0);
+    CHECK(convert_float_to(1.0f, 3, 21, lengths, info, &out) != 0);
+  }
+  // GetFloatValueInUnits (0x18053AA88): NAN for unit type 0, else the
+  // internal float converted.
+  {
+    LengthsToResolveUnitValue lengths;
+    CUnitInfoFields info;
+    info.dpi = 96;
+    info.field_8 = 96;
+    UnitValueStorage v;
+    float out = -1.0f;
+    CHECK(get_float_value_in_units(v, 1, lengths, info, &out) != 0);  // NAN
+    v.is_float = true;
+    v.unit_type = 9;
+    v.float_value = 96.0f;
+    CHECK(get_float_value_in_units(v, 1, lengths, info, &out) == 0 &&
+          out == 72.0f);
+  }
+  // GetCalcPixelValueFloat (0x1808041E4): 0 for every unit but 23.
+  {
+    UnitValueStorage v;
+    float out = -1.0f;
+    CHECK(get_calc_pixel_value_float(v, &out) && out == 0.0f);
+    v.unit_type = 3;
+    v.is_float = true;
+    v.float_value = 5.0f;
+    CHECK(get_calc_pixel_value_float(v, &out) && out == 0.0f);
+    v.unit_type = 23;  // needs Css3Calc::EvaluateToLayoutFloat
+    CHECK(!get_calc_pixel_value_float(v, &out));
   }
   // @page page box: GetPageMarginFromRule (0x180B031A4) looks a margin up by
   // internal property id (0x800113AD..B0 = top/right/bottom/left) and receives

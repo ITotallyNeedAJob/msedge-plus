@@ -2936,15 +2936,192 @@ float get_float_value_internal(const UnitValueStorage& value) {
   return 0.0f;
 }
 
+int convert_float_to(float value, int from_unit, int to_unit,
+                     const LengthsToResolveUnitValue& lengths,
+                     const CUnitInfoFields& info, float* out) {
+  // ConvertFloatTo (0x18053AAD0). Unit ids (TypeNames): 6 em, 7 ex, 8 zzz,
+  // 9 px, 16 vh, 17 vw, 18 vmin, 19 vmax, 20 ch, 21 rem.
+  const int dpi = info.dpi;            // *(_DWORD *)a5
+  const int px_scale = info.field_8;   // *((_DWORD *)a5 + 2)
+  const int len[6] = {lengths.field_0,  lengths.field_4,  lengths.field_8,
+                     lengths.field_12, lengths.field_16, lengths.field_20};
+  const auto invalid_unit = [](int unit) {
+    return unit == 0 || (unit > 9 && unit <= 15);
+  };
+  if (invalid_unit(from_unit) || invalid_unit(to_unit)) return kInvalidArgument;
+  if (from_unit == to_unit ||
+      (from_unit == 9 && to_unit == 8 && px_scale == dpi)) {
+    *out = value;
+    return 0;
+  }
+  double numerator = 1.0;     // v9
+  double denominator = 1.0;   // v11
+  const double seventy_two = 72.0;  // v10
+  int base_from = from_unit;  // a2
+  int base_to = to_unit;      // a3
+  // Source unit -> base pair (the DLL's first switch).
+  switch (from_unit) {
+    case 6:  // em
+      numerator = static_cast<double>(len[0]);
+      break;
+    case 7:  // ex -> em
+      numerator = static_cast<double>(len[1]);
+      base_from = 6;
+      break;
+    case 8:  // zzz
+      numerator = 72.0;
+      base_from = 1;
+      denominator = static_cast<double>(dpi);
+      break;
+    case 9:  // px
+      numerator = 72.0;
+      base_from = 1;
+      denominator = static_cast<double>(px_scale);
+      break;
+    case 16:  // vh
+    case 17:  // vw
+    case 18:  // vmin
+    case 19: {  // vmax
+      int length = from_unit == 17 ? len[5] : len[4];
+      if (from_unit == 18 && length >= len[5]) length = len[5];
+      if (from_unit == 19 && length <= len[5]) length = len[5];
+      numerator = static_cast<double>(72 * length);
+      base_from = 1;
+      denominator = static_cast<double>(
+          static_cast<int>(100u * static_cast<unsigned>(dpi)));
+      break;
+    }
+    case 20:  // ch -> em
+      numerator = static_cast<double>(len[2]);
+      base_from = 6;
+      break;
+    case 21:  // rem -> em
+      numerator = static_cast<double>(len[3]);
+      base_from = 6;
+      break;
+    default:
+      break;
+  }
+  // Target unit -> base pair (the DLL's second switch). The viewport-unit
+  // targets jump straight to the BasicConversions step, skipping the
+  // base_from == base_to shortcut.
+  bool check_equal = true;
+  switch (to_unit) {
+    case 6:
+      denominator *= static_cast<double>(len[0]);
+      break;
+    case 7:  // ex read as em
+      base_to = 6;
+      denominator *= static_cast<double>(len[1]);
+      break;
+    case 8:  // zzz
+      base_to = 1;
+      denominator *= seventy_two;
+      numerator *= static_cast<double>(dpi);
+      break;
+    case 9:  // px
+      base_to = 1;
+      denominator *= seventy_two;
+      numerator *= static_cast<double>(px_scale);
+      break;
+    case 16:  // vh
+    case 17: {  // vw
+      const int length = to_unit == 16 ? len[4] : len[5];
+      base_from = 1;
+      numerator *= static_cast<double>(72 * length);
+      denominator *= static_cast<double>(
+          static_cast<int>(100u * static_cast<unsigned>(dpi)));
+      check_equal = false;
+      break;
+    }
+    case 18: {  // vmin
+      int length = len[4];
+      if (length >= len[5]) length = len[5];
+      base_from = 1;
+      denominator *= static_cast<double>(
+          static_cast<int>(100u * static_cast<unsigned>(dpi)));
+      numerator *= static_cast<double>(72 * length);
+      break;
+    }
+    case 19: {  // vmax
+      int length = len[4];
+      if (length <= len[5]) length = len[5];
+      base_from = 1;
+      numerator *= static_cast<double>(72 * length);
+      denominator *= static_cast<double>(
+          static_cast<int>(100u * static_cast<unsigned>(dpi)));
+      check_equal = false;
+      break;
+    }
+    case 20:  // ch
+      base_from = 6;
+      numerator *= static_cast<double>(len[2]);
+      check_equal = false;
+      break;
+    case 21:  // rem
+      base_from = 6;
+      numerator *= static_cast<double>(len[3]);
+      check_equal = false;
+      break;
+    default:
+      break;
+  }
+  // LABEL_23 / LABEL_24.
+  if (check_equal && base_from == base_to) {
+    *out = static_cast<float>(numerator / denominator *
+                              static_cast<double>(value));
+    return 0;
+  }
+  // LABEL_30 / LABEL_31: the pair is scaled by BasicConversions only when both
+  // sides are base types 1..6.
+  if (base_from <= 0) return kInvalidArgument;
+  if (base_from - 1 < 6 && base_to > 0 && base_to - 1 < 6) {
+    const CssConversionFactor* factor =
+        find_basic_conversion(base_from, base_to);
+    if (factor == nullptr) return kInvalidArgument;
+    numerator *= static_cast<double>(factor->numerator);
+    denominator *= static_cast<double>(factor->denominator);
+    *out = static_cast<float>(numerator / denominator *
+                              static_cast<double>(value));
+    return 0;
+  }
+  return kInvalidArgument;
+}
+
+int get_float_value_in_units(const UnitValueStorage& value, int target_unit,
+                             const LengthsToResolveUnitValue& lengths,
+                             const CUnitInfoFields& info, float* out) {
+  // GetFloatValueInUnits (0x18053AA88):
+  //   f = this[4] ? GetFloatValueInternal() : NAN;
+  //   return ConvertFloatTo(f, this[4], target, lengths, info, out);
+  const float f =
+      value.unit_type != 0
+          ? get_float_value_internal(value)
+          : std::numeric_limits<float>::quiet_NaN();
+  return convert_float_to(f, value.unit_type, target_unit, lengths, info, out);
+}
+
+bool get_calc_pixel_value_float(const UnitValueStorage& value, float* out) {
+  // GetCalcPixelValueFloat (0x1808041E4):
+  //   if (this[4] != 23) return 0.0;
+  //   return Css3Calc::EvaluateToLayoutFloat(GetValueHelper(this), ...);
+  *out = 0.0f;
+  if (value.unit_type != 23) return true;
+  return false;  // Css3Calc::EvaluateToLayoutFloat (0x18080B7BC) not recovered
+}
+
 bool get_float_value_in_doc_pixels(const UnitValueStorage& value,
+                                   const LengthsToResolveUnitValue& lengths,
+                                   const CUnitInfoFields& info,
                                    float percentage_base, float* out) {
   // GetFloatValueInDocPixels (0x180157878):
   //   switch (this[4]) {
   //     case 10: return (float)(GetFloatValueInternal() * a5) / 100.0;
   //     case 13: return GetFloatValueInternal();
-  //     case 23: px -> zzz via ConvertFloatTo, GetCalcPixelValueFloat,
-  //              zzz -> px via ConvertFloatTo;
-  //     default: GetFloatValueInUnits(this, 9, a4, a3, &v18);
+  //     case 23: v17 = 0; ConvertFloatTo(a5, px, zzz, ...);
+  //              calc = GetCalcPixelValueFloat(this, ..., v17);
+  //              rc = ConvertFloatTo(calc, zzz, px, ..., &v18);
+  //     default: rc = GetFloatValueInUnits(this, px, ..., &v18);
   //   }
   //   if (rc >= 0) return v18;
   //   Abandonment::AssertionFailed();
@@ -2962,10 +3139,16 @@ bool get_float_value_in_doc_pixels(const UnitValueStorage& value,
     case 13:
       *out = get_float_value_internal(value);
       return true;
-    case 23:
-      return false;  // needs GetCalcPixelValueFloat
+    case 23: {
+      float zzz = 0.0f;
+      if (convert_float_to(percentage_base, 9, 8, lengths, info, &zzz) < 0)
+        return false;
+      float calc = 0.0f;
+      if (!get_calc_pixel_value_float(value, &calc)) return false;
+      return convert_float_to(calc, 8, 9, lengths, info, out) >= 0;
+    }
     default:
-      return false;  // needs GetFloatValueInUnits
+      return get_float_value_in_units(value, 9, lengths, info, out) >= 0;
   }
 }
 
