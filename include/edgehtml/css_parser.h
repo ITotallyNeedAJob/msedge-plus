@@ -646,6 +646,16 @@ struct NumberBufferPreparation {
 };
 NumberBufferPreparation prepare_number_buffer(NumericValueParseContext* ctx);
 
+// NumberFromString's value assembly (0x18036C520) at LABEL_26, after the
+// gate and legacy unit adjustment: a float value goes to
+// SetFloatFromString; otherwise the buffer is prepared, its significant
+// digits parsed into a saturated int (css_parse_integer), and the tail
+// rounds, applies the exponent and stores the value. An empty digit run is
+// only valid for unit '*' (then the value is 100). Returns 0 or an HRESULT.
+int number_from_string_value(UnitValueStorage* out,
+                             NumericValueParseContext* ctx,
+                             const CssParseTreatment& treatment);
+
 // CssValueParsingHelpers::TryConsumeTypedValue<CUnitValue> (0x1802D6554):
 // collects one component into an empty buffer, copies the treatment (setting
 // its +41 bit 7 when `flags` bit 0 is set), and returns whether FromString

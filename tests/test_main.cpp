@@ -4010,6 +4010,42 @@ void test_css_parser() {
     // With an info supplied the conversion runs.
     CHECK(get_calc_string(&zzz, &info) != nullptr);
   }
+  // NumberFromString's value assembly (0x18036C520).
+  {
+    const CssUnitInfo* const* order = nullptr;
+    unsigned count = 0;
+    order = css_unit_search_order(&count);
+    CssParseTreatment treatment;
+    char16_t buffer[129];
+    auto run = [&](const char16_t* text, bool is_float, UnitValueStorage* out) {
+      NumericValueParseContext ctx;
+      for (int i = 0; i < 129; ++i) buffer[i] = 0;
+      ctx.buffer = buffer;
+      ctx.capacity = 129;
+      const int rc = parse_value_and_type(text, order, count, treatment,
+                                          is_float, false, &ctx);
+      if (rc < 0) return rc;
+      *out = UnitValueStorage{};
+      out->is_float = is_float;
+      return number_from_string_value(out, &ctx, treatment);
+    };
+    UnitValueStorage out;
+    CHECK(run(u"12px", false, &out) == 0);
+    CHECK(out.unit_type == 9 && out.int_value == 1200);
+    CHECK(run(u"50%", false, &out) == 0);
+    CHECK(out.unit_type == 10 && out.int_value == 5000);
+    CHECK(run(u"-5px", false, &out) == 0);
+    CHECK(out.unit_type == 9 && out.int_value == -500);
+    CHECK(run(u"0px", false, &out) == 0);
+    CHECK(out.unit_type == 9 && out.int_value == 0);
+    // The float path goes to SetFloatFromString.
+    CHECK(run(u"12px", true, &out) == 0);
+    CHECK(out.unit_type == 9 && out.float_value == 12.0f);
+    // A '.' is only in the buffer for a float value; an int scan stops there,
+    // so "1.5em" keeps the integer part scaled (150).
+    CHECK(run(u"1.5em", false, &out) == 0);
+    CHECK(out.unit_type == 6 && out.int_value == 150);
+  }
   // NumberFromString's buffer preparation (0x18036C520).
   {
     auto run = [](int unit, int digit_count, int buffer_len, int exponent,

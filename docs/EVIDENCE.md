@@ -8662,3 +8662,34 @@ empty view.
 Limits: the +64 bit is modelled by "has decoded text" rather than by the
 port's `flags` bit 0, whose meaning (escaped content) differs from the DLL's
 buffered-string flag.
+
+## 284. NumberFromString's value assembly
+
+No new IDA session: `NumberFromString` (`0x18036C520`) from the saved
+`work/edgehtml.unitvalue.pseudocode.txt`, with the port's own faithful
+`parse_value_and_type` read to pin the buffer semantics.
+
+Buffer semantics (from `parse_value_and_type`): `digit_count` counts the sign
+and integer digits but not fraction digits, `buffer_len` every copied code
+unit (sign, digits, and a '.' only when `allow_dot`, which
+`NumberFromString` sets only for a float-stored value).
+
+Recovered value assembly (LABEL_26):
+* a float-stored value returns `SetFloatFromString` (already ported);
+* otherwise the buffer is prepared (`prepare_number_buffer`), the significant
+  digits parsed into a saturated int (`css_parse_integer` - the mantissa
+  assembly), and the tail (`number_from_string_tail`) rounds, applies the
+  exponent and stores the value;
+* an empty digit run is only valid for unit '*', where the value becomes 100.
+
+Ported: `number_from_string_value` in `css_parser.h`/`css_parser.cpp`,
+composing `set_float_from_string`, `prepare_number_buffer`,
+`css_parse_integer` and `number_from_string_tail`.
+
+Tests (through the real `parse_value_and_type`): `12px` -> 1200, `50%` ->
+5000, `-5px` -> -500, `0px` -> 0, the float `12px` -> 12.0f, and `1.5em` ->
+150 (an int scan stops at the '.').
+
+Limits: the gate and legacy unit adjustment that precede LABEL_26 are not yet
+ported, so this is a stage of `NumberFromString`; `from_string`'s numeric path
+still reports Number.

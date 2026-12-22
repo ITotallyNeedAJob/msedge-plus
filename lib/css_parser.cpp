@@ -6321,6 +6321,36 @@ NumberBufferPreparation prepare_number_buffer(NumericValueParseContext* ctx) {
   return result;
 }
 
+int number_from_string_value(UnitValueStorage* out,
+                             NumericValueParseContext* ctx,
+                             const CssParseTreatment& treatment) {
+  // NumberFromString (0x18036C520), LABEL_26 onwards:
+  //   if (this[5] == 1) return SetFloatFromString(...);
+  //   <prepare the buffer>; <parse the digits>;
+  //   if (unit == '*' && value == 0) ...; <round>; <exponent>; <gate+store>
+  if (out->is_float) {
+    return set_float_from_string(treatment, ctx->unit_type, *ctx, out);
+  }
+  const NumberBufferPreparation prep = prepare_number_buffer(ctx);
+  const char16_t* const digits = ctx->buffer + prep.digit_start;
+  const bool has_sign = ctx->has_sign != 0;
+  const char16_t first = digits[0];
+  int mantissa = 0;
+  if (first == 0) {
+    if (ctx->unit_type != 11) return static_cast<int>(0x80070057u);
+    mantissa = 100;  // LABEL_179
+  } else if (!css_parse_integer(u16string_view(digits), &mantissa)) {
+    return static_cast<int>(0x80070057u);
+  }
+  return number_from_string_tail(mantissa, prep.truncated_digits, has_sign,
+                                 first, ctx->unit_type,
+                                 prep.remaining_exponent,
+                                 ctx->neg_exponent != 0, treatment.flags41,
+                                 treatment.flags40, treatment.flags42,
+                                 ctx->unit_matched != 0, out,
+                                 static_cast<int>(0x80070057u));
+}
+
 int number_from_string_tail(int mantissa, int truncated_digits, bool has_sign,
                             char16_t first_digit_char, int unit_type,
                             int remaining_exponent, bool neg_exponent,
