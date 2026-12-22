@@ -4062,6 +4062,18 @@ void test_css_parser() {
     CHECK(load_string_from_block(nullptr, 0, &length, &text) != 0);
     CHECK(length == 0 && text == nullptr);
   }
+  // GetResource's locked-resource validation (0x1804A0248).
+  {
+    CHECK(resource_region_is_valid(0x1000, 0x02, 0x1000, 0x10000, 0x2000, 0x100));
+    CHECK(!resource_region_is_valid(0x0000, 0x02, 0x1000, 0x10000, 0x2000, 0x100));
+    CHECK(!resource_region_is_valid(0x1000, 0x01, 0x1000, 0x10000, 0x2000, 0x100));
+    CHECK(!resource_region_is_valid(0x1000, 0x100, 0x1000, 0x10000, 0x2000, 0x100));
+    CHECK(!resource_region_is_valid(0x1000, 0x00, 0x1000, 0x10000, 0x2000, 0x100));
+    CHECK(!resource_region_is_valid(0x1000, 0x02, 0x3000, 0x10000, 0x2000, 0x100));
+    CHECK(!resource_region_is_valid(0x1000, 0x02, 0x1000, 0x1000, 0x2000, 0x100));
+    CHECK(!resource_region_is_valid(0x1000, 0x02, 0x1000, 0x10000, 0x2000, 0x10000));
+    CHECK(!resource_region_is_valid(0x1000, 0x02, 0, 0x100000000ull, 0, 1));
+  }
   // @page page box: GetPageMarginFromRule (0x180B031A4) looks a margin up by
   // internal property id (0x800113AD..B0 = top/right/bottom/left) and receives
   // a value plus a separate !important flag.

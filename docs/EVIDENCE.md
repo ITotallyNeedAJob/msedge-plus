@@ -7569,3 +7569,30 @@ null text.
 
 Limits: `GetResource` is not ported, and the MUI string resources are not
 on this machine (§158), so `FormatRsrc` stays unresolved.
+
+## 243. GetResource
+
+One bounded IDA session (`nice -n 15`, saved `edgehtml.i64`) dumped
+`GetResource` (`0x1804A0248`): `work/edgehtml.getresource.pseudocode.txt`.
+
+Recovered:
+* `FindResourceExW(module, type, name, 0)` -> `LoadResource` ->
+  `LockResource`, returning null on any miss;
+* after `InitOnceExecuteOnce` of a device-family check, the resource size is
+  taken with `SizeofResource` - directly when the device-family flag is set,
+  otherwise only after validating the locked memory with `VirtualQuery`:
+  the region must be committed, readable (no guard, execute-only or
+  inaccessible protection), contain the locked pointer, the remaining size
+  must not underflow, must be at most 0xFFFFFFFF and must hold the resource.
+
+Ported: `resource_region_is_valid` in `css_parser.h`/`css_parser.cpp`, the
+pure validation predicate with the `VirtualQuery` result passed in.
+
+Tests: a valid committed read-only region; the failures for an uncommitted
+region, no-access and guard protection, zero protection, a locked pointer
+below the base, a region smaller than the offset, a resource larger than the
+remainder and a remainder above 0xFFFFFFFF.
+
+Limits: the Win32 resource lookup and the device-family check are not
+modeled (MSEdge+ has no PE resource loader), and the MUI resources are not on
+this machine (§158).

@@ -921,6 +921,17 @@ int format_guid(OutputBuffer* out, const Guid& guid);
 int load_string_from_block(const char16_t* block, unsigned int id,
                            int* length, const char16_t** text);
 
+// GetResource's validation of the locked resource memory (0x1804A0248): the
+// region must be committed, readable (not guarded, executable-only or
+// inaccessible), must contain the locked pointer, and the resource size must
+// fit the remainder (which itself must be at most 0xFFFFFFFF). The Win32
+// lookup and VirtualQuery are passed in.
+bool resource_region_is_valid(unsigned int state, unsigned int protect,
+                              std::uint64_t base_address,
+                              std::uint64_t region_size,
+                              std::uint64_t locked,
+                              unsigned int resource_size);
+
 // CUnitValue::GetFloatValueInDocPixels (0x180157878): unit type 0 yields 0,
 // '%' (10) yields the internal float times `percentage_base` over 100, 13
 // yields the internal float, and every other unit goes through

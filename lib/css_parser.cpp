@@ -5249,4 +5249,28 @@ int load_string_from_block(const char16_t* block, unsigned int id,
   return len == 0 ? static_cast<int>(0x80004005u) : 0;
 }
 
+bool resource_region_is_valid(unsigned int state, unsigned int protect,
+                              std::uint64_t base_address,
+                              std::uint64_t region_size,
+                              std::uint64_t locked,
+                              unsigned int resource_size) {
+  // GetResource (0x1804A0248) after LockResource:
+  //   (state & MEM_COMMIT) == 0                  -> invalid
+  //   (protect & 0x111) != 0                     -> invalid
+  //   (protect & 0xEE) == 0                      -> invalid
+  //   locked - base < 0                         -> invalid
+  //   ULongLongSub(region_size, offset, &r) < 0  -> invalid
+  //   r > 0xFFFFFFFF                            -> invalid
+  //   resource_size > r                         -> invalid
+  if ((state & 0x1000u) == 0) return false;  // MEM_COMMIT
+  if ((protect & 0x111u) != 0) return false;  // guard/execute/noaccess
+  if ((protect & 0xEEu) == 0) return false;   // nothing readable
+  if (locked < base_address) return false;
+  const std::uint64_t offset = locked - base_address;
+  if (region_size < offset) return false;  // ULongLongSub underflow
+  const std::uint64_t remaining = region_size - offset;
+  if (remaining > 0xFFFFFFFFull) return false;
+  return resource_size <= remaining;
+}
+
 }  // namespace edgehtml
