@@ -4287,8 +4287,26 @@ void test_css_parser() {
     CHECK(unit_value_to_rgb(pct, &channel) && channel == 128);
     pct.float_value = 100.0f;  // helper 10000 -> clamped to 255
     CHECK(unit_value_to_rgb(pct, &channel) && channel == 255);
-    pct.unit_type = 9;  // GetUnscaledUnitValue not recovered
-    CHECK(!unit_value_to_rgb(pct, &channel));
+    pct.unit_type = 9;  // px: the unscaled value, round(100.0) = 100
+    CHECK(unit_value_to_rgb(pct, &channel) && channel == 100);
+
+    UnitValueStorage u;
+    CHECK(get_unscaled_unit_value(u) == 0);  // unit type 0
+    u.unit_type = 9;  // px, int scale 100
+    u.int_value = 250;
+    CHECK(get_unscaled_unit_value(u) == 2);
+    u.is_float = true;
+    u.float_value = 2.5f;  // rounds half-up
+    CHECK(get_unscaled_unit_value(u) == 3);
+    u.float_value = 2.4f;
+    CHECK(get_unscaled_unit_value(u) == 2);
+    u.unit_type = 12;  // int scale 10000
+    u.is_float = false;
+    u.int_value = 25000;
+    CHECK(get_unscaled_unit_value(u) == 2);
+    u.unit_type = 8;  // zzz, scale 1
+    u.int_value = 42;
+    CHECK(get_unscaled_unit_value(u) == 42);
   }
   // NumberFromString's digit-buffer assembly (0x18036C520).
   {

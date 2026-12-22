@@ -8020,3 +8020,25 @@ Tests: hsl percent (25, clamped 0 and 1000), the hue channel at 0/60/120/180/
 
 Limits: `GetUnscaledUnitValue` is not recovered, so `unit_value_to_rgb`
 returns false for every non-`%` unit.
+
+## 260. GetUnscaledUnitValue
+
+One bounded IDA session (`nice -n 15`, saved `edgehtml.i64`) dumped
+`CUnitValue::GetUnscaledUnitValue` (`0x180369F80`):
+`work/edgehtml.unscaled.pseudocode.txt`.
+
+Recovered:
+* unit type 0 returns 0;
+* int storage uses the low 16 bits of the TypeNames integer scale: 0 when
+  that is 0, else `value / scale` (a separate `/ 10000` for scale 10000);
+* float storage truncates the float and rounds half-up
+  (`fmodf(v, 1.0f) < 0.5f` keeps the truncation) - the unit scale is not
+  applied on this path.
+
+Ported: `get_unscaled_unit_value` in `css_parser.h`/`css_parser.cpp`, and
+`unit_value_to_rgb` now uses it, so that function is complete.
+
+Tests: unit 0 (0), px int 250 (2), px float 2.5 (3) and 2.4 (2), unit 12
+int 25000 (2), zzz 42, and the rgb path for px float 100.0 (100).
+
+Limits: none for this function - both storage kinds are recovered.

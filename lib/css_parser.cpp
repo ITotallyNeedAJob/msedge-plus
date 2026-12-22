@@ -5721,6 +5721,32 @@ void get_rgb_from_hsl(int h, int s, int l, unsigned char* r,
   }
 }
 
+int get_unscaled_unit_value(const UnitValueStorage& value) {
+  // GetUnscaledUnitValue (0x180369F80):
+  //   if (!this[4]) return 0;
+  //   if (this[5] != 1) {
+  //     v2 = (uint16)TypeNames[unit].int_scale;
+  //     if (!v2) return 0;
+  //     return v2 == 10000 ? *(int*)this / 10000 : *(int*)this / v2;
+  //   }
+  //   v5 = (int)*(float*)this; v6 = fmodf(*(float*)this, 1.0);
+  //   return v6 < 0.5 ? v5 : v5 + 1;
+  if (value.unit_type == 0) return 0;
+  if (!value.is_float) {
+    const CssUnitInfo* unit = css_unit_by_type(value.unit_type);
+    const int scale =
+        unit != nullptr
+            ? static_cast<int>(static_cast<unsigned short>(unit->scale))
+            : 0;
+    if (scale == 0) return 0;
+    if (scale == 10000) return value.int_value / 10000;
+    return value.int_value / scale;
+  }
+  const int truncated = truncate_float_to_int32(value.float_value);
+  const float fraction = std::fmod(value.float_value, 1.0f);
+  return fraction < 0.5f ? truncated : truncated + 1;
+}
+
 bool unit_value_to_rgb(const UnitValueStorage& value, unsigned char* out) {
   // UnitValueToRgb (0x180369F40):
   //   v = unit == 10 ? GetPercentValue(a1, 255, 0) : GetUnscaledUnitValue(a1);
@@ -5729,7 +5755,7 @@ bool unit_value_to_rgb(const UnitValueStorage& value, unsigned char* out) {
   if (value.unit_type == 10) {
     if (!get_percent_value(value, 255, false, &v)) return false;
   } else {
-    return false;  // GetUnscaledUnitValue not recovered
+    v = get_unscaled_unit_value(value);
   }
   if (v <= 0) {
     *out = 0;

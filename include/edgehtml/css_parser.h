@@ -550,8 +550,13 @@ unsigned char get_rgb_from_hue(int min, int max, int hue);
 void get_rgb_from_hsl(int h, int s, int l, unsigned char* r,
                       unsigned char* g, unsigned char* b);
 
+// GetUnscaledUnitValue (0x180369F80): 0 for unit type 0 and for a zero 16-bit
+// integer scale; int storage is divided by that scale; float storage is
+// truncated and rounded half-up without scaling.
+int get_unscaled_unit_value(const UnitValueStorage& value);
+
 // UnitValueToRgb (0x180369F40): for '%' the percent value with basis 255,
-// otherwise the unscaled value (not recovered), clamped to 0..255.
+// otherwise the unscaled value, clamped to 0..255.
 bool unit_value_to_rgb(const UnitValueStorage& value, unsigned char* out);
 
 // CUnitValue::SetLegacyShiftedAndMaskedValue (0x18053BAEC): the low nibble of
