@@ -7266,3 +7266,22 @@ null-terminated wrapper.
 
 Limits: the meaning of the strip flags is not established - the recovered
 machine ignores them.
+
+## 232. Css3Calc string serialization entry points
+
+One bounded IDA session (`nice -n 15`, saved `edgehtml.i64`) dumped both
+`Css3Calc::GetString` overloads (`0x18080B8B4`, `0x18080B8F0`):
+`work/edgehtml.calcstr.pseudocode.txt`.
+
+Recovered:
+* `GetString(this)` calls `EnsureSimplifiedAndSerialized(this, nullptr)` and
+  returns the serialized string pointer at +24.
+* `GetString(buffer, size)` calls that virtual, then
+  `StringCchCopyW(buffer, 0x80, string)` - the capacity is hardcoded to 0x80
+  and the size argument is ignored.
+* `StringCchCopyW` is itself inside the DLL (`0x180358110`), not an import.
+
+No code change: the actual serialization lives in
+`EnsureSimplifiedAndSerialized` and the bounded copy in `StringCchCopyW`,
+both undumped, so only wrappers are recovered. A future session should dump
+those two functions to finish `FormatBuffer` (§: the calc serializer).
