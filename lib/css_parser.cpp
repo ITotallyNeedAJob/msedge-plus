@@ -3283,6 +3283,64 @@ bool evaluate_binary_op(float left_sum, bool left_is_number, float right_sum,
   return true;
 }
 
+bool is_calc_stack_group_a_number(const CalcStackElement* group,
+                                  std::size_t count) {
+  // IsCalcStackGroupANumber (0x18041F9AC):
+  //   for (each of count elements) if ((unit - 12) > 1) return false;
+  //   return true;
+  for (std::size_t i = 0; i < count; ++i) {
+    const unsigned char unit = group[i].value.unit_type;
+    if (!(unit == 12 || unit == 13)) return false;
+  }
+  return true;
+}
+
+bool get_calc_stack_group_float_sum(const CalcStackElement* group,
+                                    std::size_t count,
+                                    const CalcEvalContext& ctx, float* out) {
+  // GetCalcStackGroupFloatSum (0x180155A90):
+  //   sum = 0;
+  //   for (each of count elements) {
+  //     if (element[+0] == 0) sum += GetPixelsFromUnitValue(ctx, element + 4);
+  //   }
+  //   return sum;
+  float sum = 0.0f;
+  for (std::size_t i = 0; i < count; ++i) {
+    if (group[i].kind != 0) continue;
+    float pixels = 0.0f;
+    if (!get_pixels_from_unit_value(group[i].value, ctx, &pixels)) return false;
+    sum += pixels;
+  }
+  *out = sum;
+  return true;
+}
+
+bool evaluate_binary_op_groups(CalcStackElement* left, std::size_t left_count,
+                               CalcStackElement* right, std::size_t right_count,
+                               CalcStackElement* op, const CalcEvalContext& ctx,
+                               std::size_t* consumed) {
+  // EvaluateBinaryOp (0x1801559C0):
+  //   left_is_number = IsCalcStackGroupANumber(left, left_count);
+  //   right_is_number = IsCalcStackGroupANumber(right, right_count);
+  //   left_sum = GetCalcStackGroupFloatSum(left, left_count, ctx);
+  //   right_sum = GetCalcStackGroupFloatSum(right, right_count, ctx);
+  //   switch (op[+0]) { ... } writes into left + 4 / + 8, *consumed = 1;
+  const bool left_is_number = is_calc_stack_group_a_number(left, left_count);
+  const bool right_is_number = is_calc_stack_group_a_number(right, right_count);
+  float left_sum = 0.0f;
+  float right_sum = 0.0f;
+  if (!get_calc_stack_group_float_sum(left, left_count, ctx, &left_sum))
+    return false;
+  if (!get_calc_stack_group_float_sum(right, right_count, ctx, &right_sum))
+    return false;
+  if (!evaluate_binary_op(left_sum, left_is_number, right_sum, right_is_number,
+                          op->kind, &left->value)) {
+    return false;
+  }
+  *consumed = 1;
+  return true;
+}
+
 bool get_float_value_in_doc_pixels(const UnitValueStorage& value,
                                    const LengthsToResolveUnitValue& lengths,
                                    const CUnitInfoFields& info,

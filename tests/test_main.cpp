@@ -3440,6 +3440,90 @@ void test_css_parser() {
     CHECK(evaluate_binary_op(2.0f, true, 2.0f, true, 2, &int_result) &&
           int_result.unit_type == 12 && int_result.int_value == 40000);
   }
+  // IsCalcStackGroupANumber (0x18041F9AC),
+  // GetCalcStackGroupFloatSum (0x180155A90) and the full binary op.
+  {
+    CalcEvalContext ctx;
+    ctx.info.dpi = 96;
+    ctx.info.field_8 = 96;
+    std::vector<CalcStackElement> group(2);
+    CHECK(is_calc_stack_group_a_number(group.data(), 0));  // empty is a number
+    group[0].value.unit_type = 12;
+    group[1].value.unit_type = 13;
+    CHECK(is_calc_stack_group_a_number(group.data(), 2));
+    group[1].value.unit_type = 8;
+    CHECK(!is_calc_stack_group_a_number(group.data(), 2));
+
+    group[0].value.is_float = true;
+    group[0].value.float_value = 2.5f;
+    group[1].value.is_float = true;
+    group[1].value.float_value = 1.5f;
+    group[1].value.unit_type = 12;
+    float sum = -1.0f;
+    CHECK(get_calc_stack_group_float_sum(group.data(), 2, ctx, &sum) &&
+          sum == 4.0f);
+    group[0].kind = 1;  // operator elements are skipped
+    CHECK(get_calc_stack_group_float_sum(group.data(), 2, ctx, &sum) &&
+          sum == 1.5f);
+    CHECK(get_calc_stack_group_float_sum(group.data(), 0, ctx, &sum) &&
+          sum == 0.0f);
+    group[0].kind = 0;
+    group[1].value.unit_type = 9;  // px: unresolved dispatcher branch
+    CHECK(!get_calc_stack_group_float_sum(group.data(), 2, ctx, &sum));
+
+    std::vector<CalcStackElement> left(1);
+    std::vector<CalcStackElement> right(1);
+    CalcStackElement op_element;
+    op_element.kind = 2;  // add
+    left[0].value.is_float = true;
+    left[0].value.float_value = 2.5f;
+    left[0].value.unit_type = 12;
+    right[0].value.is_float = true;
+    right[0].value.float_value = 1.5f;
+    right[0].value.unit_type = 12;
+    std::size_t consumed = 0;
+    CHECK(evaluate_binary_op_groups(left.data(), 1, right.data(), 1,
+                                    &op_element, ctx, &consumed) &&
+          consumed == 1 && left[0].value.float_value == 4.0f &&
+          left[0].value.unit_type == 12);
+    left[0].value.unit_type = 8;  // non-number left group
+    left[0].value.is_float = false;
+    left[0].value.int_value = 42;
+    op_element.kind = 4;  // multiply
+    CHECK(evaluate_binary_op_groups(left.data(), 1, right.data(), 1,
+                                    &op_element, ctx, &consumed) &&
+          left[0].value.int_value == 63 &&  // int storage at unit 8 (scale 1)
+          left[0].value.unit_type == 8);
+    op_element.kind = 7;  // unknown opcode
+    CHECK(!evaluate_binary_op_groups(left.data(), 1, right.data(), 1,
+                                     &op_element, ctx, &consumed));
+
+    // End to end through the postfix stack.
+    auto real_op = [](CalcStackElement* left_elem, std::size_t left_count,
+                      CalcStackElement* right_elem, std::size_t right_count,
+                      CalcStackElement* op, const CalcEvalContext& op_ctx,
+                      std::size_t* op_consumed) -> int {
+      return evaluate_binary_op_groups(left_elem, left_count, right_elem,
+                                       right_count, op, op_ctx, op_consumed)
+                 ? 0
+                 : 2;
+    };
+    std::vector<CalcStackElement> stack;
+    CalcStackElement a;
+    a.value.is_float = true;
+    a.value.float_value = 2.5f;
+    a.value.unit_type = 12;
+    CalcStackElement b;
+    b.value.is_float = true;
+    b.value.float_value = 1.5f;
+    b.value.unit_type = 12;
+    CalcStackElement add;
+    add.kind = 2;
+    stack = {a, b, add};
+    CHECK(evaluate_postfix_stack(&stack, real_op, ctx) == 0);
+    CHECK(stack.size() == 1 && stack[0].value.float_value == 4.0f &&
+          stack[0].value.unit_type == 12);
+  }
   // @page page box: GetPageMarginFromRule (0x180B031A4) looks a margin up by
   // internal property id (0x800113AD..B0 = top/right/bottom/left) and receives
   // a value plus a separate !important flag.

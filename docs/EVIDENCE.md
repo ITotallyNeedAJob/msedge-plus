@@ -6921,3 +6921,37 @@ by the result unit (4.0 -> 40000 at unit 12).
 Limits: the callback's group sums and number tests are not recovered, so
 `evaluate_binary_op` takes them as arguments; the `CImplAry` container
 semantics and the `SCalcEvalCtx` construction remain unported.
+
+## 221. Calc stack group helpers and the full binary op
+
+One bounded IDA session (`nice -n 15`, saved `edgehtml.i64`) dumped
+`CssCalcExpressionHelpers::GetCalcStackGroupFloatSum` (`0x180155A90`) and
+`IsCalcStackGroupANumber` (`0x18041F9AC`):
+`work/edgehtml.groupsum.pseudocode.txt`.
+
+Recovered:
+* `IsCalcStackGroupANumber(group, count)`: true when every element's unit
+  type is 12 or 13 (an empty group counts as a number).
+* `GetCalcStackGroupFloatSum(group, count, ctx)`: the sum of
+  `GetPixelsFromUnitValue(&element[+4], ctx)` over the elements whose +0 kind
+  is 0 (operators are skipped); Hex-Rays renders the count loop as a pointer
+  walking down by one.
+* With both, `EvaluateBinaryOp` is complete: it takes the two group number
+  tests and the two group sums, switches on the operator's +0 dword, writes
+  the result into the left element (+4 value, +8 unit) and consumes 1.
+
+Ported: `is_calc_stack_group_a_number`, `get_calc_stack_group_float_sum` and
+`evaluate_binary_op_groups` in `css_parser.h`/`css_parser.cpp`, reusing
+`get_pixels_from_unit_value`, `evaluate_binary_op` and
+`set_float_value_helper`.
+
+Tests: the empty/12/13/non-number group tests, a sum of 4.0, operator
+skipping (1.5), the empty sum, the unresolved px element, add and multiply
+through the group form (2.5 + 1.5 = 4.0 at unit 12; 42 * 1.5 = 63 stored as
+int at unit 8), an unknown opcode, and the end-to-end
+`evaluate_postfix_stack` collapse using the real callback
+(`[2.5, 1.5, +]` -> one element with 4.0 at unit 12).
+
+Limits: the px branch of `get_pixels_from_unit_value` is still unresolved, so
+a group containing px returns false; the `SCalcEvalCtx` construction remains
+unported.

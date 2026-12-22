@@ -663,6 +663,27 @@ bool evaluate_binary_op(float left_sum, bool left_is_number, float right_sum,
                         bool right_is_number, int opcode,
                         UnitValueStorage* result);
 
+// CssCalcExpressionHelpers::IsCalcStackGroupANumber (0x18041F9AC): true when
+// every element of the group has unit type 12 or 13 (an empty group counts).
+bool is_calc_stack_group_a_number(const CalcStackElement* group,
+                                  std::size_t count);
+
+// CssCalcExpressionHelpers::GetCalcStackGroupFloatSum (0x180155A90): the sum
+// of GetPixelsFromUnitValue over the operand elements (kind +0 == 0) of the
+// group. Returns false when one of them is unresolved.
+bool get_calc_stack_group_float_sum(const CalcStackElement* group,
+                                    std::size_t count,
+                                    const CalcEvalContext& ctx, float* out);
+
+// CssCalcExpressionHelpers::EvaluateBinaryOp (0x1801559C0) with its real
+// inputs: both group number tests and sums, then evaluate_binary_op into the
+// left element's value, consuming one element. Returns false when a sum is
+// unresolved or the opcode is unknown (the DLL abandons there).
+bool evaluate_binary_op_groups(CalcStackElement* left, std::size_t left_count,
+                               CalcStackElement* right, std::size_t right_count,
+                               CalcStackElement* op, const CalcEvalContext& ctx,
+                               std::size_t* consumed);
+
 // CUnitValue::GetFloatValueInDocPixels (0x180157878): unit type 0 yields 0,
 // '%' (10) yields the internal float times `percentage_base` over 100, 13
 // yields the internal float, and every other unit goes through
