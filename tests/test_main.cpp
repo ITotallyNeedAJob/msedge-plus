@@ -4387,6 +4387,27 @@ void test_css_parser() {
       CHECK(!collect_one_component_into_buffer(&stream, &buffer, u""));
     }
   }
+  // VTABLEDESC::SlowGetPropDesc (0x18034A740).
+  {
+    const void* inner[2] = {u"zero", u"one"};
+    const void* names[3] = {u"first", nullptr, nullptr};
+    VTableDescView desc;
+    desc.data = names;
+    CHECK(slow_get_prop_desc(desc, 0) == nullptr);  // no flag
+    desc.flags = 1u << 27;
+    CHECK(slow_get_prop_desc(desc, 0) == names[0]);
+    CHECK(slow_get_prop_desc(desc, 1) == nullptr);
+    desc.flags = 1u << 26;
+    CHECK(slow_get_prop_desc(desc, 0) == nullptr);
+    CHECK(slow_get_prop_desc(desc, 1) == names[0]);
+    // Bit 28 indirects: owner 0 is the first inner entry, owner 1 the second.
+    const void* outer[1] = {inner};
+    desc.data = outer;
+    desc.flags = 1u << 28;
+    CHECK(slow_get_prop_desc(desc, 0) == inner[0]);
+    CHECK(slow_get_prop_desc(desc, 1) == inner[1]);
+    CHECK(slow_get_prop_desc(desc, 2) == nullptr);
+  }
   // VTableDescToString (0x18034A580).
   {
     const void* names[3] = {nullptr, u"second", u"third"};

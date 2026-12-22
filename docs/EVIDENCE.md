@@ -8729,3 +8729,20 @@ number (`12` -> px 1200).
 Limits: `FromStringResult::Number` is no longer returned. The legacy block is
 a transliteration of the decoded branches; the quirks/legacy interactions are
 pinned by the tests above, not by running the original engine.
+
+## 286. VTABLEDESC::SlowGetPropDesc
+
+No new IDA session: `SlowGetPropDesc` (`0x18034A740`) comes from the saved
+`work/edgehtml.propdesclookup.pseudocode.txt`, using the `VTableDescView`
+added in §281.
+
+Recovered: with `v2 = flags >> 26`, when bit 28 is clear the first entry is
+returned only for owner 0 with bit 27 or owner 1 with bit 26; with bit 28 set
+the first entry points to an array and owner 0 returns its first entry, owner
+1 its second; every other owner is null.
+
+Ported: `slow_get_prop_desc` in `dom.h`/`dom.cpp`.
+
+Tests: no flag -> null; bit 27 -> owner 0 gets the entry, owner 1 null; bit 26
+-> the reverse; bit 28 with an inner array -> owner 0 the first, owner 1 the
+second, owner 2 null.

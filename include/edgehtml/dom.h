@@ -259,6 +259,13 @@ struct VTableDescView {
 // second then the third; otherwise the result is null.
 const char16_t* vtable_desc_to_string(const VTableDescView& desc);
 
+// VTABLEDESC::SlowGetPropDesc (0x18034A740): the descriptor entry for an owner
+// (0 or 1). Without the indirect flag it is the first entry, only when the
+// owner's bit (27 for 0, 26 for 1) is set; with the indirect flag (bit 28) the
+// first entry points to an array whose first (owner 0) or second (owner 1)
+// entry is returned. Other owners give null.
+const void* slow_get_prop_desc(const VTableDescView& desc, int owner);
+
 enum class IdentifierKind { Id, Name, Unique };
 IdentifierKind identifier_kind_for_dispid(int dispid);
 

@@ -1131,6 +1131,32 @@ const char16_t* vtable_desc_to_string(const VTableDescView& desc) {
   return nullptr;
 }
 
+const void* slow_get_prop_desc(const VTableDescView& desc, int owner) {
+  // SlowGetPropDesc (0x18034A740):
+  //   v2 = desc[+12] >> 26;
+  //   if (!(v2 & 4)) {
+  //     if ((v2 & 2) && owner == 0 || (desc[+12] & 0x4000000) && owner == 1)
+  //       return desc[0];
+  //     return nullptr;
+  //   }
+  //   if (owner == 0) return desc[0][0];
+  //   if (owner != 1) return nullptr;
+  //   return desc[0][1];
+  const std::uint32_t shifted = desc.flags >> 26;
+  if ((shifted & 4u) == 0) {
+    if (((shifted & 2u) != 0 && owner == 0) ||
+        ((desc.flags & 0x4000000u) != 0 && owner == 1)) {
+      return desc.data[0];
+    }
+    return nullptr;
+  }
+  const void* const* const inner =
+      static_cast<const void* const*>(desc.data[0]);
+  if (owner == 0) return inner[0];
+  if (owner != 1) return nullptr;
+  return inner[1];
+}
+
 IdentifierKind identifier_kind_for_dispid(int dispid) {
   if (dispid == kIdDispId) return IdentifierKind::Id;
   if (dispid == kNameDispId) return IdentifierKind::Name;
