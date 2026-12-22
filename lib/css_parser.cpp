@@ -5482,4 +5482,33 @@ int put_margin(TemplatePrinterMargins* margins, MarginSide side, int value) {
   return 0;
 }
 
+void CStrModel::Set(const char16_t* source, std::size_t length) {
+  // CStr::Set (0x180388EE0):
+  //   if (a2 == *this && a3 == Length()) return;
+  //   if (a3 > 0x7FFFFFFFFFFFFFF5) ArithmeticOverflow();
+  //   realloc/alloc 2 * a3 + 10; header = 2 * a3; copy a3 code units;
+  //   terminate at 2 * a3.
+  if (source == text() && length == this->length()) return;
+  // A null source copies nothing (the DLL copies from an empty static string
+  // with a zero count).
+  if (source == nullptr) {
+    storage_.clear();
+    return;
+  }
+  storage_.assign(source, length);
+}
+
+void CStrModel::Append(const char16_t* source) {
+  // CStr::Append (0x18041D440):
+  //   if (!a2) return;
+  //   n = wcslen(a2); if (!n) return;
+  //   if (header / 2 > ~n) ArithmeticOverflow();
+  //   ReAlloc(this, n + header / 2); copy after the text; header = 2 * (n + old);
+  if (source == nullptr) return;
+  std::size_t n = 0;
+  while (source[n] != 0) ++n;
+  if (n == 0) return;
+  storage_.append(source, n);
+}
+
 }  // namespace edgehtml

@@ -407,6 +407,28 @@ int get_margin(const TemplatePrinterMargins& margins, MarginSide side,
 // 1000 * value is stored.
 int put_margin(TemplatePrinterMargins* margins, MarginSide side, int value);
 
+// CStr: the DLL's heap string. The text pointer is preceded by an 8-byte
+// header holding the length in bytes; Set is a no-op when the source is the
+// current text with the same length, and Append ignores null or empty text.
+// The port keeps the text in a u16string and reproduces the observable
+// behavior.
+class CStrModel {
+ public:
+  const char16_t* text() const { return storage_.c_str(); }
+  std::size_t length() const { return storage_.size(); }
+
+  // CStr::Set(text, length) (0x180388EE0): replaces the text (no-op for the
+  // same pointer and length) and terminates it.
+  void Set(const char16_t* source, std::size_t length);
+
+  // CStr::Append(text) (0x18041D440): appends the null-terminated text when
+  // it is non-null and non-empty.
+  void Append(const char16_t* source);
+
+ private:
+  std::u16string storage_;
+};
+
 // SearchOptimizedTypeNames (0x1816DA190): the order ParseValueAndType tries
 // unit names in - px % pt pc in cm mm em ex * float vh vw vmin vmax ch rem fr.
 const CssUnitInfo* const* css_unit_search_order(unsigned* count);

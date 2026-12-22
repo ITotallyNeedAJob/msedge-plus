@@ -7728,3 +7728,30 @@ the null out pointer.
 
 Limits: these are the stored-margin accessors only; the `@page` rule lookup
 (`GetPageMarginFromRule`, §207) is already ported separately.
+
+## 249. CStr::Set and CStr::Append
+
+One bounded IDA session (`nice -n 15`, saved `edgehtml.i64`) dumped
+`CStr::Set(text, length)` (`0x180388EE0`) and `CStr::Append(text)`
+(`0x18041D440`): `work/edgehtml.cstr.pseudocode.txt`.
+
+Recovered:
+* `CStr` is a heap string whose text pointer is preceded by an 8-byte header
+  holding the length in bytes (Append reads `header / 2` as the char length
+  and appends at `text + header`, so it is a length, not a capacity).
+* `Set`: a no-op when the source is the current text with the same length;
+  an arithmetic-overflow guard at `0x7FFFFFFFFFFFFFF5`; otherwise realloc or
+  allocate `2 * length + 10` bytes, store `2 * length`, copy and terminate.
+* `Append`: null or empty text is ignored; an overflow guard; the
+  allocation grows by the appended length and the header becomes
+  `2 * (old + new)`.
+
+Ported: `CStrModel` (`Set`, `Append`, `text`, `length`) in
+`css_parser.h`/`css_parser.cpp` over a `std::u16string`, keeping the
+observable behavior (the header arithmetic is an allocator detail).
+
+Tests: an empty start, `abc`, the same-pointer no-op, replacement, `xy` +
+`zw`, null and empty appends ignored, and a null source copying nothing.
+
+Limits: the header/length allocator is modeled rather than reproduced, so
+the no-op and overflow paths are documented rather than observable.

@@ -4183,6 +4183,24 @@ void test_css_parser() {
     CHECK(get_margin(margins, MarginSide::Top, nullptr) ==
           static_cast<int>(0x80004003u));
   }
+  // CStr Set/Append (0x180388EE0, 0x18041D440).
+  {
+    CStrModel str;
+    CHECK(str.length() == 0);
+    str.Set(u"abc", 3);
+    CHECK(u16string(str.text()) == u"abc" && str.length() == 3);
+    str.Set(str.text(), 3);  // same pointer and length: no-op
+    CHECK(u16string(str.text()) == u"abc");
+    str.Set(u"xy", 2);
+    CHECK(u16string(str.text()) == u"xy" && str.length() == 2);
+    str.Append(u"zw");
+    CHECK(u16string(str.text()) == u"xyzw" && str.length() == 4);
+    str.Append(nullptr);  // ignored
+    str.Append(u"");      // ignored
+    CHECK(u16string(str.text()) == u"xyzw");
+    str.Set(nullptr, 3);  // a null source copies nothing
+    CHECK(str.length() == 0);
+  }
   // @page page box: GetPageMarginFromRule (0x180B031A4) looks a margin up by
   // internal property id (0x800113AD..B0 = top/right/bottom/left) and receives
   // a value plus a separate !important flag.
