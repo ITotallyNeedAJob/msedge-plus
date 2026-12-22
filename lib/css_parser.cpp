@@ -2420,22 +2420,22 @@ namespace {
 // flags). Index == type id. Records 13-15, 23 and 28 have no name; record 29
 // has an empty one; record 8 is the internal "zzz" sentinel.
 constexpr CssUnitInfo kTypeNames[32] = {
-    {u"null", 0, 0, 0.0f},        {u"pt", 1, 1000, 1000.0f},
-    {u"pc", 2, 100, 100.0f},      {u"in", 3, 1000, 1000.0f},
-    {u"cm", 4, 1000, 1000.0f},    {u"mm", 5, 100, 100.0f},
-    {u"em", 6, 100, 100.0f},      {u"ex", 7, 100, 100.0f},
-    {u"zzz", 8, 1, 1.0f},         {u"px", 9, 100, 100.0f},
-    {u"%", 10, 100, 100.0f},      {u"*", 11, 100, 100.0f},
-    {u"float", 12, 10000, 10000.0f}, {nullptr, 13, 1, 1.0f},
-    {nullptr, 14, 1, 1.0f},       {nullptr, 15, 1, 1.0f},
-    {u"vh", 16, 100, 100.0f},     {u"vw", 17, 100, 100.0f},
-    {u"vmin", 18, 100, 100.0f},   {u"vmax", 19, 100, 100.0f},
-    {u"ch", 20, 100, 100.0f},     {u"rem", 21, 100, 100.0f},
-    {u"fr", 22, 10000, 10000.0f}, {nullptr, 23, 1, 1.0f},
-    {u"rad", 24, 1, 1.0f},        {u"deg", 25, 1, 1.0f},
-    {u"grad", 26, 1, 1.0f},       {u"turn", 27, 1, 1.0f},
-    {nullptr, 28, 1, 1.0f},       {u"", 29, 1, 1.0f},
-    {u"ms", 30, 100, 100.0f},     {u"s", 31, 100, 100.0f},
+    {u"null", 0, 0, 0.0f, 0},        {u"pt", 1, 1000, 1000.0f, 3},
+    {u"pc", 2, 100, 100.0f, 2},      {u"in", 3, 1000, 1000.0f, 3},
+    {u"cm", 4, 1000, 1000.0f, 3},    {u"mm", 5, 100, 100.0f, 2},
+    {u"em", 6, 100, 100.0f, 2},      {u"ex", 7, 100, 100.0f, 2},
+    {u"zzz", 8, 1, 1.0f, 0},         {u"px", 9, 100, 100.0f, 2},
+    {u"%", 10, 100, 100.0f, 2},      {u"*", 11, 100, 100.0f, 2},
+    {u"float", 12, 10000, 10000.0f, 4}, {nullptr, 13, 1, 1.0f, 0},
+    {nullptr, 14, 1, 1.0f, 0},       {nullptr, 15, 1, 1.0f, 0},
+    {u"vh", 16, 100, 100.0f, 2},     {u"vw", 17, 100, 100.0f, 2},
+    {u"vmin", 18, 100, 100.0f, 2},   {u"vmax", 19, 100, 100.0f, 2},
+    {u"ch", 20, 100, 100.0f, 2},     {u"rem", 21, 100, 100.0f, 2},
+    {u"fr", 22, 10000, 10000.0f, 4}, {nullptr, 23, 1, 1.0f, 0},
+    {u"rad", 24, 1, 1.0f, 0},        {u"deg", 25, 1, 1.0f, 0},
+    {u"grad", 26, 1, 1.0f, 0},       {u"turn", 27, 1, 1.0f, 0},
+    {nullptr, 28, 1, 1.0f, 0},       {u"", 29, 1, 1.0f, 0},
+    {u"ms", 30, 100, 100.0f, 2},     {u"s", 31, 100, 100.0f, 1},
 };
 }  // namespace
 
@@ -5911,6 +5911,127 @@ int number_from_string_tail(int mantissa, int truncated_digits, bool has_sign,
   }
   set_unit_value(out, value, unit_type);
   return 0;
+}
+
+namespace {
+// The "<0d>" decimal text of an integer, into `out`. Returns the length.
+std::size_t decimal_text(int number, char16_t* out) {
+  char text[16] = {};
+  std::snprintf(text, sizeof(text), "%d", number);
+  std::size_t length = 0;
+  for (; text[length] != 0 && length < 15; ++length) {
+    out[length] = static_cast<char16_t>(text[length]);
+  }
+  out[length] = 0;
+  return length;
+}
+}  // namespace
+
+FormatBufferResult format_buffer(char16_t* buffer, std::size_t capacity,
+                                 const UnitValueStorage& value,
+                                 const CssParseTreatment& treatment,
+                                 const EnumEntry* enum_entries,
+                                 std::size_t enum_count, bool keep_unit) {
+  // FormatBuffer (0x180357730):
+  //   v13 = is_float
+  //           ? (int)(float_scale * f) + (fmod(float_scale * f, 1) >= .5)
+  //           : int value;
+  //   switch (unit) { ... }
+  if (buffer == nullptr || capacity == 0) return FormatBufferResult::CopyFailed;
+  int rounded = value.int_value;
+  if (value.is_float) {
+    const CssUnitInfo* const unit = css_unit_by_type(value.unit_type);
+    const float scaled =
+        (unit != nullptr ? unit->float_scale : 0.0f) * value.float_value;
+    const int truncated = static_cast<int>(scaled);
+    rounded = truncated + (std::fmod(scaled, 1.0f) >= 0.5f ? 1 : 0);
+  }
+  switch (value.unit_type) {
+    case 0:  // *a2 = 0; return 0;
+      buffer[0] = 0;
+      return FormatBufferResult::Ok;
+    case 11: {  // copy "*", then Format the number after it
+      if (string_cch_copy_w(buffer, capacity, u"*") != 0) {
+        return FormatBufferResult::CopyFailed;
+      }
+      std::size_t length = 0;
+      while (buffer[length] != 0) ++length;
+      decimal_text(rounded, buffer + length);
+      return FormatBufferResult::Ok;
+    }
+    case 13:  // Format(buffer, capacity, "<0d>", rounded)
+      decimal_text(rounded, buffer);
+      return FormatBufferResult::Ok;
+    case 14: {  // '+' for a non-negative value, then the number
+      std::size_t prefix = 0;
+      if (rounded >= 0) {
+        buffer[0] = u'+';
+        prefix = 1;
+      }
+      decimal_text(rounded, buffer + prefix);
+      return FormatBufferResult::Ok;
+    }
+    case 15:  // the enum name, copied with the capacity
+      return format_buffer_enum(buffer, capacity, enum_entries, enum_count,
+                                rounded)
+                 ? FormatBufferResult::Ok
+                 : FormatBufferResult::NoEnumName;
+    case 23:  // the calc string from CCssCalcHolder, not modeled
+      return FormatBufferResult::UnsupportedCalc;
+    default: {
+      // v14 = 1; if (unit is 12 or 13
+      //            || (!a5 && treatment[+40] >= 0
+      //                && (legacy type == unit || legacy 0 && unit 9)))
+      //   v14 = 0;
+      bool append_unit = true;
+      if (value.unit_type == 12 || value.unit_type == 13) {
+        append_unit = false;
+      } else if (!keep_unit && (treatment.flags40 & 0x80u) == 0) {
+        UnitValueStorage legacy;
+        legacy.is_float = value.is_float;
+        set_legacy_shifted_and_masked_value(treatment.legacy_value, &legacy);
+        if (static_cast<int>(value.unit_type) ==
+                static_cast<int>(legacy.unit_type) ||
+            (legacy.unit_type == 0 && value.unit_type == 9)) {
+          append_unit = false;
+        }
+      }
+      const CssUnitInfo* const unit = css_unit_by_type(value.unit_type);
+      if (unit == nullptr) return FormatBufferResult::CopyFailed;
+      if (value.is_float) {
+        // if (unit != 0) GetFloatValueInternal(this);
+        const float internal = get_float_value_internal(value);
+        return format_float_number(buffer, capacity, internal, unit->scale,
+                                   unit->decimals, unit->name, append_unit) == 0
+                   ? FormatBufferResult::Ok
+                   : FormatBufferResult::CopyFailed;
+      }
+      char16_t text[16] = {};
+      decimal_text(rounded, text);
+      return format_shifted_number(buffer, capacity, text, unit->decimals,
+                                   unit->name, append_unit) == 0
+                 ? FormatBufferResult::Ok
+                 : FormatBufferResult::CopyFailed;
+    }
+  }
+}
+
+FormatBufferResult format_cstr_append(CStrModel* out,
+                                      const UnitValueStorage& value,
+                                      const CssParseTreatment& treatment,
+                                      const EnumEntry* enum_entries,
+                                      std::size_t enum_count, bool keep_unit) {
+  // FormatCStrAppend (0x18005E29C):
+  //   hr = FormatBuffer(buf, 0x80, treatment, a4);
+  //   if (hr < 0) InduceHRESULTAbandonment(hr);
+  //   CStr::Append(a2, buf);
+  char16_t buffer[128] = {};
+  const FormatBufferResult result =
+      format_buffer(buffer, 128, value, treatment, enum_entries, enum_count,
+                    keep_unit);
+  if (result != FormatBufferResult::Ok) return result;
+  out->Append(buffer);
+  return FormatBufferResult::Ok;
 }
 
 }  // namespace edgehtml

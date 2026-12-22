@@ -8182,3 +8182,44 @@ Limits: the front half of NumberFromString (unit adjustment, the legacy
 path and the digit scan) still interleaves merged variables with the parse
 context; its recovered pieces are ported individually (§194-195, §251-252,
 §260-262).
+
+## 266. FormatBuffer and FormatCStrAppend
+
+No new IDA session: `FormatBuffer` (`0x180357730`) and `FormatCStrAppend`
+(`0x18005E29C`) come from the saved `work/edgehtml.fmtbuf.pseudocode.txt` and
+`work/edgehtml.fmt.pseudocode.txt`. The TypeNames record fields were read
+directly from `edgehtml.dll` at `0x1812B1B50` (`.rdata`, file offset
+`0x280AD50`), and `FormatShiftedNumber` (`work/edgehtml.format.pseudocode.txt`)
+reads its decimal count at `desc+10` - the high word of record+8.
+
+Recovered:
+* The value is rounded first: for a float value `float_scale * f` is
+  truncated and incremented when its fraction is at least 0.5; otherwise the
+  integer value is used.
+* By unit: 0 gives an empty text; 11 copies `*` then the decimal; 13 is the
+  plain decimal; 14 writes `+` for a non-negative value then the decimal; 15
+  is the enum name (`StringPtrFromEnum`); 23 is the calc string from
+  `CCssCalcHolder::CalcFromIndex`; every other type formats through its
+  TypeNames record.
+* The default path decides whether to append the unit name: never for types
+  12/13; otherwise, unless `a5` is set, the treatment byte at +40 is negative
+  or the legacy value (treatment+32 through
+  `SetLegacyShiftedAndMaskedValue`) matches the type (or is 0 with type 9).
+  A float value goes through `FormatFloatNumber`, an integer through
+  `FormatShiftedNumber` with the `<0d>` text.
+* `FormatCStrAppend` is only `FormatBuffer` into a 128-code-unit buffer and
+  `CStr::Append`.
+
+Ported: `FormatBufferResult`, `format_buffer` and `format_cstr_append` in
+`css_parser.h`/`css_parser.cpp`. `CssUnitInfo` gained the real `decimals`
+field and `CssParseTreatment` the dword at +32 (`legacy_value`).
+
+Tests: unit 0 empty; `150` as `*` -> `*150`; `-42` -> `-42`; unit 14 `+7`
+and `-5`; the enum name and its missing-value failure; unit 23 reported
+unsupported; px `150` -> `1.5` (legacy 0 matches px) and `1.5px` when kept;
+a legacy type 9 also suppressing the name; treatment+40 bit 7 skipping that
+check; a float `1.5` -> `1.5` / `1.5px`; and `FormatCStrAppend` appending
+`2.5px` twice while leaving the text unchanged on failure.
+
+Limits: unit 23 needs the `CCssCalcHolder`, which is not modeled; the
+`<0d>` text is produced directly instead of through the `Format` engine.

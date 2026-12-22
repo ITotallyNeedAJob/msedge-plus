@@ -3860,6 +3860,102 @@ void test_css_parser() {
     t.type = CssTokenType::Delim;
     CHECK(!append_token_to_buffer(t, u"").has_value());
   }
+  // CUnitValue::FormatBuffer (0x180357730).
+  {
+    char16_t buf[32];
+    UnitValueStorage v;
+    CssParseTreatment tr;
+    // Unit 0: an empty text.
+    CHECK(format_buffer(buf, 32, v, tr, nullptr, 0, false) ==
+          FormatBufferResult::Ok);
+    CHECK(u16string(buf).empty());
+    // Unit 11: '*' prefix.
+    v.unit_type = 11;
+    v.int_value = 150;
+    CHECK(format_buffer(buf, 32, v, tr, nullptr, 0, false) ==
+          FormatBufferResult::Ok);
+    CHECK(u16string(buf) == u"*150");
+    // Unit 13: the plain decimal.
+    v.unit_type = 13;
+    v.int_value = -42;
+    CHECK(format_buffer(buf, 32, v, tr, nullptr, 0, false) ==
+          FormatBufferResult::Ok);
+    CHECK(u16string(buf) == u"-42");
+    // Unit 14: '+' for a non-negative value.
+    v.unit_type = 14;
+    v.int_value = 7;
+    CHECK(format_buffer(buf, 32, v, tr, nullptr, 0, false) ==
+          FormatBufferResult::Ok);
+    CHECK(u16string(buf) == u"+7");
+    v.int_value = -5;
+    CHECK(format_buffer(buf, 32, v, tr, nullptr, 0, false) ==
+          FormatBufferResult::Ok);
+    CHECK(u16string(buf) == u"-5");
+    // Unit 15: the enum name, or the reported failure.
+    EnumEntry entries[] = {{u"red", 7}};
+    v.unit_type = 15;
+    v.int_value = 7;
+    CHECK(format_buffer(buf, 32, v, tr, entries, 1, false) ==
+          FormatBufferResult::Ok);
+    CHECK(u16string(buf) == u"red");
+    v.int_value = 8;
+    CHECK(format_buffer(buf, 32, v, tr, entries, 1, false) ==
+          FormatBufferResult::NoEnumName);
+    // Unit 23: the calc holder is not modeled.
+    v.unit_type = 23;
+    CHECK(format_buffer(buf, 32, v, tr, nullptr, 0, false) ==
+          FormatBufferResult::UnsupportedCalc);
+    // px: 150 -> "1.5" without the unit (legacy type 0 matches px),
+    // "1.5px" when the unit is kept.
+    v = UnitValueStorage{};
+    v.unit_type = 9;
+    v.int_value = 150;
+    CHECK(format_buffer(buf, 32, v, tr, nullptr, 0, false) ==
+          FormatBufferResult::Ok);
+    CHECK(u16string(buf) == u"1.5");
+    CHECK(format_buffer(buf, 32, v, tr, nullptr, 0, true) ==
+          FormatBufferResult::Ok);
+    CHECK(u16string(buf) == u"1.5px");
+    // A legacy type equal to the unit also suppresses the name.
+    tr.legacy_value = (12 << 4) | 9;
+    CHECK(format_buffer(buf, 32, v, tr, nullptr, 0, false) ==
+          FormatBufferResult::Ok);
+    CHECK(u16string(buf) == u"1.5");
+    // Treatment+40 bit 7 skips that legacy check.
+    tr.flags40 = 0x80;
+    CHECK(format_buffer(buf, 32, v, tr, nullptr, 0, false) ==
+          FormatBufferResult::Ok);
+    CHECK(u16string(buf) == u"1.5px");
+    tr.flags40 = 0;
+    tr.legacy_value = 0;
+    // A float value goes through FormatFloatNumber.
+    v.is_float = true;
+    v.float_value = 1.5f;
+    CHECK(format_buffer(buf, 32, v, tr, nullptr, 0, false) ==
+          FormatBufferResult::Ok);
+    CHECK(u16string(buf) == u"1.5");
+    CHECK(format_buffer(buf, 32, v, tr, nullptr, 0, true) ==
+          FormatBufferResult::Ok);
+    CHECK(u16string(buf) == u"1.5px");
+  }
+  // CUnitValue::FormatCStrAppend (0x18005E29C): FormatBuffer, then append.
+  {
+    CStrModel text;
+    UnitValueStorage value;
+    value.unit_type = 9;
+    value.int_value = 250;
+    CssParseTreatment treatment;
+    CHECK(format_cstr_append(&text, value, treatment, nullptr, 0, true) ==
+          FormatBufferResult::Ok);
+    CHECK(u16string(text.text()) == u"2.5px");
+    CHECK(format_cstr_append(&text, value, treatment, nullptr, 0, true) ==
+          FormatBufferResult::Ok);
+    CHECK(u16string(text.text()) == u"2.5px2.5px");  // appended
+    value.unit_type = 23;
+    CHECK(format_cstr_append(&text, value, treatment, nullptr, 0, true) ==
+          FormatBufferResult::UnsupportedCalc);
+    CHECK(u16string(text.text()) == u"2.5px2.5px");  // unchanged on failure
+  }
   // DetermineStripState (0x1804AA138), StringStripWhitespace (0x1804A9FA8)
   // and SzStringStripWhitespace (0x1804A9F60).
   {

@@ -303,6 +303,8 @@ struct CssUnitInfo {
   int type;             // UNITVALUETYPE (record index)
   int scale;            // integer storage scale
   float float_scale;    // the same factor as a float
+  int decimals;         // fractional digit count (FormatShiftedNumber reads
+                        // the high word of record+8, i.e. desc+10)
 };
 // Exact unit-name lookup (ASCII case-insensitive, as CSS units are). The
 // internal "zzz" sentinel is never matched: it is absent from
@@ -510,6 +512,7 @@ const CssUnitInfo* const* css_unit_search_order(unsigned* count);
 // only tests flags41 & 4, flags42 & 1 and flags42 & 2; their meaning is not
 // decoded yet, so callers pass the same bits the DLL would.
 struct CssParseTreatment {
+  int legacy_value = 0;      // +32 (read by FormatBuffer's legacy check)
   unsigned char flags40 = 0;
   unsigned char flags41 = 0;
   unsigned char flags42 = 0;
@@ -565,6 +568,36 @@ void get_rgb_from_hsl(int h, int s, int l, unsigned char* r,
 // integer scale; int storage is divided by that scale; float storage is
 // truncated and rounded half-up without scaling.
 int get_unscaled_unit_value(const UnitValueStorage& value);
+
+// CUnitValue::FormatBuffer (0x180357730) result. The DLL returns an HRESULT
+// and abandons on failures; the port reports them instead.
+enum class FormatBufferResult {
+  Ok,
+  NoEnumName,       // unit 15 value without a name (the DLL abandons)
+  UnsupportedCalc,  // unit 23 needs the CCssCalcHolder, not modeled
+  CopyFailed,       // a bounded copy failed (the DLL abandons)
+};
+// CUnitValue::FormatBuffer (0x180357730): the value's rounded integer is
+// formatted by unit type - 0 gives an empty text; 11 prefixes '*'; 13 is the
+// plain decimal; 14 adds '+' for non-negative values; 15 is the enum name;
+// 23 is the calc string. Every other type formats through the TypeNames
+// record: the value is scaled, FormatFloatNumber is used for a float value
+// and FormatShiftedNumber otherwise, appending the unit name unless the type
+// or the treatment's legacy value says not to (`keep_unit` skips that check).
+FormatBufferResult format_buffer(char16_t* buffer, std::size_t capacity,
+                                 const UnitValueStorage& value,
+                                 const CssParseTreatment& treatment,
+                                 const EnumEntry* enum_entries,
+                                 std::size_t enum_count, bool keep_unit);
+
+// CUnitValue::FormatCStrAppend (0x18005E29C): FormatBuffer into a
+// 128-code-unit buffer and append the text to `out` with CStr::Append. The
+// DLL abandons on a negative result; the port returns it and appends nothing.
+FormatBufferResult format_cstr_append(CStrModel* out,
+                                      const UnitValueStorage& value,
+                                      const CssParseTreatment& treatment,
+                                      const EnumEntry* enum_entries,
+                                      std::size_t enum_count, bool keep_unit);
 // NumberFromString's tail (0x18036C520), composing the ported pieces: the
 // mantissa is rounded by css_round_truncated (the sign from `has_sign` and
 // the first digit character), a zero '%' value becomes 100, the remaining
