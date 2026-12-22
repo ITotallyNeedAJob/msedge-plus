@@ -8223,3 +8223,26 @@ check; a float `1.5` -> `1.5` / `1.5px`; and `FormatCStrAppend` appending
 
 Limits: unit 23 needs the `CCssCalcHolder`, which is not modeled; the
 `<0d>` text is produced directly instead of through the `Format` engine.
+
+## 267. ApplyScalarToCalcStackGroup
+
+No new IDA session: `ApplyScalarToCalcStackGroup` (`0x18041F804`) comes from
+the saved `work/edgehtml.simplify2.pseudocode.txt`.
+
+Recovered: for every element of the group whose kind (+0) is 0, take its float
+value (`GetFloatValueInternal` when stored as a float, NaN otherwise), apply
+the scalar with the opcode (4 multiply, 5 divide, 6 fmod, anything else
+abandons), and store it back with `SetFloatValueHelper`. Elements of other
+kinds (operators) are skipped.
+
+Ported: `apply_scalar_to_calc_stack_group` in `css_parser.h`/
+`css_parser.cpp`, reusing `get_float_value_internal` and
+`set_float_value_helper`.
+
+Tests: a three-element group (`2.0f`, an operator `100.0f`, `4.0f`) multiplied
+by 3, divided by 4 and taken modulo 2, with the operator element untouched
+throughout, and an unknown opcode leaving the values unchanged.
+
+Limits: none for this helper; its callers (`SimplifyBinaryOp` and
+`MergeCalcStackGroups`) remain unported - `MergeCalcStackGroups` also needs
+`CompareCalcStackElements`, which is not dumped.

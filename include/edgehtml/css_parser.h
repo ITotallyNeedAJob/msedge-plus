@@ -937,6 +937,15 @@ bool get_calc_stack_group_float_sum(const CalcStackElement* group,
                                     std::size_t count,
                                     const CalcEvalContext& ctx, float* out);
 
+// CssCalcExpressionHelpers::ApplyScalarToCalcStackGroup (0x18041F804): for
+// every operand element (kind +0 == 0) of the group, takes its float value
+// (NaN when it is not stored as a float), applies `scalar` with the opcode
+// (4 multiply, 5 divide, 6 fmod; any other abandons) and stores the result
+// with SetFloatValueHelper.
+void apply_scalar_to_calc_stack_group(CalcStackElement* group,
+                                      std::size_t count, float scalar,
+                                      int opcode);
+
 // CssCalcExpressionHelpers::EvaluateBinaryOp (0x1801559C0) with its real
 // inputs: both group number tests and sums, then evaluate_binary_op into the
 // left element's value, consuming one element. Returns false when a sum is

@@ -3323,6 +3323,40 @@ bool evaluate_binary_op(float left_sum, bool left_is_number, float right_sum,
   return true;
 }
 
+void apply_scalar_to_calc_stack_group(CalcStackElement* group,
+                                      std::size_t count, float scalar,
+                                      int opcode) {
+  // ApplyScalarToCalcStackGroup (0x18041F804):
+  //   for (i = 0; i < count; ++i) {
+  //     if (group[i].kind != 0) continue;
+  //     v = group[i].is_float ? GetFloatValueInternal : NAN;
+  //     switch (op) { 4: v *= scalar; 5: v /= scalar; 6: v = fmod(v, scalar);
+  //                   default: Fail(); }
+  //     SetFloatValueHelper(&group[i].value, v);
+  //   }
+  for (std::size_t i = 0; i < count; ++i) {
+    CalcStackElement& element = group[i];
+    if (element.kind != 0) continue;
+    float v = element.value.is_float
+                  ? get_float_value_internal(element.value)
+                  : std::numeric_limits<float>::quiet_NaN();
+    switch (opcode) {
+      case 4:
+        v *= scalar;
+        break;
+      case 5:
+        v /= scalar;
+        break;
+      case 6:
+        v = std::fmod(v, scalar);
+        break;
+      default:
+        return;  // the DLL abandons
+    }
+    set_float_value_helper(&element.value, v);
+  }
+}
+
 bool is_calc_stack_group_a_number(const CalcStackElement* group,
                                   std::size_t count) {
   // IsCalcStackGroupANumber (0x18041F9AC):

@@ -3938,6 +3938,34 @@ void test_css_parser() {
           FormatBufferResult::Ok);
     CHECK(u16string(buf) == u"1.5px");
   }
+  // ApplyScalarToCalcStackGroup (0x18041F804).
+  {
+    CalcStackElement group[3];
+    group[0].kind = 0;
+    group[0].value.unit_type = 12;
+    group[0].value.is_float = true;
+    group[0].value.float_value = 2.0f;
+    group[1].kind = 2;  // an operator element is skipped
+    group[1].value.unit_type = 12;
+    group[1].value.is_float = true;
+    group[1].value.float_value = 100.0f;
+    group[2].kind = 0;
+    group[2].value.unit_type = 12;
+    group[2].value.is_float = true;
+    group[2].value.float_value = 4.0f;
+    apply_scalar_to_calc_stack_group(group, 3, 3.0f, 4);  // multiply
+    CHECK(group[0].value.float_value == 6.0f);
+    CHECK(group[1].value.float_value == 100.0f);
+    CHECK(group[2].value.float_value == 12.0f);
+    apply_scalar_to_calc_stack_group(group, 3, 4.0f, 5);  // divide
+    CHECK(group[0].value.float_value == 1.5f);
+    CHECK(group[2].value.float_value == 3.0f);
+    apply_scalar_to_calc_stack_group(group, 3, 2.0f, 6);  // fmod
+    CHECK(group[0].value.float_value == 1.5f);
+    CHECK(group[2].value.float_value == 1.0f);
+    apply_scalar_to_calc_stack_group(group, 3, 2.0f, 9);  // unknown op
+    CHECK(group[0].value.float_value == 1.5f);            // unchanged
+  }
   // CUnitValue::FormatCStrAppend (0x18005E29C): FormatBuffer, then append.
   {
     CStrModel text;
