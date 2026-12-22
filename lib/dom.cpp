@@ -1223,6 +1223,42 @@ const VTableDescView* assoc_from_string(const AssocArrayVTableModel& table,
   }
 }
 
+const VTableDescView* get_cs(const AssocArrayVTableModel* const* aggregate,
+                             std::u16string_view text, unsigned hash,
+                             int owner, int version, unsigned* out_index) {
+  // GetCs (0x18034E170), decoded from the assembly:
+  //   found = nullptr; index = 0;
+  //   while (*aggregate != nullptr) {
+  //     assoc = AssocFromString(*aggregate, text, len, hash);
+  //     versioned = nullptr;
+  //     if (assoc != nullptr && SlowGetPropDesc(assoc, owner) != nullptr)
+  //       versioned = VTableDescToOMVersionedDesc(assoc, version);
+  //     ++index; ++aggregate; found = versioned;
+  //     if (found != nullptr) { *out_index = index - 1; return found; }
+  //   }
+  //   if (found != nullptr) *out_index = index - 1;
+  //   return found;
+  const VTableDescView* found = nullptr;
+  unsigned index = 0;
+  while (*aggregate != nullptr) {
+    const VTableDescView* const assoc =
+        assoc_from_string(**aggregate, text, hash, false);
+    const VTableDescView* versioned = nullptr;
+    if (assoc != nullptr && slow_get_prop_desc(*assoc, owner) != nullptr) {
+      versioned = vtable_desc_to_om_versioned_desc(assoc, version);
+    }
+    ++index;
+    ++aggregate;
+    found = versioned;
+    if (found != nullptr) {
+      *out_index = index - 1;
+      return found;
+    }
+  }
+  if (found != nullptr) *out_index = index - 1;
+  return found;
+}
+
 const void* fast_get_prop_desc(const VTableDescView& desc, int owner) {
   // FastGetPropDesc (0x1804DF9D8):
   //   result = desc[0];

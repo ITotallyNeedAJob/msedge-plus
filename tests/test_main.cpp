@@ -4387,6 +4387,33 @@ void test_css_parser() {
       CHECK(!collect_one_component_into_buffer(&stream, &buffer, u""));
     }
   }
+  // CPtrBagVTableAggregate::GetCs (0x18034E170).
+  {
+    // A descriptor that names "foo" for owner 0 and is OM version 1.
+    const void* names[3] = {u"pd", u"foo", nullptr};
+    VTableDescView target;
+    target.hash = 5;
+    target.data = names;
+    target.flags = (1u << 27) | (1u << 20);
+    // A first table without the name, then one with it.
+    const VTableDescView* buckets0[2] = {nullptr, nullptr};
+    AssocArrayVTableModel table0;
+    table0.entries = buckets0;
+    table0.bucket_count = 2;
+    const VTableDescView* buckets1[2] = {nullptr, &target};
+    AssocArrayVTableModel table1;
+    table1.entries = buckets1;
+    table1.bucket_count = 2;
+    const AssocArrayVTableModel* aggregate[3] = {&table0, &table1, nullptr};
+    unsigned index = 99;
+    CHECK(get_cs(aggregate, u"foo", 5, 0, 1, &index) == &target);
+    CHECK(index == 1);
+    // Owner 1 has no descriptor (bit 26 is clear), so nothing is found.
+    index = 99;
+    CHECK(get_cs(aggregate, u"foo", 5, 1, 1, &index) == nullptr);
+    // The lookup is case-sensitive.
+    CHECK(get_cs(aggregate, u"FOO", 5, 0, 1, &index) == nullptr);
+  }
   // _wcsnzequal (0x18034A6E0), _7csnziequal (0x18034B2A0) and
   // CAssocArrayVTable::AssocFromString (0x18034E218).
   {

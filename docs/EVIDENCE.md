@@ -8829,3 +8829,24 @@ case-insensitively, and rejecting a case-mismatched exact lookup.
 
 Limits: `GetCs` (the caller) still needs a CPtrBagVTableAggregate model for its
 bag walk; a zero bucket count is guarded where the DLL would divide by zero.
+
+## 290. CPtrBagVTableAggregate::GetCs
+
+No new IDA session: `GetCs` (`0x18034E170`) comes from the saved
+`work/edgehtml.propdesclookup.pseudocode.txt`; its merged variable was
+settled from the DLL's assembly with `objdump` (zero IDA).
+
+Recovered: walk the null-terminated array of tables; for each, look the text
+up case-sensitively (`AssocFromString`), and when the associated descriptor has
+a property descriptor for the owner (`SlowGetPropDesc`) map it to the OM
+version (`VTableDescToOMVersionedDesc`). The mapped descriptor replaces the
+previous one each iteration; the first non-null one is returned with its array
+index. On the null path the versioned call runs with a null descriptor (which
+returns null) and the walk continues.
+
+Ported: `get_cs` in `dom.h`/`dom.cpp`, reusing `AssocArrayVTableModel`,
+`assoc_from_string`, `slow_get_prop_desc` and `vtable_desc_to_om_versioned_desc`.
+
+Tests: a two-table aggregate where only the second table holds `foo` (found at
+index 1), the same lookup for owner 1 finding nothing (its owner bit is
+clear), and a case-mismatched `FOO` finding nothing.

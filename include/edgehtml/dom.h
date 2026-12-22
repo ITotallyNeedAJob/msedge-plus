@@ -294,6 +294,14 @@ const VTableDescView* assoc_from_string(const AssocArrayVTableModel& table,
                                         std::u16string_view text,
                                         unsigned hash, bool case_insensitive);
 
+// CPtrBagVTableAggregate::GetCs (0x18034E170): walks the null-terminated table
+// array, looking each text up case-sensitively, and keeps the first table
+// entry that has a property descriptor for `owner` and maps to OM version
+// `version`; on success `out_index` is its array index.
+const VTableDescView* get_cs(const AssocArrayVTableModel* const* aggregate,
+                             std::u16string_view text, unsigned hash,
+                             int owner, int version, unsigned* out_index);
+
 // CPtrBagVTable::VTableDescToOMVersionedDesc (0x18034A530): follows the +16
 // chain to the descriptor whose version field ((flags >> 20) & 0x3F) equals
 // `version` (0 is treated as 1), returning the last one not above it.
