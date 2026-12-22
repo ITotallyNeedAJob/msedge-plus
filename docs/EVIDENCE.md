@@ -7862,3 +7862,31 @@ first.
 Next direction to consider: return to a self-contained subsystem (e.g. the
 HTML parser's in-body head handling or the form-validation helpers) rather
 than continuing down the layout model.
+
+## 254. CloseHeader's element family resolved
+
+No new IDA session: the `CInBodyInsertionMode::CloseHeader` body comes from
+the saved `work/edgehtml.tree2.pseudocode.txt`, the tag table and family list
+were read from the DLL with direct section reads (zero IDA), and a call-
+encoding scan of the executable sections found no direct caller.
+
+Recovered:
+* The element table at `0x181167680` holds 56-byte records: a flag dword at
+  +0, a function pointer at +8, the lowercase name at +24 and the uppercase
+  name at +32.
+* The family list at `0x1814C2838` is `{47, 48, 49, 50, 51, 52, 0}`, which is
+  `h2, h3, h4, h5, h6, head`. `h1` (46) is not in it and has different flags
+  (bit 1 clear, like `frameset`), while `h2..h6` and `head` share
+  `flag0 = 0x008800d2`.
+* `CloseHeader` scans the open-element stack, marks the family, breaks on the
+  first element whose +0 flag has bit 2, reports parse errors 1509 (none
+  found) and 1508 (current node is not the token's tag), then pops elements
+  until a family member is popped.
+* MSEdge+'s in-body end-tag handling for `h1..h6` already matches the heading
+  part (in-scope test, implied end tags, pop until a heading). The `head`
+  family member would make `</head>` in body pop through `head` as well, but
+  the caller is dispatched indirectly (no direct call was found), so that
+  behavior is not ported without confirmation.
+
+No code change: the only new behavior would be the unconfirmed `</head>`
+case.
