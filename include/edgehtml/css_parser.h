@@ -530,6 +530,15 @@ int convert_to_worker(int value, int multiplier, int dpi);
 // the unit record's float scale, rounded half-up, converted to pixels.
 int get_pixel_value(const UnitValueStorage& value, int multiplier, int dpi);
 
+// CUnitValue::ConvertToWorkerT<1,8,1,1,1> (0x1802501F8): pixels from a value
+// in thousandths of a point (1 inch = 72000): value * dpi / 72000, clamped
+// like convert_to_worker.
+int convert_to_worker_points(int value, int dpi);
+
+// CUnitValue::GetPixelValueT<1,7,0,1> (0x180A5095C): same rounding as
+// get_pixel_value, converted with convert_to_worker_points.
+int get_pixel_value_points(const UnitValueStorage& value, int dpi);
+
 // The CUnitInfo fields recovered so far (offsets from the DLL layout).
 struct CUnitInfoFields {
   int layout_unit = 0;       // +192, divided by 2^layout_shift

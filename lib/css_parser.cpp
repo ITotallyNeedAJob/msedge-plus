@@ -2483,6 +2483,19 @@ int truncate_float_to_int32(float x) {
   }
   return static_cast<int>(x);
 }
+
+// Shared by the GetPixelValueT instantiations: TypeNames[unit].float_scale
+// times the stored float, truncated, then rounded half-up.
+int round_scaled_unit_value(const UnitValueStorage& value) {
+  const CssUnitInfo* unit = css_unit_by_type(value.unit_type);
+  const float v5 =
+      (unit != nullptr ? unit->float_scale : 0.0f) * value.float_value;
+  const int v6 = truncate_float_to_int32(v5);
+  const float v7 = std::fmod(v5, 1.0f);
+  int v8 = static_cast<int>(static_cast<unsigned>(v6) + 1u);
+  if (v7 < 0.5f) v8 = v6;
+  return v8;
+}
 }  // namespace
 
 bool css_parse_integer(u16string_view text, int* out) {
@@ -2873,18 +2886,31 @@ int convert_to_worker(int value, int multiplier, int dpi) {
 }
 
 int get_pixel_value(const UnitValueStorage& value, int multiplier, int dpi) {
-  // GetPixelValueT<1,6,0,1> (0x180A508F0):
-  //   v5 = TypeNames[this[4]].float_scale * *(float*)this;
-  //   v6 = (int)v5; v7 = fmodf(v5, 1.0f); v8 = v6 + 1; if (v7 < 0.5f) v8 = v6;
-  //   return ConvertToWorkerT(v8, a3, a2);
-  const CssUnitInfo* unit = css_unit_by_type(value.unit_type);
-  const float v5 =
-      (unit != nullptr ? unit->float_scale : 0.0f) * value.float_value;
-  const int v6 = truncate_float_to_int32(v5);
-  const float v7 = std::fmod(v5, 1.0f);
-  int v8 = static_cast<int>(static_cast<unsigned>(v6) + 1u);
-  if (v7 < 0.5f) v8 = v6;
-  return convert_to_worker(v8, multiplier, dpi);
+  // GetPixelValueT<1,6,0,1> (0x180A508F0): the rounded scaled value, then
+  // ConvertToWorkerT<21,8,1,1,1>.
+  return convert_to_worker(round_scaled_unit_value(value), multiplier, dpi);
+}
+
+int convert_to_worker_points(int value, int dpi) {
+  // ConvertToWorkerT<1,8,1,1,1> (0x1802501F8):
+  //   v3 = a1 * (__int64)dpi / 72000;
+  //   if (a1 <= 0) { r = 0xC0000001; if (v3 > 0xC0000001) return (unsigned)v3; }
+  //   else { r = 0x3FFFFFFF; if (v3 < 0x3FFFFFFF) return (unsigned)v3; }
+  const std::int64_t v3 = static_cast<std::int64_t>(value) * dpi / 72000;
+  if (value <= 0) {
+    if (v3 > -1073741823) {
+      return static_cast<int>(static_cast<unsigned int>(v3));
+    }
+    return -1073741823;
+  }
+  if (v3 >= 0x3FFFFFFF) return 0x3FFFFFFF;
+  return static_cast<int>(static_cast<unsigned int>(v3));
+}
+
+int get_pixel_value_points(const UnitValueStorage& value, int dpi) {
+  // GetPixelValueT<1,7,0,1> (0x180A5095C): identical rounding, then
+  // ConvertToWorkerT<7,8,1,1,1>.
+  return convert_to_worker_points(round_scaled_unit_value(value), dpi);
 }
 
 float global_from_layout_fl(const CUnitInfoFields& info, int value) {

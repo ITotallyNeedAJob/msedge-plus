@@ -6602,3 +6602,33 @@ negative inputs with and without zoom.
 
 Limits: `CUnitInfo` is a runtime structure; only these fields are modeled,
 and the layout factor's exact DPI meaning is not established.
+
+## 211. ConvertToWorkerT and GetPixelValueT (point-thousandths shape)
+
+One bounded IDA session (`nice -n 15`, saved `edgehtml.i64`) dumped
+`GetPixelValueT<1,7,0,1>` (`0x180A5095C`), `ConvertToWorkerT<1,8,1,1,1>`
+(`0x1802501F8`) and `ConvertToWorkerT<20,8,1,1,1>` (`0x180A50894`):
+`work/edgehtml.templ2.pseudocode.txt`.
+
+Recovered:
+* the `GetPixelValueT` rounding is shared by both dumped instantiations
+  (`TypeNames[unit].float_scale * stored`, truncated, half-up via
+  `fmodf(x, 1.0f) < 0.5f`), only the `ConvertToWorkerT` target differs;
+* `ConvertToWorkerT<1,8,1,1,1>` is `value * dpi / 72000` (the value is in
+  thousandths of a point, 1 inch = 72000) with the same clamps as §209; the
+  multiplier parameter is unused;
+* `ConvertToWorkerT<20,8,1,1,1>` has the same body as §209's
+  `<21,8,1,1,1>` (`10 * mult * value * dpi / 1440000`), confirming the shape
+  is shared by the viewport unit ids.
+
+Ported: `convert_to_worker_points`, `get_pixel_value_points`, and the shared
+`round_scaled_unit_value` helper now used by both `GetPixelValueT` ports.
+
+Tests: 1 inch in thousandths of a point -> 96 px at 96 DPI, half an inch,
+144 DPI, the <= 0 path, both clamps, and the `pt`-record pixel conversion
+(72.0 pt -> 96 px, 36.0 -> 48).
+
+Limits: the mapping between template parameters and units is only partly
+established (the `21`/`20` shapes are identical, the `1` shape drops the
+multiplier); the remaining instantiations (`$06`, `$01`, `$02`, `$04`, `$08`,
+`$0BE` in `GetPixelValueT`'s family) are not ported yet.

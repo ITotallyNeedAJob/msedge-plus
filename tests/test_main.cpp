@@ -3090,6 +3090,21 @@ void test_css_parser() {
     CHECK(get_pixel_value(v, 144000, 96) == 288);
     v.float_value = 2.4f;
     CHECK(get_pixel_value(v, 144000, 96) == 192);
+    // ConvertToWorkerT<1,8,1,1,1> and GetPixelValueT<1,7,0,1>: the value is in
+    // thousandths of a point (1 inch = 72000).
+    CHECK(convert_to_worker_points(72000, 96) == 96);
+    CHECK(convert_to_worker_points(36000, 96) == 48);
+    CHECK(convert_to_worker_points(72000, 144) == 144);
+    CHECK(convert_to_worker_points(-1, 96) == 0);
+    CHECK(convert_to_worker_points(200000000, 800000) == 0x3FFFFFFF);
+    CHECK(convert_to_worker_points(-200000000, 800000) == -1073741823);
+    UnitValueStorage p;
+    p.is_float = true;
+    p.unit_type = 1;  // pt, float scale 1000
+    p.float_value = 72.0f;  // one inch
+    CHECK(get_pixel_value_points(p, 96) == 96);
+    p.float_value = 36.0f;
+    CHECK(get_pixel_value_points(p, 96) == 48);
   }
   // CUnitInfo::GlobalFromLayoutFl (0x18023444C) and ApplyOpticalZoom
   // (0x180234220) from the §208 dump.
