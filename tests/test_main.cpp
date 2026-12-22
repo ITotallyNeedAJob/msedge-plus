@@ -3976,6 +3976,40 @@ void test_css_parser() {
     ensure_simplified_and_serialized(&pair, info);
     CHECK(u16string(pair.text.text()) == u"calc(2em + 1px)");
   }
+  // Css3Calc::GetString (0x18080B8F0 and 0x18080B8B4).
+  {
+    CalcSerializerState calc;
+    CalcStackElement a;
+    a.kind = 0;
+    a.value.unit_type = 9;
+    a.value.is_float = true;
+    a.value.float_value = 1.5f;
+    CalcStackElement b = a;
+    b.value.float_value = 2.5f;
+    CalcStackElement add;
+    add.kind = 2;
+    calc.elements = {a, b, add};
+    CUnitInfoFields info;
+    CHECK(u16string(get_calc_string(&calc, &info)) == u"calc(4px)");
+    CHECK(u16string(get_calc_string(&calc, &info)) == u"calc(4px)");  // cached
+    char16_t buffer[128] = {};
+    CHECK(get_calc_string_to_buffer(&calc, &info, buffer) == 0);
+    CHECK(u16string(buffer) == u"calc(4px)");
+    // A unit-8 operand with no CUnitInfo is reported, not dereferenced.
+    CalcSerializerState zzz;
+    CalcStackElement z;
+    z.kind = 0;
+    z.value.unit_type = 8;
+    z.value.is_float = true;
+    z.value.float_value = 1.0f;
+    zzz.elements = {z};
+    CHECK(get_calc_string(&zzz, nullptr) == nullptr);
+    char16_t small[128] = {};
+    CHECK(get_calc_string_to_buffer(&zzz, nullptr, small) ==
+          static_cast<int>(0x80004005u));
+    // With an info supplied the conversion runs.
+    CHECK(get_calc_string(&zzz, &info) != nullptr);
+  }
   // IsTemporaryDISPID (0x18033A0F8): the fixed values and the 0x8001177D
   // range are temporary; ordinary DISPIDs are not.
   {

@@ -8455,3 +8455,28 @@ Ported: `is_temporary_dispid` in `dom.h`/`dom.cpp`, next to
 Tests: the five fixed values, two values of the masked range
 (`0x8001177D`/`0x8001177E`), and the non-temporary 0, 1, 125 and 0x1234,
 checking that a temporary DISPID is also an internal one.
+
+## 276. Css3Calc::GetString
+
+No new IDA session: both `GetString` overloads (`0x18080B8F0` virtual,
+`0x18080B8B4` buffer) come from the saved
+`work/edgehtml.calcstr.pseudocode.txt`.
+
+Recovered:
+* The virtual `GetString` calls `EnsureSimplifiedAndSerialized(this, nullptr)`
+  and returns `this[3]` - the serialized text at +24.
+* The buffer overload calls the virtual one and then
+  `StringCchCopyW(buffer, 0x80, text)` (a fixed 128-code-unit capacity).
+
+Ported: `get_calc_string` and `get_calc_string_to_buffer` in
+`css_parser.h`/`css_parser.cpp`, reusing `ensure_simplified_and_serialized`
+and `string_cch_copy_w`.
+
+Tests: `1.5px + 2.5px` -> `calc(4px)`, the cached second call, the buffer copy,
+a unit-8 operand with a null CUnitInfo returning null (and E_FAIL from the
+buffer overload), and the same operand succeeding when an info is supplied.
+
+Limits: the DLL passes a null `CUnitInfo` and would dereference it for a
+unit-8 operand; the port simplifies first and reports that case (null)
+instead of reproducing the crash. The info parameter is the port's explicit
+stand-in for that null.

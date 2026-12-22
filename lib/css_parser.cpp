@@ -3491,6 +3491,34 @@ void ensure_simplified_and_serialized(CalcSerializerState* calc,
   calc->serialized = true;
 }
 
+const char16_t* get_calc_string(CalcSerializerState* calc,
+                                const CUnitInfoFields* info) {
+  // GetString (0x18080B8F0):
+  //   EnsureSimplifiedAndSerialized(this, nullptr);
+  //   return this[3];
+  if (calc->serialized) return calc->text.text();
+  if (info == nullptr) {
+    // The DLL would dereference the null CUnitInfo for a unit-8 operand;
+    // simplify first and report that case instead of crashing.
+    simplify_postfix_expression(&calc->elements, &calc->simplified);
+    for (const CalcStackElement& element : calc->elements) {
+      if (element.kind == 0 && element.value.unit_type == 8) return nullptr;
+    }
+  }
+  const CUnitInfoFields empty;
+  ensure_simplified_and_serialized(calc, info != nullptr ? *info : empty);
+  return calc->text.text();
+}
+
+int get_calc_string_to_buffer(CalcSerializerState* calc,
+                              const CUnitInfoFields* info, char16_t* buffer) {
+  // GetString(buffer) (0x18080B8B4):
+  //   v3 = (*(vtable + 24))(this); return StringCchCopyW(a2, 0x80, v3);
+  const char16_t* const text = get_calc_string(calc, info);
+  if (text == nullptr) return static_cast<int>(0x80004005u);
+  return string_cch_copy_w(buffer, 0x80, text);
+}
+
 int simplify_postfix_expression(std::vector<CalcStackElement>* elements,
                                 bool* simplified) {
   // SimplifyPostfixExpression (0x18041FF18):

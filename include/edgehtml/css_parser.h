@@ -1027,6 +1027,19 @@ int validate_postfix_expression(std::vector<CalcStackElement>* elements,
 void ensure_simplified_and_serialized(CalcSerializerState* calc,
                                       const CUnitInfoFields& info);
 
+// Css3Calc::GetString (0x18080B8F0): EnsureSimplifiedAndSerialized with no
+// CUnitInfo, then the serialized text. The DLL passes null and would
+// dereference it for a unit-8 operand; the port returns null for that case
+// (after simplifying) instead of crashing, and takes `info` when supplied.
+const char16_t* get_calc_string(CalcSerializerState* calc,
+                                const CUnitInfoFields* info);
+
+// Css3Calc::GetString (0x18080B8B4): copies the string into `buffer` with
+// StringCchCopyW and a fixed 128-code-unit capacity. Returns its result, or
+// E_FAIL when get_calc_string reports the null-info case.
+int get_calc_string_to_buffer(CalcSerializerState* calc,
+                              const CUnitInfoFields* info, char16_t* buffer);
+
 // CssCalcExpressionHelpers::EvaluateBinaryOp (0x1801559C0) with its real
 // inputs: both group number tests and sums, then evaluate_binary_op into the
 // left element's value, consuming one element. Returns false when a sum is
