@@ -5226,4 +5226,27 @@ int format_guid(OutputBuffer* out, const Guid& guid) {
   return output_put_string(out, text);
 }
 
+int load_string_from_block(const char16_t* block, unsigned int id,
+                           int* length, const char16_t** text) {
+  // LoadStringW (0x1804A01BC):
+  //   Resource = GetResource(hinst, (uint16)((id >> 4) + 1), 6, 0);
+  //   if (Resource) {
+  //     for (i = id & 0xF; --i >= 0;) Resource += *Resource + 1;
+  //     len = *Resource; text = Resource + 1;
+  //   } else len = 0, text = 0;
+  //   return len ? 0 : E_FAIL;
+  const char16_t* p = block;
+  int len = 0;
+  if (block != nullptr) {
+    int index = static_cast<int>(id & 0xFu);
+    while (--index >= 0) p += *p + 1;
+    len = *p;
+    *text = p + 1;
+  } else {
+    *text = nullptr;
+  }
+  *length = len;
+  return len == 0 ? static_cast<int>(0x80004005u) : 0;
+}
+
 }  // namespace edgehtml

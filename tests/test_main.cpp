@@ -4048,6 +4048,20 @@ void test_css_parser() {
     CHECK(format_guid(&out, guid) == 0);
     CHECK(out.text == u"{6BA7B810-9DAD-11D1-80B4-00C04FC32260}");
   }
+  // The LoadStringW helper (0x1804A01BC) over an RT_STRING block.
+  {
+    const char16_t block[] = {1, u'a', 2, u'x', u'y', 0, 0};
+    int length = -1;
+    const char16_t* text = nullptr;
+    CHECK(load_string_from_block(block, 0, &length, &text) == 0);
+    CHECK(length == 1 && u16string(text, 1) == u"a");
+    CHECK(load_string_from_block(block, 1, &length, &text) == 0);
+    CHECK(length == 2 && u16string(text, 2) == u"xy");
+    CHECK(load_string_from_block(block, 2, &length, &text) != 0);  // empty
+    CHECK(length == 0);
+    CHECK(load_string_from_block(nullptr, 0, &length, &text) != 0);
+    CHECK(length == 0 && text == nullptr);
+  }
   // @page page box: GetPageMarginFromRule (0x180B031A4) looks a margin up by
   // internal property id (0x800113AD..B0 = top/right/bottom/left) and receives
   // a value plus a separate !important flag.

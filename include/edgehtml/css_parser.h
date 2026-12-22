@@ -913,6 +913,14 @@ int format_plural(const char16_t*& format, OutputBuffer* out, int count);
 // documented form {XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX} (uppercase hex).
 int format_guid(OutputBuffer* out, const Guid& guid);
 
+// The LoadStringW helper (0x1804A01BC): selects the (id & 0xF)-th
+// length-prefixed string of the RT_STRING block ((id >> 4) + 1 - the block is
+// fetched by GetResource, which is not modeled and is passed in). Returns the
+// string length and text, E_FAIL when the block is missing or the string
+// empty.
+int load_string_from_block(const char16_t* block, unsigned int id,
+                           int* length, const char16_t** text);
+
 // CUnitValue::GetFloatValueInDocPixels (0x180157878): unit type 0 yields 0,
 // '%' (10) yields the internal float times `percentage_base` over 100, 13
 // yields the internal float, and every other unit goes through

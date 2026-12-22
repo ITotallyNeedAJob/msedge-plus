@@ -7545,3 +7545,27 @@ Tests: the well-known GUID
 Limits: `FormatRsrc` is not ported - it needs the MUI string resources,
 which are not on this machine (§158); the GUID text format is the documented
 contract rather than a DLL-read implementation.
+
+## 242. The LoadStringW helper
+
+One bounded IDA session (`nice -n 15`, saved `edgehtml.i64`) dumped the
+DLL's `LoadStringW` helper (`0x1804A01BC`):
+`work/edgehtml.loadstr.pseudocode.txt`.
+
+Recovered:
+* The RT_STRING block `(id >> 4) + 1` is fetched with
+  `GetResource(hinst, block, 6, nullptr)`.
+* Within the block, `id & 0xF` length-prefixed strings are skipped
+  (`p += *p + 1`), then the length and the text after it are returned.
+* A missing block or an empty string yields E_FAIL (the length/text outputs
+  are still written).
+
+Ported: `load_string_from_block` in `css_parser.h`/`css_parser.cpp`, taking
+the block as an argument since `GetResource` is not modeled.
+
+Tests: the first and second strings of a small block (`a`, `xy`), an empty
+third string failing, and a null block giving E_FAIL with length 0 and a
+null text.
+
+Limits: `GetResource` is not ported, and the MUI string resources are not
+on this machine (§158), so `FormatRsrc` stays unresolved.
