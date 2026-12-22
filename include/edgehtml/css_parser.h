@@ -545,6 +545,10 @@ struct CUnitInfoFields {
   int layout_shift = 0;      // +196
   float optical_zoom = 1.0f;  // +208
   bool has_optical_zoom = false;  // +224
+  int document_unit = 0;     // +176 (DocumentFromDisplay)
+  int document_shift = 0;    // +180
+  int layout_doc_unit = 0;   // +64 (LayoutFromDocument)
+  int layout_doc_shift = 0;  // +68
 };
 
 // CUnitInfo::GlobalFromLayoutFl (0x18023444C): value * (layout_unit /
@@ -555,6 +559,28 @@ float global_from_layout_fl(const CUnitInfoFields& info, int value);
 // CUnitInfo::ApplyOpticalZoom (0x180234220): zoom applied when set, then
 // floor(x + 0.5) as an int.
 int apply_optical_zoom(const CUnitInfoFields& info, float value);
+
+// A D2D_RECT_F.
+struct RectF {
+  float left = 0.0f;
+  float top = 0.0f;
+  float right = 0.0f;
+  float bottom = 0.0f;
+};
+
+// CUnitInfo::DocumentFromDisplay (0x18012BE94): each rect field times
+// document_unit / 2^document_shift.
+RectF document_from_display(const CUnitInfoFields& info, const RectF& rect);
+
+// CUnitInfo::LayoutFromDocument (0x1801A5B0C): floor(size * layout_doc_unit /
+// 2^layout_doc_shift + 0.5) as integers (the DLL bit-casts the ints into the
+// float D2D_SIZE_F fields).
+struct SizeI {
+  int width = 0;
+  int height = 0;
+};
+SizeI layout_from_document(const CUnitInfoFields& info, float width,
+                           float height);
 
 struct MediaContext {
   float width = 1024.0f;

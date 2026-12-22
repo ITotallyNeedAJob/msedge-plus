@@ -3133,6 +3133,34 @@ void test_css_parser() {
     info.optical_zoom = 0.5f;
     CHECK(apply_optical_zoom(info, 3.0f) == 2);   // floor(2.0)
   }
+  // CUnitInfo::DocumentFromDisplay (0x18012BE94) and LayoutFromDocument
+  // (0x1801A5B0C).
+  {
+    CUnitInfoFields info;
+    info.document_unit = 96;
+    RectF rect;
+    rect.left = 1.0f; rect.top = 2.0f; rect.right = 3.0f; rect.bottom = 4.0f;
+    const RectF scaled = document_from_display(info, rect);
+    CHECK(scaled.left == 96.0f && scaled.top == 192.0f);
+    CHECK(scaled.right == 288.0f && scaled.bottom == 384.0f);
+    info.document_unit = 192;
+    info.document_shift = 1;  // 192 / 2 = 96
+    const RectF scaled2 = document_from_display(info, rect);
+    CHECK(scaled2.left == 96.0f && scaled2.bottom == 384.0f);
+    info.document_unit = 0;
+    info.document_shift = 0;
+    const RectF zero = document_from_display(info, rect);
+    CHECK(zero.left == 0.0f && zero.bottom == 0.0f);
+    info.layout_doc_unit = 96;
+    SizeI size = layout_from_document(info, 1.0f, 2.0f);
+    CHECK(size.width == 96 && size.height == 192);
+    size = layout_from_document(info, 1.5f, 2.5f);  // exact halves
+    CHECK(size.width == 144 && size.height == 240);
+    size = layout_from_document(info, 1.006f, 1.005f);  // 97 vs 96
+    CHECK(size.width == 97 && size.height == 96);
+    size = layout_from_document(info, -1.4f, -2.4f);  // floor(x + 0.5)
+    CHECK(size.width == -134 && size.height == -230);
+  }
   // @page page box: GetPageMarginFromRule (0x180B031A4) looks a margin up by
   // internal property id (0x800113AD..B0 = top/right/bottom/left) and receives
   // a value plus a separate !important flag.

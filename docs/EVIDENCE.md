@@ -6632,3 +6632,28 @@ Limits: the mapping between template parameters and units is only partly
 established (the `21`/`20` shapes are identical, the `1` shape drops the
 multiplier); the remaining instantiations (`$06`, `$01`, `$02`, `$04`, `$08`,
 `$0BE` in `GetPixelValueT`'s family) are not ported yet.
+
+## 212. CUnitInfo coordinate conversions
+
+One bounded IDA session (`nice -n 15`, saved `edgehtml.i64`) dumped
+`CUnitInfo::DocumentFromDisplay` (`0x18012BE94`) and
+`CUnitInfo::LayoutFromDocument` (`0x1801A5B0C`):
+`work/edgehtml.unitinfo.pseudocode.txt`.
+
+Recovered:
+* `DocumentFromDisplay(rect)`: factor `field[+176] / 2^field[+180]`, applied
+  to each of the four rect floats;
+* `LayoutFromDocument(size)`: factor `field[+64] / 2^field[+68]`, each size
+  component multiplied and floored after `+ 0.5`, stored as integers
+  (bit-cast into the float `D2D_SIZE_F` fields).
+
+Ported: `RectF`, `SizeI`, `document_from_display` and
+`layout_from_document`; `CUnitInfoFields` gained the four offsets.
+
+Tests: a 96-scaled rect, the same factor from `192 / 2^1`, a zero factor,
+integer sizes, exact halves, the `floor(x + 0.5)` rounding boundary
+(`96.576 -> 97`, `96.48 -> 96`) and negative values (`-134`, `-230`).
+
+Limits: the offsets' physical meaning is not established beyond the names of
+the functions that read them, and the DLL's bit-cast of the ints into float
+fields is modeled as integer outputs.

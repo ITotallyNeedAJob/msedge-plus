@@ -2938,6 +2938,40 @@ int apply_optical_zoom(const CUnitInfoFields& info, float value) {
   return static_cast<int>(std::floor(static_cast<double>(a2) + 0.5));
 }
 
+RectF document_from_display(const CUnitInfoFields& info, const RectF& rect) {
+  // DocumentFromDisplay (0x18012BE94):
+  //   v4 = (float)this[44] / (float)(1LL << this[45]);
+  //   ret = { v4*left, v4*top, v4*right, v4*bottom };
+  const float v4 =
+      static_cast<float>(info.document_unit) /
+      static_cast<float>(static_cast<std::int64_t>(1) << info.document_shift);
+  RectF result;
+  result.left = v4 * rect.left;
+  result.top = v4 * rect.top;
+  result.right = v4 * rect.right;
+  result.bottom = v4 * rect.bottom;
+  return result;
+}
+
+SizeI layout_from_document(const CUnitInfoFields& info, float width,
+                           float height) {
+  // LayoutFromDocument (0x1801A5B0C):
+  //   v5 = (float)this[16] / (float)(1LL << this[17]);
+  //   width  = _IntFloor((float)(v5 * width) + 0.5);
+  //   height = _IntFloor(v5 * height + 0.5);
+  const float v5 =
+      static_cast<float>(info.layout_doc_unit) /
+      static_cast<float>(static_cast<std::int64_t>(1) << info.layout_doc_shift);
+  SizeI result;
+  const float scaled_width = v5 * width;
+  result.width =
+      static_cast<int>(std::floor(static_cast<double>(scaled_width) + 0.5));
+  const float scaled_height = v5 * height;
+  result.height =
+      static_cast<int>(std::floor(static_cast<double>(scaled_height) + 0.5));
+  return result;
+}
+
 namespace {
 bool css_is_digit(char16_t c) { return c >= u'0' && c <= u'9'; }
 
