@@ -3313,6 +3313,26 @@ void test_css_parser() {
     v.unit_type = 23;  // needs Css3Calc::EvaluateToLayoutFloat
     CHECK(!get_calc_pixel_value_float(v, &out));
   }
+  // EvaluateToLayoutFloat (0x18080B7BC) post-processing.
+  {
+    UnitValueStorage result;
+    result.is_float = true;
+    result.unit_type = 9;  // px, float scale 100
+    result.float_value = 1.0f;
+    CHECK(layout_float_from_calc(result, 0x50) == 1.0f);  // 5 <= 100
+    result.float_value = 0.01f;  // scaled 1 -> raised to 5 / 100
+    CHECK(layout_float_from_calc(result, 0x50) == 0.05f);
+    result.float_value = 0.01f;
+    CHECK(layout_float_from_calc(result, std::numeric_limits<int>::min()) ==
+          0.01f);  // 0x80000000 limit is ignored
+    UnitValueStorage int_result;
+    int_result.unit_type = 8;  // zzz, scale 1
+    int_result.int_value = 2;
+    CHECK(layout_float_from_calc(int_result, 0x50) == 5.0f);  // raised to 5
+    CHECK(layout_float_from_calc(int_result, 0x20) == 2.0f);  // 2 >= 2
+    UnitValueStorage no_unit;
+    CHECK(std::isnan(layout_float_from_calc(no_unit, 0x50)));  // unit 0 -> NAN
+  }
   // @page page box: GetPageMarginFromRule (0x180B031A4) looks a margin up by
   // internal property id (0x800113AD..B0 = top/right/bottom/left) and receives
   // a value plus a separate !important flag.

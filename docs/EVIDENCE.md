@@ -6778,3 +6778,34 @@ Limits: the six `SLengthsToResolveUnitValue` fields and CUnitInfo +8 keep
 offset names - their physical meanings and scales are not established.
 `Css3Calc::EvaluateToLayoutFloat` (`0x18080B7BC`) is not recovered, so unit
 23 still returns false.
+
+## 217. Css3Calc::EvaluateToLayoutFloat post-processing
+
+One bounded IDA session (`nice -n 15`, saved `edgehtml.i64`) dumped
+`Css3Calc::EvaluateToLayoutFloat` (`0x18080B7BC`):
+`work/edgehtml.calceval.pseudocode.txt`.
+
+Recovered:
+* `CalcFromIndex(a1)` maps the int stored in the calc unit value to a
+  `Css3Calc`;
+* `Css3Calc::EvaluateToLayout(calc, &result, element, (int)percentage, fancy,
+  charFormat, ...)` writes a `CUnitValue` result;
+* the calc's clamp field (+16) is then applied: float results through
+  `ClampFloatToRange`, int results raised to `field >> 4` when smaller - the
+  same dispatch as `CUnitValue::ClampToRange` (already ported, §...);
+* a limit of `0x80000000` is ignored;
+* the return is `GetFloatValueInternal(result)`, or `NAN` when the result's
+  unit type is 0.
+
+Ported: `layout_float_from_calc(UnitValueStorage, int clamp_field)` in
+`css_parser.h`/`css_parser.cpp` - the wrapper after the layout evaluation,
+reusing `clamp_to_range`, `get_float_value_internal` and the unit table.
+
+Tests: a float px result below its limit (unchanged), one raised by the
+limit (`0.01` scaled to 1 -> limit 5 -> `0.05`), the ignored `0x80000000`
+limit, an int result raised to 5 and one left at 2, and a unit-0 result
+returning NAN.
+
+Limits: the layout evaluation itself is not ported - `EvaluateToLayout`
+(`0x180260104`) and `CCssCalcHolder::CalcFromIndex` (`0x180260298`) remain
+undumped, so `get_calc_pixel_value_float` still returns false for unit 23.

@@ -599,6 +599,14 @@ int get_float_value_in_units(const UnitValueStorage& value, int target_unit,
 // 0x18080B7BC, not recovered), so it returns false for 23.
 bool get_calc_pixel_value_float(const UnitValueStorage& value, float* out);
 
+// Css3Calc::EvaluateToLayoutFloat (0x18080B7BC), the post-processing after
+// the layout evaluation: the calc's clamp field (+16) is applied with
+// clamp_to_range, then the internal float of the result is returned, or NAN
+// when its unit type is 0. The evaluation itself
+// (Css3Calc::EvaluateToLayout, 0x180260104, and CCssCalcHolder::CalcFromIndex,
+// 0x180260298) is not recovered, so the evaluated CUnitValue is passed in.
+float layout_float_from_calc(UnitValueStorage result, int clamp_field);
+
 // CUnitValue::GetFloatValueInDocPixels (0x180157878): unit type 0 yields 0,
 // '%' (10) yields the internal float times `percentage_base` over 100, 13
 // yields the internal float, and every other unit goes through

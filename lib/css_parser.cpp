@@ -3110,6 +3110,24 @@ bool get_calc_pixel_value_float(const UnitValueStorage& value, float* out) {
   return false;  // Css3Calc::EvaluateToLayoutFloat (0x18080B7BC) not recovered
 }
 
+float layout_float_from_calc(UnitValueStorage result, int clamp_field) {
+  // EvaluateToLayoutFloat (0x18080B7BC):
+  //   v9 = CalcFromIndex(a1);
+  //   EvaluateToLayout(v9, &v15, a2, (int)a4, a5, a6, a7);
+  //   v10 = *((_DWORD *)v9 + 4);
+  //   if (v17 == 1) ClampFloatToRange(&v15, v10);
+  //   else if (v10 != 0x80000000) {
+  //     v11 = v10 >> 4;
+  //     if (GetValueHelper(&v15) < v11) v15 = v11;
+  //   }
+  //   return v16 ? GetFloatValueInternal(&v15) : NAN;
+  // (v16 is the result's unit type, v17 its is_float flag; the clamp dispatch
+  // is exactly CUnitValue::ClampToRange, already ported.)
+  clamp_to_range(clamp_field, &result);
+  if (result.unit_type != 0) return get_float_value_internal(result);
+  return std::numeric_limits<float>::quiet_NaN();
+}
+
 bool get_float_value_in_doc_pixels(const UnitValueStorage& value,
                                    const LengthsToResolveUnitValue& lengths,
                                    const CUnitInfoFields& info,
