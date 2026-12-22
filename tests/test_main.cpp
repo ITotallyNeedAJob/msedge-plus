@@ -2896,6 +2896,67 @@ void test_css_parser() {
     CHECK(css_round_truncated(kIntMax, 5, 0) == kIntMax);  // saturates
     CHECK(css_round_truncated(kIntMin, 5, -1) == kIntMin);
   }
+  // GetStringRepresentation (0x18030411C): terminate at the unit-adjusted
+  // end, classify the truncated tail, pad and skip leading zeros.
+  {
+    char16_t buffer[16] = {u'1', u'2', u'3'};
+    NumericValueParseContext ctx;
+    ctx.buffer = buffer;
+    ctx.capacity = 16;
+    ctx.buffer_len = 3;
+    ctx.digit_count = 2;
+    ctx.exponent = 0;
+    ctx.neg_exponent = 0;
+    const char16_t* string = nullptr;
+    bool nonempty = false;
+    int truncated = -1;
+    CHECK(get_string_representation(&ctx, 0, &string, &nonempty, &truncated) == 0);
+    CHECK(nonempty && string == buffer);
+    CHECK(buffer[2] == 0 && truncated == 0);  // '3' < '5'
+    // Unit length moves the truncation point and classifies the tail.
+    buffer[0] = u'1'; buffer[1] = u'2'; buffer[2] = u'3';
+    buffer[3] = u'4'; buffer[4] = u'5';
+    ctx.buffer_len = 5;
+    ctx.digit_count = 2;
+    CHECK(get_string_representation(&ctx, 2, &string, &nonempty, &truncated) == 0);
+    CHECK(truncated == 1 && buffer[4] == 0);  // tail "5"
+    // A positive exponent consumes chars and reduces the context exponent.
+    buffer[0] = u'1'; buffer[1] = u'2'; buffer[2] = u'3';
+    ctx.buffer_len = 3;
+    ctx.digit_count = 2;
+    ctx.exponent = 1;
+    CHECK(get_string_representation(&ctx, 0, &string, &nonempty, &truncated) == 0);
+    CHECK(ctx.exponent == 0 && nonempty);
+    ctx.exponent = 5;  // only one char of room: the rest stays
+    CHECK(get_string_representation(&ctx, 0, &string, &nonempty, &truncated) == 0);
+    CHECK(ctx.exponent == 4);
+    // Padding: digit_count past the written length fills with '0'.
+    buffer[0] = u'1'; buffer[1] = u'2'; buffer[2] = 0;
+    ctx.buffer_len = 2;
+    ctx.digit_count = 3;
+    ctx.exponent = 0;
+    CHECK(get_string_representation(&ctx, 0, &string, &nonempty, &truncated) == 0);
+    CHECK(buffer[2] == u'0' && buffer[3] == 0 && nonempty);
+    // All zeros: the pointer lands on the last '0' and stays non-empty.
+    buffer[0] = u'0'; buffer[1] = u'0'; buffer[2] = 0;
+    ctx.buffer_len = 2;
+    ctx.digit_count = 2;
+    CHECK(get_string_representation(&ctx, 0, &string, &nonempty, &truncated) == 0);
+    CHECK(nonempty && string == buffer + 1);
+    // Leading zeros are skipped to the first non-zero char.
+    buffer[0] = u'0'; buffer[1] = u'0'; buffer[2] = u'1'; buffer[3] = u'2';
+    ctx.buffer_len = 4;
+    ctx.digit_count = 4;
+    CHECK(get_string_representation(&ctx, 0, &string, &nonempty, &truncated) == 0);
+    CHECK(nonempty && string == buffer + 2);
+    // Capacity clamp: the index becomes capacity - 1 and no tail is read.
+    buffer[0] = u'1'; buffer[1] = u'2'; buffer[2] = u'3'; buffer[3] = u'4';
+    ctx.capacity = 3;
+    ctx.buffer_len = 4;
+    ctx.digit_count = 4;
+    CHECK(get_string_representation(&ctx, 0, &string, &nonempty, &truncated) == 0);
+    CHECK(buffer[2] == 0 && truncated == 0);
+  }
   // @page page box: GetPageMarginFromRule (0x180B031A4) looks a margin up by
   // internal property id (0x800113AD..B0 = top/right/bottom/left) and receives
   // a value plus a separate !important flag.

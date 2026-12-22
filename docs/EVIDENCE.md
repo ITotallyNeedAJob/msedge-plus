@@ -6393,3 +6393,32 @@ Tests: every threshold at its boundary, class 0, the always-round class
 Limits: this is the rounding decision as a helper; it is not yet wired into a
 complete `NumberFromString` port (the surrounding buffer reconstruction and
 treatment policy are only partly ported).
+
+## 204. GetStringRepresentation
+
+One bounded IDA session (`nice -n 15`, saved `edgehtml.i64`) dumped
+`GetStringRepresentation` (`0x18030411C`):
+`work/edgehtml.getstrrepr.pseudocode.txt`.
+
+Recovered:
+* a positive exponent (when `neg_exponent == 0` and there is room after the
+  unit length) consumes trailing characters from the buffer and reduces
+  `ctx.exponent` by the consumed amount;
+* the end index is `unit_length + digit_count`, clamped to `capacity - 1`
+  (a 16-bit index in the DLL), and the tail from there to `buffer_len` is
+  classified with `GetTruncatedDigits` (§202) when it is in range;
+* the buffer is terminated at that index, padded with `'0'` when the index is
+  past the written length, leading zeros are skipped (stopping at the
+  terminator, so an all-zero buffer points at its last `'0'`), and the first
+  non-zero character is returned (null when empty).
+
+Ported: `get_string_representation` in `css_parser.h`/`css_parser.cpp`.
+
+Tests: plain termination and tail class 0, unit-length-adjusted truncation
+(tail "5" -> 1), exponent consumption with the context updated
+(`1 -> 0` and `5 -> 4` with one char of room), zero padding, the all-zero
+buffer, leading-zero skipping, and the capacity clamp.
+
+Limits: the 16-bit index arithmetic is reproduced only where reachable with
+the real buffer sizes; the caller's unit-length and exponent policy is not
+wired into a complete NumberFromString port.

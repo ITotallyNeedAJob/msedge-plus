@@ -409,6 +409,16 @@ int get_float_string_representation(const NumericValueParseContext& ctx,
 // _wtof is modeled with strtod over the buffer grammar.
 int convert_float_number(const NumericValueParseContext& ctx, float* out);
 
+// GetStringRepresentation (0x18030411C): rebuilds the number text for a unit
+// of `unit_length` characters. A positive exponent with room consumes
+// trailing characters (reducing ctx.exponent), the truncation point is
+// classified into `truncated_digits`, the buffer is terminated (padded with
+// '0' when it must grow), leading zeros are skipped and the first non-zero
+// character is returned. Mutates ctx.exponent.
+int get_string_representation(NumericValueParseContext* ctx,
+                              unsigned unit_length, const char16_t** string,
+                              bool* nonempty, int* truncated_digits);
+
 // CUnitValue::SetFloatFromString (0x18048FFF0): only reached when the object
 // stores floats. Applies the exponent shift and stores the value and the unit
 // type (12 when `unit_type` is 13) when the value has a unit or is legal

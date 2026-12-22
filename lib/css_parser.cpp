@@ -2562,6 +2562,60 @@ int css_round_truncated(int value, int truncated_digits, int sign) {
   return value;
 }
 
+int get_string_representation(NumericValueParseContext* ctx,
+                              unsigned unit_length, const char16_t** string,
+                              bool* nonempty, int* truncated_digits) {
+  // GetStringRepresentation (0x18030411C), counter names from the dump.
+  int v5 = ctx->exponent;           // +20
+  const int v7 = ctx->digit_count;  // +24
+  const unsigned int v9 = static_cast<unsigned>(ctx->buffer_len);  // +28
+  char16_t* v10 = ctx->buffer;      // +32
+  const unsigned int capacity = static_cast<unsigned>(ctx->capacity);  // +40
+  *truncated_digits = 0;
+  *string = nullptr;
+  *nonempty = false;
+  // A positive exponent eats trailing characters when there is room.
+  if (v5 != 0 && ctx->neg_exponent == 0 &&
+      unit_length + static_cast<unsigned>(v7) < v9) {
+    const unsigned int room = v9 - unit_length - static_cast<unsigned>(v7);
+    int v16 = v5;
+    if (static_cast<int>(room) <= v5) v16 = static_cast<int>(room);
+    unit_length += static_cast<unsigned>(v16);
+    ctx->exponent = v5 - v16;
+  }
+  // v11 is a 16-bit index in the DLL.
+  unsigned short v11;
+  if (static_cast<unsigned>(v7) + unit_length >= capacity) {
+    v11 = static_cast<unsigned short>(capacity & 0xFFFFu) - 1;
+  } else {
+    v11 = static_cast<unsigned short>(unit_length + static_cast<unsigned>(v7));
+  }
+  if (static_cast<unsigned>(v11) < v9 && v9 <= capacity) {
+    *truncated_digits =
+        get_truncated_digits(u16string_view(v10 + v11, v9 - v11));
+  }
+  v10[v11] = 0;
+  // Pad with '0' when the requested end is past the written length.
+  if (static_cast<unsigned short>(v9) < v11) {
+    std::size_t count =
+        static_cast<unsigned short>(v11 - static_cast<unsigned short>(v9));
+    char16_t* p = v10 + static_cast<unsigned short>(v9);
+    while (count != 0) {
+      *p++ = u'0';
+      --count;
+    }
+  }
+  if (v10[0] == u'0') {
+    do {
+      if (v10[1] == 0) break;
+      ++v10;
+    } while (v10[0] == u'0');
+  }
+  *nonempty = v10[0] != 0;
+  *string = *nonempty ? v10 : nullptr;
+  return 0;
+}
+
 namespace {
 bool css_is_digit(char16_t c) { return c >= u'0' && c <= u'9'; }
 
