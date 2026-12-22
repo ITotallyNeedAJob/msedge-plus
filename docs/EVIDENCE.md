@@ -8382,3 +8382,24 @@ Ported: `is_calc_stack_group_valid` in `css_parser.h`/`css_parser.cpp`.
 Tests: a valid `value, value, operator` group, a one-element prefix, a
 non-operator tail, a mismatched group length, a non-operand head, and a
 two-operand group.
+
+## 273. ValidatePostfixExpression
+
+No new IDA session: `Css3Calc::ValidatePostfixExpression` (`0x18041F780`)
+comes from the saved `work/edgehtml.calc2.pseudocode.txt`.
+
+Recovered: simplify the element array first and return its error; then the
+array must pass `IsCalcStackGroupValid` (else E_FAIL); when treatment+41 bit 0
+is set the whole group must also be a number (`IsCalcStackGroupANumber`), else
+E_FAIL. The treatment+40 bit-0 check is present in the DLL but does not change
+the outcome (both branches end at the same place), so it is reproduced
+verbatim.
+
+Ported: `validate_postfix_expression` in `css_parser.h`/`css_parser.cpp`,
+composing `simplify_postfix_expression`, `is_calc_stack_group_valid` and
+`is_calc_stack_group_a_number`.
+
+Tests: a valid `2 + 3` number group passing; a single px operand rejected
+with E_FAIL when treatment+41 bit 0 is set (with treatment+40 either 0 or 1),
+and accepted when it is clear; and a lone operator returning E_FAIL from the
+simplifier.

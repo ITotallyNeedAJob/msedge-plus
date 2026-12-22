@@ -3414,6 +3414,43 @@ int simplify_binary_op(CalcStackElement* left, std::size_t left_count,
   return 0;
 }
 
+int validate_postfix_expression(std::vector<CalcStackElement>* elements,
+                                bool* simplified,
+                                const CssParseTreatment& treatment) {
+  // ValidatePostfixExpression (0x18041F780):
+  //   v4 = SimplifyPostfixExpression(this);
+  //   if (v4 == 0) {
+  //     n = this[11];
+  //     if (!IsCalcStackGroupValid(elements, n)) return E_FAIL;
+  //     num = IsCalcStackGroupANumber(elements, n);
+  //     if ((a2[40] & 1) == 0) {
+  //       if ((a2[41] & 1) != 0) goto require_number;
+  //       if (num) return v4;
+  //     }
+  //     if ((a2[41] & 1) == 0) return v4;
+  //   require_number:
+  //     if (num) return v4;
+  //     return E_FAIL;
+  //   }
+  //   return v4;
+  const int result = simplify_postfix_expression(elements, simplified);
+  if (result != 0) return result;
+  const std::size_t count = elements->size();
+  const CalcStackElement* const group = elements->data();
+  if (!is_calc_stack_group_valid(group, count)) {
+    return static_cast<int>(0x80004005u);
+  }
+  const bool is_number = is_calc_stack_group_a_number(group, count);
+  if ((treatment.flags40 & 1u) == 0) {
+    if ((treatment.flags41 & 1u) != 0) {
+      return is_number ? result : static_cast<int>(0x80004005u);
+    }
+    if (is_number) return result;
+  }
+  if ((treatment.flags41 & 1u) == 0) return result;
+  return is_number ? result : static_cast<int>(0x80004005u);
+}
+
 void ensure_simplified_and_serialized(CalcSerializerState* calc,
                                       const CUnitInfoFields& info) {
   // EnsureSimplifiedAndSerialized (0x18005E16C), decoded from the DLL's

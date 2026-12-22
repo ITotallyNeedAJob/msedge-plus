@@ -1010,6 +1010,14 @@ int simplify_binary_op(CalcStackElement* left, std::size_t left_count,
 int simplify_postfix_expression(std::vector<CalcStackElement>* elements,
                                 bool* simplified);
 
+// Css3Calc::ValidatePostfixExpression (0x18041F780): simplifies, requires a
+// valid postfix shape (E_FAIL otherwise), and when treatment+41 bit 0 is set
+// also requires the whole group to be a number. Returns 0, the simplify error,
+// or E_FAIL (0x80004005).
+int validate_postfix_expression(std::vector<CalcStackElement>* elements,
+                                bool* simplified,
+                                const CssParseTreatment& treatment);
+
 // Css3Calc::EnsureSimplifiedAndSerialized (0x18005E16C): once, simplifies the
 // element array, then builds "calc(" + operands joined by " + " + ")" in the
 // text. Each operand is assigned from its element as a float value, a unit-8

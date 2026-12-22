@@ -3976,6 +3976,43 @@ void test_css_parser() {
     ensure_simplified_and_serialized(&pair, info);
     CHECK(u16string(pair.text.text()) == u"calc(2em + 1px)");
   }
+  // ValidatePostfixExpression (0x18041F780).
+  {
+    auto number = [](float f) {
+      CalcStackElement e;
+      e.kind = 0;
+      e.value.unit_type = 12;
+      e.value.is_float = true;
+      e.value.float_value = f;
+      return e;
+    };
+    CalcStackElement add;
+    add.kind = 2;
+    CssParseTreatment treatment;
+    bool simplified = false;
+    std::vector<CalcStackElement> stack = {number(2.0f), number(3.0f), add};
+    CHECK(validate_postfix_expression(&stack, &simplified, treatment) == 0);
+    // treatment+41 bit 0 requires a numeric group.
+    std::vector<CalcStackElement> px = {number(2.0f)};
+    px[0].value.unit_type = 9;  // px is not a "number"
+    simplified = false;
+    treatment.flags41 = 1;
+    CHECK(validate_postfix_expression(&px, &simplified, treatment) ==
+          static_cast<int>(0x80004005u));
+    treatment.flags40 = 1;
+    simplified = false;
+    CHECK(validate_postfix_expression(&px, &simplified, treatment) ==
+          static_cast<int>(0x80004005u));
+    treatment.flags40 = 0;
+    treatment.flags41 = 0;
+    simplified = false;
+    CHECK(validate_postfix_expression(&px, &simplified, treatment) == 0);
+    // An invalid postfix shape comes back from the simplifier as E_FAIL.
+    std::vector<CalcStackElement> bad = {add};
+    simplified = false;
+    CHECK(validate_postfix_expression(&bad, &simplified, treatment) ==
+          static_cast<int>(0x80004005u));
+  }
   // IsCalcStackGroupValid (0x18041F9D8).
   {
     CalcStackElement valid[3];
