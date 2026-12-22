@@ -3667,6 +3667,34 @@ void test_css_parser() {
     assignment_helper(&float_dest, int_src);  // float destination
     CHECK(float_dest.unit_type == 8 && float_dest.float_value == 42.0f);
   }
+  // SetOnUnitType (0x18015558C) and GetStats (0x180155540).
+  {
+    CalcStats stats;
+    set_on_unit_type(&stats, 10);
+    set_on_unit_type(&stats, 6);
+    set_on_unit_type(&stats, 7);
+    set_on_unit_type(&stats, 20);
+    set_on_unit_type(&stats, 21);
+    set_on_unit_type(&stats, 16);
+    CHECK(stats.has_percent && stats.has_em && stats.has_ex && stats.has_ch &&
+          stats.has_rem && stats.has_vh && !stats.has_vw);
+    CalcStats both;
+    set_on_unit_type(&both, 18);  // vmin sets vh and vw
+    CHECK(both.has_vh && both.has_vw);
+    CalcStats none;
+    set_on_unit_type(&none, 3);
+    CHECK(!none.has_percent && !none.has_em && !none.has_vh);
+
+    std::vector<CalcStackElement> elements(3);
+    elements[0].value.unit_type = 6;  // em operand
+    elements[1].kind = 1;             // operator: ignored
+    elements[1].value.unit_type = 10;
+    elements[2].value.unit_type = 18;  // vmin operand
+    CalcStats from_elements;
+    get_calc_stats(elements, &from_elements);
+    CHECK(from_elements.has_em && from_elements.has_vh &&
+          from_elements.has_vw && !from_elements.has_percent);
+  }
   // @page page box: GetPageMarginFromRule (0x180B031A4) looks a margin up by
   // internal property id (0x800113AD..B0 = top/right/bottom/left) and receives
   // a value plus a separate !important flag.

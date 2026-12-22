@@ -7060,3 +7060,28 @@ Not ported:
 from `edgehtml.dll`, so no `.i64` session can recover it. The unit-12 pixel
 branch and the flag-clear percent paths stay unresolved until its exact
 rounding is established from another binary.
+
+## 225. SetOnUnitType and GetStats
+
+One bounded IDA session (`nice -n 15`, saved `edgehtml.i64`) dumped
+`SCalcStats::SetOnUnitType` (`0x18015558C`) and a third
+`GetPixelValueT<1,20,0,1>` instantiation (`0x180A509C8`):
+`work/edgehtml.stats.pseudocode.txt`.
+
+Recovered:
+* `SetOnUnitType` sets one byte per unit kind: 10 -> +0, 6 -> +1, 7 -> +2,
+  20 -> +3, 21 -> +4, 16 -> +5, 17 -> +6; vmin/vmax write the word at +5
+  (both vh and vw); any other unit sets nothing.
+* `GetStats` walks the opcode array (count at +44, data at +32) and calls
+  `SetOnUnitType` for every operand element (kind +0 == 0) with its unit
+  type at +8. The stats are not cleared first - `EvaluateToLayout` zeroes
+  them.
+* `GetPixelValueT<1,20,0,1>` is the same shared rounding as §209/§211 plus
+  the already-ported `ConvertToWorkerT<20,8,1,1,1>` - no new code.
+
+Ported: `CalcStats` (seven flags), `set_on_unit_type` and `get_calc_stats`
+in `css_parser.h`/`css_parser.cpp`.
+
+Tests: each flag set individually (vw still clear after vh), vmin setting
+both, an unrelated unit setting nothing, and a mixed opcode array where the
+operator element is ignored.

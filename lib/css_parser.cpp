@@ -3690,6 +3690,53 @@ void assignment_helper(UnitValueStorage* value,
   }
 }
 
+void set_on_unit_type(CalcStats* stats, int unit_type) {
+  // SetOnUnitType (0x18015558C):
+  //   10 -> +0; 16 -> +5; 6 -> +1; 7 -> +2;
+  //   otherwise: 18/19 -> word at +5 = 257 (vh and vw);
+  //              20 -> +3; 21 -> +4; 17 -> +6.
+  switch (unit_type) {
+    case 10:
+      stats->has_percent = true;
+      break;
+    case 6:
+      stats->has_em = true;
+      break;
+    case 7:
+      stats->has_ex = true;
+      break;
+    case 20:
+      stats->has_ch = true;
+      break;
+    case 21:
+      stats->has_rem = true;
+      break;
+    case 16:
+      stats->has_vh = true;
+      break;
+    case 17:
+      stats->has_vw = true;
+      break;
+    case 18:
+    case 19:
+      stats->has_vh = true;
+      stats->has_vw = true;
+      break;
+    default:
+      break;
+  }
+}
+
+void get_calc_stats(const std::vector<CalcStackElement>& elements,
+                    CalcStats* stats) {
+  // GetStats (0x180155540):
+  //   for (each of this[+44] elements at this[+32])
+  //     if (element[+0] == 0) SetOnUnitType(stats, element[+8]);
+  for (const CalcStackElement& element : elements) {
+    if (element.kind == 0) set_on_unit_type(stats, element.value.unit_type);
+  }
+}
+
 bool get_float_value_in_doc_pixels(const UnitValueStorage& value,
                                    const LengthsToResolveUnitValue& lengths,
                                    const CUnitInfoFields& info,

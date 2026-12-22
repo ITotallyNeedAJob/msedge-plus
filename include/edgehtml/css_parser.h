@@ -734,6 +734,28 @@ void set_unit_value(UnitValueStorage* value, int v, int unit_type);
 void assignment_helper(UnitValueStorage* value,
                        const UnitValueStorage& source);
 
+// SCalcStats: one flag per unit kind the calc expression uses (bytes +0..+6
+// in the DLL: %, em, ex, ch, rem, vh, vw).
+struct CalcStats {
+  bool has_percent = false;  // +0
+  bool has_em = false;       // +1
+  bool has_ex = false;       // +2
+  bool has_ch = false;       // +3
+  bool has_rem = false;      // +4
+  bool has_vh = false;       // +5
+  bool has_vw = false;       // +6
+};
+
+// SCalcStats::SetOnUnitType (0x18015558C): sets the flag for the unit type;
+// vmin/vmax set both the vh and vw flags, anything else sets nothing.
+void set_on_unit_type(CalcStats* stats, int unit_type);
+
+// Css3Calc::GetStats (0x180155540): for every operand element (kind +0 == 0)
+// of the calc's opcode array, records its unit type in the stats. The stats
+// are not cleared first.
+void get_calc_stats(const std::vector<CalcStackElement>& elements,
+                    CalcStats* stats);
+
 // CUnitValue::GetFloatValueInDocPixels (0x180157878): unit type 0 yields 0,
 // '%' (10) yields the internal float times `percentage_base` over 100, 13
 // yields the internal float, and every other unit goes through
