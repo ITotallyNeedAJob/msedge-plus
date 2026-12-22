@@ -474,6 +474,13 @@ bool format_buffer_enum(char16_t* buffer, std::size_t capacity,
                         const EnumEntry* entries, std::size_t count,
                         int value);
 
+// CssValueParsingHelpers::TryConsumeColorValue (0x18043B5DC), the recovered
+// dispatch on the current token kind: ident (1), hash (24) and kind 57 go to
+// the text parser, function (42) to the function parser, and number (2) or
+// dimension (38) only when flag bit 0 is set; anything else is rejected.
+enum class ColorConsumeTarget { Text, Function, Reject };
+ColorConsumeTarget try_consume_color_value_target(int token_kind, int flags);
+
 // SearchOptimizedTypeNames (0x1816DA190): the order ParseValueAndType tries
 // unit names in - px % pt pc in cm mm em ex * float vh vw vmin vmax ch rem fr.
 const CssUnitInfo* const* css_unit_search_order(unsigned* count);

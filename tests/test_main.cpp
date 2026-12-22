@@ -4223,6 +4223,20 @@ void test_css_parser() {
     CHECK(!format_buffer_enum(buffer, 2, entries, 2, 1));  // copy truncated
     CHECK(u16string(buffer) == u"r");
   }
+  // TryConsumeColorValue's dispatch (0x18043B5DC).
+  {
+    CHECK(try_consume_color_value_target(1, 0) == ColorConsumeTarget::Text);
+    CHECK(try_consume_color_value_target(24, 0) == ColorConsumeTarget::Text);
+    CHECK(try_consume_color_value_target(57, 0) == ColorConsumeTarget::Text);
+    CHECK(try_consume_color_value_target(42, 0) ==
+          ColorConsumeTarget::Function);
+    CHECK(try_consume_color_value_target(2, 0) == ColorConsumeTarget::Reject);
+    CHECK(try_consume_color_value_target(2, 1) == ColorConsumeTarget::Text);
+    CHECK(try_consume_color_value_target(38, 0) ==
+          ColorConsumeTarget::Reject);
+    CHECK(try_consume_color_value_target(38, 1) == ColorConsumeTarget::Text);
+    CHECK(try_consume_color_value_target(7, 1) == ColorConsumeTarget::Reject);
+  }
   // NumberFromString's digit-buffer assembly (0x18036C520).
   {
     // "12.5px" with 2 integer digits and a 2-char unit at capacity 129: the

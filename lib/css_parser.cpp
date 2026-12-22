@@ -5604,4 +5604,30 @@ bool should_store_number(int treatment_41, int treatment_40,
   return store;
 }
 
+ColorConsumeTarget try_consume_color_value_target(int token_kind, int flags) {
+  // TryConsumeColorValue (0x18043B5DC):
+  //   switch (token[+0]) {
+  //     case 1: return TryConsumeColorText(...);
+  //     case 2: case 38: if (!(flags & 1)) return false;
+  //                      return TryConsumeColorText(...);
+  //     case 24: case 57: return TryConsumeColorText(...);
+  //     case 42: return TryConsumeColorFunction(...);
+  //     default: return false;
+  //   }
+  switch (token_kind) {
+    case 1:
+    case 24:
+    case 57:
+      return ColorConsumeTarget::Text;
+    case 2:
+    case 38:
+      return (flags & 1) != 0 ? ColorConsumeTarget::Text
+                             : ColorConsumeTarget::Reject;
+    case 42:
+      return ColorConsumeTarget::Function;
+    default:
+      return ColorConsumeTarget::Reject;
+  }
+}
+
 }  // namespace edgehtml

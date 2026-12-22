@@ -7934,3 +7934,31 @@ Recovered:
 No code change: this is the generic "close up to the target with scope
 checks" algorithm that MSEdge+'s existing end-tag path already implements;
 nothing in the window adds a behavior the port lacks.
+
+## 257. PopElement and TryConsumeColorValue
+
+One bounded IDA session (`nice -n 15`, saved `edgehtml.i64`) dumped
+`CHtml5TreeConstructor::PopElement` (`0x1804C1610`):
+`work/edgehtml.poprtn.pseudocode.txt`. `TryConsumeColorValue` comes from
+the saved `work/edgehtml.trycolor.pseudocode.txt` (zero IDA for it).
+
+Recovered:
+* `PopElement` pops the top open element and then does tree bookkeeping:
+  the hpX pop when the element is the hpx element, selection-boundary
+  updates, a `CNotification` (type 44) for elements whose descriptor has
+  bit 0x200000, container-length adjustment, cycle batching and the
+  after-body pointer. Nothing in it is a self-contained algorithm - it is
+  all the live tree/selection model.
+* `TryConsumeColorValue` dispatches on the current token kind: ident (1),
+  hash (24) and 57 go to the text parser, function (42) to the function
+  parser, number (2) and dimension (38) only when flag bit 0 is set, and
+  anything else is rejected.
+
+Ported: `ColorConsumeTarget` and `try_consume_color_value_target` in
+`css_parser.h`/`css_parser.cpp`.
+
+Tests: every dispatched kind, the flag gating of number and dimension, and
+an unknown kind.
+
+No port for `PopElement`: its behavior is the tree/selection model, which
+this port does not model (the same boundary as §227, §253 and §256).
