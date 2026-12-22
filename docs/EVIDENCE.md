@@ -7673,3 +7673,33 @@ zero exponent.
 Limits: this is one piece of the fractional tail - the digit buffer
 assembly and the threshold decision around `css_round_truncated` (§202-203)
 are still not wired into a full `NumberFromString` port.
+
+## 247. The CMarkupVersion mode state machine
+
+No new IDA session: this reads the saved quirks dump
+(`work/edgehtml.quirks.pseudocode.txt`).
+
+Recovered and ported (the state is modeled as raw bytes with the DLL's
+offsets, since the fields' meanings are only partly established):
+* `StopLookingForDoctype`: once (+29 unset), marks (+29) and, if not
+  finalized (+25), sets the quirks mode (+24) from the layout-emulation
+  decision.
+* `SetInitialState`: the same quirks assignment when not finalized, then
+  marks (+26).
+* `Reset`: clears the qword at +8, the dword at +16, the byte at +22 and the
+  word at +40.
+* `Finalize`: the quirks assignment when not finalized.
+* `FinalizeQuirksEmulation`: Finalize, then (+28) when quirks mode is set,
+  and marks finalized (+25).
+* `SetParserQuirksEmulation`: stores (+30) while not finalized.
+* `InheritModeForCreateMarkup`: when asked and (+17) is clear, copies the
+  parent's (+24) into (+16) and marks (+17); the DLL asserts when it is
+  already set, which the port reports as false.
+
+`_ShouldUseQuirksLayoutEmulation` itself is not portable - it needs the
+markup object and the web-platform host behavior.
+
+Tests: the doctype-stop with and without a finalized state, the initial
+state, Reset clearing exactly its four ranges, Finalize and
+FinalizeQuirksEmulation with quirks set and clear, the parser-emulation store
+and its finalized guard, and inheritance including the assertion case.

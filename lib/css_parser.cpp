@@ -5367,4 +5367,72 @@ int format_float_number(char16_t* buffer, std::size_t capacity, float value,
                                append_unit);
 }
 
+void stop_looking_for_doctype(MarkupVersionState* state,
+                               bool should_use_quirks) {
+  // StopLookingForDoctype (0x1802ED0A0):
+  //   if (!this[+29]) { v = this[+25] == 0; this[+29] = 1;
+  //                     if (v) this[+24] = ShouldUseQuirksLayoutEmulation(); }
+  if (state->bytes[29] != 0) return;
+  const bool was_open = state->bytes[25] == 0;
+  state->bytes[29] = 1;
+  if (was_open) state->bytes[24] = should_use_quirks ? 1 : 0;
+}
+
+void set_initial_state(MarkupVersionState* state, bool should_use_quirks) {
+  // SetInitialState (0x180568930):
+  //   if (!this[+25]) this[+24] = ShouldUseQuirksLayoutEmulation();
+  //   this[+26] = 1;
+  if (state->bytes[25] == 0) state->bytes[24] = should_use_quirks ? 1 : 0;
+  state->bytes[26] = 1;
+}
+
+void reset_markup_version(MarkupVersionState* state) {
+  // Reset (0x180577750):
+  //   *(QWORD*)(this + 8) = 0; *(DWORD*)(this + 16) = 0;
+  //   *(WORD*)(this + 40) = 0; this[+22] = 0;
+  for (int i = 8; i < 16; ++i) state->bytes[i] = 0;
+  for (int i = 16; i < 20; ++i) state->bytes[i] = 0;
+  state->bytes[40] = 0;
+  state->bytes[41] = 0;
+  state->bytes[22] = 0;
+}
+
+void finalize_markup_version(MarkupVersionState* state,
+                             bool should_use_quirks) {
+  // Finalize (0x18033DC90):
+  //   if (!this[+25]) this[+24] = ShouldUseQuirksLayoutEmulation();
+  if (state->bytes[25] == 0) state->bytes[24] = should_use_quirks ? 1 : 0;
+}
+
+void finalize_quirks_emulation(MarkupVersionState* state,
+                               bool should_use_quirks) {
+  // FinalizeQuirksEmulation (0x180561960):
+  //   if (!this[+25]) this[+24] = ShouldUseQuirksLayoutEmulation();
+  //   if (this[+24]) this[+28] = 1;
+  //   this[+25] = 1;
+  if (state->bytes[25] == 0) state->bytes[24] = should_use_quirks ? 1 : 0;
+  if (state->bytes[24] != 0) state->bytes[28] = 1;
+  state->bytes[25] = 1;
+}
+
+void set_parser_quirks_emulation(MarkupVersionState* state,
+                                 unsigned char value) {
+  // SetParserQuirksEmulation (0x180570790):
+  //   if (!this[+25]) this[+30] = a2;
+  if (state->bytes[25] == 0) state->bytes[30] = value;
+}
+
+bool inherit_mode_for_create_markup(MarkupVersionState* state,
+                                    const MarkupVersionState& parent,
+                                    bool inherit) {
+  // InheritModeForCreateMarkup (0x18053FD50):
+  //   if (a3) { if (this[+17]) AssertionFailed();
+  //             this[+16] = a2[+24]; this[+17] = 1; }
+  if (!inherit) return true;
+  if (state->bytes[17] != 0) return false;  // the DLL asserts
+  state->bytes[16] = parent.bytes[24];
+  state->bytes[17] = 1;
+  return true;
+}
+
 }  // namespace edgehtml

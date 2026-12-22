@@ -343,6 +343,48 @@ int css_round_truncated(int value, int truncated_digits, int sign);
 // INT_MAX as soon as the mantissa exceeds 214748364.
 int adjust_mantissa(int mantissa, int exponent, bool divide);
 
+// CMarkupVersion's mode state, kept as raw bytes with the DLL's offsets:
+// +16 inherited mode, +17 inherited flag, +22, +24 quirks mode, +25 finalized,
+// +26, +28 quirks emulation, +29 stopped looking for a doctype, +30 parser
+// quirks emulation, +40 a word cleared by Reset.
+struct MarkupVersionState {
+  unsigned char bytes[48] = {};
+};
+
+// CMarkupVersion::StopLookingForDoctype (0x1802ED0A0): once (+29 unset),
+// marks (+29) and, if not finalized (+25), sets the quirks mode (+24) from
+// the layout-emulation decision (passed in).
+void stop_looking_for_doctype(MarkupVersionState* state, bool should_use_quirks);
+
+// CMarkupVersion::SetInitialState (0x180568930): if not finalized, sets the
+// quirks mode from the decision, then marks (+26).
+void set_initial_state(MarkupVersionState* state, bool should_use_quirks);
+
+// CMarkupVersion::Reset (0x180577750): clears the qword at +8, the dword at
+// +16, the byte at +22 and the word at +40.
+void reset_markup_version(MarkupVersionState* state);
+
+// CMarkupVersion::Finalize (0x18033DC90): if not finalized, sets the quirks
+// mode from the decision.
+void finalize_markup_version(MarkupVersionState* state, bool should_use_quirks);
+
+// CMarkupVersion::FinalizeQuirksEmulation (0x180561960): the Finalize step,
+// then (+28) when quirks mode is set, and marks finalized (+25).
+void finalize_quirks_emulation(MarkupVersionState* state,
+                               bool should_use_quirks);
+
+// CMarkupVersion::SetParserQuirksEmulation (0x180570790): stores (+30) while
+// not finalized.
+void set_parser_quirks_emulation(MarkupVersionState* state, unsigned char value);
+
+// CMarkupVersion::InheritModeForCreateMarkup (0x18053FD50): when asked and
+// nothing was inherited yet (+17), copies the parent's quirks mode (+24) into
+// (+16) and marks (+17). Returns false where the DLL's assertion would fire
+// (already inherited).
+bool inherit_mode_for_create_markup(MarkupVersionState* state,
+                                    const MarkupVersionState& parent,
+                                    bool inherit);
+
 // SearchOptimizedTypeNames (0x1816DA190): the order ParseValueAndType tries
 // unit names in - px % pt pc in cm mm em ex * float vh vw vmin vmax ch rem fr.
 const CssUnitInfo* const* css_unit_search_order(unsigned* count);

@@ -4107,6 +4107,60 @@ void test_css_parser() {
     CHECK(adjust_mantissa(100, 5, true) == 0);        // stops at zero
     CHECK(adjust_mantissa(7, 0, false) == 7);
   }
+  // The CMarkupVersion mode state machine (saved quirks dump).
+  {
+    MarkupVersionState state;
+    stop_looking_for_doctype(&state, true);
+    CHECK(state.bytes[29] == 1 && state.bytes[24] == 1);
+    stop_looking_for_doctype(&state, false);  // +29 set: no change
+    CHECK(state.bytes[24] == 1);
+
+    MarkupVersionState finalized;
+    finalized.bytes[25] = 1;
+    stop_looking_for_doctype(&finalized, false);
+    CHECK(finalized.bytes[29] == 1 && finalized.bytes[24] == 0);
+
+    MarkupVersionState initial;
+    set_initial_state(&initial, false);
+    CHECK(initial.bytes[24] == 0 && initial.bytes[26] == 1);
+    MarkupVersionState initial_finalized;
+    initial_finalized.bytes[24] = 1;
+    initial_finalized.bytes[25] = 1;
+    set_initial_state(&initial_finalized, false);
+    CHECK(initial_finalized.bytes[24] == 1 && initial_finalized.bytes[26] == 1);
+
+    MarkupVersionState reset;
+    for (unsigned char& b : reset.bytes) b = 1;
+    reset_markup_version(&reset);
+    for (int i = 8; i < 20; ++i) CHECK(reset.bytes[i] == 0);
+    CHECK(reset.bytes[22] == 0 && reset.bytes[40] == 0 && reset.bytes[41] == 0);
+    CHECK(reset.bytes[24] == 1);  // untouched
+
+    MarkupVersionState fin;
+    finalize_markup_version(&fin, true);
+    CHECK(fin.bytes[24] == 1 && fin.bytes[25] == 0);
+    finalize_quirks_emulation(&fin, true);
+    CHECK(fin.bytes[24] == 1 && fin.bytes[28] == 1 && fin.bytes[25] == 1);
+    MarkupVersionState fin2;
+    finalize_quirks_emulation(&fin2, false);
+    CHECK(fin2.bytes[24] == 0 && fin2.bytes[28] == 0 && fin2.bytes[25] == 1);
+
+    MarkupVersionState parser;
+    set_parser_quirks_emulation(&parser, 7);
+    CHECK(parser.bytes[30] == 7);
+    parser.bytes[25] = 1;
+    set_parser_quirks_emulation(&parser, 9);
+    CHECK(parser.bytes[30] == 7);
+
+    MarkupVersionState child;
+    MarkupVersionState parent;
+    parent.bytes[24] = 1;
+    CHECK(inherit_mode_for_create_markup(&child, parent, false));
+    CHECK(child.bytes[16] == 0 && child.bytes[17] == 0);
+    CHECK(inherit_mode_for_create_markup(&child, parent, true));
+    CHECK(child.bytes[16] == 1 && child.bytes[17] == 1);
+    CHECK(!inherit_mode_for_create_markup(&child, parent, true));  // asserts
+  }
   // @page page box: GetPageMarginFromRule (0x180B031A4) looks a margin up by
   // internal property id (0x800113AD..B0 = top/right/bottom/left) and receives
   // a value plus a separate !important flag.
