@@ -2946,6 +2946,28 @@ int get_pixel_value_points(const UnitValueStorage& value, int dpi) {
   return convert_to_worker_points(round_scaled_unit_value(value), dpi);
 }
 
+bool is_equal_helper(const UnitValueStorage& value,
+                     const UnitValueStorage& other) {
+  // IsEqualHelper (0x1804FB4B0):
+  //   if (unit != other.unit) return false;
+  //   if (!is_float && !other.is_float) return int == other.int;
+  //   a = unit ? (is_float ? f : int / float_scale) : NAN;
+  //   b = other_unit ? (other.is_float ? f : int / scale) : NAN;
+  //   return a == b;
+  if (value.unit_type != other.unit_type) return false;
+  if (!value.is_float && !other.is_float) {
+    return value.int_value == other.int_value;
+  }
+  const auto internal = [](const UnitValueStorage& v) -> float {
+    if (v.unit_type == 0) return std::numeric_limits<float>::quiet_NaN();
+    if (v.is_float) return v.float_value;
+    const CssUnitInfo* const unit = css_unit_by_type(v.unit_type);
+    const float scale = unit != nullptr ? unit->float_scale : 0.0f;
+    return scale != 0.0f ? static_cast<float>(v.int_value) / scale : 0.0f;
+  };
+  return internal(value) == internal(other);
+}
+
 int get_value_helper(const UnitValueStorage& value) {
   // GetValueHelper (0x180508F80):
   //   if (this[5] == 0) return *(unsigned int *)this;

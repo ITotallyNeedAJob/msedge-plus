@@ -802,6 +802,12 @@ int get_pixel_value_points(const UnitValueStorage& value, int dpi);
 // rounded half-up.
 int get_value_helper(const UnitValueStorage& value);
 
+// CTypedValue::IsEqualHelper (0x1804FB4B0): different units are never equal;
+// two non-float values compare their ints; otherwise both are compared by
+// their internal float, where unit 0 is NaN (so two such values differ).
+bool is_equal_helper(const UnitValueStorage& value,
+                     const UnitValueStorage& other);
+
 // CTypedValue::GetFloatValueInternal (0x1803DBBB0): 0 for unit type 0; the raw
 // float for float storage; otherwise int value / unit float scale (0 when the
 // scale is 0).

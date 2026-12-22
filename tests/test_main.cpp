@@ -3976,6 +3976,37 @@ void test_css_parser() {
     ensure_simplified_and_serialized(&pair, info);
     CHECK(u16string(pair.text.text()) == u"calc(2em + 1px)");
   }
+  // IsEqualHelper (0x1804FB4B0).
+  {
+    UnitValueStorage a;
+    a.unit_type = 9;
+    a.int_value = 150;
+    UnitValueStorage b = a;
+    CHECK(is_equal_helper(a, b));
+    b.int_value = 151;
+    CHECK(!is_equal_helper(a, b));
+    b = a;
+    b.unit_type = 6;  // different unit
+    CHECK(!is_equal_helper(a, b));
+    // A float and an int of the same unit compare by their internal float.
+    UnitValueStorage f;
+    f.unit_type = 9;
+    f.is_float = true;
+    f.float_value = 1.5f;
+    CHECK(is_equal_helper(a, f));  // 150 / 100 == 1.5
+    f.float_value = 1.6f;
+    CHECK(!is_equal_helper(a, f));
+    // Unit 0 with a float storage is NaN on both sides: never equal.
+    UnitValueStorage z1, z2;
+    z1.is_float = true;
+    z2.is_float = true;
+    CHECK(!is_equal_helper(z1, z2));
+    z1.is_float = false;
+    z2.is_float = false;
+    z1.int_value = 5;
+    z2.int_value = 5;
+    CHECK(is_equal_helper(z1, z2));
+  }
   // AreCloseF (0x1803B3010).
   {
     CHECK(are_close_f(0.0f, 0.0f));          // both tiny

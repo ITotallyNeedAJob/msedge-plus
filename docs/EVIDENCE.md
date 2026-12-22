@@ -8349,3 +8349,18 @@ is a no-op, and a `px, em, add` postfix stack merges to `calc(2em + 1px)`
 Limits: the unit-8 conversion uses the recovered `ConvertToUnitType` paths;
 `CCssCalcHolder` (unit 23) remains unmodeled, so a calc operand of that unit
 is reported unsupported by `format_buffer` and simply appends nothing.
+
+## 271. IsEqualHelper
+
+No new IDA session: `CTypedValue::IsEqualHelper` (`0x1804FB4B0`) comes from
+the saved `work/edgehtml.typedvalue.pseudocode.txt`.
+
+Recovered: values of different unit types are never equal; when neither is
+stored as a float the raw ints are compared; otherwise both are compared by
+their internal float (unit 0 yields NaN, so two such float values differ).
+
+Ported: `is_equal_helper` in `css_parser.h`/`css_parser.cpp`.
+
+Tests: equal and differing ints, different units, a float `1.5f` equal to the
+int `150` of unit px (and `1.6f` not), two unit-0 float values differing
+(NaN), and two equal unit-0 ints matching.
