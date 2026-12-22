@@ -7112,3 +7112,32 @@ reported as false.
 Limits: the document-layout query and the HTML-size conversion are not
 modeled; the latter also needs `MulDiv`, which is a Win32 import absent from
 the DLL.
+
+## 227. Font-height context helpers (not ported)
+
+One bounded IDA session (`nice -n 15`, saved `edgehtml.i64`) dumped
+`CCharFormat::GetFontHeightInTwips` (`0x180158CF0`) and
+`Tree::ElementNode::GetFontHeightInTwips` (`0x1805087A0`):
+`work/edgehtml.fontheight.pseudocode.txt`.
+
+Recovered:
+* `CCharFormat::GetFontHeightInTwips`: units 8..19 return 1; em (6) repeats
+  the §226 height logic (flags 0x30, the HTML-size table, `MulDiv`); ex (7)
+  and ch (20) build an `SFontSizeContext` from the markup and call
+  `GetExHeightInTwips` / `GetChWidthInTwips` (0 without markup); other units
+  return 1.
+* `Tree::ElementNode::GetFontHeightInTwips`: resolves the char format (or
+  text-scaled format) for em/ex/ch, walks to the root node and runs the same
+  size conversion; unit 21 delegates to `GetRootFontHeightInTwips`; other
+  units return 1.
+
+No code change: both are built on the live layout model - `CCharFormat`,
+`CMarkup`, TLS font caches, `SFontSizeContext` - and their real work is in
+`ConvertTwipsToHtmlSize`, the size table and `MulDiv`, none of which are
+recovered. The unit guard and dispatch alone carry no behavior worth a
+separate port.
+
+Note on the calc chain: `GetCalcCtxFromNode` and these helpers all need the
+same layout model, so the layout-time calc evaluation cannot be completed
+without porting that model first. MSEdge+ keeps its parse-time `calc()`
+evaluation (§81-82) in the meantime.
