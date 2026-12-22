@@ -3904,9 +3904,19 @@ void test_css_parser() {
     non_scaler.float_value = 1.0f;
     CHECK(convert_to_unit_type(&non_scaler, info, 11, 0, 0, 0, 0));
     CHECK(non_scaler.unit_type == 11 && non_scaler.float_value == 1.0f);
-    non_scaler.unit_type = 22;
-    CHECK(!convert_to_unit_type(&non_scaler, info, 8, 0, 0, 0, 0));
-    CHECK(!convert_to_unit_type(&non_scaler, info, 3, 0, 0, 0, 0));
+    // Non-scaler to a scaler unit converts the a5 argument.
+    UnitValueStorage source;
+    source.unit_type = 22;
+    CHECK(convert_to_unit_type(&source, info, 8, 300, 0, 0, 0));
+    CHECK(source.unit_type == 8 && source.int_value == 300);
+    source.unit_type = 22;
+    CHECK(convert_to_unit_type(&source, info, 9, 300, 0, 0, 0));
+    CHECK(source.unit_type == 9 && source.int_value == 30000);
+    CHECK(convert_to_unit_type(&source, info, 3, 300, 0, 0, 0));
+    CHECK(source.unit_type == 3 && source.int_value == 3125);
+    source.unit_type = 22;
+    CHECK(convert_to_unit_type(&source, info, 10, 0, 0, 0, 0));
+    CHECK(source.unit_type == 10 && source.int_value == 312500);
 
     // ConvertTo: equal units, the px -> zzz shortcut and its clamp.
     CHECK(convert_to(5, 3, 3, info, 0, 0, 0, false) == 5);

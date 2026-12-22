@@ -4134,7 +4134,16 @@ bool convert_to_unit_type(UnitValueStorage* value,
     }
     return false;  // Abandonment::Fail()
   }
-  if (to_scaler) return false;  // the merged source value is not recovered
+  if (to_scaler) {
+    // The source value is the `a5` argument itself (assembly at
+    // 0x18064fa4e: mov %r10d,%ecx with r10d = the first stack argument).
+    const int converted =
+        target_unit != 8
+            ? convert_to_worker_value(a5, 8, target_unit, a6, info, 1, 1, false)
+            : a5;
+    set_unit_value(value, converted, target_unit);
+    return true;
+  }
   if (target_unit == 10) {
     set_unit_value(value, mul_div(get_value_helper(*value), 10000, 100), 10);
     return true;

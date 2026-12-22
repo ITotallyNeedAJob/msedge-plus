@@ -7626,3 +7626,27 @@ Limits: the `%g` text comes from the platform CRT (`snprintf`), not from
 MSVC's `_vsnwprintf` - exponent fields and some rounding edges differ (MSVC
 prints `1e+006` for the last case). `StringCchPrintfW` itself is not ported:
 it exists only as MSVC's wide printf plus the capacity rules above.
+
+## 245. ConvertToUnitType: the merged source value resolved
+
+No new IDA session: this reads the assembly of `ConvertToUnitType`
+(`0x1803A9280`) from `edgehtml.dll` with `objdump` (zero IDA), completing
+the limit §234 recorded.
+
+Recovered:
+* The prologue homes the non-volatile registers into the shadow space, so the
+  first stack argument (`a5`) sits at `rsp+0x70`; the call to
+  `ConvertToWorker` loads it into `ecx` (`mov %r10d,%ecx` at `0x18064fa4e`
+  with `r10d` from `0x70(%rsp)`).
+* Therefore, for a non-scaler source and a scaler target, the converted
+  value is the `a5` argument itself: `ConvertToWorker(a5, 8, target, a6,
+  info, 1, 1, false)` for targets other than 8, or `a5` directly for zzz,
+  stored with `SetValue` under the target unit.
+
+Ported: the non-scaler -> scaler path of `convert_to_unit_type`, so it now
+only returns false where the DLL abandons.
+
+Tests: converting the `a5` argument to zzz (300), px (30000), pt (3125) and
+the '%' target (`MulDiv` of the stored helper, 312500).
+
+Limits: none for this path.

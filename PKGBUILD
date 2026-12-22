@@ -1,7 +1,7 @@
 # Maintainer: skid <skid@localhost>
 pkgname=msedge+
 pkgver=1.0.0
-pkgrel=227
+pkgrel=228
 pkgdesc="MSEdge+ - experimental native C++17 browser reconstruction with ChakraCore"
 arch=('x86_64')
 license=('MIT')

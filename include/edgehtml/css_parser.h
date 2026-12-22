@@ -841,7 +841,8 @@ bool is_scaler_unit(int unit_type);
 // unit is a no-op; unit 0 is first set to `100 * a5` px; a target of 0 stores
 // 0; from a scaler unit to '%' (10) or '*' (11) stores 10000 or 100; from a
 // non-scaler to '%'/'*' converts with MulDiv; both scaler units go through
-// convert_to. Returns false for the paths that need the merged source value.
+// convert_to; a non-scaler to a scaler unit converts the `a5` argument.
+// Returns false only where the DLL abandons.
 bool convert_to_unit_type(UnitValueStorage* value,
                           const CUnitInfoFields& info, int target_unit,
                           int a5, int a6, int a7, int a8);
