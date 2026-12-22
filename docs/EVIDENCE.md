@@ -7890,3 +7890,27 @@ Recovered:
 
 No code change: the only new behavior would be the unconfirmed `</head>`
 case.
+
+## 255. CloseHeader's </head> behavior ported
+
+No new IDA session: the `CloseHeader` body is from the saved tree2 dump, the
+dispatch table was read from the DLL directly (zero IDA, §254).
+
+Recovered:
+* The tag-id dispatch table at `0x13ecc80` holds {tag id, handler} pairs;
+  ids 47..52 (`h2..h6`, `head`) all map to `CInBodyInsertionMode::CloseHeader`
+  (`0x18018D1D0`), which confirms `</head>` reaches it.
+* `CloseHeader` pops elements until one of that family has been popped,
+  stopping when `PopElement` refuses (the root).
+
+Ported: the `</head>` end tag in `handle_in_body` (`lib/html_parser.cpp`)
+now pops until `head` or `h2..h6` was popped, never past the root. The
+parse errors 1509/1508 are not modeled (the port reports no errors).
+
+Tests: `<html><body><p id=a>x</head><p id=b>y` leaves the later `<p>` under
+`html`, because `</head>` collapsed the stack to the root - the EdgeHTML
+behavior, where the modern HTML5 algorithm would ignore the stray end tag.
+
+Limits: the `h1` end tag uses a different handler (`0x1804C13C0`, shared
+with several tags), which the port does not model; its existing HTML5
+handling is unchanged.

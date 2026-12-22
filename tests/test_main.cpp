@@ -1589,6 +1589,14 @@ void test_css_parser() {
   CHECK(math_ip_doc->get_element_by_id(u"mg")->ns == Namespace::MathML);
   CHECK(math_ip_doc->get_element_by_id(u"ad")->ns == Namespace::HTML);
   CHECK(math_ip_doc->get_element_by_id(u"bd")->ns == Namespace::MathML);
+  // CloseHeader for </head> in body (0x18018D1D0): pops until head or
+  // h2..h6 has been popped, which in body collapses the stack to the root.
+  {
+    auto head_doc = parse_html(u"<html><body><p id=a>x</head><p id=b>y");
+    Node* b = head_doc->get_element_by_id(u"b");
+    CHECK(b != nullptr && b->parent() != nullptr &&
+          b->parent()->tag_name == u"html");
+  }
   // VerifySelector (0x18051C1E0) rejects more than 64 parts per selector.
   {
     u16string selector64 = u"div";

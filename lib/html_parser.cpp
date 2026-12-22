@@ -1621,6 +1621,24 @@ struct HtmlParser::Impl {
         pop_until_any({u"h1", u"h2", u"h3", u"h4", u"h5", u"h6"});
         return false;
       }
+      if (tag == u"head") {
+        // EdgeHTML's in-body CloseHeader (0x18018D1D0) is the end-tag
+        // handler for head and h2..h6 (the dispatch table at 0x13ecc80):
+        // it pops elements until one of that family has been popped, and
+        // stops when PopElement refuses (the root). Its parse errors (1509
+        // when no family member is found, 1508 when the current node is not
+        // the token's tag) are not modeled.
+        while (open_elements_.size() > 1) {
+          Node* node = open_elements_.back();
+          open_elements_.pop_back();
+          if (is_html(node, u"head") ||
+              contains_tag(node->tag_name,
+                           {u"h2", u"h3", u"h4", u"h5", u"h6"})) {
+            return false;
+          }
+        }
+        return false;
+      }
       if (contains_tag(tag, {u"a", u"b", u"big", u"code", u"em", u"font",
                              u"i", u"nobr", u"s", u"small", u"strike",
                              u"strong", u"tt", u"u"})) {
