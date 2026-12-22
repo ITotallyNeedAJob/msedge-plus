@@ -6453,6 +6453,29 @@ ColorValueResult try_consume_color_value(CssTokenStreamModel* stream,
   }
 }
 
+bool try_consume_typed_unit_value(CssTokenStreamModel* stream,
+                                  u16string* buffer,
+                                  const CssParseTreatment& treatment,
+                                  int flags, UnitValueStorage* value,
+                                  u16string_view source) {
+  // TryConsumeTypedValue<CUnitValue> (0x1802D6554):
+  //   if (buffer.length == 0 && !CollectOneComponentIntoBuffer(stream, buffer))
+  //     return false;
+  //   t = *treatment;
+  //   if (flags & 1) t[+41] |= 0x80;
+  //   text = buffer.text ? buffer.text : L"";
+  //   return FromString(value, text, buffer.length, &t) == 0;
+  if (buffer->empty() &&
+      !collect_one_component_into_buffer(stream, buffer, source)) {
+    return false;
+  }
+  CssParseTreatment t = treatment;
+  if ((flags & 1) != 0) t.flags41 |= 0x80;
+  const FromStringResult result =
+      from_string(value, u16string_view(*buffer), t, t.enum_desc);
+  return result == FromStringResult::Ok;
+}
+
 ColorValueResult parse_color_value(CssTokenStreamModel* stream, int flags,
                                    CColorValue* out) {
   // ParseColorValue (0x1800E7044):

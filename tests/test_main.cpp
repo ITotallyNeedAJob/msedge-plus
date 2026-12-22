@@ -4010,6 +4010,47 @@ void test_css_parser() {
     // With an info supplied the conversion runs.
     CHECK(get_calc_string(&zzz, &info) != nullptr);
   }
+  // TryConsumeTypedValue<CUnitValue> (0x1802D6554).
+  {
+    EnumDesc desc;
+    desc.entries.push_back(EnumDescEntry{u"red", 3, 7});
+    desc.entries.push_back(EnumDescEntry{u"blue", 4, 9});
+    CssParseTreatment treatment;
+    treatment.enum_desc = &desc;
+    UnitValueStorage value;
+    // A pre-filled buffer skips collection and parses as an enum ident.
+    u16string buffer = u"red";
+    CssTokenStreamModel empty_stream({});
+    CHECK(try_consume_typed_unit_value(&empty_stream, &buffer, treatment, 0,
+                                      &value, u""));
+    CHECK(value.unit_type == 15 && value.int_value == 7);
+    // An empty buffer collects the stream's ident first.
+    CssToken ident;
+    ident.type = CssTokenType::Ident;
+    ident.string = u"blue";
+    CssTokenStreamModel stream({ident});
+    u16string empty;
+    UnitValueStorage value2;
+    CHECK(try_consume_typed_unit_value(&stream, &empty, treatment, 0, &value2,
+                                      u""));
+    CHECK(value2.unit_type == 15 && value2.int_value == 9);
+    // A numeric token is rejected (NumberFromString's front is not ported).
+    CssToken number;
+    number.type = CssTokenType::Number;
+    number.number_text = u"12";
+    CssTokenStreamModel num_stream({number});
+    u16string num_buffer;
+    UnitValueStorage value3;
+    CHECK(!try_consume_typed_unit_value(&num_stream, &num_buffer, treatment, 0,
+                                       &value3, u""));
+    // A delimiter cannot be collected.
+    CssToken delim;
+    delim.type = CssTokenType::Delim;
+    CssTokenStreamModel delim_stream({delim});
+    u16string delim_buffer;
+    CHECK(!try_consume_typed_unit_value(&delim_stream, &delim_buffer, treatment,
+                                       0, &value3, u""));
+  }
   // ParseColorValue (0x1800E7044) and TryConsumeColorValue (0x18043B5DC).
   {
     auto tok = [](CssTokenType type) {

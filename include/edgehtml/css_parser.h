@@ -574,7 +574,9 @@ const CssUnitInfo* const* css_unit_search_order(unsigned* count);
 // Raw SParseAndFormatTreatment bytes read by ParseValueAndType. The function
 // only tests flags41 & 4, flags42 & 1 and flags42 & 2; their meaning is not
 // decoded yet, so callers pass the same bits the DLL would.
+struct EnumDesc;
 struct CssParseTreatment {
+  const EnumDesc* enum_desc = nullptr;  // +0 (FromString's enum descriptor)
   int legacy_value = 0;      // +32 (read by FormatBuffer's legacy check)
   unsigned char flags40 = 0;
   unsigned char flags41 = 0;
@@ -631,6 +633,17 @@ void get_rgb_from_hsl(int h, int s, int l, unsigned char* r,
 // integer scale; int storage is divided by that scale; float storage is
 // truncated and rounded half-up without scaling.
 int get_unscaled_unit_value(const UnitValueStorage& value);
+
+// CssValueParsingHelpers::TryConsumeTypedValue<CUnitValue> (0x1802D6554):
+// collects one component into an empty buffer, copies the treatment (setting
+// its +41 bit 7 when `flags` bit 0 is set), and returns whether FromString
+// succeeds. A numeric token reports FromString's Number result and is
+// rejected (the full NumberFromString is not ported).
+bool try_consume_typed_unit_value(CssTokenStreamModel* stream,
+                                  u16string* buffer,
+                                  const CssParseTreatment& treatment,
+                                  int flags, UnitValueStorage* value,
+                                  u16string_view source);
 
 // CUnitValue::FormatBuffer (0x180357730) result. The DLL returns an HRESULT
 // and abandons on failures; the port reports them instead.

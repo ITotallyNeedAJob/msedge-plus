@@ -8540,3 +8540,27 @@ function path is reported. The `has_string_data` argument is the port's
 stand-in for the DLL's token flag (non-empty decoded text), and the numeric
 token text (number plus '%' or the unit) is not mapped, so those kinds are
 reported rather than mis-parsed.
+
+## 279. TryConsumeTypedValue<CUnitValue>
+
+No new IDA session: the template instantiation (`0x1802D6554`) comes from the
+saved `work/edgehtml.consume2.pseudocode.txt`.
+
+Recovered: when the buffer is empty it collects one component
+(`CollectOneComponentIntoBuffer`); it then copies the treatment, setting bit 7
+of treatment+41 when the flags bit 0 is set, takes the buffer text (empty when
+null) and its length, and returns whether `FromString` succeeds. The enum
+descriptor is the treatment's first qword.
+
+Ported: `try_consume_typed_unit_value` in `css_parser.h`/`css_parser.cpp`,
+reusing `collect_one_component_into_buffer` and `from_string`.
+`CssParseTreatment` gained its `enum_desc` field (+0), read by `FromString`.
+
+Tests: a pre-filled `red` buffer parsed as the enum value 7 without touching an
+empty stream; an empty buffer collecting `blue` from the stream (value 9); a
+numeric token rejected (its Number result is not a success); and a delimiter
+rejected because it cannot be collected.
+
+Limits: `FromString`'s numeric path needs the full `NumberFromString`, so a
+number is rejected rather than parsed; the treatment struct models only the
+fields the port uses.
