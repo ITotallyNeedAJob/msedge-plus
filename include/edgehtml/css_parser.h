@@ -634,6 +634,18 @@ void get_rgb_from_hsl(int h, int s, int l, unsigned char* r,
 // truncated and rounded half-up without scaling.
 int get_unscaled_unit_value(const UnitValueStorage& value);
 
+// NumberFromString's buffer preparation (0x18036C520), after
+// ParseValueAndType: the unit's decimal count is adjusted by a positive
+// remaining exponent that fits, the truncation index and its digit count are
+// computed, the buffer is terminated and zero-padded, and the offset of the
+// first significant digit is reported.
+struct NumberBufferPreparation {
+  int truncated_digits = 0;    // v53
+  int remaining_exponent = 0;  // v54
+  std::size_t digit_start = 0; // v18 - buffer
+};
+NumberBufferPreparation prepare_number_buffer(NumericValueParseContext* ctx);
+
 // CssValueParsingHelpers::TryConsumeTypedValue<CUnitValue> (0x1802D6554):
 // collects one component into an empty buffer, copies the treatment (setting
 // its +41 bit 7 when `flags` bit 0 is set), and returns whether FromString

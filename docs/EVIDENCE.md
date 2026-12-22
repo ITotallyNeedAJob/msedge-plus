@@ -8607,3 +8607,34 @@ Ported: `VTableDescView` and `vtable_desc_to_string` in `dom.h`/`dom.cpp`.
 Tests: no flag -> null; bit 27 -> third, falling back to second; bit 26 ->
 second, falling back to third; bit 28 indirecting to another array (null
 without bit 27, and the third entry with it).
+
+## 282. NumberFromString's buffer preparation
+
+No new IDA session: `NumberFromString` (`0x18036C520`) from the saved
+`work/edgehtml.unitvalue.pseudocode.txt`, cross-checked with `objdump`
+windows of the DLL (zero IDA).
+
+Progress on the front half:
+* The validation branch structure was decoded from the assembly: the
+  treatment+40 bit 6 / unit-mask / unit-matched rejection, the treatment+41
+  bit 0 checks, the enum fallback for a digit-less non-'*' value, and the
+  treatment+42 bit 4 / treatment+41 bits 2-3 gate before the value path.
+* The mantissa assembly is the already-ported `css_parse_integer` (leading
+  spaces, optional sign, `css_accumulate_digit` saturation, an alpha after the
+  digits rejected, INT_MIN/INT_MAX saturation).
+* The remaining middle (unit adjustment interacting with the legacy/quirks
+  branches) is not yet ported.
+
+Ported: `NumberBufferPreparation` and `prepare_number_buffer` in
+`css_parser.h`/`css_parser.cpp` - the saved-pseudocode stage that adjusts the
+unit's decimal count by a positive remaining exponent that fits, computes the
+truncation index and its digit count (`get_truncated_digits`), terminates and
+zero-pads the buffer, and reports the first significant digit.
+
+Tests: px with 3 digits zero-padded to the decimal index; a positive exponent
+extending the decimals (remaining 1) and a negative one not applied
+(remaining 3); truncated digits counted from the index (`125967` -> `1259`,
+one truncated digit); and leading-zero skipping (`0005` -> `5`, `000` -> `0`).
+
+Limits: the helper is a stage of `NumberFromString` and is not yet wired into
+`from_string`'s numeric path, which still reports Number.

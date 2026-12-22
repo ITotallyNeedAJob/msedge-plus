@@ -6266,6 +6266,61 @@ std::optional<u16string> append_token_to_buffer(const CssToken& token,
   }
 }
 
+NumberBufferPreparation prepare_number_buffer(NumericValueParseContext* ctx) {
+  // NumberFromString (0x18036C520), from the saved pseudocode:
+  //   v53 = 0; v54 = exponent;
+  //   decimals = TypeNames[unit].decimals;
+  //   if (exponent != 0 && !neg_exponent
+  //       && decimals + digit_count < buffer_len) {
+  //     take = min(exponent, buffer_len - decimals - digit_count);
+  //     decimals += take; v54 = exponent - take;
+  //   }
+  //   index = digit_count + decimals < capacity
+  //             ? digit_count + decimals : capacity - 1;
+  //   truncated = index < buffer_len && buffer_len <= capacity
+  //                 ? GetTruncatedDigits(buffer + index, buffer_len - index)
+  //                 : 0;
+  //   buffer[index] = 0;
+  //   for (i = buffer_len; i < index; ++i) buffer[i] = '0';
+  //   if (buffer[0] == '0')
+  //     while (true) { next = p[1]; if (!next) break; ++p;
+  //                    if (next != '0') break; }
+  NumberBufferPreparation result;
+  result.remaining_exponent = ctx->exponent;
+  const CssUnitInfo* const unit = css_unit_by_type(ctx->unit_type);
+  int decimals = unit != nullptr ? unit->decimals : 0;
+  if (ctx->exponent != 0 && ctx->neg_exponent == 0 &&
+      decimals + ctx->digit_count < ctx->buffer_len) {
+    int take = ctx->exponent;
+    const int room = ctx->buffer_len - decimals - ctx->digit_count;
+    if (room <= ctx->exponent) take = room;
+    decimals += take;
+    result.remaining_exponent = ctx->exponent - take;
+  }
+  int index = ctx->capacity - 1;
+  if (ctx->digit_count + decimals < ctx->capacity) {
+    index = decimals + ctx->digit_count;
+  }
+  if (index < ctx->buffer_len && ctx->buffer_len <= ctx->capacity) {
+    result.truncated_digits = get_truncated_digits(
+        u16string_view(ctx->buffer + index,
+                       static_cast<std::size_t>(ctx->buffer_len - index)));
+  }
+  ctx->buffer[index] = 0;
+  for (int i = ctx->buffer_len; i < index; ++i) ctx->buffer[i] = u'0';
+  std::size_t start = 0;
+  if (ctx->buffer[0] == u'0') {
+    while (true) {
+      const char16_t next = ctx->buffer[start + 1];
+      if (next == 0) break;
+      ++start;
+      if (next != u'0') break;
+    }
+  }
+  result.digit_start = start;
+  return result;
+}
+
 int number_from_string_tail(int mantissa, int truncated_digits, bool has_sign,
                             char16_t first_digit_char, int unit_type,
                             int remaining_exponent, bool neg_exponent,

@@ -4010,6 +4010,49 @@ void test_css_parser() {
     // With an info supplied the conversion runs.
     CHECK(get_calc_string(&zzz, &info) != nullptr);
   }
+  // NumberFromString's buffer preparation (0x18036C520).
+  {
+    auto run = [](int unit, int digit_count, int buffer_len, int exponent,
+                  int neg_exponent, const char16_t* text,
+                  NumericValueParseContext* ctx) {
+      for (int i = 0; i < 129; ++i) ctx->buffer[i] = 0;
+      std::size_t n = 0;
+      while (text[n] != 0 && n < 128) { ctx->buffer[n] = text[n]; ++n; }
+      ctx->capacity = 129;
+      ctx->unit_type = static_cast<unsigned char>(unit);
+      ctx->digit_count = digit_count;
+      ctx->buffer_len = buffer_len;
+      ctx->exponent = exponent;
+      ctx->neg_exponent = neg_exponent;
+      return prepare_number_buffer(ctx);
+    };
+    char16_t buffer[129];
+    NumericValueParseContext ctx;
+    ctx.buffer = buffer;
+    // px (2 decimals), 3 digits: the index is 5 and the buffer is zero-padded.
+    NumberBufferPreparation r = run(9, 3, 3, 0, 0, u"123", &ctx);
+    CHECK(r.truncated_digits == 0);
+    CHECK(r.remaining_exponent == 0);
+    CHECK(r.digit_start == 0);
+    CHECK(u16string(ctx.buffer) == u"12300");
+    // A positive exponent extends the decimals and leaves the rest.
+    r = run(9, 2, 6, 3, 0, u"123456", &ctx);
+    CHECK(r.remaining_exponent == 1);
+    CHECK(u16string(ctx.buffer) == u"123456");
+    // A negative exponent is not applied here.
+    r = run(9, 2, 6, 3, 1, u"123456", &ctx);
+    CHECK(r.remaining_exponent == 3);
+    // Truncated digits are counted from the index.
+    r = run(9, 2, 6, 0, 0, u"125967", &ctx);
+    CHECK(r.truncated_digits == 1);
+    CHECK(u16string(ctx.buffer) == u"1259");
+    // Leading zeros are skipped down to one.
+    r = run(0, 4, 4, 0, 0, u"0005", &ctx);
+    CHECK(r.digit_start == 3);
+    CHECK(ctx.buffer[r.digit_start] == u'5');
+    r = run(0, 3, 3, 0, 0, u"000", &ctx);
+    CHECK(ctx.buffer[r.digit_start] == u'0');
+  }
   // TryConsumeTypedValue<CUnitValue> (0x1802D6554).
   {
     EnumDesc desc;
