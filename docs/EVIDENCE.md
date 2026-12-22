@@ -7411,3 +7411,29 @@ Tests: `21` with 2 decimals -> `0.21`, with 1 -> `2.1`, `-5` -> `-0.5`,
 Limits: `Format`/`VFormatWorker` (the `<0d>` engine) and the `%g` path of
 `FormatFloatNumber` are not ported; the latter would also need to match
 MSVC's printf exactly.
+
+## 237. VFormatWorker, the format engine
+
+One bounded IDA session (`nice -n 15`, saved `edgehtml.i64`) dumped
+`VFormatWorker` (`0x180357BE0`): `work/edgehtml.vformat.pseudocode.txt`.
+
+Recovered:
+* The arguments are first copied out of the variadic list in 80-byte
+  batches (the `a1 & 0x40` flag skips the copy).
+* A format string below 0x10000 is first resolved with
+  `LoadStringW(GetMUIHInst(), ...)` - a resource string id - otherwise it is
+  used directly.
+* The interpreter copies literal text, treats `<` as an escape: `<X` emits X,
+  and `<NNK>` parses a two-digit width and a kind letter (`C` color, `c`
+  color, `d` decimal, `g` GUID, `i` resource, `p` plural, `s` string,
+  `x` hex), dispatching to the matching `Format*` function with the argument
+  at the parsed width; a missing closing `>` or an unknown kind is E_FAIL.
+* After the string it writes `(a1 & 0xF) + 1` null code units to the stream.
+
+Consequence for §236: in `<0d>` the width digit is `0`, so
+`format_shifted_number` receives the plain decimal text of the value (no
+padding) - `FormatDecimal` is called with width 0.
+
+No code change: `FormatDecimal`, `OutputStream::Put` and the other `Format*`
+functions are not dumped, so the engine cannot be ported yet. The next
+targets are `FormatDecimal` and `OutputStream::Put`.
