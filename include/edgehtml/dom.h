@@ -278,6 +278,55 @@ const void* fast_get_prop_desc(const VTableDescView& desc, int owner);
 const VTableDescView* vtable_desc_to_om_versioned_desc(
     const VTableDescView* desc, int version);
 
+// CPtrBagVTable entry: the descriptor pointer stored in the bag's array and
+// the packed counts dword the DLL reads at descriptor+8 (low 12 bits for
+// owner 1, the next bits for owner 0).
+struct PtrBagEntryView {
+  const void* descriptor = nullptr;
+  std::uint32_t counts = 0;
+};
+
+// CPtrBagVTable: the entry-pointer array at +0 and the initial entry indices
+// at +14 (owner 0) and +16 (owner 1).
+struct PtrBagVTableModel {
+  const PtrBagEntryView* const* entries = nullptr;  // +0
+  std::uint16_t owner0_start = 0;                   // +14
+  std::uint16_t owner1_start = 0;                   // +16
+};
+
+// CPtrBagVTable::CIterator: the bag at +0, the entry index at +8, the owner at
+// +12.
+struct PtrBagIterator {
+  const PtrBagVTableModel* bag = nullptr;  // +0
+  std::uint16_t index = 0;                 // +8
+  int owner = 0;                          // +12
+};
+
+// CPtrBagVTableAggregate::CIterator: the bag array at +0, the inner iterator
+// at +8, the bag index at +24, the owner at +28.
+struct PtrBagAggregateIterator {
+  const PtrBagVTableModel* const* aggregate = nullptr;  // +0
+  PtrBagIterator inner;                                 // +8
+  std::uint16_t aggregate_index = 0;                     // +24
+  int owner = 0;                                        // +28
+};
+
+// CPtrBagVTable::CIterator::Start (0x1804DFA84): stores the bag when given,
+// the owner, and the owner's initial index (+14 or +16).
+void ptr_bag_iterator_start(PtrBagIterator* it, int owner,
+                            const PtrBagVTableModel* bag);
+// CPtrBagVTable::CIterator::Next (0x1804DF958): advances the entry index from
+// the current entry's packed counts (owner 0: >> 12, owner 1: low 12 bits),
+// masked to 12 bits.
+void ptr_bag_iterator_next(PtrBagIterator* it);
+// CPtrBagVTableAggregate::CIterator::Item (0x1801FDE7C): the current entry's
+// descriptor, or null when the aggregate slot is empty.
+const void* ptr_bag_aggregate_iterator_item(const PtrBagAggregateIterator& it);
+// CPtrBagVTableAggregate::CIterator::Next (0x1804DF8FC): advances the inner
+// iterator and, while its index is the 4095 end sentinel, moves to the next
+// non-null bag and starts the inner iterator over it.
+void ptr_bag_aggregate_iterator_next(PtrBagAggregateIterator* it);
+
 enum class IdentifierKind { Id, Name, Unique };
 IdentifierKind identifier_kind_for_dispid(int dispid);
 

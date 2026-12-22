@@ -1207,6 +1207,72 @@ const VTableDescView* vtable_desc_to_om_versioned_desc(
   return desc;
 }
 
+void ptr_bag_iterator_start(PtrBagIterator* it, int owner,
+                            const PtrBagVTableModel* bag) {
+  // Start (0x1804DFA84):
+  //   if (bag) it[0] = bag;
+  //   it[+12] = owner;
+  //   if (owner == 0) it[+8] = bag[+14];
+  //   else if (owner == 1) it[+8] = bag[+16];
+  if (bag != nullptr) it->bag = bag;
+  it->owner = owner;
+  if (it->bag == nullptr) return;
+  if (owner == 0) it->index = it->bag->owner0_start;
+  else if (owner == 1) it->index = it->bag->owner1_start;
+}
+
+void ptr_bag_iterator_next(PtrBagIterator* it) {
+  // Next (0x1804DF958):
+  //   if (owner == 0) index = (entries[index].counts >> 12) & 0xFFF;
+  //   else if (owner == 1) index = entries[index].counts & 0xFFF;
+  if (it->bag == nullptr || it->bag->entries == nullptr) return;
+  const PtrBagEntryView* const entry = it->bag->entries[it->index];
+  if (entry == nullptr) return;  // the DLL would dereference null here
+  if (it->owner == 0) {
+    it->index = static_cast<std::uint16_t>((entry->counts >> 12) & 0xFFFu);
+  } else if (it->owner == 1) {
+    it->index = static_cast<std::uint16_t>(entry->counts & 0xFFFu);
+  }
+}
+
+const void* ptr_bag_aggregate_iterator_item(const PtrBagAggregateIterator& it) {
+  // Item (0x1801FDE7C):
+  //   if (aggregate[aggregate_index] != 0)
+  //     return entries[inner.index];
+  //   return nullptr;
+  if (it.aggregate == nullptr ||
+      it.aggregate[it.aggregate_index] == nullptr) {
+    return nullptr;
+  }
+  if (it.inner.bag == nullptr || it.inner.bag->entries == nullptr) {
+    return nullptr;
+  }
+  const PtrBagEntryView* const entry = it.inner.bag->entries[it.inner.index];
+  return entry != nullptr ? entry->descriptor : nullptr;
+}
+
+void ptr_bag_aggregate_iterator_next(PtrBagAggregateIterator* it) {
+  // Next (0x1804DF8FC):
+  //   if (aggregate[aggregate_index] != 0) {
+  //     inner.Next();
+  //     while (inner.index == 4095) {
+  //       bag = aggregate[++aggregate_index];
+  //       if (!bag) break;
+  //       inner.Start(owner, bag);
+  //     }
+  //   }
+  if (it->aggregate == nullptr ||
+      it->aggregate[it->aggregate_index] == nullptr) {
+    return;
+  }
+  ptr_bag_iterator_next(&it->inner);
+  while (it->inner.index == 4095) {
+    const PtrBagVTableModel* const bag = it->aggregate[++it->aggregate_index];
+    if (bag == nullptr) break;
+    ptr_bag_iterator_start(&it->inner, it->owner, bag);
+  }
+}
+
 IdentifierKind identifier_kind_for_dispid(int dispid) {
   if (dispid == kIdDispId) return IdentifierKind::Id;
   if (dispid == kNameDispId) return IdentifierKind::Name;

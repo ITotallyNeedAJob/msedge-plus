@@ -4387,6 +4387,56 @@ void test_css_parser() {
       CHECK(!collect_one_component_into_buffer(&stream, &buffer, u""));
     }
   }
+  // CPtrBagVTable::CIterator Start/Next (0x1804DFA84/0x1804DF958) and
+  // CPtrBagVTableAggregate::CIterator Item/Next (0x1801FDE7C/0x1804DF8FC).
+  {
+    PtrBagEntryView e0;
+    e0.descriptor = u"entry0";
+    e0.counts = (7u << 12) | 3u;
+    const PtrBagEntryView* entries[4096] = {};
+    entries[0] = &e0;
+    PtrBagVTableModel bag;
+    bag.entries = entries;
+    bag.owner0_start = 0;
+    bag.owner1_start = 0;
+    PtrBagIterator inner;
+    ptr_bag_iterator_start(&inner, 0, &bag);
+    CHECK(inner.index == 0);
+    ptr_bag_iterator_next(&inner);
+    CHECK(inner.index == 7);  // owner 0 reads the high bits
+    inner.index = 0;
+    inner.owner = 1;
+    ptr_bag_iterator_next(&inner);
+    CHECK(inner.index == 3);  // owner 1 reads the low bits
+    bag.owner1_start = 5;
+    ptr_bag_iterator_start(&inner, 1, &bag);
+    CHECK(inner.index == 5);
+    // Item reads the inner iterator's bag entry.
+    const PtrBagVTableModel* aggregate[2] = {&bag, nullptr};
+    PtrBagAggregateIterator outer;
+    outer.aggregate = aggregate;
+    outer.inner.bag = &bag;
+    outer.inner.index = 0;
+    CHECK(ptr_bag_aggregate_iterator_item(outer) == u"entry0");
+    outer.aggregate = nullptr;
+    CHECK(ptr_bag_aggregate_iterator_item(outer) == nullptr);
+    // Next moves to the next bag once the inner index hits the 4095 sentinel.
+    PtrBagEntryView sentinel;
+    sentinel.counts = 0xFFFu << 12;  // owner 0 stays at 4095
+    entries[4095] = &sentinel;
+    PtrBagVTableModel bag2;
+    bag2.entries = entries;
+    bag2.owner0_start = 3;
+    const PtrBagVTableModel* aggregate2[3] = {&bag, &bag2, nullptr};
+    PtrBagAggregateIterator outer2;
+    outer2.aggregate = aggregate2;
+    outer2.inner.bag = &bag;
+    outer2.inner.index = 4095;
+    outer2.owner = 0;
+    ptr_bag_aggregate_iterator_next(&outer2);
+    CHECK(outer2.aggregate_index == 1);
+    CHECK(outer2.inner.index == 3);
+  }
   // VTABLEDESC::FastGetPropDesc (0x1804DF9D8).
   {
     const void* inner[2] = {u"zero", u"one"};

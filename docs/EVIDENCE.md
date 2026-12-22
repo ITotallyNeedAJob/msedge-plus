@@ -8767,3 +8767,34 @@ Ported: `fast_get_prop_desc` and `vtable_desc_to_om_versioned_desc` in
 Tests: `FastGetPropDesc` without and with the indirect flag (owner 0/1); a
 version chain 1 -> 3 -> 5 looked up with 3, 4, 0, 2 and 6, a descriptor with
 version 0 returned unchanged, and a null descriptor.
+
+## 288. CPtrBagVTable/Aggregate iterators
+
+One bounded IDA session (`nice -n 15`, saved `edgehtml.i64`) dumped
+`CPtrBagVTable::CIterator::Next` (`0x1804DF958`) and `Start` (`0x1804DFA84`):
+`work/edgehtml.bagiter.pseudocode.txt`. `CPtrBagVTableAggregate::CIterator::Item`
+(`0x1801FDE7C`) and `Next` (`0x1804DF8FC`) come from the saved
+`work/edgehtml.classdesc.pseudocode.txt`.
+
+Recovered:
+* `Start` stores the bag (when given) and the owner, then the owner's initial
+  index from bag+14 (owner 0) or +16 (owner 1).
+* Inner `Next` advances the entry index from the current entry's packed
+  counts at +8: owner 0 takes `>> 12`, owner 1 the low 12 bits, masked to 12.
+* Aggregate `Item` returns the inner bag's entry descriptor when the
+  aggregate slot is non-null.
+* Aggregate `Next` advances the inner iterator and, while its index is the
+  4095 end sentinel, moves to the next non-null bag and starts over it.
+
+Ported: `PtrBagEntryView`, `PtrBagVTableModel`, `PtrBagIterator`,
+`PtrBagAggregateIterator`, `ptr_bag_iterator_start`,
+`ptr_bag_iterator_next`, `ptr_bag_aggregate_iterator_item` and
+`ptr_bag_aggregate_iterator_next` in `dom.h`/`dom.cpp`.
+
+Tests: the owner-0/owner-1 index reads, the owner-1 start, `Item` with and
+without an aggregate slot, and `Next` crossing the 4095 sentinel to the next
+bag.
+
+Limits: the container model is reconstructed from these functions (the entry
+view splits the descriptor pointer from the counts dword the DLL stores at
+descriptor+8); a null entry is guarded where the DLL would dereference it.
