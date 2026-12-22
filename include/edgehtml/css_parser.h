@@ -497,15 +497,27 @@ bool page_margin_from_rule(const CssAtRule& page, int property_id,
                            PageMargin* out);
 
 // Interprets an @page margin value as a CSS length and converts it to
-// thousandths of an inch using the ported CUnitValue parse, exponent shift and
-// storage rounding. Only absolute units with definitional CSS ratios are
-// resolved (in 1, cm 1/2.54, mm 1/25.4, pt 1/72, pc 1/6); px and relative
-// units need CUnitInfo (device DPI, font metrics), which is not recovered, so
-// they are rejected.
+// thousandths of an inch using the ported CUnitValue parse, exponent shift,
+// mined BasicConversions table and storage rounding. Only the absolute base
+// units (pt, pc, in, cm, mm) are resolved; px and relative units need
+// CUnitInfo (device DPI, font metrics), which is not recovered.
 bool css_length_to_thousandths(u16string_view text, int* thousandths);
 
 // Same for a margin returned by page_margin_from_rule.
 bool page_margin_thousandths(const PageMargin& margin, int* thousandths);
+
+// CUnitValue::BasicConversions (0x18154CC60): exact integer conversion
+// factors between the base unit types (1 pt, 2 pc, 3 in, 4 cm, 5 mm, 6 the
+// 1/1440-inch reference used for font-relative units), mined from the DLL.
+struct CssConversionFactor {
+  int numerator;
+  int denominator;
+};
+// The factor converting `from_type` to `to_type` (both 1..6), or null.
+const CssConversionFactor* find_basic_conversion(int from_type, int to_type);
+
+// value * numerator / denominator in double, as ConvertFloatTo computes it.
+double apply_basic_conversion(double value, int from_type, int to_type);
 
 struct MediaContext {
   float width = 1024.0f;

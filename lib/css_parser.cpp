@@ -2793,17 +2793,12 @@ bool css_length_to_thousandths(u16string_view text, int* thousandths) {
   float value = 0.0f;
   if (convert_float_number(ctx, &value) != 0) return false;
   exponent_shift_float_number(&value, ctx.exponent, ctx.neg_exponent);
-  // Inches per unit. Only ratios fixed by the CSS definitions are used; px and
-  // relative units depend on CUnitInfo (device DPI, font metrics).
-  float inches = 0.0f;
-  switch (ctx.unit_type) {
-    case 3: inches = value; break;            // in
-    case 4: inches = value / 2.54f; break;    // cm
-    case 5: inches = value / 25.4f; break;    // mm
-    case 1: inches = value / 72.0f; break;    // pt
-    case 2: inches = value / 6.0f; break;     // pc
-    default: return false;
-  }
+  // Base unit types 1..5 (pt, pc, in, cm, mm) convert to inches with the
+  // DLL's own BasicConversions table; px and relative units need CUnitInfo
+  // (device DPI, font metrics).
+  if (ctx.unit_type < 1 || ctx.unit_type > 5) return false;
+  const float inches = static_cast<float>(
+      apply_basic_conversion(static_cast<double>(value), ctx.unit_type, 3));
   // Store the thousandths with the recovered rounding of SetFloatValueHelper
   // (§201), using the 'in' record (float scale 1000).
   UnitValueStorage storage;
@@ -2816,6 +2811,36 @@ bool css_length_to_thousandths(u16string_view text, int* thousandths) {
 
 bool page_margin_thousandths(const PageMargin& margin, int* thousandths) {
   return css_length_to_thousandths(margin.value, thousandths);
+}
+
+const CssConversionFactor* find_basic_conversion(int from_type, int to_type) {
+  // CUnitValue::BasicConversions (0x18154CC60), 6x6 pairs of int32
+  // {numerator, denominator} for the base types 1..6 (pt pc in cm mm em),
+  // read directly from the DLL. Rows are the source type, columns the target.
+  static const CssConversionFactor kTable[6][6] = {
+      // pt
+      {{1, 1}, {1, 12}, {1, 72}, {254, 7200}, {2540, 7200}, {20, 1}},
+      // pc
+      {{12, 1}, {1, 1}, {12, 72}, {3048, 7200}, {30480, 7200}, {240, 1}},
+      // in
+      {{72, 1}, {72, 12}, {1, 1}, {254, 100}, {2540, 100}, {1440, 1}},
+      // cm
+      {{7200, 254}, {7200, 3048}, {100, 254}, {1, 1}, {10, 1}, {144000, 254}},
+      // mm
+      {{7200, 2540}, {7200, 30480}, {100, 2540}, {1, 10}, {1, 1}, {144000, 2540}},
+      // em (the 1/1440-inch reference)
+      {{1, 20}, {1, 240}, {1, 1440}, {254, 144000}, {2540, 144000}, {1, 1}},
+  };
+  if (from_type < 1 || from_type > 6 || to_type < 1 || to_type > 6) {
+    return nullptr;
+  }
+  return &kTable[from_type - 1][to_type - 1];
+}
+
+double apply_basic_conversion(double value, int from_type, int to_type) {
+  const CssConversionFactor* factor = find_basic_conversion(from_type, to_type);
+  if (factor == nullptr) return 0.0;
+  return value * factor->numerator / factor->denominator;
 }
 
 namespace {

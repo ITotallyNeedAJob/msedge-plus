@@ -3050,6 +3050,25 @@ void test_css_parser() {
     CHECK(page != nullptr && page_margin_from_rule(*page, kPageMarginTopId, &m));
     CHECK(page_margin_thousandths(m, &thousandths) && thousandths == 787);
   }
+  // CUnitValue::BasicConversions (0x18154CC60): mined int-pair conversion
+  // table for the base unit types 1..6.
+  {
+    const CssConversionFactor* f = find_basic_conversion(3, 1);  // in -> pt
+    CHECK(f != nullptr && f->numerator == 72 && f->denominator == 1);
+    f = find_basic_conversion(3, 4);  // in -> cm
+    CHECK(f != nullptr && f->numerator == 254 && f->denominator == 100);
+    f = find_basic_conversion(4, 3);  // cm -> in
+    CHECK(f != nullptr && f->numerator == 100 && f->denominator == 254);
+    f = find_basic_conversion(6, 3);  // em reference (1/1440 in) -> in
+    CHECK(f != nullptr && f->numerator == 1 && f->denominator == 1440);
+    CHECK(find_basic_conversion(0, 1) == nullptr);
+    CHECK(find_basic_conversion(1, 7) == nullptr);
+    CHECK(apply_basic_conversion(1.0, 3, 1) == 72.0);
+    CHECK(apply_basic_conversion(72.0, 1, 3) == 1.0);
+    CHECK(apply_basic_conversion(1.0, 3, 2) == 6.0);
+    CHECK(apply_basic_conversion(1.0, 4, 5) == 10.0);
+    CHECK(apply_basic_conversion(1.0, 2, 3) == 0.16666666666666666);  // 12/72
+  }
   // @page page box: GetPageMarginFromRule (0x180B031A4) looks a margin up by
   // internal property id (0x800113AD..B0 = top/right/bottom/left) and receives
   // a value plus a separate !important flag.

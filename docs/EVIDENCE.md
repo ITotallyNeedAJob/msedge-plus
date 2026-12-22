@@ -6516,3 +6516,40 @@ Limits (why only absolute units): `px` and every relative unit need
 used are the CSS definitions rather than DLL-derived constants, and the
 DLL's own conversion (`ConvertToWorkerT` with `CUnitInfo`) is still
 unrecovered.
+
+## 208. BasicConversions conversion table
+
+One bounded IDA session (`nice -n 15`, saved `edgehtml.i64`) dumped
+`CUnitValue::ConvertFloatTo` (`0x18053AAD0`) and the `CUnitInfo` accessors
+`GlobalFromLayoutFl` (`0x18023444C`) and `ApplyOpticalZoom` (`0x180234220`):
+`work/edgehtml.convert.pseudocode.txt`. The table itself was then read
+directly from the DLL (zero IDA).
+
+Recovered:
+* `ConvertFloatTo` rejects unit types 0, 10..15; converts the source unit to
+  a base type (px and the 100%-related units go through
+  `72 / pixels-per-inch` from `CUnitInfo`, viewport units through the
+  viewport size, font-relative units through `SLengthsToResolveUnitValue`),
+  does the same for the target, then scales by
+  `BasicConversions[(from-1)*6 + (to-1)]` as a numerator/denominator pair in
+  double arithmetic.
+* `CUnitInfo::GlobalFromLayoutFl` and `ApplyOpticalZoom` read the layout
+  DPI (fields +192/+196) and the optical zoom (+208 float, +224 flag) and
+  round with `floor(x + 0.5)`.
+* `BasicConversions` (`0x18154CC60`) is a 6x6 matrix of int32
+  {numerator, denominator} pairs for base types 1..6 (pt pc in cm mm em);
+  e.g. in->pt `72/1`, in->cm `254/100`, cm->in `100/254`, em->in `1/1440`
+  (the "em" base is the 1/1440-inch reference used for font-relative units).
+
+Ported: `CssConversionFactor`, `find_basic_conversion` and
+`apply_basic_conversion` in `css_parser.h`/`css_parser.cpp`, and
+`css_length_to_thousandths` now converts through this table instead of the
+CSS-definition ratios of §207.
+
+Tests: table lookups for in->pt, in->cm, cm->in and em->in, out-of-range
+types, and the applied conversions (in->pt 72, pt->in 1, in->pc 6, cm->mm 10,
+pc->in 1/6); all §207 @page margin expectations still hold through the table.
+
+Limits: the px/relative-unit part of `ConvertFloatTo` needs the runtime
+`CUnitInfo` values (device DPI, viewport, fonts), so it is not ported; the
+base-unit conversion is.
