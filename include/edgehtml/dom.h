@@ -247,6 +247,18 @@ bool is_internal_dispid(int dispid);
 // internal 0x8001xxxx DISPID space (plus a few fixed values).
 bool is_temporary_dispid(int dispid);
 
+// The VTABLEDESC words VTableDescToString reads: the qword array at +0 and the
+// flags dword at +12.
+struct VTableDescView {
+  const void* const* data = nullptr;  // +0
+  std::uint32_t flags = 0;            // +12
+};
+
+// VTableDescToString (0x18034A580): with flags bit 28 the array is indirected
+// once; flags bit 27 prefers the third entry then the second, bit 26 the
+// second then the third; otherwise the result is null.
+const char16_t* vtable_desc_to_string(const VTableDescView& desc);
+
 enum class IdentifierKind { Id, Name, Unique };
 IdentifierKind identifier_kind_for_dispid(int dispid);
 

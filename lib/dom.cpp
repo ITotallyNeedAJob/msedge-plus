@@ -1108,6 +1108,29 @@ bool is_temporary_dispid(int dispid) {
   return true;
 }
 
+const char16_t* vtable_desc_to_string(const VTableDescView& desc) {
+  // VTableDescToString (0x18034A580):
+  //   v1 = desc[0]; v2 = desc[+12] >> 26;
+  //   if (v2 & 4) v1 = *v1;
+  //   if (v2 & 2) { r = v1[2]; if (!r) r = v1[1]; }
+  //   else if (desc[+12] & 0x4000000) { r = v1[1]; if (!r) r = v1[2]; }
+  //   else return nullptr;
+  //   return r;
+  const void* const* names = desc.data;
+  const std::uint32_t shifted = desc.flags >> 26;
+  if ((shifted & 4u) != 0) names = static_cast<const void* const*>(*names);
+  if (names == nullptr) return nullptr;
+  if ((shifted & 2u) != 0) {
+    const char16_t* const third = static_cast<const char16_t*>(names[2]);
+    return third != nullptr ? third : static_cast<const char16_t*>(names[1]);
+  }
+  if ((desc.flags & 0x4000000u) != 0) {
+    const char16_t* const second = static_cast<const char16_t*>(names[1]);
+    return second != nullptr ? second : static_cast<const char16_t*>(names[2]);
+  }
+  return nullptr;
+}
+
 IdentifierKind identifier_kind_for_dispid(int dispid) {
   if (dispid == kIdDispId) return IdentifierKind::Id;
   if (dispid == kNameDispId) return IdentifierKind::Name;

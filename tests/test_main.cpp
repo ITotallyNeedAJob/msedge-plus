@@ -4257,6 +4257,31 @@ void test_css_parser() {
       CHECK(!collect_one_component_into_buffer(&stream, &buffer, u""));
     }
   }
+  // VTableDescToString (0x18034A580).
+  {
+    const void* names[3] = {nullptr, u"second", u"third"};
+    VTableDescView desc;
+    desc.data = names;
+    CHECK(vtable_desc_to_string(desc) == nullptr);  // no flag
+    desc.flags = 1u << 27;  // prefers the third
+    CHECK(u16string(vtable_desc_to_string(desc)) == u"third");
+    const void* no_third[3] = {nullptr, u"second", nullptr};
+    desc.data = no_third;
+    CHECK(u16string(vtable_desc_to_string(desc)) == u"second");
+    desc.flags = 1u << 26;  // prefers the second
+    CHECK(u16string(vtable_desc_to_string(desc)) == u"second");
+    const void* no_second[3] = {nullptr, nullptr, u"third"};
+    desc.data = no_second;
+    CHECK(u16string(vtable_desc_to_string(desc)) == u"third");
+    // Bit 28 indirects the array once.
+    const void* inner[3] = {nullptr, u"inner", u"deep"};
+    const void* outer[3] = {inner, nullptr, nullptr};
+    desc.data = outer;
+    desc.flags = 1u << 28;
+    CHECK(vtable_desc_to_string(desc) == nullptr);
+    desc.flags = (1u << 28) | (1u << 27);
+    CHECK(u16string(vtable_desc_to_string(desc)) == u"deep");
+  }
   // IsTemporaryDISPID (0x18033A0F8): the fixed values and the 0x8001177D
   // range are temporary; ordinary DISPIDs are not.
   {

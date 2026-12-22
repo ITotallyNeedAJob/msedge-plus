@@ -8592,3 +8592,18 @@ Limits: the numeric path needs the full `NumberFromString` (its front half is
 still unported) and `TryConsumeReducibleFunctionValue` is not modeled, so both
 are reported rather than guessed. The token text for a number is taken from
 `number_text` (the DLL reads the token's decoded string).
+
+## 281. VTableDescToString
+
+No new IDA session: `VTableDescToString` (`0x18034A580`) comes from the saved
+`work/edgehtml.propdesclookup.pseudocode.txt`.
+
+Recovered: shift the flags dword at +12 by 26; bit 2 (flags bit 28) indirects
+the qword array once; bit 1 (bit 27) prefers the third entry then the second;
+bit 0 (bit 26) prefers the second then the third; with neither, null.
+
+Ported: `VTableDescView` and `vtable_desc_to_string` in `dom.h`/`dom.cpp`.
+
+Tests: no flag -> null; bit 27 -> third, falling back to second; bit 26 ->
+second, falling back to third; bit 28 indirecting to another array (null
+without bit 27, and the third entry with it).
