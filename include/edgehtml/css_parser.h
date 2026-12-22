@@ -607,6 +607,27 @@ bool get_calc_pixel_value_float(const UnitValueStorage& value, float* out);
 // 0x180260298) is not recovered, so the evaluated CUnitValue is passed in.
 float layout_float_from_calc(UnitValueStorage result, int clamp_field);
 
+// The SCalcEvalCtx fields GetPixelsFromUnitValue reads: the six length fields
+// (+0..+20, the same layout as SLengthsToResolveUnitValue), the percentage
+// float (+24), the CUnitInfo pointer (+32) and the element node (+40, not
+// modeled).
+struct CalcEvalContext {
+  LengthsToResolveUnitValue lengths;  // +0
+  float percentage = 0.0f;            // +24
+  CUnitInfoFields info;               // +32 (the CUnitInfo pointed to)
+  bool has_unit_info = false;         // whether +32 was non-null
+};
+
+// CssCalcExpressionHelpers::GetPixelsFromUnitValue (0x180155AF4), dispatching
+// on the unit type: '%' (10) scales by the percentage, 12/13 return the
+// internal float, 8 rounds int storage, 1..7 and 16..21 convert to unit 8,
+// and 23 defers to get_calc_pixel_value_float. Unit types 0, 11, 14, 15 and
+// 22 abandon in the DLL. Returns false for the unresolved px branch
+// (GetPixelValueCore / IsValueZero are not recovered), for unit 23 and for
+// the abandoning unit types.
+bool get_pixels_from_unit_value(const UnitValueStorage& value,
+                                const CalcEvalContext& ctx, float* out);
+
 // CUnitValue::GetFloatValueInDocPixels (0x180157878): unit type 0 yields 0,
 // '%' (10) yields the internal float times `percentage_base` over 100, 13
 // yields the internal float, and every other unit goes through

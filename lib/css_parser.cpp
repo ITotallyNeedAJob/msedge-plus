@@ -3128,6 +3128,63 @@ float layout_float_from_calc(UnitValueStorage result, int clamp_field) {
   return std::numeric_limits<float>::quiet_NaN();
 }
 
+bool get_pixels_from_unit_value(const UnitValueStorage& value,
+                                const CalcEvalContext& ctx, float* out) {
+  // GetPixelsFromUnitValue (0x180155AF4):
+  //   v3 = this[4];
+  //   if (v3 == 10) return (float)(GetFloatValueInternal() * ctx[24]) / 100.0;
+  //   if (v3 > 10) {
+  //     if (v3 >= 12) {
+  //       if (v3 <= 13) return GetFloatValueInternal();
+  //       if (v3 > 15) {
+  //         if (v3 <= 21) goto GetFloatValueInUnits(8);
+  //         if (v3 == 23) return GetCalcPixelValueFloat(...);
+  //       }
+  //     }
+  //     Fail();
+  //   }
+  //   if (v3 == 0) Fail();
+  //   if (v3 <= 7) goto GetFloatValueInUnits(8);
+  //   if (v3 == 8) return is_float ? internal : (float)GetValueHelper();
+  //   // px (9): CUnitInfo ? (float)GetPixelValueCore(..., 0, 1, false)
+  //   //         : (!IsValueZero -> InvalidArguments) and an uninitialized
+  //   //         float is returned.
+  *out = 0.0f;
+  switch (value.unit_type) {
+    case 10: {
+      const float internal = get_float_value_internal(value);
+      const float product = internal * ctx.percentage;
+      *out = static_cast<float>(static_cast<double>(product) / 100.0);
+      return true;
+    }
+    case 12:
+    case 13:
+      *out = get_float_value_internal(value);
+      return true;
+    case 8:
+      if (value.is_float) {
+        *out = get_float_value_internal(value);
+      } else {
+        *out = static_cast<float>(get_value_helper(value));
+      }
+      return true;
+    case 23:
+      return get_calc_pixel_value_float(value, out);
+    case 0:
+    case 11:
+    case 14:
+    case 15:
+    case 22:
+      return false;  // Abandonment::Fail() in the DLL
+    case 9:
+      // Needs GetPixelValueCore and IsValueZero (not recovered); the no-info
+      // path also returns an uninitialized float in the DLL.
+      return false;
+    default:  // 1..7 and 16..21
+      return get_float_value_in_units(value, 8, ctx.lengths, ctx.info, out) >= 0;
+  }
+}
+
 bool get_float_value_in_doc_pixels(const UnitValueStorage& value,
                                    const LengthsToResolveUnitValue& lengths,
                                    const CUnitInfoFields& info,

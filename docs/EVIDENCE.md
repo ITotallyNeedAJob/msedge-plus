@@ -6840,3 +6840,42 @@ What a faithful port would still need: the context construction
 (`GetStats`, `GetCalcCtxFromNode`), the opcode evaluator
 (`EvaluateExpression` and its `SCalcExprStackElement`/`SCalcEvalCtx`
 helpers), `GetPixelsFromUnitValue` and `CUnitValue::SetValue`.
+
+## 219. GetPixelsFromUnitValue dispatcher; EvaluateExpression mapped
+
+One bounded IDA session (`nice -n 15`, saved `edgehtml.i64`) dumped
+`Css3Calc::EvaluateExpression` (`0x1802601BC`) and
+`CssCalcExpressionHelpers::GetPixelsFromUnitValue` (`0x180155AF4`):
+`work/edgehtml.evalexpr.pseudocode.txt`.
+
+Recovered:
+* `GetPixelsFromUnitValue` dispatches on the unit type: `%` (10) scales the
+  internal float by the context percentage (+24) over 100; 12/13 return the
+  internal float; 8 returns the internal float for float storage and
+  `(float)GetValueHelper` otherwise; 1..7 and 16..21 call
+  `GetFloatValueInUnits(..., 8  /*zzz*/, ctx, CUnitInfo, &out)`; 23 calls
+  `GetCalcPixelValueFloat`; 9 (px) calls `GetPixelValueCore(..., 0, 1, false)`
+  when the CUnitInfo (+32) is non-null (otherwise `IsValueZero` gates an
+  `InvalidArguments` abandonment, and the zero case returns an uninitialized
+  float); 0, 11, 14, 15 and 22 abandon.
+* `EvaluateExpression`: for a single-value calc (+44 == 1) it copies the
+  stored `CUnitValue`; otherwise it copies the opcode array into a
+  `CImplAry` and runs `EvaluatePostfixStack` with
+  `EvaluateBinaryOp`, then copies the stack result out (or `E_INVALIDARG`
+  when the result is not a single value).
+
+Ported: `CalcEvalContext` (the context fields read: the six lengths, the
+percentage at +24, the CUnitInfo at +32) and `get_pixels_from_unit_value` in
+`css_parser.h`/`css_parser.cpp`, reusing `get_float_value_internal`,
+`get_value_helper`, `get_float_value_in_units` and
+`get_calc_pixel_value_float`.
+
+Tests: `%` with a 200% base (`0.5 -> 1.0`), units 12 and 13, unit 8 in both
+storage forms (42), in -> zzz 96 at 96 DPI, vh -> zzz 1080, and the false
+returns for px, calc and the abandoning units 0/11/14/15/22.
+
+Limits: the px branch needs `GetPixelValueCore` and `IsValueZero`, and the
+DLL's zero-value return there is an uninitialized float (a Hex-Rays
+artifact), so it stays unresolved. `EvaluateExpression` is not ported: it
+needs `EvaluatePostfixStack`, `EvaluateBinaryOp` and the opcode stack
+element helpers.

@@ -3333,6 +3333,46 @@ void test_css_parser() {
     UnitValueStorage no_unit;
     CHECK(std::isnan(layout_float_from_calc(no_unit, 0x50)));  // unit 0 -> NAN
   }
+  // GetPixelsFromUnitValue (0x180155AF4), recovered dispatcher.
+  {
+    CalcEvalContext ctx;
+    ctx.info.dpi = 96;
+    ctx.info.field_8 = 96;
+    ctx.percentage = 200.0f;
+    UnitValueStorage v;
+    float out = -1.0f;
+    v.is_float = true;
+    v.unit_type = 10;  // %
+    v.float_value = 0.5f;
+    CHECK(get_pixels_from_unit_value(v, ctx, &out) && out == 1.0f);
+    v.unit_type = 12;
+    v.float_value = 3.25f;
+    CHECK(get_pixels_from_unit_value(v, ctx, &out) && out == 3.25f);
+    v.is_float = false;
+    v.unit_type = 13;  // scale 1
+    v.int_value = 7;
+    CHECK(get_pixels_from_unit_value(v, ctx, &out) && out == 7.0f);
+    v.unit_type = 8;  // zzz: int storage rounds through GetValueHelper
+    v.int_value = 42;
+    CHECK(get_pixels_from_unit_value(v, ctx, &out) && out == 42.0f);
+    v.is_float = true;
+    v.float_value = 2.5f;
+    CHECK(get_pixels_from_unit_value(v, ctx, &out) && out == 2.5f);
+    v.unit_type = 3;  // in -> zzz: 96 at 96 DPI
+    v.float_value = 1.0f;
+    CHECK(get_pixels_from_unit_value(v, ctx, &out) && out == 96.0f);
+    ctx.lengths.field_16 = 108000;  // vh -> zzz: 1080 px
+    v.unit_type = 16;
+    CHECK(get_pixels_from_unit_value(v, ctx, &out) && out == 1080.0f);
+    v.unit_type = 9;  // px: needs GetPixelValueCore / IsValueZero
+    CHECK(!get_pixels_from_unit_value(v, ctx, &out));
+    v.unit_type = 23;  // calc: needs the layout evaluation
+    CHECK(!get_pixels_from_unit_value(v, ctx, &out));
+    for (const int failing : {0, 11, 14, 15, 22}) {  // abandon in the DLL
+      v.unit_type = static_cast<unsigned char>(failing);
+      CHECK(!get_pixels_from_unit_value(v, ctx, &out));
+    }
+  }
   // @page page box: GetPageMarginFromRule (0x180B031A4) looks a margin up by
   // internal property id (0x800113AD..B0 = top/right/bottom/left) and receives
   // a value plus a separate !important flag.
