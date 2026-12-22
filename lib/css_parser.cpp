@@ -5037,4 +5037,61 @@ int format_shifted_number(char16_t* buffer, std::size_t capacity,
   return 0;
 }
 
+int output_put_char(OutputBuffer* out, char16_t c) {
+  // OutputStream::Put(wchar) (0x180357EDC):
+  //   v2 = this->remaining--;
+  //   if (v2 > 0) { *write++ = c; return 0; }
+  //   if (!this[+8]) return E_FAIL;
+  //   capacity += 128; remaining = 127; write at the old capacity;
+  //   *write++ = c; return 0;
+  const int available = out->remaining;
+  --out->remaining;
+  if (available > 0) {
+    out->text.push_back(c);
+    return 0;
+  }
+  if (!out->growable) return static_cast<int>(0x80004005u);
+  out->capacity += 128;
+  out->remaining = 127;  // 128 new slots, one used
+  out->text.push_back(c);
+  return 0;
+}
+
+int format_decimal(const char16_t*& format, OutputBuffer* out,
+                   unsigned int argument) {
+  // FormatDecimal (0x18051CAA0):
+  //   p = *a1; c = *p; is_unsigned = 0; width = 0;
+  //   if (c == 'u') { ++p; is_unsigned = 1; c = *p; }
+  //   if (c is a digit) { width = c - '0'; *a1 = p + 1; }
+  //   buffer = _ultow_s / _ltow_s(argument, base 10);
+  //   for (i = width - strlen - 1; i >= 0; --i) Put('0');
+  //   for each buffer char: Put(c);
+  const char16_t* p = format;
+  bool is_unsigned = false;
+  int width = 0;
+  char16_t c = *p;
+  if (c == u'u') {
+    ++p;
+    is_unsigned = true;
+    c = *p;
+  }
+  if (c >= u'0' && c <= u'9') {
+    width = c - u'0';
+    p += 1;
+  }
+  format = p;
+  std::string digits =
+      is_unsigned ? std::to_string(argument)
+                  : std::to_string(static_cast<int>(argument));
+  for (int i = width - static_cast<int>(digits.size()) - 1; i >= 0; --i) {
+    const int rc = output_put_char(out, u'0');
+    if (rc != 0) return rc;
+  }
+  for (const char d : digits) {
+    const int rc = output_put_char(out, static_cast<char16_t>(d));
+    if (rc != 0) return rc;
+  }
+  return 0;
+}
+
 }  // namespace edgehtml

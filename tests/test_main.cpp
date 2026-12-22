@@ -3941,6 +3941,42 @@ void test_css_parser() {
     CHECK(format_shifted_number(buf, 3, u"12345", 0, u"", false) == 0);
     CHECK(u16string(buf) == u"12");  // capacity-bounded
   }
+  // OutputStream::Put (0x180357EDC) and FormatDecimal (0x18051CAA0).
+  {
+    OutputBuffer out;
+    out.remaining = 8;
+    out.capacity = 8;
+    CHECK(output_put_char(&out, u'a') == 0);
+    CHECK(out.text == u"a" && out.remaining == 7);
+    out.remaining = 0;
+    CHECK(output_put_char(&out, u'b') == static_cast<int>(0x80004005u));
+    CHECK(out.text == u"a");
+    out.growable = true;
+    CHECK(output_put_char(&out, u'b') == 0);
+    CHECK(out.text == u"ab" && out.capacity == 136 && out.remaining == 127);
+
+    OutputBuffer dec;
+    dec.remaining = 32;
+    dec.capacity = 32;
+    const char16_t* format = u">";  // the text after the kind letter
+    CHECK(format_decimal(format, &dec, 21) == 0);
+    CHECK(dec.text == u"21" && *format == u'>');
+    dec.text.clear();
+    dec.remaining = 32;
+    format = u"5>";
+    CHECK(format_decimal(format, &dec, 42) == 0);
+    CHECK(dec.text == u"00042" && *format == u'>');
+    dec.text.clear();
+    dec.remaining = 32;
+    format = u"3>";
+    CHECK(format_decimal(format, &dec, static_cast<unsigned>(-5)) == 0);
+    CHECK(dec.text == u"0-5");  // the zero pad precedes the sign
+    dec.text.clear();
+    dec.remaining = 32;
+    format = u"u3>";
+    CHECK(format_decimal(format, &dec, 0xFFFFFFFFu) == 0);
+    CHECK(dec.text == u"4294967295");
+  }
   // @page page box: GetPageMarginFromRule (0x180B031A4) looks a margin up by
   // internal property id (0x800113AD..B0 = top/right/bottom/left) and receives
   // a value plus a separate !important flag.

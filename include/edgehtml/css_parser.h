@@ -861,6 +861,26 @@ int format_shifted_number(char16_t* buffer, std::size_t capacity,
                           const char16_t* number_text, int decimals,
                           const char16_t* unit, bool append_unit);
 
+// A text sink with the OutputStream layout observed in the DLL: `remaining`
+// free slots (+0), the total `capacity` (+4), whether it may grow (+8) and
+// the accumulated text (written through the +16 pointer into the +24 buffer).
+struct OutputBuffer {
+  int remaining = 0;
+  int capacity = 0;
+  bool growable = false;
+  std::u16string text;
+};
+
+// OutputStream::Put(wchar) (0x180357EDC): writes one code unit, growing the
+// buffer by 128 when full and allowed, E_FAIL otherwise.
+int output_put_char(OutputBuffer* out, char16_t c);
+
+// FormatDecimal (0x18051CAA0): an optional 'u' selects the unsigned form and
+// an optional single digit is the zero-pad width; the argument is then
+// written in base 10. `format` advances past the consumed characters.
+int format_decimal(const char16_t*& format, OutputBuffer* out,
+                   unsigned int argument);
+
 // CUnitValue::GetFloatValueInDocPixels (0x180157878): unit type 0 yields 0,
 // '%' (10) yields the internal float times `percentage_base` over 100, 13
 // yields the internal float, and every other unit goes through

@@ -7437,3 +7437,35 @@ padding) - `FormatDecimal` is called with width 0.
 No code change: `FormatDecimal`, `OutputStream::Put` and the other `Format*`
 functions are not dumped, so the engine cannot be ported yet. The next
 targets are `FormatDecimal` and `OutputStream::Put`.
+
+## 238. OutputStream::Put and FormatDecimal
+
+One bounded IDA session (`nice -n 15`, saved `edgehtml.i64`) dumped
+`FormatDecimal` (`0x18051CAA0`) and both `OutputStream::Put` overloads
+(`0x180357EDC`, `0x1805229B0`): `work/edgehtml.decimal.pseudocode.txt`.
+
+Recovered:
+* `OutputStream` is a text sink: free slots at +0, total capacity at +4,
+  a growable flag at +8, the write pointer at +16 and the buffer at +24.
+  `Put(wchar)` writes while a slot remains; when full it grows the buffer by
+  128 (only when allowed) and continues, otherwise returns E_FAIL.
+* `FormatDecimal`: an optional `u` selects the unsigned form, an optional
+  single digit is a zero-pad width, then the argument is written in base 10
+  (`_ltow_s`/`_ultow_s`). `width - length` zeros are emitted before the
+  digits (so the pad precedes a minus sign), and the format pointer advances
+  past the consumed characters.
+
+Correction to §237: the two digits in `<NNK>` are the **argument index**
+(the `Format*` functions receive `&args[index]`), not a width - the width
+FormatDecimal understands comes after the kind letter (e.g. `<0d5>`).
+
+Ported: `OutputBuffer`, `output_put_char` and `format_decimal` in
+`css_parser.h`/`css_parser.cpp` (the decimal text via `std::to_string`).
+
+Tests: the sink writing while slots remain, E_FAIL when full and not
+growable, growth by 128 when allowed; `21` with no width, width 5 (`00042`),
+width 3 on -5 (`0-5`, pad before the sign) and the unsigned form
+(`4294967295`).
+
+Limits: the argument-list copy and the other `Format*` functions are not
+ported; `OutputStream::Put(string)` is the same sink loop over a string.
