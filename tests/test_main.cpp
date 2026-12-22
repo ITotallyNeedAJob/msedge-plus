@@ -4010,6 +4010,45 @@ void test_css_parser() {
     // With an info supplied the conversion runs.
     CHECK(get_calc_string(&zzz, &info) != nullptr);
   }
+  // NumberFromString (0x18036C520), the whole path with the gate and the
+  // legacy unit adjustment.
+  {
+    CssParseTreatment tr;
+    UnitValueStorage out;
+    // A zero treatment falls back to px through the legacy block.
+    CHECK(number_from_string(&out, u"12px", tr) == 0);
+    CHECK(out.unit_type == 9 && out.int_value == 1200);
+    // A legacy value keeps the parsed unit.
+    tr.legacy_value = 6;  // em
+    CHECK(number_from_string(&out, u"12em", tr) == 0);
+    CHECK(out.unit_type == 6 && out.int_value == 1200);
+    tr.legacy_value = 10;  // %
+    CHECK(number_from_string(&out, u"50%", tr) == 0);
+    CHECK(out.unit_type == 10 && out.int_value == 5000);
+    // The enum fallback for text with no digits.
+    EnumDesc desc;
+    desc.entries.push_back(EnumDescEntry{u"red", 3, 7});
+    tr = CssParseTreatment{};
+    tr.enum_desc = &desc;
+    CHECK(number_from_string(&out, u"red", tr) == 0);
+    CHECK(out.unit_type == 15 && out.int_value == 7);
+    // treatment+41 bit 2 makes a dispatched unit an error.
+    tr = CssParseTreatment{};
+    tr.flags41 = 4;
+    CHECK(number_from_string(&out, u"50%", tr) ==
+          static_cast<int>(0x80070057u));
+    // A negative treatment byte 40 takes the quirks dispatch, keeping px.
+    tr = CssParseTreatment{};
+    tr.flags40 = 0x80;
+    CHECK(number_from_string(&out, u"12px", tr) == 0);
+    CHECK(out.unit_type == 9 && out.int_value == 1200);
+    // A float-stored value.
+    tr = CssParseTreatment{};
+    UnitValueStorage fout;
+    fout.is_float = true;
+    CHECK(number_from_string(&fout, u"12px", tr) == 0);
+    CHECK(fout.unit_type == 9 && fout.float_value == 12.0f);
+  }
   // NumberFromString's value assembly (0x18036C520).
   {
     const CssUnitInfo* const* order = nullptr;
@@ -4113,15 +4152,16 @@ void test_css_parser() {
     CHECK(try_consume_typed_unit_value(&stream, &empty, treatment, 0, &value2,
                                       u""));
     CHECK(value2.unit_type == 15 && value2.int_value == 9);
-    // A numeric token is rejected (NumberFromString's front is not ported).
+    // A numeric token now goes through the ported NumberFromString.
     CssToken number;
     number.type = CssTokenType::Number;
     number.number_text = u"12";
     CssTokenStreamModel num_stream({number});
     u16string num_buffer;
     UnitValueStorage value3;
-    CHECK(!try_consume_typed_unit_value(&num_stream, &num_buffer, treatment, 0,
-                                       &value3, u""));
+    CHECK(try_consume_typed_unit_value(&num_stream, &num_buffer, treatment, 0,
+                                      &value3, u""));
+    CHECK(value3.unit_type == 9 && value3.int_value == 1200);
     // A delimiter cannot be collected.
     CssToken delim;
     delim.type = CssTokenType::Delim;
@@ -5253,11 +5293,12 @@ void test_css_parser() {
     CHECK(value.unit_type == 15 && value.int_value == 9);
     UnitValueStorage numeric;
     CHECK(from_string(&numeric, u"123", treatment, &desc) ==
-          FromStringResult::Number);
+          FromStringResult::Ok);
+    CHECK(numeric.unit_type == 9 && numeric.int_value == 12300);
     treatment.flags40 = 8;  // sets the float flag before the numeric path
     CHECK(from_string(&numeric, u"-5", treatment, &desc) ==
-          FromStringResult::Number);
-    CHECK(numeric.is_float);
+          FromStringResult::Ok);
+    CHECK(numeric.is_float && numeric.float_value == -5.0f);
     treatment.flags40 = 0;
     treatment.flags42 = 1;
     UnitValueStorage trimmed;

@@ -577,6 +577,7 @@ const CssUnitInfo* const* css_unit_search_order(unsigned* count);
 struct EnumDesc;
 struct CssParseTreatment {
   const EnumDesc* enum_desc = nullptr;  // +0 (FromString's enum descriptor)
+  int field24 = 0;           // +24 (a second legacy value)
   int legacy_value = 0;      // +32 (read by FormatBuffer's legacy check)
   unsigned char flags40 = 0;
   unsigned char flags41 = 0;
@@ -655,6 +656,13 @@ NumberBufferPreparation prepare_number_buffer(NumericValueParseContext* ctx);
 int number_from_string_value(UnitValueStorage* out,
                              NumericValueParseContext* ctx,
                              const CssParseTreatment& treatment);
+
+// CUnitValue::NumberFromString (0x18036C520): parses the numeric text with
+// parse_value_and_type (the global unit search order), applies the recovered
+// validation, the unit gate and the legacy unit adjustment, then the value
+// assembly. Returns 0 or an HRESULT.
+int number_from_string(UnitValueStorage* out, u16string_view text,
+                       const CssParseTreatment& treatment);
 
 // CssValueParsingHelpers::TryConsumeTypedValue<CUnitValue> (0x1802D6554):
 // collects one component into an empty buffer, copies the treatment (setting

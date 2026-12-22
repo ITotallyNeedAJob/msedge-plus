@@ -8693,3 +8693,39 @@ Tests (through the real `parse_value_and_type`): `12px` -> 1200, `50%` ->
 Limits: the gate and legacy unit adjustment that precede LABEL_26 are not yet
 ported, so this is a stage of `NumberFromString`; `from_string`'s numeric path
 still reports Number.
+
+## 285. NumberFromString's gate and legacy unit adjustment; from_string wired
+
+No new IDA session: `NumberFromString` (`0x18036C520`) from the saved
+`work/edgehtml.unitvalue.pseudocode.txt`, with the gate, legacy and
+dispatch branches decoded from `objdump` windows of the DLL (zero IDA),
+including the out-of-line thunks at `0x18063CA00`-`0x18063CBC8`.
+
+Recovered:
+* The unit mask is `((~t41 & 8) | 0x60) >> 3` (12 or 13).
+* After `ParseValueAndType`: reject when t41 bit 6 is set with the mask unit
+  and a matched unit; the t41 bit 0 checks (an `ok` value, and digits
+  differing from the buffer length for non-float values with t42 bit 3); a
+  digit-less non-'*' value falls back to the enum descriptor or fails.
+* The gate takes the value path when `!((t42 & 0x10) == 0 && (t41 & 0xC) == 0)`
+  and the unit is the mask (or `ok` is set).
+* Otherwise the legacy block: unit 13 with a sign and t41 bit 6 clear becomes
+  14, then 14/13 is settled by t40 bit 4; a unit-range list (1, 2-8, 9, 12,
+  16-20, 21) with t40 non-negative sends to the shared legacy path, while the
+  dispatcher (10, 11, 13) checks t41 bits 1/5 or t40 bit 4; anything else goes
+  straight to the value path. The legacy value at +32 (then +24) is unpacked
+  with `SetLegacyShiftedAndMaskedValue`, defaulting to px (9).
+
+Ported: `number_from_string` in `css_parser.h`/`css_parser.cpp` (with
+`CssParseTreatment::field24` for +24), and `from_string`'s numeric branch now
+calls it instead of reporting Number.
+
+Tests: a zero treatment falling back to px (`12px` -> 1200); legacy values
+keeping em (1200) and % (5000); the enum fallback (`red` -> unit 15, 7); t41
+bit 2 turning a dispatched `50%` into E_INVALIDARG; t40 = 0x80 keeping px; the
+float path (`12px` -> 12.0f); and `try_consume_typed_unit_value` accepting a
+number (`12` -> px 1200).
+
+Limits: `FromStringResult::Number` is no longer returned. The legacy block is
+a transliteration of the decoded branches; the quirks/legacy interactions are
+pinned by the tests above, not by running the original engine.

@@ -6207,7 +6207,11 @@ FromStringResult from_string(UnitValueStorage* value, u16string_view text,
   if (!rest.empty()) {
     const unsigned int c = static_cast<unsigned>(rest[0]);
     if (c - 48 <= 9u || c - 45 <= 1u || c - 42 <= 1u) {
-      return FromStringResult::Number;  // NumberFromString
+      // NumberFromString, with the separately passed enum descriptor.
+      CssParseTreatment numeric_treatment = treatment;
+      numeric_treatment.enum_desc = enum_desc;
+      const int rc = number_from_string(value, rest, numeric_treatment);
+      return rc == 0 ? FromStringResult::Ok : FromStringResult::Invalid;
     }
   }
   int parsed = 0;
@@ -6349,6 +6353,116 @@ int number_from_string_value(UnitValueStorage* out,
                                  treatment.flags40, treatment.flags42,
                                  ctx->unit_matched != 0, out,
                                  static_cast<int>(0x80070057u));
+}
+
+int number_from_string(UnitValueStorage* out, u16string_view text,
+                       const CssParseTreatment& treatment) {
+  // NumberFromString (0x18036C520), the gate and legacy adjustment decoded
+  // from the DLL's assembly (see EVIDENCE):
+  //   unit_mask = ((~t41 & 8) | 0x60) >> 3;
+  //   rc = ParseValueAndType(text, ..., &ctx); if (rc < 0) return rc;
+  //   if (t41 & 0x40 && ctx.unit == mask && ctx.unit_matched) return E_INVAL;
+  //   if (t41 & 1) { if (ctx.ok) return E_INVAL;
+  //                  if (ctx.digits != ctx.len && !is_float && (t42 & 8))
+  //                    return E_INVAL; }
+  //   if (!ctx.has_digits && ctx.unit != 11) { enum fallback or E_INVAL; }
+  //   <gate>; <legacy adjustment>; <value assembly>
+  constexpr int kInvalidArg = static_cast<int>(0x80070057u);
+  char16_t buffer[129] = {};
+  const int unit_mask = (((~treatment.flags41) & 8) | 0x60) >> 3;
+  NumericValueParseContext ctx;
+  ctx.buffer = buffer;
+  ctx.capacity = 129;
+  ctx.unit_type = static_cast<unsigned char>(unit_mask);
+  unsigned count = 0;
+  const CssUnitInfo* const* const order = css_unit_search_order(&count);
+  const int rc = parse_value_and_type(text, order, count, treatment,
+                                      out->is_float,
+                                      (treatment.flags41 & 0xC) != 0, &ctx);
+  if (rc < 0) return rc;
+  if ((treatment.flags41 & 0x40) != 0 && ctx.unit_type == unit_mask &&
+      ctx.unit_matched != 0) {
+    return kInvalidArg;
+  }
+  if ((treatment.flags41 & 1) != 0) {
+    if (ctx.ok != 0) return kInvalidArg;
+    if (ctx.digit_count != ctx.buffer_len && !out->is_float &&
+        (treatment.flags42 & 8) != 0) {
+      return kInvalidArg;
+    }
+  }
+  if (ctx.has_digits == 0 && ctx.unit_type != 11) {
+    int enum_value = 0;
+    if (treatment.enum_desc != nullptr &&
+        lookup_enum_string(treatment.enum_desc, text, &enum_value, treatment) ==
+            0) {
+      set_unit_value(out, enum_value, 15);
+      return 0;
+    }
+    return kInvalidArg;
+  }
+  int unit = ctx.unit_type;
+  bool value_path = false;
+  if (ctx.ok == 0) {
+    const bool skip_gate = (treatment.flags42 & 0x10) == 0 &&
+                           (treatment.flags41 & 0xC) == 0;
+    if (!skip_gate && unit == unit_mask) value_path = true;
+  }
+  if (!value_path) {
+    // A signed value of unit 13 becomes 14, then 14/13 is settled by t40 bit 4.
+    if (ctx.has_sign != 0 && unit == 13 && (treatment.flags41 & 0x40) == 0) {
+      unit = 14;
+    }
+    if (unit == 14) {
+      unit = (treatment.flags40 & 0x10) != 0 ? 14 : 13;
+    }
+    bool go_legacy = false;
+    bool go_error = false;
+    bool go_value = false;
+    const bool checked =
+        (treatment.flags41 & 8) == 0 && (treatment.flags42 & 0x10) == 0 &&
+        (unit == 9 || unit == 21 || unit == 1 || (unit >= 2 && unit <= 8) ||
+         unit == 12 || (unit >= 16 && unit <= 20));
+    if (checked && static_cast<signed char>(treatment.flags40) >= 0) {
+      if (unit == 13) {
+        go_legacy = true;
+      } else if ((treatment.flags41 & 4) != 0) {
+        go_error = true;
+      } else {
+        go_legacy = true;
+      }
+    } else if (unit == 10) {
+      if ((treatment.flags41 & 2) != 0) go_value = true;
+      else if ((treatment.flags41 & 4) != 0) go_error = true;
+      else go_legacy = true;
+    } else if (unit == 11) {
+      if ((treatment.flags41 & 0x20) != 0) go_value = true;
+      else if ((treatment.flags41 & 4) != 0) go_error = true;
+      else go_legacy = true;
+    } else if (unit == 13) {
+      if ((treatment.flags40 & 0x10) != 0) go_value = true;
+      else go_legacy = true;
+    } else {
+      go_value = true;
+    }
+    if (go_error) return kInvalidArg;
+    if (go_legacy) {
+      UnitValueStorage legacy;
+      legacy.is_float = out->is_float;
+      set_legacy_shifted_and_masked_value(treatment.legacy_value, &legacy);
+      unit = legacy.unit_type;
+      if (unit == 0) {
+        if ((treatment.flags41 & 4) == 0 ||
+            (treatment.flags40 & 0x40) != 0) {
+          set_legacy_shifted_and_masked_value(treatment.field24, &legacy);
+          unit = legacy.unit_type;
+        }
+        if (unit == 0) unit = 9;
+      }
+    }
+  }
+  ctx.unit_type = static_cast<unsigned char>(unit);
+  return number_from_string_value(out, &ctx, treatment);
 }
 
 int number_from_string_tail(int mantissa, int truncated_digits, bool has_sign,
