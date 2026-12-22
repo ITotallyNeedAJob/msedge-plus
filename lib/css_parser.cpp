@@ -6415,4 +6415,126 @@ FormatBufferResult format_cstr_append(CStrModel* out,
   return FormatBufferResult::Ok;
 }
 
+bool collect_one_component_into_buffer(CssTokenStreamModel* stream,
+                                       u16string* buffer,
+                                       u16string_view source) {
+  // CollectOneComponentIntoBuffer (0x180369470):
+  //   appended = true; depth = 0;
+  //   type = stream.current_type();
+  //   buffer->clear();
+  //   if (type <= 0x26 && bit_test(0x6000000036, type)) {
+  //     if (type - 4 <= 1) { flag = true;
+  //       if (type == 4) AppendToken(current);
+  //       type = stream.advance_and_type(); }
+  //     numeric = (type - 37 <= 1) || type == 2;
+  //     if (flag && !numeric) goto fail;
+  //     AppendToken(current);
+  //   } else switch (type) {
+  //     case 24: case 57: append '#'; append StringSpan(current); break;
+  //     case 39: append "url("; append StringSpan(current); append ')'; break;
+  //     case 42:
+  //       do {
+  //         if (stream.at_end()) break;
+  //         tok = stream.current();
+  //         if (tok->type == 41) { space = true; stream.skip(); }
+  //         else {
+  //           if (space) { append ' '; space = false; }
+  //           appended = AppendToken(tok);
+  //           if (tok->type == 42 || tok->type == 17) ++depth;
+  //           else if (tok->type == 18 && --depth == 0) goto done;
+  //           stream.advance();
+  //         }
+  //       } while (appended);
+  //       if (depth != 0) goto fail;
+  //       break;
+  //     default: goto fail;
+  //   }
+  // done:
+  //   if (!stream.at_end()) stream.advance();
+  //   return true;
+  // fail:
+  //   buffer->clear(); return false;
+  const auto append_current = [&]() {
+    const CssToken* const token = stream->current();
+    if (token == nullptr) return false;
+    const std::optional<u16string> text = append_token_to_buffer(*token, source);
+    if (text.has_value()) buffer->append(*text);
+    return true;
+  };
+  bool appended = true;
+  int depth = 0;
+  unsigned int type = static_cast<unsigned int>(stream->current_type());
+  buffer->clear();
+  const bool in_mask = type <= 0x26u && ((0x6000000036ull >> type) & 1u) != 0;
+  if (in_mask) {
+    bool flag = false;
+    if (type - 4u <= 1u) {
+      flag = true;
+      if (type == 4u) append_current();
+      type = static_cast<unsigned int>(stream->advance_and_type());
+    }
+    const bool numeric = type - 37u <= 1u || type == 2u;
+    if (flag && !numeric) {
+      buffer->clear();
+      return false;
+    }
+    append_current();
+  } else {
+    switch (type) {
+      case 24:
+      case 57:
+        buffer->push_back(u'#');
+        if (stream->current() != nullptr) {
+          buffer->append(stream->current()->string);
+        }
+        break;
+      case 39:
+        buffer->append(u"url(");
+        if (stream->current() != nullptr) {
+          buffer->append(stream->current()->string);
+        }
+        buffer->push_back(u')');
+        break;
+      case 42: {
+        bool space = false;
+        do {
+          if (stream->at_end()) break;
+          const CssToken* const token = stream->current();
+          if (token->type == CssTokenType::Whitespace) {
+            space = true;
+            stream->advance();
+          } else {
+            if (space) {
+              buffer->push_back(u' ');
+              space = false;
+            }
+            const std::optional<u16string> text =
+                append_token_to_buffer(*token, source);
+            appended = text.has_value();
+            if (appended) buffer->append(*text);
+            const unsigned int token_type = static_cast<unsigned int>(token->type);
+            if (token_type == 42u || token_type == 17u) {
+              ++depth;
+            } else if (token_type == 18u && --depth == 0) {
+              if (!stream->at_end()) stream->advance();
+              return true;
+            }
+            stream->advance();
+          }
+        } while (appended);
+        if (depth != 0) {
+          buffer->clear();
+          return false;
+        }
+        break;
+      }
+      default:
+        buffer->clear();
+        return false;
+    }
+  }
+  if (!stream->at_end()) stream->advance();
+  return true;
+}
+
 }  // namespace edgehtml

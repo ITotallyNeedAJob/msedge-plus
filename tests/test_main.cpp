@@ -4010,6 +4010,107 @@ void test_css_parser() {
     // With an info supplied the conversion runs.
     CHECK(get_calc_string(&zzz, &info) != nullptr);
   }
+  // CollectOneComponentIntoBuffer (0x180369470).
+  {
+    auto tok = [](CssTokenType type) {
+      CssToken t;
+      t.type = type;
+      return t;
+    };
+    u16string buffer;
+    // A number.
+    {
+      CssToken t = tok(CssTokenType::Number);
+      t.number_text = u"12";
+      CssTokenStreamModel stream({t});
+      CHECK(collect_one_component_into_buffer(&stream, &buffer, u""));
+      CHECK(buffer == u"12");
+    }
+    // Minus is kept, plus is dropped; both require a following number.
+    {
+      CssToken minus = tok(CssTokenType::Minus);
+      minus.raw_start = 0;
+      minus.raw_length = 1;
+      CssToken number = tok(CssTokenType::Number);
+      number.number_text = u"5";
+      CssTokenStreamModel stream({minus, number});
+      CHECK(collect_one_component_into_buffer(&stream, &buffer, u"-5"));
+      CHECK(buffer == u"-5");
+    }
+    {
+      CssToken plus = tok(CssTokenType::Plus);
+      CssToken number = tok(CssTokenType::Number);
+      number.number_text = u"5";
+      CssTokenStreamModel stream({plus, number});
+      CHECK(collect_one_component_into_buffer(&stream, &buffer, u""));
+      CHECK(buffer == u"5");
+    }
+    {
+      CssToken minus = tok(CssTokenType::Minus);
+      minus.raw_start = 0;
+      minus.raw_length = 1;
+      CssToken ident = tok(CssTokenType::Ident);
+      ident.string = u"x";
+      CssTokenStreamModel stream({minus, ident});
+      buffer = u"stale";
+      CHECK(!collect_one_component_into_buffer(&stream, &buffer, u"-"));
+      CHECK(buffer.empty());
+    }
+    // Hash and hash id.
+    {
+      CssToken hash = tok(CssTokenType::Hash);
+      hash.string = u"abc";
+      CssTokenStreamModel stream({hash});
+      CHECK(collect_one_component_into_buffer(&stream, &buffer, u""));
+      CHECK(buffer == u"#abc");
+      CssToken id = tok(CssTokenType::HashId);
+      id.string = u"id";
+      CssTokenStreamModel stream2({id});
+      CHECK(collect_one_component_into_buffer(&stream2, &buffer, u""));
+      CHECK(buffer == u"#id");
+    }
+    // A url.
+    {
+      CssToken url = tok(CssTokenType::Uri);
+      url.string = u"a.png";
+      CssTokenStreamModel stream({url});
+      CHECK(collect_one_component_into_buffer(&stream, &buffer, u""));
+      CHECK(buffer == u"url(a.png)");
+    }
+    // A function with a whitespace and a nested paren: rgb(1, 2).
+    {
+      CssToken fn = tok(CssTokenType::Function);
+      fn.string = u"rgb";
+      CssToken one = tok(CssTokenType::Number);
+      one.number_text = u"1";
+      CssToken comma = tok(CssTokenType::Comma);
+      comma.raw_start = 5;
+      comma.raw_length = 1;
+      CssToken ws = tok(CssTokenType::Whitespace);
+      CssToken two = tok(CssTokenType::Number);
+      two.number_text = u"2";
+      CssToken close = tok(CssTokenType::RParen);
+      CssTokenStreamModel stream({fn, one, comma, ws, two, close});
+      CHECK(collect_one_component_into_buffer(&stream, &buffer, u"rgb(1, 2)"));
+      CHECK(buffer == u"rgb(1, 2)");
+    }
+    // An unbalanced function fails and clears the buffer.
+    {
+      CssToken fn = tok(CssTokenType::Function);
+      fn.string = u"rgb";
+      CssToken one = tok(CssTokenType::Number);
+      one.number_text = u"1";
+      CssTokenStreamModel stream({fn, one});
+      buffer = u"stale";
+      CHECK(!collect_one_component_into_buffer(&stream, &buffer, u""));
+      CHECK(buffer.empty());
+    }
+    // A delimiter is not a component.
+    {
+      CssTokenStreamModel stream({tok(CssTokenType::Delim)});
+      CHECK(!collect_one_component_into_buffer(&stream, &buffer, u""));
+    }
+  }
   // IsTemporaryDISPID (0x18033A0F8): the fixed values and the 0x8001177D
   // range are temporary; ordinary DISPIDs are not.
   {

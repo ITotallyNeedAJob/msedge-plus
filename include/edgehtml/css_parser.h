@@ -495,6 +495,47 @@ ColorConsumeTarget try_consume_color_value_target(int token_kind, int flags);
 std::optional<u16string> append_token_to_buffer(const CssToken& token,
                                                u16string_view source);
 
+// A minimal ICssTokenStream over the repo's tokens. The DLL's four vtable
+// slots used by CollectOneComponentIntoBuffer are: current token, advance,
+// skip and at-end; advance and skip both move the cursor past the current
+// token (the distinction is not observable there).
+class CssTokenStreamModel {
+ public:
+  explicit CssTokenStreamModel(std::vector<CssToken> tokens)
+      : tokens_(std::move(tokens)) {}
+  bool at_end() const { return index_ >= tokens_.size(); }
+  const CssToken* current() const {
+    return at_end() ? nullptr : &tokens_[index_];
+  }
+  CssTokenType current_type() const {
+    const CssToken* const token = current();
+    return token != nullptr ? token->type : CssTokenType::EndOfFile;
+  }
+  CssTokenType advance_and_type() {
+    advance();
+    return current_type();
+  }
+  void advance() {
+    if (!at_end()) ++index_;
+  }
+
+ private:
+  std::vector<CssToken> tokens_;
+  std::size_t index_ = 0;
+};
+
+// CssValueParsingHelpers::CollectOneComponentIntoBuffer (0x180369470): reads
+// one component value into `buffer`. A number/percentage/dimension is
+// appended (a leading '-' kept, a leading '+' dropped, and either must be
+// followed by a numeric token); a hash gets '#' plus its text, a url becomes
+// url(...), and a function collects to its matching ')' with a single space
+// after skipped whitespace; anything else clears the buffer and fails. The
+// stream is advanced once at the end when not at its end. `source` is the
+// tokenizer input the raw token spans index into.
+bool collect_one_component_into_buffer(CssTokenStreamModel* stream,
+                                       u16string* buffer,
+                                       u16string_view source);
+
 // CssValueParsingHelpers::TryConsumeColorText (0x18043D860): the text is the
 // token's string span when it has string data (with '#' prepended for hash
 // (24) and kind 57 tokens), otherwise the token text; the color is parsed

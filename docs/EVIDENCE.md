@@ -8480,3 +8480,33 @@ Limits: the DLL passes a null `CUnitInfo` and would dereference it for a
 unit-8 operand; the port simplifies first and reports that case (null)
 instead of reproducing the crash. The info parameter is the port's explicit
 stand-in for that null.
+
+## 277. CollectOneComponentIntoBuffer and the token-stream model
+
+No new IDA session: `CollectOneComponentIntoBuffer` (`0x180369470`) comes
+from the saved `work/edgehtml.collect.pseudocode.txt`.
+
+Recovered: the stream interface it uses is four vtable slots - current token,
+advance, skip and at-end - and within this function advance and skip both just
+move past the current token, so the port models them as one. Then:
+* a number/percentage/dimension is appended; a leading '-' is kept and a
+  leading '+' dropped, and either must be followed by a numeric token;
+* a hash (24) or hash id (57) becomes '#' + its text, a url becomes
+  `url(...)`;
+* a function collects tokens to its matching ')' (counting nested functions
+  and '('), turning skipped whitespace into a single space;
+* any other token, an unbalanced function or a failed append clears the
+  buffer and fails; the stream is advanced once at the end when not at its end.
+
+Ported: `CssTokenStreamModel` and `collect_one_component_into_buffer` in
+`css_parser.h`/`css_parser.cpp`, reusing `append_token_to_buffer`. The raw
+token spans index into a `source` argument (the DLL's token buffers its own
+string).
+
+Tests: a number; `-5` kept and `+5` dropped; a minus before an ident failing with
+the buffer cleared; hash and hash id; a url; `rgb(1, 2)` with a whitespace and a
+nested token stream; an unbalanced function failing; and a delimiter failing.
+
+Limits: the stream is a cursor over a token vector, not the DLL's tokenizer-
+backed `CssValueTokenStream`; the vtable slot identities are inferred from
+their use here.
