@@ -3938,6 +3938,105 @@ void test_css_parser() {
           FormatBufferResult::Ok);
     CHECK(u16string(buf) == u"1.5px");
   }
+  // AreCloseF (0x1803B3010).
+  {
+    CHECK(are_close_f(0.0f, 0.0f));          // both tiny
+    CHECK(are_close_f(0.00001f, 0.00002f));  // both tiny
+    CHECK(are_close_f(1.0f, 1.005f));        // 1.005 * 0.01 > 0.005
+    CHECK(are_close_f(100.0f, 101.0f));      // 1.01 > 1
+    CHECK(!are_close_f(100.0f, 103.0f));     // 1.03 < 3
+    CHECK(!are_close_f(0.0f, 1.0f));         // 0.01 < 1
+  }
+  // SimplifyBinaryOp (0x18041F8A0).
+  {
+    auto make = [](int unit, float f) {
+      CalcStackElement e;
+      e.kind = 0;
+      e.value.unit_type = unit;
+      e.value.is_float = true;
+      e.value.float_value = f;
+      return e;
+    };
+    auto op = [](int code) {
+      CalcStackElement e;
+      e.kind = code;
+      return e;
+    };
+    CalcEvalContext ctx;
+    std::size_t consumed = 0;
+    // add: 2 + 3 -> 5
+    CalcStackElement pair[2] = {make(12, 2.0f), make(12, 3.0f)};
+    CalcStackElement add = op(2);
+    CHECK(simplify_binary_op(&pair[0], 1, &pair[1], 1, &add, ctx, &consumed) ==
+          0);
+    CHECK(consumed == 1);
+    CHECK(pair[0].value.float_value == 5.0f);
+    // add with mismatched number-ness is left alone.
+    CalcStackElement mixed[2] = {make(12, 2.0f), make(9, 3.0f)};
+    consumed = 0;
+    CHECK(simplify_binary_op(&mixed[0], 1, &mixed[1], 1, &add, ctx, &consumed) ==
+          2);
+    // subtract: 2 - 3 -> -1 (the right group is negated first).
+    CalcStackElement diff[2] = {make(12, 2.0f), make(12, 3.0f)};
+    CalcStackElement sub = op(3);
+    CHECK(simplify_binary_op(&diff[0], 1, &diff[1], 1, &sub, ctx, &consumed) ==
+          0);
+    CHECK(diff[0].value.float_value == -1.0f);
+    // multiply with a numeric right group scales the left.
+    CalcStackElement mul_right[2] = {make(9, 2.0f), make(12, 3.0f)};
+    CalcStackElement mul = op(4);
+    CHECK(simplify_binary_op(&mul_right[0], 1, &mul_right[1], 1, &mul, ctx,
+                             &consumed) == 0);
+    CHECK(consumed == 1);
+    CHECK(mul_right[0].value.float_value == 6.0f);
+    // multiply with a numeric left group scales and copies the right.
+    CalcStackElement mul_left[2] = {make(12, 3.0f), make(9, 2.0f)};
+    CHECK(simplify_binary_op(&mul_left[0], 1, &mul_left[1], 1, &mul, ctx,
+                             &consumed) == 0);
+    CHECK(consumed == 1);
+    CHECK(mul_left[0].value.unit_type == 9);
+    CHECK(mul_left[0].value.float_value == 6.0f);
+    // divide: the left group is divided by the right sum.
+    CalcStackElement div[2] = {make(9, 6.0f), make(12, 3.0f)};
+    CalcStackElement divide = op(5);
+    CHECK(simplify_binary_op(&div[0], 1, &div[1], 1, &divide, ctx, &consumed) ==
+          0);
+    CHECK(div[0].value.float_value == 2.0f);
+    // divide by zero is left alone.
+    CalcStackElement div0[2] = {make(9, 6.0f), make(12, 0.0f)};
+    CHECK(simplify_binary_op(&div0[0], 1, &div0[1], 1, &divide, ctx, &consumed) ==
+          2);
+    // fmod: 7 % 3 -> 1.
+    CalcStackElement mod[2] = {make(9, 7.0f), make(12, 3.0f)};
+    CalcStackElement fmod_op = op(6);
+    CHECK(simplify_binary_op(&mod[0], 1, &mod[1], 1, &fmod_op, ctx, &consumed) ==
+          0);
+    CHECK(mod[0].value.float_value == 1.0f);
+    // an unknown opcode is left alone (the DLL abandons).
+    CalcStackElement bad[2] = {make(9, 7.0f), make(12, 3.0f)};
+    CalcStackElement unknown = op(9);
+    CHECK(simplify_binary_op(&bad[0], 1, &bad[1], 1, &unknown, ctx, &consumed) ==
+          2);
+  }
+  // SimplifyPostfixExpression (0x18041FF18).
+  {
+    std::vector<CalcStackElement> stack(3);
+    stack[0].kind = 0;
+    stack[0].value.unit_type = 12;
+    stack[0].value.is_float = true;
+    stack[0].value.float_value = 2.0f;
+    stack[1] = stack[0];
+    stack[1].value.float_value = 3.0f;
+    stack[2].kind = 2;  // add
+    bool simplified = false;
+    CHECK(simplify_postfix_expression(&stack, &simplified) == 0);
+    CHECK(simplified);
+    CHECK(stack.size() == 1);
+    CHECK(stack[0].value.float_value == 5.0f);
+    // Already simplified: an immediate success, leaving the stack alone.
+    CHECK(simplify_postfix_expression(&stack, &simplified) == 0);
+    CHECK(stack.size() == 1);
+  }
   // GetUnitValueTypeIndex (0x18041FCA8) and CompareCalcStackElements
   // (0x18041FC60).
   {

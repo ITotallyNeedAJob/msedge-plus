@@ -965,6 +965,29 @@ bool compare_calc_stack_elements(const CalcStackElement& left,
 void merge_calc_stack_groups(CalcStackElement* group, std::size_t count,
                              std::size_t* out_count);
 
+// AreCloseF (0x1803B3010): true when both magnitudes are below 1e-4, or when
+// max(|a|,|b|) * 0.01 exceeds |a-b|.
+bool are_close_f(float a, float b);
+
+// CssCalcExpressionHelpers::SimplifyBinaryOp (0x18041F8A0): the
+// EvaluatePostfixStack callback that folds one operator. Add merges the two
+// groups when their number-ness matches; subtract first scales the right group
+// by -1; multiply scales the non-number group by the number group's sum (and
+// copies the right group over the left when the left is the number); divide
+// and fmod require a non-zero number on the right and scale the left group.
+// Returns 0 when folded (with `consumed` set), 2 to leave it, and abandons for
+// an unknown opcode (reported as 2).
+int simplify_binary_op(CalcStackElement* left, std::size_t left_count,
+                       CalcStackElement* right, std::size_t right_count,
+                       CalcStackElement* op, const CalcEvalContext& ctx,
+                       std::size_t* consumed);
+
+// Css3Calc::SimplifyPostfixExpression (0x18041FF18): no-op when already
+// simplified, otherwise EvaluatePostfixStack with simplify_binary_op and a
+// zeroed context, setting `simplified` on success.
+int simplify_postfix_expression(std::vector<CalcStackElement>* elements,
+                                bool* simplified);
+
 // CssCalcExpressionHelpers::EvaluateBinaryOp (0x1801559C0) with its real
 // inputs: both group number tests and sums, then evaluate_binary_op into the
 // left element's value, consuming one element. Returns false when a sum is

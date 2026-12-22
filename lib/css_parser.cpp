@@ -3323,6 +3323,91 @@ bool evaluate_binary_op(float left_sum, bool left_is_number, float right_sum,
   return true;
 }
 
+bool are_close_f(float a, float b) {
+  // AreCloseF (0x1803B3010), decoded from the DLL's assembly: with the
+  // constants 1e-4f (0x18154AA30) and 0.01f (0x18154AA94),
+  //   if (|a| < 1e-4) { if (|b| < 1e-4) return true; }
+  //   return max(|a|, |b|) * 0.01f > |a - b|;
+  const float abs_a = std::fabs(a);
+  const float abs_b = std::fabs(b);
+  if (abs_a < 1e-4f && abs_b < 1e-4f) return true;
+  return std::max(abs_a, abs_b) * 0.01f > std::fabs(a - b);
+}
+
+int simplify_binary_op(CalcStackElement* left, std::size_t left_count,
+                       CalcStackElement* right, std::size_t right_count,
+                       CalcStackElement* op, const CalcEvalContext& ctx,
+                       std::size_t* consumed) {
+  // SimplifyBinaryOp (0x18041F8A0), decoded from the DLL's assembly.
+  const bool left_is_number = is_calc_stack_group_a_number(left, left_count);
+  const bool right_is_number =
+      is_calc_stack_group_a_number(right, right_count);
+  const int opcode = op->kind;
+  if (opcode == 2) {  // add: merge groups of matching number-ness
+    if (left_is_number != right_is_number) return 2;
+    merge_calc_stack_groups(left, left_count + right_count, consumed);
+    return 0;
+  }
+  if (opcode == 3) {  // subtract: scale the right group by -1, then merge
+    if (left_is_number != right_is_number) return 2;
+    apply_scalar_to_calc_stack_group(right, right_count, -1.0f, 4);
+    merge_calc_stack_groups(left, left_count + right_count, consumed);
+    return 0;
+  }
+  if (opcode == 4) {  // multiply
+    float scalar = 0.0f;
+    if (right_is_number) {
+      // Scale the left group by the right sum.
+      if (!get_calc_stack_group_float_sum(right, right_count, ctx, &scalar)) {
+        return 2;  // the DLL would use its partial sum
+      }
+      apply_scalar_to_calc_stack_group(left, left_count, scalar, 4);
+      *consumed = left_count;
+      return 0;
+    }
+    if (!left_is_number) return 2;
+    // Scale the right group by the left sum, then copy it over the left one.
+    if (!get_calc_stack_group_float_sum(left, left_count, ctx, &scalar)) {
+      return 2;
+    }
+    apply_scalar_to_calc_stack_group(right, right_count, scalar, 4);
+    *consumed = right_count;
+    for (std::size_t i = 0; i < right_count; ++i) {
+      left[i].kind = right[i].kind;
+      assignment_helper(&left[i].value, right[i].value);
+      left[i].group_length = right[i].group_length;
+    }
+    return 0;
+  }
+  if (opcode != 5 && opcode != 6) return 2;  // the DLL abandons
+  // divide (5) or fmod (6): the right group must be a non-zero number
+  if (!right_is_number) return 2;
+  float scalar = 0.0f;
+  if (!get_calc_stack_group_float_sum(right, right_count, ctx, &scalar)) {
+    return 2;
+  }
+  if (are_close_f(scalar, 0.0f)) return 2;
+  apply_scalar_to_calc_stack_group(left, left_count, scalar, opcode);
+  *consumed = left_count;
+  return 0;
+}
+
+int simplify_postfix_expression(std::vector<CalcStackElement>* elements,
+                                bool* simplified) {
+  // SimplifyPostfixExpression (0x18041FF18):
+  //   if (this[+120]) return 0;
+  //   ctx = {};
+  //   result = EvaluatePostfixStack(&elements, SimplifyBinaryOp, &ctx);
+  //   if (result == 0) this[+120] = 1;
+  //   return result;
+  if (*simplified) return 0;
+  const CalcEvalContext ctx;
+  const int result =
+      evaluate_postfix_stack(elements, simplify_binary_op, ctx);
+  if (result == 0) *simplified = true;
+  return result;
+}
+
 int get_unit_value_type_index(const UnitValueStorage& value) {
   // GetUnitValueTypeIndex (0x18041FCA8), decoded from the DLL's assembly: the
   // switch on the unit type (+4) returns a class index; unlisted types take

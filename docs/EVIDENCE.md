@@ -8281,3 +8281,40 @@ em operand, the folded px 3.0f, one kind-2 pad, and group lengths 0,1,2.
 
 Limits: the sort is `std::sort`, whose permutation of equal elements may
 differ from the DLL's MSVC `_Sort`.
+
+## 269. SimplifyBinaryOp, AreCloseF and SimplifyPostfixExpression
+
+No new IDA session: `SimplifyBinaryOp` (`0x18041F8A0`) comes from the saved
+`work/edgehtml.simplify2.pseudocode.txt`, but its pseudocode has merged
+variables, so the control flow was decoded from the DLL's assembly with
+`objdump` (zero IDA), together with `AreCloseF` (`0x1803B3010`) and its
+constants (1e-4f at `0x18154AA30`, 0.01f at `0x18154AA94`).
+`SimplifyPostfixExpression` (`0x18041FF18`) is from
+`work/edgehtml.simplify.pseudocode.txt`.
+
+Recovered:
+* `AreCloseF(a, b)`: true when both magnitudes are below 1e-4, otherwise
+  `max(|a|,|b|) * 0.01f > |a-b|`.
+* `SimplifyBinaryOp` (opcode is the operator element's kind): add merges the
+  groups when both sides have the same number-ness; subtract scales the right
+  group by -1 then merges; multiply scales the left group by the right sum when
+  the right is a number, otherwise (left a number) scales the right group by
+  the left sum and copies it over the left; divide/fmod require a non-zero
+  number on the right and scale the left group; an unknown opcode abandons.
+* `SimplifyPostfixExpression`: no-op once a flag is set, else
+  `EvaluatePostfixStack` with `SimplifyBinaryOp` and a zeroed context, setting
+  the flag on success.
+
+Ported: `are_close_f`, `simplify_binary_op` and `simplify_postfix_expression`
+in `css_parser.h`/`css_parser.cpp`.
+
+Tests: the closeness cases (both tiny, relative matches at 1 and 100, the
+non-matches, one tiny and one not); add 2+3 and the mismatched pair; subtract
+2-3; multiply with a numeric right and with a numeric left (checking the copy);
+divide 6/3 and by zero; fmod 7%3; an unknown opcode; and a full
+`2 + 3` postfix simplification to one element, with the second call a no-op.
+
+Limits: when a group cannot be converted to pixels `get_calc_stack_group_float_sum`
+reports failure and the port returns 2 (the DLL would continue with its
+partial float sum); `std::sort` inside the merge may order equal elements
+differently from the DLL's `_Sort`.
