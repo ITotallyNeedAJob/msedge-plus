@@ -6422,3 +6422,28 @@ buffer, leading-zero skipping, and the capacity clamp.
 Limits: the 16-bit index arithmetic is reproduced only where reachable with
 the real buffer sizes; the caller's unit-length and exponent policy is not
 wired into a complete NumberFromString port.
+
+## 205. LookupEnumString
+
+One bounded IDA session (`nice -n 15`, saved `edgehtml.i64`) dumped both
+overloads (`0x1803587B8`, `0x18025CBB4`):
+`work/edgehtml.lookupenum.pseudocode.txt`.
+
+Recovered:
+* the 3-argument overload computes the text length (null counts as 0,
+  otherwise up to the terminating zero) and forwards to the 4-argument one;
+* the 4-argument overload returns `E_INVALIDARG` when the treatment's
+  `ENUMDESC*` is null, otherwise calls `ENUMDESC::EnumFromString` (with
+  treatment `41 & 4` as a flag) and, when that fails with `E_INVALIDARG` and
+  treatment `41 & 2` is set, falls back to `ttol_with_error`.
+
+Ported: `enum_lookup_length` in `css_parser.h`/`css_parser.cpp` - the only
+part of the wrapper with no unresolved callees.
+
+Tests: null, empty, a normal name, and an embedded zero (stops at the first
+terminator).
+
+Blocked: the lookup itself needs `ENUMDESC::EnumFromString` and
+`ttol_with_error`, neither recovered yet; both are queued for the next
+bounded session. The `ENUMDESC` table data in the DLL can then be mined
+directly.

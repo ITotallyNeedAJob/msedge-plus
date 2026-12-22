@@ -2616,6 +2616,16 @@ int get_string_representation(NumericValueParseContext* ctx,
   return 0;
 }
 
+std::size_t enum_lookup_length(const char16_t* text) {
+  // LookupEnumString (0x18025CBB4): null -> 0, else the length up to the
+  // terminating zero, passed on to the (treatment, text, length, out)
+  // overload.
+  if (text == nullptr) return 0;
+  std::size_t v4 = 0;
+  while (text[v4] != 0) ++v4;
+  return v4;
+}
+
 namespace {
 bool css_is_digit(char16_t c) { return c >= u'0' && c <= u'9'; }
 

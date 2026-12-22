@@ -419,6 +419,12 @@ int get_string_representation(NumericValueParseContext* ctx,
                               unsigned unit_length, const char16_t** string,
                               bool* nonempty, int* truncated_digits);
 
+// LookupEnumString (0x18025CBB4) length rule: a null text counts as length 0,
+// otherwise the length up to the terminating zero. The lookup itself
+// (0x1803587B8) needs ENUMDESC::EnumFromString and ttol_with_error, which are
+// not recovered yet.
+std::size_t enum_lookup_length(const char16_t* text);
+
 // CUnitValue::SetFloatFromString (0x18048FFF0): only reached when the object
 // stores floats. Applies the exponent shift and stores the value and the unit
 // type (12 when `unit_type` is 13) when the value has a unit or is legal

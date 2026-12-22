@@ -2957,6 +2957,15 @@ void test_css_parser() {
     CHECK(get_string_representation(&ctx, 0, &string, &nonempty, &truncated) == 0);
     CHECK(buffer[2] == 0 && truncated == 0);
   }
+  // LookupEnumString length rule (0x18025CBB4): null is 0, else up to the
+  // terminating zero.
+  {
+    CHECK(enum_lookup_length(nullptr) == 0);
+    CHECK(enum_lookup_length(u"") == 0);
+    CHECK(enum_lookup_length(u"auto") == 4);
+    const char16_t embedded[5] = {u'a', u'b', 0, u'c', 0};
+    CHECK(enum_lookup_length(embedded) == 2);
+  }
   // @page page box: GetPageMarginFromRule (0x180B031A4) looks a margin up by
   // internal property id (0x800113AD..B0 = top/right/bottom/left) and receives
   // a value plus a separate !important flag.
