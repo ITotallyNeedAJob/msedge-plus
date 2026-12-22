@@ -840,9 +840,17 @@ bool is_scaler_unit(int unit_type);
 // CUnitValue::ConvertToUnitType (0x1803A9280), the recovered paths: an equal
 // unit is a no-op; unit 0 is first set to `100 * a5` px; a target of 0 stores
 // 0; from a scaler unit to '%' (10) or '*' (11) stores 10000 or 100; from a
-// non-scaler to '%'/'*' converts with MulDiv. Returns false for the paths
-// that need ConvertTo or the merged source value.
-bool convert_to_unit_type(UnitValueStorage* value, int target_unit, int a5);
+// non-scaler to '%'/'*' converts with MulDiv; both scaler units go through
+// convert_to. Returns false for the paths that need the merged source value.
+bool convert_to_unit_type(UnitValueStorage* value,
+                          const CUnitInfoFields& info, int target_unit,
+                          int a5, int a6, int a7, int a8);
+
+// CUnitValue::ConvertTo (0x1803A93C0): equal units return the value; px ->
+// zzz (8) with 100 * CUnitInfo+8 == +0 clamps to [-1073741823, 0x3FFFFFFF]
+// instead of converting; everything else is convert_to_worker_value.
+int convert_to(int value, int from_unit, int to_unit,
+               const CUnitInfoFields& info, int a5, int a6, int a7, bool a8);
 
 // CUnitValue::GetFloatValueInDocPixels (0x180157878): unit type 0 yields 0,
 // '%' (10) yields the internal float times `percentage_base` over 100, 13

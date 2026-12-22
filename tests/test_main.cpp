@@ -3856,53 +3856,70 @@ void test_css_parser() {
     CHECK(string_cch_copy_w(buffer, 0, u"x") == static_cast<int>(0x80070057u));
     CHECK(buffer[0] == u'X');  // a zero capacity writes nothing
   }
-  // IsScalerUnit (0x1803A9398) and ConvertToUnitType (0x1803A9280).
+  // IsScalerUnit (0x1803A9398), ConvertToUnitType (0x1803A9280) and
+  // ConvertTo (0x1803A93C0).
   {
     CHECK(is_scaler_unit(0) && is_scaler_unit(9) && is_scaler_unit(12));
     CHECK(is_scaler_unit(16) && is_scaler_unit(21));
     CHECK(!is_scaler_unit(10) && !is_scaler_unit(11) &&
           !is_scaler_unit(13) && !is_scaler_unit(22) && !is_scaler_unit(31));
 
+    CUnitInfoFields info;
+    info.dpi = 96;
+    info.field_8 = 96;
     UnitValueStorage v;
     v.unit_type = 3;
     v.int_value = 7;
-    CHECK(convert_to_unit_type(&v, 3, 0));  // equal unit: no-op
+    CHECK(convert_to_unit_type(&v, info, 3, 0, 0, 0, 0));  // equal: no-op
     CHECK(v.unit_type == 3 && v.int_value == 7);
-    CHECK(convert_to_unit_type(&v, 0, 0));  // target 0 stores 0
+    CHECK(convert_to_unit_type(&v, info, 0, 0, 0, 0, 0));  // target 0
     CHECK(v.unit_type == 0 && v.int_value == 0);
     v.unit_type = 0;
-    CHECK(convert_to_unit_type(&v, 0, 0));  // 0 -> 0 is the no-op
+    CHECK(convert_to_unit_type(&v, info, 0, 0, 0, 0, 0));  // 0 -> 0 no-op
     CHECK(v.unit_type == 0);
 
     UnitValueStorage px;
-    // From unit 0: initialized to 100 * a5 px, then the scaler path.
-    CHECK(!convert_to_unit_type(&px, 3, 2));
-    CHECK(px.unit_type == 9 && px.int_value == 200);
+    // From unit 0: initialized to 100 * a5 px, then the both-scaler path.
+    CHECK(convert_to_unit_type(&px, info, 3, 2, 0, 0, 0));
+    CHECK(px.unit_type == 3 && px.int_value == 21);  // 200px -> 21pt
     px = UnitValueStorage{};
     px.unit_type = 9;
-    CHECK(convert_to_unit_type(&px, 10, 0));  // scaler -> %
+    CHECK(convert_to_unit_type(&px, info, 10, 0, 0, 0, 0));  // scaler -> %
     CHECK(px.unit_type == 10 && px.int_value == 10000);
     px.unit_type = 9;
-    CHECK(convert_to_unit_type(&px, 11, 0));  // scaler -> *
+    CHECK(convert_to_unit_type(&px, info, 11, 0, 0, 0, 0));  // scaler -> *
     CHECK(px.unit_type == 11 && px.int_value == 100);
     px.unit_type = 9;
-    CHECK(!convert_to_unit_type(&px, 22, 0));  // Fail
+    CHECK(!convert_to_unit_type(&px, info, 22, 0, 0, 0, 0));  // Fail
 
     UnitValueStorage non_scaler;
     non_scaler.is_float = true;
     non_scaler.unit_type = 22;  // fr, scale 10000
     non_scaler.float_value = 1.0f;  // helper 10000
-    CHECK(convert_to_unit_type(&non_scaler, 10, 0));  // MulDiv(10000, 10000, 100)
+    CHECK(convert_to_unit_type(&non_scaler, info, 10, 0, 0, 0, 0));
     // Float storage is kept: 1000000 / scale(100) = 10000.
     CHECK(non_scaler.unit_type == 10 && non_scaler.float_value == 10000.0f);
     non_scaler.is_float = true;
     non_scaler.unit_type = 22;
     non_scaler.float_value = 1.0f;
-    CHECK(convert_to_unit_type(&non_scaler, 11, 0));  // MulDiv(10000, 100, 10000)
+    CHECK(convert_to_unit_type(&non_scaler, info, 11, 0, 0, 0, 0));
     CHECK(non_scaler.unit_type == 11 && non_scaler.float_value == 1.0f);
     non_scaler.unit_type = 22;
-    CHECK(!convert_to_unit_type(&non_scaler, 8, 0));  // merged value
-    CHECK(!convert_to_unit_type(&non_scaler, 3, 0));  // Fail
+    CHECK(!convert_to_unit_type(&non_scaler, info, 8, 0, 0, 0, 0));
+    CHECK(!convert_to_unit_type(&non_scaler, info, 3, 0, 0, 0, 0));
+
+    // ConvertTo: equal units, the px -> zzz shortcut and its clamp.
+    CHECK(convert_to(5, 3, 3, info, 0, 0, 0, false) == 5);
+    CHECK(convert_to(100, 9, 8, info, 1, 0, 0, true) == 1);  // 100 * 96 != 96
+    CUnitInfoFields equal_scale;
+    equal_scale.dpi = 100;
+    equal_scale.field_8 = 1;  // 100 * 1 == 100
+    CHECK(convert_to(50, 9, 8, equal_scale, 0, 0, 0, true) == 50);
+    CHECK(convert_to(2000000000, 9, 8, equal_scale, 0, 0, 0, true) ==
+          0x3FFFFFFF);
+    CHECK(convert_to(-2000000000, 9, 8, equal_scale, 0, 0, 0, true) ==
+          -1073741823);
+    CHECK(convert_to(-1, 9, 8, equal_scale, 0, 0, 0, true) == -1);
   }
   // @page page box: GetPageMarginFromRule (0x180B031A4) looks a margin up by
   // internal property id (0x800113AD..B0 = top/right/bottom/left) and receives

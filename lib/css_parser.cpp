@@ -4094,14 +4094,18 @@ bool is_scaler_unit(int unit_type) {
          (unit_type >= 16 && unit_type <= 21);
 }
 
-bool convert_to_unit_type(UnitValueStorage* value, int target_unit, int a5) {
+bool convert_to_unit_type(UnitValueStorage* value,
+                          const CUnitInfoFields& info, int target_unit,
+                          int a5, int a6, int a7, int a8) {
   // ConvertToUnitType (0x1803A9280):
   //   if (this->unit == target) return;
   //   if (this->unit == 0) SetValue(this, 100 * a5, 9);
   //   if (target == 0) { SetValue(this, 0, 0); return; }
   //   from = this->unit;
   //   if (!IsScalerUnit(from) || !IsScalerUnit(target)) { ... branches ... }
-  //   else { v16 = ConvertTo(...); SetValue-like store with the target unit; }
+  //   else { v16 = ConvertTo(v15, from, target, info, a6, a7, a8, false);
+  //          this->unit = target;
+  //          float ? this->f = v16 / scale : this->i = v16; }
   if (value->unit_type == target_unit) return true;
   if (value->unit_type == 0) set_unit_value(value, 100 * a5, 9);
   if (target_unit == 0) {
@@ -4111,7 +4115,13 @@ bool convert_to_unit_type(UnitValueStorage* value, int target_unit, int a5) {
   const int from = value->unit_type;
   const bool from_scaler = is_scaler_unit(from);
   const bool to_scaler = is_scaler_unit(target_unit);
-  if (from_scaler && to_scaler) return false;  // ConvertTo not recovered
+  if (from_scaler && to_scaler) {
+    set_unit_value(value,
+                   convert_to(get_value_helper(*value), from, target_unit, info,
+                              a6, a7, a8, false),
+                   target_unit);
+    return true;
+  }
   if (from_scaler) {
     // Target is not a scaler unit.
     if (target_unit == 10) {
@@ -4917,4 +4927,27 @@ bool supports_query_matches(const std::vector<CssToken>& prelude) {
   return negate ? !result : result;
 }
 
+int convert_to(int value, int from_unit, int to_unit,
+               const CUnitInfoFields& info, int a5, int a6, int a7, bool a8) {
+  // ConvertTo (0x1803A93C0):
+  //   if (from != to) {
+  //     if (to != 8 || from != 9 || 100 * info[+8] != info[+0])
+  //       return ConvertToWorker(value, from, to, a5, info, a6, a7, a8);
+  //     if (value <= 0) { if (value <= -1073741823) return -1073741823; }
+  //     else if (value >= 0x3FFFFFFF) return 0x3FFFFFFF;
+  //   }
+  //   return value;
+  if (from_unit != to_unit) {
+    if (to_unit != 8 || from_unit != 9 || 100 * info.field_8 != info.dpi) {
+      return convert_to_worker_value(value, from_unit, to_unit, a5, info, a6,
+                                     a7, a8);
+    }
+    if (value <= 0) {
+      if (value <= -1073741823) return -1073741823;
+    } else if (value >= 0x3FFFFFFF) {
+      return 0x3FFFFFFF;
+    }
+  }
+  return value;
+}
 }  // namespace edgehtml

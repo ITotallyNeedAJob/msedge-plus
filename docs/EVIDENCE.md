@@ -7349,3 +7349,35 @@ non-scaler (fr 1.0) -> '%' (1000000 stored as 10000.0 in float storage) and
 Limits: the both-scaler path needs `ConvertTo`, the non-scaler -> scaler path
 has a merged source value Hex-Rays lost, and `FormatCStrAppend` needs
 `CUnitValue::FormatBuffer` (`0x180357730`), all undumped.
+
+## 235. ConvertTo and the completed ConvertToUnitType scaler path
+
+One bounded IDA session (`nice -n 15`, saved `edgehtml.i64`) dumped
+`CUnitValue::ConvertTo` (`0x1803A93C0`) and `CUnitValue::FormatBuffer`
+(`0x180357730`): `work/edgehtml.fmtbuf.pseudocode.txt`.
+
+Recovered:
+* `ConvertTo`: equal units return the value; px -> zzz (8) when
+  `100 * CUnitInfo+8 == +0` clamps to [-1073741823, 0x3FFFFFFF] instead of
+  converting; every other pair is `ConvertToWorker`.
+* `FormatBuffer`: a dispatcher over the unit type - 0 writes an empty
+  string; 11 writes `*` then formats the number; 13/14 format the number
+  (14 with a leading `+`); 15 formats an enum string; 23 copies the calc's
+  serialized string; the default path formats a float or shifted number with
+  the unit's format strings, optionally suppressing the unit for the legacy
+  value.
+
+Ported: `convert_to` in `css_parser.h`/`css_parser.cpp`, and
+`convert_to_unit_type` now takes the full context
+(`info, target, a5, a6, a7, a8`) and completes the both-scaler path with it.
+
+Tests: equal units, px -> zzz through `ConvertToWorker` (100 -> 1), the
+scale-equal clamp (50, 0x3FFFFFFF, -1073741823, -1); and the scaler path
+0 -> 3 (200 px -> 21 pt), scaler -> '%'/'*' (10000, 100), the abandoning
+target 22, the non-scaler '%'/'*' conversions and the unresolved
+non-scaler -> scaler path.
+
+Limits: `FormatBuffer` needs `Format`, `FormatFloatNumber`,
+`FormatShiftedNumber` and `ENUMDESC`, which are not dumped; the
+non-scaler -> scaler path of `ConvertToUnitType` still has a merged source
+value.
