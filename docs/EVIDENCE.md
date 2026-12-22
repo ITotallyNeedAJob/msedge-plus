@@ -6488,3 +6488,31 @@ lookup's null descriptor, match and decimal-fallback paths.
 Limits: a null text pointer (the DLL substitutes an empty string) is
 represented as an empty view; the `-1` text length path is unreachable from
 a view.
+
+## 207. @page margin text to thousandths of an inch
+
+No new IDA session: this wires already-ported pieces (`parse_value_and_type`
+§196, `convert_float_number` §199, `exponent_shift_float_number` §198 and
+`set_float_value_helper` §201) to the @page page box (§192) and the margin
+setters (§193).
+
+Ported in `css_parser.h`/`css_parser.cpp`:
+* `css_length_to_thousandths`: parses the margin text (dot allowed, strict),
+  requires a matched unit, converts the buffer to a float, applies the
+  exponent shift, and converts to inches for the units whose ratio is fixed
+  by the CSS definitions (`in` 1, `cm` 1/2.54, `mm` 1/25.4, `pt` 1/72,
+  `pc` 1/6). The inches are then stored as thousandths with the recovered
+  `SetFloatValueHelper` rounding using the `in` record (float scale 1000).
+* `page_margin_thousandths`: the same for a `PageMargin` from
+  `page_margin_from_rule`.
+
+Tests: `1in` 1000, `0.5in` 500, `2cm` 787, `25.4mm` 1000, `72pt` 1000,
+`6pc` 1000, `1e3pt` 13889 (exponent path), and rejection of `10px`, `1em`,
+`auto`, empty text and a unitless number; plus the end-to-end `@page {
+margin: 2cm; }` -> 787 path.
+
+Limits (why only absolute units): `px` and every relative unit need
+`CUnitInfo` (device DPI, font metrics), which is not recovered; the ratios
+used are the CSS definitions rather than DLL-derived constants, and the
+DLL's own conversion (`ConvertToWorkerT` with `CUnitInfo`) is still
+unrecovered.

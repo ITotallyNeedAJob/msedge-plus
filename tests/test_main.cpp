@@ -3028,6 +3028,28 @@ void test_css_parser() {
           static_cast<int>(0x80070057u));
     CHECK(lookup_enum_string(&desc, u"auto", &out, tr) == 0 && out == 1);
   }
+  // @page margin text -> thousandths of an inch through the ported CUnitValue
+  // machinery (absolute units only).
+  {
+    int thousandths = -1;
+    CHECK(css_length_to_thousandths(u"1in", &thousandths) && thousandths == 1000);
+    CHECK(css_length_to_thousandths(u"0.5in", &thousandths) && thousandths == 500);
+    CHECK(css_length_to_thousandths(u"2cm", &thousandths) && thousandths == 787);
+    CHECK(css_length_to_thousandths(u"25.4mm", &thousandths) && thousandths == 1000);
+    CHECK(css_length_to_thousandths(u"72pt", &thousandths) && thousandths == 1000);
+    CHECK(css_length_to_thousandths(u"6pc", &thousandths) && thousandths == 1000);
+    CHECK(css_length_to_thousandths(u"1e3pt", &thousandths) && thousandths == 13889);
+    CHECK(!css_length_to_thousandths(u"10px", &thousandths));
+    CHECK(!css_length_to_thousandths(u"1em", &thousandths));
+    CHECK(!css_length_to_thousandths(u"auto", &thousandths));
+    CHECK(!css_length_to_thousandths(u"", &thousandths));
+    CHECK(!css_length_to_thousandths(u"1", &thousandths));
+    const CssStylesheet sheet = parse_stylesheet(u"@page { margin: 2cm; }");
+    const CssAtRule* page = find_page_rule(sheet);
+    PageMargin m;
+    CHECK(page != nullptr && page_margin_from_rule(*page, kPageMarginTopId, &m));
+    CHECK(page_margin_thousandths(m, &thousandths) && thousandths == 787);
+  }
   // @page page box: GetPageMarginFromRule (0x180B031A4) looks a margin up by
   // internal property id (0x800113AD..B0 = top/right/bottom/left) and receives
   // a value plus a separate !important flag.

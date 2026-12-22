@@ -496,6 +496,17 @@ const CssAtRule* find_page_rule(const CssStylesheet& sheet);
 bool page_margin_from_rule(const CssAtRule& page, int property_id,
                            PageMargin* out);
 
+// Interprets an @page margin value as a CSS length and converts it to
+// thousandths of an inch using the ported CUnitValue parse, exponent shift and
+// storage rounding. Only absolute units with definitional CSS ratios are
+// resolved (in 1, cm 1/2.54, mm 1/25.4, pt 1/72, pc 1/6); px and relative
+// units need CUnitInfo (device DPI, font metrics), which is not recovered, so
+// they are rejected.
+bool css_length_to_thousandths(u16string_view text, int* thousandths);
+
+// Same for a margin returned by page_margin_from_rule.
+bool page_margin_thousandths(const PageMargin& margin, int* thousandths);
+
 struct MediaContext {
   float width = 1024.0f;
   float height = 768.0f;

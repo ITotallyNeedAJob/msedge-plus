@@ -2777,6 +2777,47 @@ int lookup_enum_string(const EnumDesc* desc, u16string_view text, int* out,
   return result;
 }
 
+bool css_length_to_thousandths(u16string_view text, int* thousandths) {
+  unsigned count = 0;
+  const CssUnitInfo* const* order = css_unit_search_order(&count);
+  char16_t buffer[129] = {};
+  NumericValueParseContext ctx;
+  ctx.buffer = buffer;
+  ctx.capacity = 129;
+  const CssParseTreatment treatment;
+  if (parse_value_and_type(text, order, count, treatment, true, true, &ctx) !=
+      0) {
+    return false;
+  }
+  if (ctx.unit_type == 0) return false;  // no unit matched
+  float value = 0.0f;
+  if (convert_float_number(ctx, &value) != 0) return false;
+  exponent_shift_float_number(&value, ctx.exponent, ctx.neg_exponent);
+  // Inches per unit. Only ratios fixed by the CSS definitions are used; px and
+  // relative units depend on CUnitInfo (device DPI, font metrics).
+  float inches = 0.0f;
+  switch (ctx.unit_type) {
+    case 3: inches = value; break;            // in
+    case 4: inches = value / 2.54f; break;    // cm
+    case 5: inches = value / 25.4f; break;    // mm
+    case 1: inches = value / 72.0f; break;    // pt
+    case 2: inches = value / 6.0f; break;     // pc
+    default: return false;
+  }
+  // Store the thousandths with the recovered rounding of SetFloatValueHelper
+  // (§201), using the 'in' record (float scale 1000).
+  UnitValueStorage storage;
+  storage.is_float = false;
+  storage.unit_type = 3;
+  set_float_value_helper(&storage, inches);
+  *thousandths = storage.int_value;
+  return true;
+}
+
+bool page_margin_thousandths(const PageMargin& margin, int* thousandths) {
+  return css_length_to_thousandths(margin.value, thousandths);
+}
+
 namespace {
 bool css_is_digit(char16_t c) { return c >= u'0' && c <= u'9'; }
 
