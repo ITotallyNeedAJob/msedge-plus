@@ -302,6 +302,14 @@ const VTableDescView* get_cs(const AssocArrayVTableModel* const* aggregate,
                              std::u16string_view text, unsigned hash,
                              int owner, int version, unsigned* out_index);
 
+// CBase::FindPropDescForName (0x18034A320), the no-hash search: for each
+// table in the null-terminated aggregate, probe case-insensitively with the
+// name's HashStringCi value, require an owner-1 property descriptor and map it
+// to OM version 1; the first mapped descriptor wins. The CBase-dependent
+// parts (the class descriptor and the final property check) are not modeled.
+const VTableDescView* find_prop_desc_in_aggregate_ci(
+    const AssocArrayVTableModel* const* aggregate, std::u16string_view name);
+
 // CPtrBagVTable::VTableDescToOMVersionedDesc (0x18034A530): follows the +16
 // chain to the descriptor whose version field ((flags >> 20) & 0x3F) equals
 // `version` (0 is treated as 1), returning the last one not above it.

@@ -1259,6 +1259,31 @@ const VTableDescView* get_cs(const AssocArrayVTableModel* const* aggregate,
   return found;
 }
 
+const VTableDescView* find_prop_desc_in_aggregate_ci(
+    const AssocArrayVTableModel* const* aggregate, std::u16string_view name) {
+  // FindPropDescForName (0x18034A320), the a3 == 0 path:
+  //   hash = HashStringCi(name, len, 0);
+  //   for (each table in the aggregate) {
+  //     entry = probe(table, name, hash, case-insensitive);
+  //     mapped = (entry && SlowGetPropDesc(entry, owner 1))
+  //                  ? VTableDescToOMVersionedDesc(entry, version 1) : nullptr;
+  //     if (mapped) return mapped;
+  //   }
+  //   return nullptr;
+  const unsigned hash = hash_string_ci(name, 0);
+  while (*aggregate != nullptr) {
+    const VTableDescView* const entry =
+        assoc_from_string(**aggregate, name, hash, true);
+    const VTableDescView* mapped = nullptr;
+    if (entry != nullptr && slow_get_prop_desc(*entry, 1) != nullptr) {
+      mapped = vtable_desc_to_om_versioned_desc(entry, 1);
+    }
+    ++aggregate;
+    if (mapped != nullptr) return mapped;
+  }
+  return nullptr;
+}
+
 const void* fast_get_prop_desc(const VTableDescView& desc, int owner) {
   // FastGetPropDesc (0x1804DF9D8):
   //   result = desc[0];

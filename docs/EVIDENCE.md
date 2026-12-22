@@ -8850,3 +8850,27 @@ Ported: `get_cs` in `dom.h`/`dom.cpp`, reusing `AssocArrayVTableModel`,
 Tests: a two-table aggregate where only the second table holds `foo` (found at
 index 1), the same lookup for owner 1 finding nothing (its owner bit is
 clear), and a case-mismatched `FOO` finding nothing.
+
+## 291. FindPropDescForName's aggregate search
+
+No new IDA session: `FindPropDescForName` (`0x18034A320`) comes from the
+saved `work/edgehtml.propdesclookup.pseudocode.txt`.
+
+Recovered (the no-hash path): compute `HashStringCi(name, len, 0)`; then for
+each table in the null-terminated aggregate, probe it case-insensitively
+(`_7csnziequal` on the `VTableDescToString` name and the entry hash), require
+an owner-1 property descriptor (`SlowGetPropDesc`), map it with
+`VTableDescToOMVersionedDesc(entry, 1)`, and return the first mapped
+descriptor.
+
+Ported: `find_prop_desc_in_aggregate_ci` in `dom.h`/`dom.cpp`, reusing
+`hash_string_ci`, `assoc_from_string`, `slow_get_prop_desc` and
+`vtable_desc_to_om_versioned_desc`.
+
+Tests: a two-bucket table holding `foo` found by `foo` and by `FOO`
+(case-insensitive), `bar` not found, and the same entry without the owner-1
+flag not found.
+
+Limits: the CBase-dependent parts of `FindPropDescForName` (the class
+descriptor at vtable+672 and the final property check at +464) are not
+modeled.

@@ -4387,6 +4387,28 @@ void test_css_parser() {
       CHECK(!collect_one_component_into_buffer(&stream, &buffer, u""));
     }
   }
+  // CBase::FindPropDescForName (0x18034A320), the aggregate search.
+  {
+    const void* names[3] = {u"pd", u"foo", nullptr};
+    VTableDescView target;
+    target.hash = hash_string_ci(u"foo", 0);
+    target.data = names;
+    target.flags = 1u << 26;  // name from data[1], owner-1 descriptor data[0]
+    const VTableDescView* buckets[2] = {nullptr, nullptr};
+    buckets[target.hash % 2] = &target;
+    AssocArrayVTableModel table;
+    table.entries = buckets;
+    table.bucket_count = 2;
+    const AssocArrayVTableModel* aggregate[2] = {&table, nullptr};
+    CHECK(find_prop_desc_in_aggregate_ci(aggregate, u"foo") == &target);
+    CHECK(find_prop_desc_in_aggregate_ci(aggregate, u"FOO") == &target);  // Ci
+    CHECK(find_prop_desc_in_aggregate_ci(aggregate, u"bar") == nullptr);
+    // Without the owner-1 flag there is no property descriptor.
+    VTableDescView no_owner = target;
+    no_owner.flags = 1u << 27;
+    buckets[target.hash % 2] = &no_owner;
+    CHECK(find_prop_desc_in_aggregate_ci(aggregate, u"foo") == nullptr);
+  }
   // CPtrBagVTableAggregate::GetCs (0x18034E170).
   {
     // A descriptor that names "foo" for owner 0 and is OM version 1.
