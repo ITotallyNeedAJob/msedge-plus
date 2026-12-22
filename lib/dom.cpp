@@ -11,6 +11,7 @@
 #include <functional>
 
 #include "edgehtml/css_parser.h"
+#include "edgehtml/css_tokenizer.h"
 
 namespace edgehtml {
 namespace {
@@ -726,6 +727,52 @@ bool is_valid_number(u16string_view text, bool strict, double* value,
       *normalized = text;
   }
   return true;
+}
+
+bool is_empty_or_valid_number(u16string_view text, bool strict,
+                              u16string* normalized) {
+  // IsEmptyOrIsValidNumber (0x1800D30B0):
+  //   if (text && *text) return IsValidNumber(text, a2, a3, null);
+  //   if (a3) CStr::_Free(a3);
+  //   return true;
+  if (!text.empty()) return is_valid_number(text, strict, nullptr, normalized);
+  if (normalized != nullptr) normalized->clear();
+  return true;
+}
+
+int sanitize_email_value(u16string* text, bool strip_comma) {
+  // SanitizeEmailValue (0x1802DD94C), decoded from the DLL's assembly:
+  //   out = 0; seen = false; pending = 0;
+  //   for each c:
+  //     if (IsSpace(c)) { ++pending; continue; }
+  //     if (pending > 0 && seen && !(strip_comma && c == ',')) {
+  //       write `pending` spaces; out += pending;
+  //     }
+  //     if (strip_comma && c == ',') seen = false; else seen = true;
+  //     text[out++] = c; pending = 0;
+  //   text[out] = 0; SetLengthNoAlloc(out); return out;
+  if (text == nullptr) return 0;
+  std::size_t out = 0;
+  bool seen = false;
+  std::size_t pending = 0;
+  for (char16_t c : *text) {
+    if (CssTokenizer::is_space(c)) {
+      ++pending;
+      continue;
+    }
+    if (pending > 0 && seen && !(strip_comma && c == u',')) {
+      for (std::size_t i = 0; i < pending; ++i) (*text)[out++] = u' ';
+    }
+    if (strip_comma && c == u',') {
+      seen = false;
+    } else {
+      seen = true;
+    }
+    (*text)[out++] = c;
+    pending = 0;
+  }
+  text->resize(out);
+  return static_cast<int>(out);
 }
 
 u16string strip_char_space_w(u16string_view text) {

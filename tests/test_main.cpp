@@ -3976,6 +3976,31 @@ void test_css_parser() {
     ensure_simplified_and_serialized(&pair, info);
     CHECK(u16string(pair.text.text()) == u"calc(2em + 1px)");
   }
+  // IsEmptyOrIsValidNumber (0x1800D30B0) and SanitizeEmailValue
+  // (0x1802DD94C).
+  {
+    u16string normalized = u"stale";
+    CHECK(is_empty_or_valid_number(u"", false, &normalized));
+    CHECK(normalized.empty());
+    CHECK(is_empty_or_valid_number(u"1.5", false, &normalized));
+    CHECK(normalized == u"1.5");
+    CHECK(!is_empty_or_valid_number(u"abc", false, &normalized));
+    u16string text = u"  a  b  ";
+    CHECK(sanitize_email_value(&text, false) == 4);
+    CHECK(text == u"a  b");  // the run stays as spaces; the ends are dropped
+    text = u"a , b";
+    sanitize_email_value(&text, false);
+    CHECK(text == u"a , b");
+    text = u"a , b";
+    sanitize_email_value(&text, true);
+    CHECK(text == u"a,b");
+    text = u"\t\n a";
+    CHECK(sanitize_email_value(&text, false) == 1);
+    CHECK(text == u"a");
+    text = u"\t\r\n";
+    CHECK(sanitize_email_value(&text, false) == 0);
+    CHECK(text.empty());
+  }
   // ValidatePostfixExpression (0x18041F780).
   {
     auto number = [](float f) {

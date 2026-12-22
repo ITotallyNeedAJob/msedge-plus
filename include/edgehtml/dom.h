@@ -182,6 +182,18 @@ std::int64_t datetime_step_base(bool has_min, std::int64_t min, bool has_value,
 bool is_valid_number(u16string_view text, bool strict, double* value,
                      u16string* normalized = nullptr);
 
+// CInput::IsEmptyOrIsValidNumber (0x1800D30B0): empty text clears the
+// normalized string and is accepted; otherwise it defers to is_valid_number
+// without a value output.
+bool is_empty_or_valid_number(u16string_view text, bool strict,
+                              u16string* normalized);
+
+// CInput::SanitizeEmailValue (0x1802DD94C): rewrites the text in place,
+// collapsing runs of CSS whitespace into one space. Leading whitespace is
+// dropped, and with `strip_comma` the whitespace before a comma is dropped and
+// a comma resets the "seen" state. Returns the new length.
+int sanitize_email_value(u16string* text, bool strip_comma);
+
 // CInput::SanitizeEmailValue (0x1802DD94C): trims the value, keeps interior
 // whitespace runs, and with `multiple` also drops whitespace next to commas.
 void sanitize_email_value(u16string& value, bool multiple);

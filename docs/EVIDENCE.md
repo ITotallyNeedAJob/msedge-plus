@@ -8403,3 +8403,36 @@ Tests: a valid `2 + 3` number group passing; a single px operand rejected
 with E_FAIL when treatment+41 bit 0 is set (with treatment+40 either 0 or 1),
 and accepted when it is clear; and a lone operator returning E_FAIL from the
 simplifier.
+
+## 274. IsEmptyOrIsValidNumber and SanitizeEmailValue
+
+One bounded IDA session (`nice -n 15`, saved `edgehtml.i64`) dumped
+`CCssCalcHolder::CalcFromIndex` (`0x180260298`) and
+`GetCalcFromIndex` (`0x18025FF8C`):
+`work/edgehtml.calcholder.pseudocode.txt`. They are a thread-local
+`CDataCacheBase` lookup (with a `std::set<long>` membership check) and abandon
+when the index is absent - the calc holder is a cache pool, not a simple
+array, so nothing was ported from them this turn.
+
+`IsEmptyOrIsValidNumber` (`0x1800D30B0`) and `SanitizeEmailValue`
+(`0x1802DD94C`) come from the saved `work/edgehtml.numemail.pseudocode.txt`;
+the latter's merged variables were decoded from the DLL's assembly with
+`objdump` (zero IDA), including its two out-of-line thunks.
+
+Recovered:
+* `IsEmptyOrIsValidNumber`: empty text clears the normalized string and is
+  accepted; otherwise `IsValidNumber` decides (already ported).
+* `SanitizeEmailValue`: walks the text, normalizing every CSS whitespace
+  character to a space. A run of whitespace is written in full only when a
+  non-space was seen before and it does not precede a comma with `strip_comma`;
+  leading/trailing runs are dropped. With `strip_comma` a comma resets the
+  "seen" state. The text is terminated and its length set; the new length is
+  returned.
+
+Ported: `is_empty_or_valid_number` and `sanitize_email_value` in
+`dom.h`/`dom.cpp`, the latter using the ported `CssTokenizer::is_space`.
+
+Tests: empty text clearing the normalized string, `1.5` accepted and `abc`
+rejected; `"  a  b  "` -> `"a  b"` (the run is kept, the ends dropped),
+`"a , b"` kept without `strip_comma` and `"a,b"` with it, leading `\t\n`
+dropped, and an all-whitespace text becoming empty.
