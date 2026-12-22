@@ -6657,3 +6657,29 @@ integer sizes, exact halves, the `floor(x + 0.5)` rounding boundary
 Limits: the offsets' physical meaning is not established beyond the names of
 the functions that read them, and the DLL's bit-cast of the ints into float
 fields is modeled as integer outputs.
+
+## 213. CDOMMutationEvent relatedNode and the +216 flag
+
+One bounded IDA session (`nice -n 15`, saved `edgehtml.i64`) dumped
+`SetRelatedNode` (`0x1801CD0BC`) and `get_relatedNode` (`0x18108A130`):
+`work/edgehtml.relatednode.pseudocode.txt`. The dispatch writes were read
+from the saved §191 dump (`work/edgehtml.attrmod.pseudocode.txt`).
+
+Recovered:
+* `SetRelatedNode`: releases the previous relationship at event +144, stores
+  the node and re-initializes the relationship base (reference counting).
+* `get_relatedNode`: a null out-parameter is `E_INVALIDARG`; an unset node
+  yields null; otherwise the node is QI'd for `IDispatch` and returned.
+* `+216` is a byte flag: the `CElement` overload writes its bool argument,
+  the Tree overload writes 0. Its caller-level meaning is not established,
+  so it is kept as `mutation_flag_216`.
+
+Ported: `Event::related_node` and `Event::mutation_flag_216` in `dom.h`,
+and `get_related_node` in `dom.cpp`.
+
+Tests: the null out-parameter returning `E_INVALIDARG`, the default event
+yielding a null related node with success, and the flag defaulting to false.
+
+Limits: attribute nodes are not modeled, so the dispatcher never sets a
+related node; the `IDispatch` QI and the relationship refcounting are not
+reproduced.

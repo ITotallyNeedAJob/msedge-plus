@@ -3161,6 +3161,15 @@ void test_css_parser() {
     size = layout_from_document(info, -1.4f, -2.4f);  // floor(x + 0.5)
     CHECK(size.width == -134 && size.height == -230);
   }
+  // CDOMMutationEvent::get_relatedNode (0x18108A130): a null out-parameter is
+  // E_INVALIDARG; an unset related node yields null.
+  {
+    Event event(u"DOMAttrModified");
+    Node* node = nullptr;
+    CHECK(get_related_node(event, &node) == 0 && node == nullptr);
+    CHECK(get_related_node(event, nullptr) == static_cast<int>(0x80070057u));
+    CHECK(!event.mutation_flag_216);
+  }
   // @page page box: GetPageMarginFromRule (0x180B031A4) looks a margin up by
   // internal property id (0x800113AD..B0 = top/right/bottom/left) and receives
   // a value plus a separate !important flag.

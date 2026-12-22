@@ -712,6 +712,14 @@ struct Event {
   int attr_change = 0;
   u16string prev_value;
   u16string new_value;
+  // CDOMMutationEvent+144: the related node (an attribute node in the DLL,
+  // set by SetRelatedNode 0x1801CD0BC with relationship refcounting).
+  // Attribute nodes are not modeled, so the dispatcher leaves it null.
+  Node* related_node = nullptr;
+  // CDOMMutationEvent+216: byte flag written from the second
+  // DispatchDOMAttrModified overload's bool argument (0 from the Tree
+  // overload). Its caller-level meaning is not established.
+  bool mutation_flag_216 = false;
   void prevent_default() {
     if (cancelable) default_prevented = true;
   }
@@ -721,6 +729,12 @@ struct Event {
     immediate_stopped = true;
   }
 };
+
+// CDOMMutationEvent::get_relatedNode (0x18108A130): a null out-parameter
+// returns E_INVALIDARG; an unset related node yields null; otherwise the
+// stored node is returned (the DLL QIs it for IDispatch, which is not
+// modeled here).
+int get_related_node(const Event& event, Node** out);
 
 class Node {
  public:

@@ -5202,6 +5202,16 @@ const PropertyDescriptorTable& dom_storage_event_property_table() {
   return table;
 }
 
+int get_related_node(const Event& event, Node** out) {
+  // get_relatedNode (0x18108A130):
+  //   if (!a2) return E_INVALIDARG;
+  //   if (this[144]) return QI(IDispatch) on it; else *a2 = nullptr;
+  //   return 0;
+  if (out == nullptr) return static_cast<int>(0x80070057u);
+  *out = event.related_node;
+  return 0;
+}
+
 const PropertyDescriptorTable& dom_mutation_event_property_table() {
   static const PropertyDescriptorTable table = [] {
     PropertyDescriptorTable t;
