@@ -4161,6 +4161,28 @@ void test_css_parser() {
     CHECK(child.bytes[16] == 1 && child.bytes[17] == 1);
     CHECK(!inherit_mode_for_create_markup(&child, parent, true));  // asserts
   }
+  // CTemplatePrinter margin accessors (0x180B08150..0x180B08B80).
+  {
+    TemplatePrinterMargins margins;
+    int out = -1;
+    CHECK(get_margin(margins, MarginSide::Top, &out) == 0 && out == 0);
+    CHECK(put_margin(&margins, MarginSide::Top, 5) == 0);
+    CHECK(margins.top == 5000);
+    CHECK(get_margin(margins, MarginSide::Top, &out) == 0 && out == 5);
+    CHECK(put_margin(&margins, MarginSide::Left, 2) == 0);
+    CHECK(put_margin(&margins, MarginSide::Right, 3) == 0);
+    CHECK(put_margin(&margins, MarginSide::Bottom, 4) == 0);
+    CHECK(get_margin(margins, MarginSide::Left, &out) == 0 && out == 2);
+    CHECK(get_margin(margins, MarginSide::Right, &out) == 0 && out == 3);
+    CHECK(get_margin(margins, MarginSide::Bottom, &out) == 0 && out == 4);
+    margins.top = 5999;  // integer division
+    CHECK(get_margin(margins, MarginSide::Top, &out) == 0 && out == 5);
+    CHECK(put_margin(&margins, MarginSide::Top, -1) ==
+          static_cast<int>(0x80070057u));
+    CHECK(margins.top == 5999);
+    CHECK(get_margin(margins, MarginSide::Top, nullptr) ==
+          static_cast<int>(0x80004003u));
+  }
   // @page page box: GetPageMarginFromRule (0x180B031A4) looks a margin up by
   // internal property id (0x800113AD..B0 = top/right/bottom/left) and receives
   // a value plus a separate !important flag.

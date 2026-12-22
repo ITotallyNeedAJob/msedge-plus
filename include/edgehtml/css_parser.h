@@ -385,6 +385,28 @@ bool inherit_mode_for_create_markup(MarkupVersionState* state,
                                     const MarkupVersionState& parent,
                                     bool inherit);
 
+// CTemplatePrinter's four page margins, stored in thousandths of an inch (the
+// DLL keeps them at dword offsets 5256 left, 5260 top, 5264 right, 5268
+// bottom).
+struct TemplatePrinterMargins {
+  int left = 0;
+  int top = 0;
+  int right = 0;
+  int bottom = 0;
+};
+enum class MarginSide { Left, Top, Right, Bottom };
+
+// get_marginTop/Bottom/Left/Right (0x180B08210, 0x180B08150, 0x180B08190,
+// 0x180B081D0): the stored thousandths / 1000 into `out`; E_POINTER
+// (0x80004003) for a null out.
+int get_margin(const TemplatePrinterMargins& margins, MarginSide side,
+               int* out);
+
+// put_marginTop/Bottom/Left/Right (0x180B08B80, 0x180B08AF0, 0x180B08B20,
+// 0x180B08B50): a negative value is E_INVALIDARG (0x80070057), otherwise
+// 1000 * value is stored.
+int put_margin(TemplatePrinterMargins* margins, MarginSide side, int value);
+
 // SearchOptimizedTypeNames (0x1816DA190): the order ParseValueAndType tries
 // unit names in - px % pt pc in cm mm em ex * float vh vw vmin vmax ch rem fr.
 const CssUnitInfo* const* css_unit_search_order(unsigned* count);

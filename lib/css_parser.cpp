@@ -5435,4 +5435,51 @@ bool inherit_mode_for_create_markup(MarkupVersionState* state,
   return true;
 }
 
+int get_margin(const TemplatePrinterMargins& margins, MarginSide side,
+               int* out) {
+  // get_marginTop/Bottom/Left/Right (0x180B08210, 0x180B08150, 0x180B08190,
+  // 0x180B081D0):
+  //   if (a2) *a2 = this[1315|1317|1314|1316] / 1000;
+  //   else return E_POINTER;
+  if (out == nullptr) return static_cast<int>(0x80004003u);
+  switch (side) {
+    case MarginSide::Left:
+      *out = margins.left / 1000;
+      break;
+    case MarginSide::Top:
+      *out = margins.top / 1000;
+      break;
+    case MarginSide::Right:
+      *out = margins.right / 1000;
+      break;
+    case MarginSide::Bottom:
+      *out = margins.bottom / 1000;
+      break;
+  }
+  return 0;
+}
+
+int put_margin(TemplatePrinterMargins* margins, MarginSide side, int value) {
+  // put_marginTop/Bottom/Left/Right (0x180B08B80, 0x180B08AF0, 0x180B08B20,
+  // 0x180B08B50):
+  //   if (a2 < 0) return E_INVALIDARG;
+  //   this[1315|1317|1314|1316] = 1000 * a2;
+  if (value < 0) return static_cast<int>(0x80070057u);
+  switch (side) {
+    case MarginSide::Left:
+      margins->left = 1000 * value;
+      break;
+    case MarginSide::Top:
+      margins->top = 1000 * value;
+      break;
+    case MarginSide::Right:
+      margins->right = 1000 * value;
+      break;
+    case MarginSide::Bottom:
+      margins->bottom = 1000 * value;
+      break;
+  }
+  return 0;
+}
+
 }  // namespace edgehtml

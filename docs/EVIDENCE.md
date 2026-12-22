@@ -7703,3 +7703,28 @@ Tests: the doctype-stop with and without a finalized state, the initial
 state, Reset clearing exactly its four ranges, Finalize and
 FinalizeQuirksEmulation with quirks set and clear, the parser-emulation store
 and its finalized guard, and inheritance including the assertion case.
+
+## 248. CTemplatePrinter margin accessors
+
+No new IDA session: this reads the saved
+`work/edgehtml.printmargin.pseudocode.txt` and
+`work/edgehtml.putmargin.pseudocode.txt`.
+
+Recovered:
+* The four page margins are stored in thousandths of an inch at dword
+  offsets 5256 (left), 5260 (top), 5264 (right) and 5268 (bottom).
+* `get_marginTop/Bottom/Left/Right` divide by 1000 into the out parameter,
+  returning E_POINTER (0x80004003) for a null pointer.
+* `put_marginTop/Bottom/Left/Right` reject a negative value with E_INVALIDARG
+  (0x80070057) and otherwise store `1000 * value`.
+
+Ported: `TemplatePrinterMargins`, `MarginSide`, `get_margin` and `put_margin`
+in `css_parser.h`/`css_parser.cpp` (one function per direction, dispatching
+on the side, documented against the eight DLL functions).
+
+Tests: the zero default, put/get round trips for all four sides, integer
+division (5999 -> 5), the negative rejection leaving the value unchanged, and
+the null out pointer.
+
+Limits: these are the stored-margin accessors only; the `@page` rule lookup
+(`GetPageMarginFromRule`, §207) is already ported separately.
