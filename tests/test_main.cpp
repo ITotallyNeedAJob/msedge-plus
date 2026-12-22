@@ -4098,6 +4098,15 @@ void test_css_parser() {
     CHECK(format_float_number(buf, 32, 1.0e6f, 65535, 0, u"", false) == 0);
     CHECK(u16string(buf) == u"1e+06");  // scaled out of int range -> %g
   }
+  // NumberFromString's exponent adjustment (0x18036C520).
+  {
+    CHECK(adjust_mantissa(12345, 2, true) == 123);   // two divisions
+    CHECK(adjust_mantissa(5, 2, false) == 500);      // two multiplications
+    CHECK(adjust_mantissa(214748364, 2, false) == 0x7FFFFFFF);  // saturates
+    CHECK(adjust_mantissa(214748365, 1, false) == 0x7FFFFFFF);  // breaks first
+    CHECK(adjust_mantissa(100, 5, true) == 0);        // stops at zero
+    CHECK(adjust_mantissa(7, 0, false) == 7);
+  }
   // @page page box: GetPageMarginFromRule (0x180B031A4) looks a margin up by
   // internal property id (0x800113AD..B0 = top/right/bottom/left) and receives
   // a value plus a separate !important flag.

@@ -2584,6 +2584,39 @@ int css_round_truncated(int value, int truncated_digits, int sign) {
   return value;
 }
 
+int adjust_mantissa(int mantissa, int exponent, bool divide) {
+  // NumberFromString (0x18036C520), exponent adjustment:
+  //   if (divide) {
+  //     do { n = exponent--; if (n <= 0) break; mantissa /= 10; }
+  //     while (mantissa != 0);
+  //   } else if (exponent > 0) {
+  //     for (;;) { --exponent; if (mantissa > 214748364) break;
+  //                mantissa *= 10; if (exponent <= 0) return mantissa; }
+  //     mantissa = 0x7FFFFFFF;
+  //   }
+  //   return mantissa;
+  if (divide) {
+    int remaining = exponent;
+    do {
+      const int current = remaining--;
+      if (current <= 0) break;
+      mantissa /= 10;
+    } while (mantissa != 0);
+    return mantissa;
+  }
+  if (exponent > 0) {
+    int remaining = exponent;
+    for (;;) {
+      --remaining;
+      if (mantissa > 214748364) break;
+      mantissa *= 10;
+      if (remaining <= 0) return mantissa;
+    }
+    mantissa = 0x7FFFFFFF;
+  }
+  return mantissa;
+}
+
 int get_string_representation(NumericValueParseContext* ctx,
                               unsigned unit_length, const char16_t** string,
                               bool* nonempty, int* truncated_digits) {

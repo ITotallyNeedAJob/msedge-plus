@@ -337,6 +337,12 @@ int get_truncated_digits(u16string_view text);
 // the buffer starts with '-'.
 int css_round_truncated(int value, int truncated_digits, int sign);
 
+// NumberFromString's exponent adjustment (0x18036C520): with `divide` the
+// mantissa is divided by 10 once per exponent digit (stopping at 0);
+// otherwise it is multiplied by 10 up to `exponent` times, saturating at
+// INT_MAX as soon as the mantissa exceeds 214748364.
+int adjust_mantissa(int mantissa, int exponent, bool divide);
+
 // SearchOptimizedTypeNames (0x1816DA190): the order ParseValueAndType tries
 // unit names in - px % pt pc in cm mm em ex * float vh vw vmin vmax ch rem fr.
 const CssUnitInfo* const* css_unit_search_order(unsigned* count);

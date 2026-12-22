@@ -7650,3 +7650,26 @@ Tests: converting the `a5` argument to zzz (300), px (30000), pt (3125) and
 the '%' target (`MulDiv` of the stored helper, 312500).
 
 Limits: none for this path.
+
+## 246. NumberFromString's exponent adjustment
+
+No new IDA session: this reads the saved `NumberFromString` dump
+(`work/edgehtml.unitvalue.pseudocode.txt`, `0x18036C520`) from §194.
+
+Recovered:
+* When the exponent is to be applied by division, the mantissa is divided
+  by 10 once per exponent digit, stopping early once it reaches 0.
+* Otherwise it is multiplied by 10 up to `exponent` times, and the moment
+  the mantissa exceeds 214748364 the result saturates to INT_MAX (checked
+  before each multiplication).
+
+Ported: `adjust_mantissa` in `css_parser.h`/`css_parser.cpp`.
+
+Tests: two divisions (`12345 -> 123`), two multiplications (`5 -> 500`), the
+saturation (`214748364` doubled -> INT_MAX), the pre-multiplication break
+(`214748365` with one exponent -> INT_MAX), the early stop at zero and a
+zero exponent.
+
+Limits: this is one piece of the fractional tail - the digit buffer
+assembly and the threshold decision around `css_round_truncated` (§202-203)
+are still not wired into a full `NumberFromString` port.
