@@ -3423,8 +3423,15 @@ bool get_pixel_value_core(const UnitValueStorage& value,
       *out = a5 ? clamp(v12) : snap_layout_to_document(info, v12);
       return true;
     }
-    case 12:
-      return false;  // MulDiv
+    case 12: {
+      // v12 = MulDiv(v10, a4 * DPI, 14400000), then the clamp. The product
+      // is 32-bit.
+      const int scaled =
+          static_cast<int>(static_cast<unsigned>(a4) *
+                           static_cast<unsigned>(info.dpi));
+      *out = clamp(mul_div(stored, scaled, 14400000));
+      return true;
+    }
     default:  // 1..7
       *out = convert_to_worker_value(stored, value.unit_type, 8, a4, info, 1, 1,
                                      a5);
@@ -3639,11 +3646,17 @@ bool get_percent_value(const UnitValueStorage& value, int basis, bool a3,
   const int v = get_value_helper(value);
   const std::int64_t product = static_cast<std::int64_t>(basis) * v;
   if (value.unit_type != 10) {
-    if (!a3) return false;  // MulDiv
+    if (!a3) {
+      *out = mul_div(basis, v, 100);
+      return true;
+    }
     *out = static_cast<int>(product / 100);
     return true;
   }
-  if (!a3) return false;  // MulDiv
+  if (!a3) {
+    *out = mul_div(basis, v, 10000);
+    return true;
+  }
   *out = static_cast<int>(product / 10000);
   return true;
 }
@@ -3807,7 +3820,8 @@ bool get_height_in_twips(int flags_2, int height_8, int* out) {
       return true;
     }
   }
-  return false;
+  *out = mul_div(height_8, 5, 6);  // MulDiv(this[+8], 6 - 1, 6)
+  return true;
 }
 
 int convert_twips_to_html_size(int twips) {
@@ -3818,6 +3832,60 @@ int convert_twips_to_html_size(int twips) {
   int index = 0;
   while (index < 6 && twips > kHtmlSizeTable[index]) ++index;
   return index + 1;
+}
+
+int mul_div(int number, int numerator, int denominator) {
+  // kernelbase!MulDiv (Wine/Proton, x86_64):
+  //   if (!denominator) return -1;
+  //   if (denominator < 0) { number = -number; denominator = -denominator; }
+  //   product = (int64)number * numerator;
+  //   half = (denominator + (denominator < 0)) / 2;
+  //   adjusted = (numerator ^ number) < 0 ? product - half : product + half;
+  //   q = adjusted / denominator;
+  //   return q in [-0x7FFFFFFF, 0x7FFFFFFF] ? (int)q : -1;
+  if (denominator == 0) return -1;
+  if (denominator < 0) {
+    number = static_cast<int>(0u - static_cast<unsigned>(number));
+    denominator = static_cast<int>(0u - static_cast<unsigned>(denominator));
+  }
+  const std::int64_t product =
+      static_cast<std::int64_t>(number) * numerator;
+  const std::int64_t half =
+      static_cast<std::int64_t>(denominator +
+                               (denominator < 0 ? 1 : 0)) /
+      2;
+  const std::int64_t adjusted =
+      ((numerator ^ number) < 0) ? product - half : product + half;
+  const std::int64_t q = adjusted / denominator;
+  if (q < -0x7FFFFFFFLL || q > 0x7FFFFFFFLL) return -1;
+  return static_cast<int>(q);
+}
+
+int ex_height_in_twips(int height, int context_0, int context_1) {
+  // GetExHeightInTwips (0x180158DDC):
+  //   h = GetHeightInTwips(this); ex = 0;
+  //   if (ctx[0] > 0) ex = ctx[0] != 0 ? MulDiv(ctx[1], h, ctx[0]) : 0;
+  //   v7 = h / 2; if (ex > 0) v7 = ex;
+  //   return 2 * v7;
+  int ex = 0;
+  if (context_0 > 0) {
+    ex = context_0 != 0 ? mul_div(context_1, height, context_0) : 0;
+  }
+  int v7 = height / 2;
+  if (ex > 0) v7 = ex;
+  return 2 * v7;
+}
+
+int ch_width_in_twips(int height, int context_0, int context_2) {
+  // GetChWidthInTwips (0x180158E44):
+  //   h = GetHeightInTwips(this); ch = 0;
+  //   if (ctx[0] > 0) ch = ctx[0] != 0 ? MulDiv(ctx[2], h, ctx[0]) : 0;
+  //   return ch > 0 ? ch : h / 2;
+  int ch = 0;
+  if (context_0 > 0) {
+    ch = context_0 != 0 ? mul_div(context_2, height, context_0) : 0;
+  }
+  return ch > 0 ? ch : height / 2;
 }
 
 bool get_float_value_in_doc_pixels(const UnitValueStorage& value,

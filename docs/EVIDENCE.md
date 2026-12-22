@@ -7171,3 +7171,38 @@ Tests: size boundaries for every table entry (151/152, 200/201, 271/272,
 unresolved `MulDiv`).
 
 Limits: the `MulDiv` fallback is a Win32 import, not part of the DLL.
+
+## 229. MulDiv and the font-size context helpers
+
+One bounded IDA session (`nice -n 15`, saved `edgehtml.i64`) dumped
+`CCharFormat::GetExHeightInTwips` (`0x180158DDC`),
+`CCharFormat::GetChWidthInTwips` (`0x180158E44`) and
+`SFontSizeContext::Init` (`0x1804429A0`):
+`work/edgehtml.fontctx.pseudocode.txt`. `MulDiv` was disassembled from
+Wine's `kernelbase.dll` (Proton, installed on this machine; zero IDA).
+
+Recovered:
+* `GetExHeightInTwips`: `ex = MulDiv(ctx[1], height, ctx[0])` when ctx[0] > 0,
+  then `2 * max(ex, height / 2)`.
+* `GetChWidthInTwips`: `ch = MulDiv(ctx[2], height, ctx[0])`, returning it
+  when positive and `height / 2` otherwise.
+* `SFontSizeContext::Init`: fills the context from the base CCS of the font
+  cache - layout-bound, not portable.
+* `MulDiv(number, numerator, denominator)` (kernelbase): -1 for a zero
+  denominator; a negative denominator negates both operands; the 64-bit
+  product is rounded half away from zero (`+/- denominator / 2` before the
+  truncated division); a quotient outside [-0x7FFFFFFF, 0x7FFFFFFF] is -1.
+
+Ported: `mul_div`, `ex_height_in_twips` and `ch_width_in_twips` in
+`css_parser.h`/`css_parser.cpp`, and the paths it unblocked -
+`get_height_in_twips` (`MulDiv(height, 5, 6)`), `get_percent_value` (both
+flag-clear paths) and `get_pixel_value_core` unit 12.
+
+Tests: MulDiv exact (25), half rounding in both signs (1, -1), 0.33 -> 0,
+0.67 -> 1, a negative denominator (-25), zero denominator and overflow (-1);
+ex height 50, the height/2 fallback 100 and the rounding case 2; ch width 25
+and its 50 fallback; the height path 152 -> 127 and 151 -> 126; the percent
+flag-clear path (1); and unit 12 (1000000 -> 7).
+
+Limits: the MulDiv rounding is Wine's implementation, not Microsoft's - the
+DLL only imports it. `SFontSizeContext::Init` needs the layout/font model.

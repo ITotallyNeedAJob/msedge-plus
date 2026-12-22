@@ -3578,8 +3578,9 @@ void test_css_parser() {
     CHECK(get_pixel_value_core(u, info, 0, 1, false, &out) && out == 0);
     u.unit_type = 10;  // GetPercentValue then SnapLayoutToDocument
     CHECK(get_pixel_value_core(u, info, 0, 1, false, &out) && out == 0);
-    u.unit_type = 12;  // MulDiv
-    CHECK(!get_pixel_value_core(u, info, 0, 1, false, &out));
+    u.unit_type = 12;  // MulDiv(v10, a4 * DPI, 14400000), clamped
+    u.int_value = 1000000;
+    CHECK(get_pixel_value_core(u, info, 0, 1, false, &out) && out == 7);
   }
   // ConvertToWorker (0x1803A9420), SnapLayoutToDocument (0x180804444) and
   // GetPercentValue (0x18023EDB8).
@@ -3631,7 +3632,7 @@ void test_css_parser() {
     v.unit_type = 10;  // %: scale 100 -> helper 50
     v.float_value = 0.5f;
     CHECK(get_percent_value(v, 200, true, &percent) && percent == 1);
-    CHECK(!get_percent_value(v, 200, false, &percent));  // MulDiv
+    CHECK(get_percent_value(v, 200, false, &percent) && percent == 1);
   }
   // SetValue (0x180441180) and AssignmentHelper (0x180508F30).
   {
@@ -3713,8 +3714,8 @@ void test_css_parser() {
     CHECK(get_height_in_twips(0x20, 240, &height) && height == 200);
     CHECK(get_height_in_twips(0x20, 200, &height) && height == 151);
     CHECK(get_height_in_twips(0x20, 720, &height) && height == 480);
-    CHECK(!get_height_in_twips(0x20, 152, &height));  // no table match
-    CHECK(!get_height_in_twips(0x20, 151, &height));  // size 1 -> MulDiv
+    CHECK(get_height_in_twips(0x20, 152, &height) && height == 127);  // MulDiv
+    CHECK(get_height_in_twips(0x20, 151, &height) && height == 126);  // MulDiv
   }
   // ConvertTwipsToHtmlSize (0x180321060) against the size table.
   {
@@ -3731,6 +3732,24 @@ void test_css_parser() {
     CHECK(convert_twips_to_html_size(481) == 7);
     CHECK(convert_twips_to_html_size(10000) == 7);
     CHECK(convert_twips_to_html_size(-5) == 1);
+  }
+  // MulDiv (kernelbase import), GetExHeightInTwips (0x180158DDC) and
+  // GetChWidthInTwips (0x180158E44).
+  {
+    CHECK(mul_div(10, 10, 4) == 25);
+    CHECK(mul_div(1, 1, 2) == 1);    // 0.5 rounds away from zero
+    CHECK(mul_div(-1, 1, 2) == -1);  // -0.5 likewise
+    CHECK(mul_div(1, 1, 3) == 0);    // 0.33
+    CHECK(mul_div(2, 1, 3) == 1);    // 0.67
+    CHECK(mul_div(10, 10, -4) == -25);  // negative denominator
+    CHECK(mul_div(1, 1, 0) == -1);      // zero denominator
+    CHECK(mul_div(0x7FFFFFFF, 0x7FFFFFFF, 1) == -1);  // overflow
+
+    CHECK(ex_height_in_twips(100, 200, 50) == 50);  // 2 * 25
+    CHECK(ex_height_in_twips(100, 0, 50) == 100);   // 2 * (100 / 2)
+    CHECK(ex_height_in_twips(100, 200, 1) == 2);    // MulDiv rounds 0.5 up
+    CHECK(ch_width_in_twips(100, 200, 50) == 25);
+    CHECK(ch_width_in_twips(100, 200, 0) == 50);  // falls back to height / 2
   }
   // @page page box: GetPageMarginFromRule (0x180B031A4) looks a margin up by
   // internal property id (0x800113AD..B0 = top/right/bottom/left) and receives

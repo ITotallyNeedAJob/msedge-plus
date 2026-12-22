@@ -692,14 +692,13 @@ bool evaluate_binary_op_groups(CalcStackElement* left, std::size_t left_count,
 // storage compares |value| (sign bit masked) with 0.0001f.
 bool is_value_zero(const UnitValueStorage& value);
 
-// CUnitValue::GetPixelValueCore (0x180429970), the recovered branches only.
-// The stored value is rounded first (round_scaled_unit_value). Resolved: unit
-// 9 when 100 * CUnitInfo+8 == +0 (clamped), units 0/15 (0), 8/13/14 (the
-// rounded value), 11 (`a3 * value / 100`, clamped) and 16..19
-// (`a3 * GetValueHelper / 10000`). Unresolved: units 1..7 and > 19 and the
-// unit 9 scale mismatch (ConvertToWorker), unit 10 (GetPercentValue,
-// SnapLayoutToDocument) and unit 12 (MulDiv). `a4` and `a5` are only read by
-// the unresolved paths.
+// CUnitValue::GetPixelValueCore (0x180429970). The stored value is rounded
+// first (round_scaled_unit_value). Unit 9 clamps when
+// 100 * CUnitInfo+8 == +0 and otherwise goes through convert_to_worker_value,
+// as do units 1..7 and > 19; 0/15 give 0; 8/13/14 the rounded value; 11 is
+// `a3 * value / 100` (clamped); 10 goes through get_percent_value and
+// snap_layout_to_document; 12 is `mul_div(value, a4 * DPI, 14400000)`
+// (clamped); 16..19 are `a3 * GetValueHelper / 10000`.
 bool get_pixel_value_core(const UnitValueStorage& value,
                           const CUnitInfoFields& info, int a3, int a4,
                           bool a5, int* out);
@@ -717,9 +716,9 @@ int convert_to_worker_value(int value, int from_unit, int to_unit, int a4,
                             const CUnitInfoFields& info, int a6, int a7,
                             bool a8);
 
-// CUnitValue::GetPercentValue (0x18023EDB8), the recovered paths: with `a3`
-// set the value is scaled by `basis` over 100 (over 10000 for '%'); the
-// `a3`-clear paths use MulDiv, so they return false.
+// CUnitValue::GetPercentValue (0x18023EDB8): with `a3` set the value is
+// scaled by `basis` over 100 (over 10000 for '%') in 64-bit arithmetic;
+// otherwise mul_div is used with the same divisors.
 bool get_percent_value(const UnitValueStorage& value, int basis, bool a3,
                        int* out);
 
@@ -767,14 +766,28 @@ int viewport_unit_in_layout(int unit_type, int width, int height);
 // bits 0x30 of the flags at +2 are not 0x20 the height at +8 is returned;
 // otherwise the HTML size (convert_twips_to_html_size) is clamped to 1..7
 // and, when the size table entry equals the height, the neighbouring table
-// value is returned. The fallback is MulDiv (a Win32 import), so it returns
-// false.
+// value is returned; the fallback is mul_div(height, 5, 6).
 bool get_height_in_twips(int flags_2, int height_8, int* out);
 
 // ConvertTwipsToHtmlSize (0x180321060): the HTML font size (1..7) for a twip
 // height - the first index of the size table {151, 200, 240, 271, 360, 480}
 // whose entry is >= the height, plus one, or 7 past the last entry.
 int convert_twips_to_html_size(int twips);
+
+// MulDiv (imported by edgehtml.dll at 0x18147f428): the 64-bit product of
+// `number` and `numerator` divided by `denominator`, rounded half away from
+// zero, -1 when the denominator is 0 or the result is outside
+// [-0x7FFFFFFF, 0x7FFFFFFF]. The rounding was read from Wine's kernelbase
+// (Proton), since the DLL only imports it.
+int mul_div(int number, int numerator, int denominator);
+
+// CCharFormat::GetExHeightInTwips (0x180158DDC): ex = MulDiv(ctx[1], height,
+// ctx[0]) when ctx[0] > 0, and twice the larger of ex and height / 2.
+int ex_height_in_twips(int height, int context_0, int context_1);
+
+// CCharFormat::GetChWidthInTwips (0x180158E44): MulDiv(ctx[2], height,
+// ctx[0]) when positive, else height / 2.
+int ch_width_in_twips(int height, int context_0, int context_2);
 
 // CUnitValue::GetFloatValueInDocPixels (0x180157878): unit type 0 yields 0,
 // '%' (10) yields the internal float times `percentage_base` over 100, 13
