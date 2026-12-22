@@ -8893,3 +8893,25 @@ name failing, the asymmetric fold ('@' vs '`' rejected, 'a' vs 'A' accepted).
 
 Limits: the handler invocation and the XPath fallback of the full function
 need the CSS selector object model, which is not part of this helper.
+
+## 293. CssFunctionValue::Create's name check
+
+One bounded IDA session (`nice -n 15`, saved `edgehtml.i64`) dumped
+`TryConsumeCssFunctionValue` (`0x180832634`) and
+`CssFunctionValue::Create(stream)` (`0x180843484`):
+`work/edgehtml.cssfn.pseudocode.txt`.
+
+Recovered: `Create` reads the current token and accepts it only when it is a
+function token named `calc` or `-webkit-calc` (case-insensitively); it then
+delegates to `Css3Calc::Create` (not modeled) or returns E_INVALIDARG.
+`TryConsumeCssFunctionValue` collects one component into an empty buffer and
+calls the string `CssFunctionValue::Create` (not modeled).
+
+Ported: `CalcFunctionKind` and `calc_function_kind` in `css_parser.h`/
+`css_parser.cpp`.
+
+Tests: `calc`, `CALC`, `-webkit-calc`, a non-calc function, an ident with the
+text `calc`, and an empty stream.
+
+Limits: the calc expression parser behind `Css3Calc::Create` and the string
+`CssFunctionValue::Create` remain unported.

@@ -4654,6 +4654,28 @@ void test_css_parser() {
     CHECK(sanitize_email_value(&text, false) == 0);
     CHECK(text.empty());
   }
+  // CssFunctionValue::Create's name check (0x180843484).
+  {
+    auto fn = [](CssTokenType type, const char16_t* name) {
+      CssToken t;
+      t.type = type;
+      t.string = name;
+      return t;
+    };
+    CssTokenStreamModel calc({fn(CssTokenType::Function, u"calc")});
+    CHECK(calc_function_kind(calc) == CalcFunctionKind::Calc);
+    CssTokenStreamModel upper({fn(CssTokenType::Function, u"CALC")});
+    CHECK(calc_function_kind(upper) == CalcFunctionKind::Calc);
+    CssTokenStreamModel webkit({fn(CssTokenType::Function, u"-webkit-calc")});
+    CHECK(calc_function_kind(webkit) == CalcFunctionKind::WebkitCalc);
+    CssTokenStreamModel rgb({fn(CssTokenType::Function, u"rgb")});
+    CHECK(calc_function_kind(rgb) == CalcFunctionKind::Invalid);
+    // The token must be a function, not just the text.
+    CssTokenStreamModel ident({fn(CssTokenType::Ident, u"calc")});
+    CHECK(calc_function_kind(ident) == CalcFunctionKind::Invalid);
+    CssTokenStreamModel empty({});
+    CHECK(calc_function_kind(empty) == CalcFunctionKind::Invalid);
+  }
   // ValidatePostfixExpression (0x18041F780).
   {
     auto number = [](float f) {

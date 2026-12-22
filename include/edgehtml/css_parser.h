@@ -1145,6 +1145,12 @@ int simplify_binary_op(CalcStackElement* left, std::size_t left_count,
 int simplify_postfix_expression(std::vector<CalcStackElement>* elements,
                                 bool* simplified);
 
+// CssFunctionValue::Create (0x180843484)'s name check: the current token must
+// be a function named calc or -webkit-calc (case-insensitively). The resulting
+// Css3Calc::Create is not modeled.
+enum class CalcFunctionKind { Calc, WebkitCalc, Invalid };
+CalcFunctionKind calc_function_kind(const CssTokenStreamModel& stream);
+
 // Css3Calc::ValidatePostfixExpression (0x18041F780): simplifies, requires a
 // valid postfix shape (E_FAIL otherwise), and when treatment+41 bit 0 is set
 // also requires the whole group to be a number. Returns 0, the simplify error,

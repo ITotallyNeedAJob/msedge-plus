@@ -3557,6 +3557,24 @@ int get_calc_string_to_buffer(CalcSerializerState* calc,
   return string_cch_copy_w(buffer, 0x80, text);
 }
 
+CalcFunctionKind calc_function_kind(const CssTokenStreamModel& stream) {
+  // CssFunctionValue::Create (0x180843484):
+  //   v7 = current;
+  //   v8 = v7->type == 42 && CssToken::IsStringEqualTo(v7, L"calc");
+  //   v9 = current;
+  //   v10 = v9->type == 42 && CssToken::IsStringEqualTo(v9, L"-webkit-calc");
+  //   if (v8 || v10) return Css3Calc::Create(...);
+  //   return E_INVALIDARG;
+  const CssToken* const token = stream.current();
+  if (token != nullptr && token->type == CssTokenType::Function) {
+    if (token->is_string_equal_to(u"calc")) return CalcFunctionKind::Calc;
+    if (token->is_string_equal_to(u"-webkit-calc")) {
+      return CalcFunctionKind::WebkitCalc;
+    }
+  }
+  return CalcFunctionKind::Invalid;
+}
+
 int simplify_postfix_expression(std::vector<CalcStackElement>* elements,
                                 bool* simplified) {
   // SimplifyPostfixExpression (0x18041FF18):
