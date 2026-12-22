@@ -3708,7 +3708,29 @@ void test_css_parser() {
     int height = -1;
     CHECK(get_height_in_twips(0x10, 240, &height) && height == 240);
     CHECK(get_height_in_twips(0x00, 120, &height) && height == 120);
-    CHECK(!get_height_in_twips(0x20, 240, &height));  // HTML size path
+    // The HTML size path (flags 0x20 set): the table entry matching the
+    // height selects its neighbour.
+    CHECK(get_height_in_twips(0x20, 240, &height) && height == 200);
+    CHECK(get_height_in_twips(0x20, 200, &height) && height == 151);
+    CHECK(get_height_in_twips(0x20, 720, &height) && height == 480);
+    CHECK(!get_height_in_twips(0x20, 152, &height));  // no table match
+    CHECK(!get_height_in_twips(0x20, 151, &height));  // size 1 -> MulDiv
+  }
+  // ConvertTwipsToHtmlSize (0x180321060) against the size table.
+  {
+    CHECK(convert_twips_to_html_size(0) == 1);
+    CHECK(convert_twips_to_html_size(151) == 1);
+    CHECK(convert_twips_to_html_size(152) == 2);
+    CHECK(convert_twips_to_html_size(200) == 2);
+    CHECK(convert_twips_to_html_size(201) == 3);
+    CHECK(convert_twips_to_html_size(271) == 4);
+    CHECK(convert_twips_to_html_size(272) == 5);
+    CHECK(convert_twips_to_html_size(360) == 5);
+    CHECK(convert_twips_to_html_size(361) == 6);
+    CHECK(convert_twips_to_html_size(480) == 6);
+    CHECK(convert_twips_to_html_size(481) == 7);
+    CHECK(convert_twips_to_html_size(10000) == 7);
+    CHECK(convert_twips_to_html_size(-5) == 1);
   }
   // @page page box: GetPageMarginFromRule (0x180B031A4) looks a margin up by
   // internal property id (0x800113AD..B0 = top/right/bottom/left) and receives

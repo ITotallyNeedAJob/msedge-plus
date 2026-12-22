@@ -7141,3 +7141,33 @@ Note on the calc chain: `GetCalcCtxFromNode` and these helpers all need the
 same layout model, so the layout-time calc evaluation cannot be completed
 without porting that model first. MSEdge+ keeps its parse-time `calc()`
 evaluation (§81-82) in the meantime.
+
+## 228. ConvertTwipsToHtmlSize and the HTML size table
+
+One bounded IDA session (`nice -n 15`, saved `edgehtml.i64`) dumped
+`ConvertTwipsToHtmlSize` (`0x180321060`):
+`work/edgehtml.htmlsize.pseudocode.txt`. The size table and the merged
+variables of `GetHeightInTwips` were resolved from the DLL directly
+(`objdump`, zero IDA).
+
+Recovered:
+* The size table at `0x18154CC10` is `{151, 200, 240, 271, 360, 480}`; the
+  loop bound Hex-Rays shows as `FLOAT_9_223372e18` is just its end address.
+* `ConvertTwipsToHtmlSize` returns the 1-based index of the first entry
+  `>= twips`, or 7 past the last.
+* In `GetHeightInTwips` the merged variables resolve to: the compared
+  field is the height at +8, and the lower bound is the flags-test result
+  (1 in this path). The matched table entry selects its neighbour
+  (`size - 1`, clamped to 1..7); the no-match fallback is
+  `MulDiv(height, 5, 6)`. A size of 7 indexes one dword past the table
+  (`0x18154CC28 = 720`), which the port models as a seventh entry.
+
+Ported: `convert_twips_to_html_size` and the extended
+`get_height_in_twips` in `css_parser.h`/`css_parser.cpp`.
+
+Tests: size boundaries for every table entry (151/152, 200/201, 271/272,
+360/361, 480/481), 0 and negative heights, and the height path
+(240 -> 200, 200 -> 151, 720 -> 480, with 152 and 151 falling back to the
+unresolved `MulDiv`).
+
+Limits: the `MulDiv` fallback is a Win32 import, not part of the DLL.

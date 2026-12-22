@@ -763,11 +763,18 @@ void get_calc_stats(const std::vector<CalcStackElement>& elements,
 // the pair is passed in.
 int viewport_unit_in_layout(int unit_type, int width, int height);
 
-// CCharFormat::GetHeightInTwips (0x180478580), only the recovered branch:
-// when bits 0x30 of the flags at +2 are not 0x20, the height at +8 is
-// returned. The HTML-size path needs ConvertTwipsToHtmlSize, the size table
-// and MulDiv, so it returns false.
+// CCharFormat::GetHeightInTwips (0x180478580), the recovered paths: when
+// bits 0x30 of the flags at +2 are not 0x20 the height at +8 is returned;
+// otherwise the HTML size (convert_twips_to_html_size) is clamped to 1..7
+// and, when the size table entry equals the height, the neighbouring table
+// value is returned. The fallback is MulDiv (a Win32 import), so it returns
+// false.
 bool get_height_in_twips(int flags_2, int height_8, int* out);
+
+// ConvertTwipsToHtmlSize (0x180321060): the HTML font size (1..7) for a twip
+// height - the first index of the size table {151, 200, 240, 271, 360, 480}
+// whose entry is >= the height, plus one, or 7 past the last entry.
+int convert_twips_to_html_size(int twips);
 
 // CUnitValue::GetFloatValueInDocPixels (0x180157878): unit type 0 yields 0,
 // '%' (10) yields the internal float times `percentage_base` over 100, 13

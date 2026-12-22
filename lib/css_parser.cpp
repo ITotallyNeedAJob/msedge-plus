@@ -3760,16 +3760,64 @@ int viewport_unit_in_layout(int unit_type, int width, int height) {
   }
 }
 
+namespace {
+// The HTML font-size table at 0x18154CC10: six entries, in twips. A size of 7
+// makes the DLL index one dword past the table (0x18154CC28 = 720, read from
+// the DLL), which is modeled as the seventh entry.
+constexpr int kHtmlSizeTable[7] = {151, 200, 240, 271, 360, 480, 720};
+}  // namespace
+
 bool get_height_in_twips(int flags_2, int height_8, int* out) {
   // GetHeightInTwips (0x180478580):
   //   if ((this[+2] & 0x30) != 0x20) return this[+8];
-  //   ... HTML size conversion (ConvertTwipsToHtmlSize, the size table,
-  //       MulDiv) ...
+  //   v4 = ConvertTwipsToHtmlSize(this[+8]);
+  //   if (v4 <= 7 && v4 > 1) {
+  //     v8 = 1;
+  //     if (v4 >= 7) v4 = 7; else if (v4 <= 1) v4 = 1;
+  //     if (table[v4 - 1] == this[+8]) {
+  //       v9 = v4_orig - 1;
+  //       if (v9 >= 7) v9 = 7;
+  //       else if (v9 <= v8) return table[v8 - 1];
+  //       v8 = v9;
+  //       return table[v8 - 1];
+  //     }
+  //   }
+  //   return MulDiv(this[+8], 6 - 1, 6);   // not recovered (Win32 import)
   if ((flags_2 & 0x30) != 0x20) {
     *out = height_8;
     return true;
   }
+  const int size = convert_twips_to_html_size(height_8);
+  if (size <= 7 && size > 1) {
+    int clamped = size;
+    if (clamped >= 7) {
+      clamped = 7;
+    } else if (clamped <= 1) {
+      clamped = 1;
+    }
+    if (kHtmlSizeTable[clamped - 1] == height_8) {
+      int v9 = size - 1;
+      if (v9 >= 7) {
+        v9 = 7;
+      } else if (v9 <= 1) {
+        *out = kHtmlSizeTable[0];
+        return true;
+      }
+      *out = kHtmlSizeTable[v9 - 1];
+      return true;
+    }
+  }
   return false;
+}
+
+int convert_twips_to_html_size(int twips) {
+  // ConvertTwipsToHtmlSize (0x180321060):
+  //   v1 = 0; p = table;
+  //   do { if (twips <= *p) break; ++v1; ++p; } while (p < table + 6);
+  //   return v1 + 1;
+  int index = 0;
+  while (index < 6 && twips > kHtmlSizeTable[index]) ++index;
+  return index + 1;
 }
 
 bool get_float_value_in_doc_pixels(const UnitValueStorage& value,
