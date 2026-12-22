@@ -645,6 +645,27 @@ bool try_consume_typed_unit_value(CssTokenStreamModel* stream,
                                   int flags, UnitValueStorage* value,
                                   u16string_view source);
 
+// CssValueParsingHelpers::TryConsumeUnitValueOrReducibleFunction
+// (0x18036A8B0) result. The number path needs the full NumberFromString and
+// the reducible-function path is not modeled.
+enum class UnitValueConsumeResult {
+  Consumed,
+  Rejected,
+  NumberUnsupported,
+  ReducibleUnsupported,
+};
+// CssValueParsingHelpers::TryConsumeUnitValueOrReducibleFunction
+// (0x18036A8B0): for a number or percentage token it sets the float flag from
+// treatment+40 bit 3, trims leading spaces when treatment+42 bit 0 is set,
+// tries NumberFromString for numeric text (reported unsupported here) and
+// otherwise the enum descriptor (storing unit 15); a function token is
+// reported (TryConsumeReducibleFunctionValue); anything else goes to
+// try_consume_typed_unit_value. On success the token is consumed.
+UnitValueConsumeResult try_consume_unit_value_or_reducible_function(
+    CssTokenStreamModel* stream, u16string* buffer,
+    const CssParseTreatment& treatment, int flags, UnitValueStorage* value,
+    u16string_view source);
+
 // CUnitValue::FormatBuffer (0x180357730) result. The DLL returns an HRESULT
 // and abandons on failures; the port reports them instead.
 enum class FormatBufferResult {

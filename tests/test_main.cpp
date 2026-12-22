@@ -4051,6 +4051,66 @@ void test_css_parser() {
     CHECK(!try_consume_typed_unit_value(&delim_stream, &delim_buffer, treatment,
                                        0, &value3, u""));
   }
+  // TryConsumeUnitValueOrReducibleFunction (0x18036A8B0).
+  {
+    EnumDesc desc;
+    desc.entries.push_back(EnumDescEntry{u"red", 3, 7});
+    CssParseTreatment treatment;
+    treatment.enum_desc = &desc;
+    // An ident goes to the typed-value path.
+    CssToken ident;
+    ident.type = CssTokenType::Ident;
+    ident.string = u"red";
+    CssTokenStreamModel ident_stream({ident});
+    u16string buffer;
+    UnitValueStorage value;
+    CHECK(try_consume_unit_value_or_reducible_function(
+              &ident_stream, &buffer, treatment, 0, &value, u"") ==
+          UnitValueConsumeResult::Consumed);
+    CHECK(value.unit_type == 15 && value.int_value == 7);
+    // A percentage whose text is an enum name is matched by the descriptor.
+    CssToken percentage;
+    percentage.type = CssTokenType::Percentage;
+    percentage.number_text = u"red";
+    CssTokenStreamModel pct_stream({percentage});
+    u16string pct_buffer;
+    UnitValueStorage pct_value;
+    CHECK(try_consume_unit_value_or_reducible_function(
+              &pct_stream, &pct_buffer, treatment, 0, &pct_value, u"") ==
+          UnitValueConsumeResult::Consumed);
+    CHECK(pct_value.unit_type == 15 && pct_value.int_value == 7);
+    // A numeric text is reported (NumberFromString's front is not ported),
+    // and treatment+40 bit 3 sets the float flag first.
+    CssToken number;
+    number.type = CssTokenType::Number;
+    number.number_text = u"12";
+    CssTokenStreamModel num_stream({number});
+    u16string num_buffer;
+    UnitValueStorage num_value;
+    treatment.flags40 = 8;
+    CHECK(try_consume_unit_value_or_reducible_function(
+              &num_stream, &num_buffer, treatment, 0, &num_value, u"") ==
+          UnitValueConsumeResult::NumberUnsupported);
+    CHECK(num_value.is_float);
+    treatment.flags40 = 0;
+    // A function is reported.
+    CssToken fn;
+    fn.type = CssTokenType::Function;
+    fn.string = u"rgb";
+    CssTokenStreamModel fn_stream({fn});
+    u16string fn_buffer;
+    CHECK(try_consume_unit_value_or_reducible_function(
+              &fn_stream, &fn_buffer, treatment, 0, &num_value, u"") ==
+          UnitValueConsumeResult::ReducibleUnsupported);
+    // A delimiter is rejected.
+    CssToken delim;
+    delim.type = CssTokenType::Delim;
+    CssTokenStreamModel delim_stream({delim});
+    u16string delim_buffer;
+    CHECK(try_consume_unit_value_or_reducible_function(
+              &delim_stream, &delim_buffer, treatment, 0, &num_value, u"") ==
+          UnitValueConsumeResult::Rejected);
+  }
   // ParseColorValue (0x1800E7044) and TryConsumeColorValue (0x18043B5DC).
   {
     auto tok = [](CssTokenType type) {

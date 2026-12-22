@@ -8564,3 +8564,31 @@ rejected because it cannot be collected.
 Limits: `FromString`'s numeric path needs the full `NumberFromString`, so a
 number is rejected rather than parsed; the treatment struct models only the
 fields the port uses.
+
+## 280. TryConsumeUnitValueOrReducibleFunction
+
+No new IDA session: `0x18036A8B0` comes from the saved
+`work/edgehtml.consumeuv.pseudocode.txt`.
+
+Recovered: for a number (2) or percentage (37) token it sets the value's
+float flag from treatment+40 bit 3, trims leading `IsCharSpaceW` when
+treatment+42 bit 0 is set (bounded by the length), tries `NumberFromString`
+for text starting with a digit, sign or '*', and otherwise the enum
+descriptor (storing unit 15); a function token (42) goes to
+`TryConsumeReducibleFunctionValue`; any other token goes to
+`TryConsumeTypedValue<CUnitValue>`.
+
+Ported: `UnitValueConsumeResult` and
+`try_consume_unit_value_or_reducible_function` in `css_parser.h`/
+`css_parser.cpp`, reusing `enum_from_string`, `set_unit_value` and
+`try_consume_typed_unit_value`.
+
+Tests: an ident parsed through the typed path (enum value 7); a percentage
+whose text is an enum name matched by the descriptor; a numeric text reported
+unsupported with the float flag set from treatment+40 bit 3; a function
+reported; a delimiter rejected.
+
+Limits: the numeric path needs the full `NumberFromString` (its front half is
+still unported) and `TryConsumeReducibleFunctionValue` is not modeled, so both
+are reported rather than guessed. The token text for a number is taken from
+`number_text` (the DLL reads the token's decoded string).

@@ -6453,6 +6453,66 @@ ColorValueResult try_consume_color_value(CssTokenStreamModel* stream,
   }
 }
 
+UnitValueConsumeResult try_consume_unit_value_or_reducible_function(
+    CssTokenStreamModel* stream, u16string* buffer,
+    const CssParseTreatment& treatment, int flags, UnitValueStorage* value,
+    u16string_view source) {
+  // TryConsumeUnitValueOrReducibleFunction (0x18036A8B0):
+  //   type = current type;
+  //   if (type == 2 || type == 37) {
+  //     text/len = token.string;
+  //     if (treatment[40] & 8) value->is_float = 1;
+  //     if (treatment[42] & 1) skip leading IsCharSpaceW (bounded by len);
+  //     if (len && first is digit/sign/'*') {
+  //       if (NumberFromString(value, text, len, treatment) == 0) {
+  //         advance; return true; }
+  //       return false;
+  //     }
+  //     if (treatment->enum_desc
+  //         && EnumFromString(desc, text, len, &v, treatment[40] & 4) == 0) {
+  //       SetValue(value, v, 15); advance; return true; }
+  //     return false;
+  //   }
+  //   if (type == 42) return TryConsumeReducibleFunctionValue(...);
+  //   return TryConsumeTypedValue<CUnitValue>(...);
+  const CssToken* const token = stream->current();
+  const int type = token != nullptr ? static_cast<int>(token->type) : 0;
+  if (type == 2 || type == 37) {
+    // The DLL reads the token's decoded string; the port keeps a number's text
+    // in number_text (falling back to string).
+    u16string_view text = token->number_text.empty()
+                              ? u16string_view(token->string)
+                              : u16string_view(token->number_text);
+    if ((treatment.flags40 & 8) != 0) value->is_float = true;
+    if ((treatment.flags42 & 1) != 0) {
+      std::size_t start = 0;
+      while (start < text.size() && css_is_space_w(text[start])) ++start;
+      text = text.substr(start);
+    }
+    if (!text.empty()) {
+      const unsigned int c = static_cast<unsigned int>(text[0]);
+      if (c - 48u <= 9u || c - 45u <= 1u || c - 42u <= 1u) {
+        // NumberFromString's front half is not ported yet.
+        return UnitValueConsumeResult::NumberUnsupported;
+      }
+    }
+    int parsed = 0;
+    if (treatment.enum_desc != nullptr &&
+        enum_from_string(*treatment.enum_desc, text, &parsed,
+                         (treatment.flags40 & 4) != 0) == 0) {
+      set_unit_value(value, parsed, 15);
+      stream->advance();
+      return UnitValueConsumeResult::Consumed;
+    }
+    return UnitValueConsumeResult::Rejected;
+  }
+  if (type == 42) return UnitValueConsumeResult::ReducibleUnsupported;
+  return try_consume_typed_unit_value(stream, buffer, treatment, flags, value,
+                                     source)
+             ? UnitValueConsumeResult::Consumed
+             : UnitValueConsumeResult::Rejected;
+}
+
 bool try_consume_typed_unit_value(CssTokenStreamModel* stream,
                                   u16string* buffer,
                                   const CssParseTreatment& treatment,
