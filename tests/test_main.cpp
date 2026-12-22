@@ -4241,6 +4241,19 @@ void test_css_parser() {
     b = assemble_number_buffer(u"1", 1, 1, 0, false, 4);
     CHECK(b.digits == u"10" && b.truncated_digits == 0);
   }
+  // NumberFromString's storage gate (0x18036C520).
+  {
+    CHECK(should_store_number(0, 0, 0, false, 5));
+    CHECK(!should_store_number(4, 0, 0, false, 5));  // vetoed without +40 bit 0
+    CHECK(should_store_number(4, 1, 0, false, 5));
+    CHECK(should_store_number(4, 0, 0, true, 5));    // a unit lifts the veto
+    CHECK(should_store_number(4, 0, 0, false, 0));   // a zero value too
+    CHECK(should_store_number(0x84, 0, 0, false, 5));  // negative byte
+    CHECK(should_store_number(4 | 0x19, 0, 0, false, 5));
+    CHECK(!should_store_number(0, 0, 4, false, 0));  // zero without a unit
+    CHECK(should_store_number(0, 0, 4, true, 0));
+    CHECK(should_store_number(0, 0, 4, false, 3));
+  }
   // @page page box: GetPageMarginFromRule (0x180B031A4) looks a margin up by
   // internal property id (0x800113AD..B0 = top/right/bottom/left) and receives
   // a value plus a separate !important flag.

@@ -5588,4 +5588,20 @@ NumberBuffer assemble_number_buffer(std::u16string text,
   return result;
 }
 
+bool should_store_number(int treatment_41, int treatment_40,
+                         int treatment_42, bool unit_matched, int mantissa) {
+  // NumberFromString (0x18036C520), the final gate:
+  //   v37 = treatment[+41]; v38 = true;
+  //   if ((v37 & 4) && v37 >= 0 && !unit_matched && mantissa && !(v37 & 0x19))
+  //     v38 = (treatment[+40] & 1) != 0;
+  //   return v38 && (!(treatment[+42] & 4) || mantissa || unit_matched);
+  bool store = true;
+  if ((treatment_41 & 4) != 0 && (treatment_41 & 0x80) == 0 && !unit_matched &&
+      mantissa != 0 && (treatment_41 & 0x19) == 0) {
+    store = (treatment_40 & 1) != 0;
+  }
+  if ((treatment_42 & 4) != 0 && mantissa == 0 && !unit_matched) store = false;
+  return store;
+}
+
 }  // namespace edgehtml

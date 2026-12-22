@@ -7811,3 +7811,29 @@ is cut; the port follows the recovered rules and the tests now assert them.
 
 Limits: the surrounding NumberFromString control flow (the rounding decision
 that consumes this buffer) is still not ported as a whole.
+
+## 252. NumberFromString's storage gate
+
+No new IDA session: this reads the saved `NumberFromString` dump
+(`work/edgehtml.unitvalue.pseudocode.txt`, `0x18036C520`) from §194.
+
+Recovered:
+* The rounding decision itself is the already-ported `css_round_truncated`
+  (§202-203): the digit count is taken from the positive mantissa, the
+  threshold depends on the truncated-digit class, and the value is
+  incremented (or decremented for a '-') only when the class qualifies.
+* The storage gate: the treatment byte at +41 can veto a non-zero value
+  without a unit (bit 2 set, byte positive, bits 0x19 clear) unless the byte
+  at +40 has bit 0; a +42 byte with bit 2 also vetoes a zero value without a
+  unit.
+
+Ported: `should_store_number` in `css_parser.h`/`css_parser.cpp`.
+
+Tests: the default store, the +41 veto and its +40 override, the unit and
+zero-value escapes, a negative +41 byte, the 0x19 bits, and the +42 veto for
+a zero value with the unit and non-zero escapes.
+
+Limits: this is the last clearly separated piece - the whole
+NumberFromString body still interleaves the buffer, sign and exponent
+variables in ways the Hex-Rays listing merges, so a full port would need
+more assembly reading.

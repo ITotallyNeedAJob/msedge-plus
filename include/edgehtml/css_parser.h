@@ -361,6 +361,14 @@ NumberBuffer assemble_number_buffer(std::u16string text,
                                     int unit_length, int exponent,
                                     bool neg_exponent, std::size_t capacity);
 
+// NumberFromString's storage gate (0x18036C520): the treatment byte at +41
+// can veto storing a non-zero value without a unit (when bit 2 is set, the
+// byte is positive and bits 0x19 are clear) unless the byte at +40 has bit 0;
+// a treatment byte at +42 with bit 2 set also vetoes a zero value without a
+// unit.
+bool should_store_number(int treatment_41, int treatment_40,
+                         int treatment_42, bool unit_matched, int mantissa);
+
 // CMarkupVersion's mode state, kept as raw bytes with the DLL's offsets:
 // +16 inherited mode, +17 inherited flag, +22, +24 quirks mode, +25 finalized,
 // +26, +28 quirks emulation, +29 stopped looking for a doctype, +30 parser
