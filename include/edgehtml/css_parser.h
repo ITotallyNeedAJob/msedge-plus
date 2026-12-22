@@ -852,6 +852,16 @@ bool convert_to_unit_type(UnitValueStorage* value,
 int convert_to(int value, int from_unit, int to_unit,
                const CUnitInfoFields& info, int a5, int a6, int a7, bool a8);
 
+// FormatFloatNumber (0x18026638C): the value is normalized (non-finite to
+// +/-FLT_MAX), then printed with %g when it has four or more fractional
+// digits, is below 0.0001 in magnitude, or the scaled value leaves the int
+// range; otherwise format_shifted_number is used with `scale * (int)value`.
+// The %g text comes from the platform CRT (see EVIDENCE for the MSVC
+// difference) and is capacity-checked like StringCchPrintfW.
+int format_float_number(char16_t* buffer, std::size_t capacity, float value,
+                        int scale, int decimals, const char16_t* unit,
+                        bool append_unit);
+
 // FormatShiftedNumber (0x180357980): places the decimal point in the decimal
 // text of a value (the "<0d>" output of Format) using `decimals` from the
 // type descriptor, trims trailing zeros and a trailing point, then either

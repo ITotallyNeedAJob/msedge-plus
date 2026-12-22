@@ -7596,3 +7596,33 @@ remainder and a remainder above 0xFFFFFFFF.
 Limits: the Win32 resource lookup and the device-family check are not
 modeled (MSEdge+ has no PE resource loader), and the MUI resources are not on
 this machine (§158).
+
+## 244. FormatFloatNumber
+
+One bounded IDA session (`nice -n 15`, saved `edgehtml.i64`) dumped
+`StringCchPrintfW` (`0x18046B060`):
+`work/edgehtml.cchprintf.pseudocode.txt`; `FormatFloatNumber`
+(`0x18026638C`) came from §236's saved dump.
+
+Recovered:
+* `StringCchPrintfW` is a `_vsnwprintf` wrapper: a zero or oversized
+  capacity is E_INVALIDARG (a zero capacity writes nothing), a truncated or
+  failed format writes a terminator at `size - 1` and returns
+  STRSAFE_E_INSUFFICIENT_BUFFER (0x8007007A), an exact fit terminates and
+  succeeds. Its capacity rules match the ported `string_cch_copy_w`.
+* `FormatFloatNumber`: normalizes the value (non-finite to +/-FLT_MAX, -0 to
+  0), prints with `%g` (plus the unit) when the fractional part is >= 0.0001,
+  the magnitude is < 0.0001 or the scaled value leaves the int range, and
+  otherwise calls `FormatShiftedNumber` with `scale * (int)value`.
+
+Ported: `format_float_number` in `css_parser.h`/`css_parser.cpp`, reusing
+`format_shifted_number` and `string_cch_copy_w` for the capacity handling.
+
+Tests: `1.5` -> `1.5`, `0.5` with the unit -> `0.5px`, `2.0` shifted by 2
+digits -> `2`, `1.0` shifted by 1 with the unit -> `10px`, and `1e6` with a
+65535 scale leaving the int range -> `1e+06`.
+
+Limits: the `%g` text comes from the platform CRT (`snprintf`), not from
+MSVC's `_vsnwprintf` - exponent fields and some rounding edges differ (MSVC
+prints `1e+006` for the last case). `StringCchPrintfW` itself is not ported:
+it exists only as MSVC's wide printf plus the capacity rules above.

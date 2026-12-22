@@ -4074,6 +4074,20 @@ void test_css_parser() {
     CHECK(!resource_region_is_valid(0x1000, 0x02, 0x1000, 0x10000, 0x2000, 0x10000));
     CHECK(!resource_region_is_valid(0x1000, 0x02, 0, 0x100000000ull, 0, 1));
   }
+  // FormatFloatNumber (0x18026638C): the %g path and the shifted path.
+  {
+    char16_t buf[32] = {};
+    CHECK(format_float_number(buf, 32, 1.5f, 100, 2, u"", false) == 0);
+    CHECK(u16string(buf) == u"1.5");
+    CHECK(format_float_number(buf, 32, 0.5f, 100, 2, u"px", true) == 0);
+    CHECK(u16string(buf) == u"0.5px");
+    CHECK(format_float_number(buf, 32, 2.0f, 100, 2, u"", false) == 0);
+    CHECK(u16string(buf) == u"2");  // 200 shifted by 2, trimmed
+    CHECK(format_float_number(buf, 32, 1.0f, 100, 1, u"px", true) == 0);
+    CHECK(u16string(buf) == u"10px");  // 100 shifted by 1, unit appended
+    CHECK(format_float_number(buf, 32, 1.0e6f, 65535, 0, u"", false) == 0);
+    CHECK(u16string(buf) == u"1e+06");  // scaled out of int range -> %g
+  }
   // @page page box: GetPageMarginFromRule (0x180B031A4) looks a margin up by
   // internal property id (0x800113AD..B0 = top/right/bottom/left) and receives
   // a value plus a separate !important flag.

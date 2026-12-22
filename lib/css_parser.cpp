@@ -5273,4 +5273,56 @@ bool resource_region_is_valid(unsigned int state, unsigned int protect,
   return resource_size <= remaining;
 }
 
+int format_float_number(char16_t* buffer, std::size_t capacity, float value,
+                        int scale, int decimals, const char16_t* unit,
+                        bool append_unit) {
+  // FormatFloatNumber (0x18026638C):
+  //   if (_finite(v)) { if (v == -0.0) v = 0.0; }
+  //   else v = v >= 0.0 ? FLT_MAX : -FLT_MAX;
+  //   if (fabs(fmod(v,1)) >= 0.0001 || fabs(v) < 0.0001
+  //       || (float)scale * v > 2^31 || < -2^31)
+  //     return StringCchPrintfW(buffer, size, append ? L"%g%s" : L"%g", v, unit);
+  //   return FormatShiftedNumber(buffer, size, &desc, scale * (int)v, append);
+  float v = value;
+  if (std::isfinite(v)) {
+    if (std::signbit(v) && v == 0.0f) v = 0.0f;
+  } else {
+    v = v >= 0.0f ? std::numeric_limits<float>::max()
+                 : -std::numeric_limits<float>::max();
+  }
+  const float scaled = static_cast<float>(scale) * v;
+  if (std::fabs(std::fmod(v, 1.0f)) >= 0.0001f ||
+      std::fabs(v) < 0.0001f || scaled > 2147483648.0f ||
+      scaled < -2147483648.0f) {
+    // The %g text is ASCII; the unit is UTF-16, so it is appended after.
+    char text[64] = {};
+    std::snprintf(text, sizeof(text), "%g", static_cast<double>(v));
+    char16_t wide[128] = {};
+    std::size_t length = 0;
+    while (text[length] != 0 && length < 127) {
+      wide[length] = static_cast<char16_t>(text[length]);
+      ++length;
+    }
+    if (append_unit) {
+      for (std::size_t i = 0; unit[i] != 0 && length < 127; ++i) {
+        wide[length++] = unit[i];
+      }
+    }
+    wide[length] = 0;
+    return string_cch_copy_w(buffer, capacity, wide);
+  }
+  // The decimal text of `scale * (int)v`, as Format's "<0d>" would produce.
+  const int shifted = scale * static_cast<int>(v);
+  char text[64] = {};
+  std::snprintf(text, sizeof(text), "%d", shifted);
+  char16_t decimal[64] = {};
+  int length = 0;
+  for (; text[length] != 0 && length < 63; ++length) {
+    decimal[length] = static_cast<char16_t>(text[length]);
+  }
+  decimal[length] = 0;
+  return format_shifted_number(buffer, capacity, decimal, decimals, unit,
+                               append_unit);
+}
+
 }  // namespace edgehtml
