@@ -7837,3 +7837,28 @@ Limits: this is the last clearly separated piece - the whole
 NumberFromString body still interleaves the buffer, sign and exponent
 variables in ways the Hex-Rays listing merges, so a full port would need
 more assembly reading.
+
+## 253. GetRootFontHeightInTwips (not ported)
+
+One bounded IDA session (`nice -n 15`, saved `edgehtml.i64`) dumped
+`Tree::ElementNode::GetRootFontHeightInTwips` (`0x180158A60`):
+`work/edgehtml.rootfont.pseudocode.txt`.
+
+Recovered:
+* The default is 240 twips (12 pt), returned when the node has no markup or
+  no root font.
+* Otherwise it walks the tree preorder to the root font element (checking
+  the element-type table at `0x181167680`, 14 dwords per tag), flushes tree
+  changes, validates the formats, resolves the ICF, and returns
+  `CCharFormat::GetFontHeightInTwips` for the resulting char format.
+
+No code change: everything after the 240 default is tree/format-cache/TLS
+machinery (`CFormatCache`, `CCharFormat`, `TreeChangeManager`,
+`ComputeFormatsHelper`) that this port does not model. The same boundary
+was hit by §227, §232 and the calc layout chain: the remaining functions
+live in the layout model, and a faithful port of them needs that model
+first.
+
+Next direction to consider: return to a self-contained subsystem (e.g. the
+HTML parser's in-body head handling or the form-validation helpers) rather
+than continuing down the layout model.
