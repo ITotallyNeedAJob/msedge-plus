@@ -3840,6 +3840,22 @@ void test_css_parser() {
     CHECK(sz_string_strip_whitespace(wrapped, 0));
     CHECK(u16string(wrapped) == u"x");
   }
+  // StringCchCopyW (0x180358110), used by Css3Calc::GetString at 0x80.
+  {
+    char16_t buffer[8] = {};
+    CHECK(string_cch_copy_w(buffer, 8, u"ab") == 0);
+    CHECK(u16string(buffer) == u"ab");
+    CHECK(string_cch_copy_w(buffer, 4, u"abc") == 0);  // exactly fits
+    CHECK(u16string(buffer) == u"abc");
+    CHECK(string_cch_copy_w(buffer, 4, u"abcd") ==
+          static_cast<int>(0x8007007Au));
+    CHECK(u16string(buffer) == u"abc");  // truncated, still terminated
+    CHECK(string_cch_copy_w(buffer, 1, u"x") == static_cast<int>(0x8007007Au));
+    CHECK(buffer[0] == 0);
+    buffer[0] = u'X';
+    CHECK(string_cch_copy_w(buffer, 0, u"x") == static_cast<int>(0x80070057u));
+    CHECK(buffer[0] == u'X');  // a zero capacity writes nothing
+  }
   // @page page box: GetPageMarginFromRule (0x180B031A4) looks a margin up by
   // internal property id (0x800113AD..B0 = top/right/bottom/left) and receives
   // a value plus a separate !important flag.

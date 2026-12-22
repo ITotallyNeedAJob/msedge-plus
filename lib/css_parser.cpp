@@ -4052,6 +4052,40 @@ bool sz_string_strip_whitespace(char16_t* text, int flags) {
   return string_strip_whitespace(text, &length, flags);
 }
 
+int string_cch_copy_w(char16_t* destination, std::size_t size,
+                      const char16_t* source) {
+  // StringCchCopyW (0x180358110):
+  //   result = (size - 1 > 0x7FFFFFFE) ? E_INVALIDARG : 0;
+  //   if (result < 0) { if (size == 0) return result; }
+  //   else {
+  //     while (size) {
+  //       c = *source; if (!c) break;
+  //       *destination++ = c; ++source;
+  //       if (--size == 0) { --destination; result = E_INSUFFICIENT_BUFFER;
+  //                          goto terminate; }
+  //     }
+  //   }
+  // terminate: *destination = 0; return result;
+  if (size == 0) return kInvalidArgument;
+  if (size - 1 > 0x7FFFFFFEull) {
+    *destination = 0;
+    return kInvalidArgument;
+  }
+  while (size != 0) {
+    const char16_t c = *source;
+    if (c == 0) break;
+    *destination++ = c;
+    ++source;
+    if (--size == 0) {
+      --destination;
+      *destination = 0;
+      return static_cast<int>(0x8007007Au);
+    }
+  }
+  *destination = 0;
+  return 0;
+}
+
 bool get_float_value_in_doc_pixels(const UnitValueStorage& value,
                                    const LengthsToResolveUnitValue& lengths,
                                    const CUnitInfoFields& info,

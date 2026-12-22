@@ -824,6 +824,15 @@ bool string_strip_whitespace(char16_t* text, std::size_t* length, int flags);
 // length passed on includes the terminator.
 bool sz_string_strip_whitespace(char16_t* text, int flags);
 
+// StringCchCopyW (0x180358110): copies `source` into `destination` while the
+// remaining capacity is non-zero and stops at the source null. Always
+// null-terminates. Returns 0 on success, STRSAFE_E_INSUFFICIENT_BUFFER
+// (0x8007007A) after truncating, and E_INVALIDARG (0x80070057) for a zero or
+// oversized capacity (a zero capacity writes nothing, an oversized one writes
+// only the null). Css3Calc::GetString calls it with a fixed capacity of 0x80.
+int string_cch_copy_w(char16_t* destination, std::size_t size,
+                      const char16_t* source);
+
 // CUnitValue::GetFloatValueInDocPixels (0x180157878): unit type 0 yields 0,
 // '%' (10) yields the internal float times `percentage_base` over 100, 13
 // yields the internal float, and every other unit goes through

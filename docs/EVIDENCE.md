@@ -7285,3 +7285,34 @@ No code change: the actual serialization lives in
 `EnsureSimplifiedAndSerialized` and the bounded copy in `StringCchCopyW`,
 both undumped, so only wrappers are recovered. A future session should dump
 those two functions to finish `FormatBuffer` (§: the calc serializer).
+
+## 233. StringCchCopyW and the calc serializer
+
+One bounded IDA session (`nice -n 15`, saved `edgehtml.i64`) dumped
+`Css3Calc::EnsureSimplifiedAndSerialized` (`0x18005E16C`) and
+`StringCchCopyW` (`0x180358110`):
+`work/edgehtml.serializer.pseudocode.txt`.
+
+Recovered:
+* `EnsureSimplifiedAndSerialized`: once per calc (a flag at +121) it
+  simplifies the postfix expression, starts the string at +24 with
+  `calc(`, appends every operand (kind +0 == 0) as ` + `-separated formatted
+  values (unit 8 converted first), closes with `)`, and sets the flag.
+* `StringCchCopyW(destination, size, source)`: a zero capacity returns
+  E_INVALIDARG without writing; a capacity above 0x7FFFFFFF writes only the
+  null and returns E_INVALIDARG; otherwise it copies while capacity remains,
+  stopping at the source null, and when the capacity runs out it backs up one
+  code unit, terminates and returns STRSAFE_E_INSUFFICIENT_BUFFER
+  (0x8007007A). It always terminates the destination.
+
+Ported: `string_cch_copy_w` in `css_parser.h`/`css_parser.cpp` (the fixed
+0x80 capacity is applied by its caller).
+
+Tests: a short copy, an exactly fitting copy, truncation (`abcd` into 4 ->
+`abc` plus the error), a capacity of 1, and a zero capacity leaving the
+buffer untouched.
+
+Limits: the serializer itself needs `SimplifyPostfixExpression` (ported at
+parse time, §81-97, but not as a standalone step),
+`CUnitValue::ConvertToUnitType` and `CUnitValue::FormatCStrAppend`, which
+are not dumped; the `CStr` string builder is modeled by the port's strings.
