@@ -3373,6 +3373,73 @@ void test_css_parser() {
       CHECK(!get_pixels_from_unit_value(v, ctx, &out));
     }
   }
+  // EvaluatePostfixStack (0x18041FF80) and EvaluateBinaryOp (0x1801559C0).
+  {
+    CalcEvalContext ctx;
+    std::vector<CalcStackElement> stack;
+    auto stub = [](CalcStackElement* left, std::size_t left_count,
+                   CalcStackElement* right, std::size_t right_count,
+                   CalcStackElement*, const CalcEvalContext&,
+                   std::size_t* consumed) -> int {
+      left->value.unit_type = 12;
+      left->value.is_float = true;
+      left->value.float_value = static_cast<float>(left_count + right_count);
+      *consumed = 1;
+      return 0;
+    };
+    CHECK(evaluate_postfix_stack(&stack, stub, ctx) ==
+          static_cast<int>(0x80004005u));  // empty stack
+    stack.push_back(CalcStackElement{});
+    stack.push_back(CalcStackElement{});
+    CalcStackElement op_element;
+    op_element.kind = 1;  // operator
+    stack.push_back(op_element);
+    CHECK(evaluate_postfix_stack(&stack, stub, ctx) == 0);
+    CHECK(stack.size() == 1 && stack[0].value.float_value == 2.0f);
+
+    stack.clear();
+    stack.push_back(op_element);  // operator with no operands
+    CHECK(evaluate_postfix_stack(&stack, stub, ctx) ==
+          static_cast<int>(0x80004005u));
+
+    auto one = [](CalcStackElement*, std::size_t, CalcStackElement*,
+                  std::size_t, CalcStackElement*, const CalcEvalContext&,
+                  std::size_t*) -> int { return 1; };
+    stack.clear();
+    stack.push_back(CalcStackElement{});
+    stack.push_back(CalcStackElement{});
+    stack.push_back(op_element);
+    CHECK(evaluate_postfix_stack(&stack, one, ctx) == 0);  // only 2 fails
+
+    auto two = [](CalcStackElement*, std::size_t, CalcStackElement*,
+                  std::size_t, CalcStackElement*, const CalcEvalContext&,
+                  std::size_t*) -> int { return 2; };
+    stack.clear();
+    stack.push_back(CalcStackElement{});
+    stack.push_back(CalcStackElement{});
+    stack.push_back(op_element);
+    CHECK(evaluate_postfix_stack(&stack, two, ctx) ==
+          static_cast<int>(0x80004005u));
+
+    UnitValueStorage result;
+    result.is_float = true;
+    CHECK(evaluate_binary_op(2.5f, true, 1.5f, true, 2, &result) &&
+          result.float_value == 4.0f && result.unit_type == 12);
+    CHECK(evaluate_binary_op(5.0f, true, 2.0f, true, 3, &result) &&
+          result.float_value == 3.0f);
+    CHECK(evaluate_binary_op(3.0f, true, 2.0f, true, 4, &result) &&
+          result.float_value == 6.0f);
+    CHECK(evaluate_binary_op(6.0f, true, 3.0f, true, 5, &result) &&
+          result.float_value == 2.0f);
+    CHECK(evaluate_binary_op(5.5f, true, 2.0f, true, 6, &result) &&
+          result.float_value == 1.5f);
+    CHECK(evaluate_binary_op(1.0f, false, 2.0f, true, 2, &result) &&
+          result.unit_type == 8);  // a non-number group forces zzz
+    CHECK(!evaluate_binary_op(1.0f, true, 2.0f, true, 7, &result));
+    UnitValueStorage int_result;
+    CHECK(evaluate_binary_op(2.0f, true, 2.0f, true, 2, &int_result) &&
+          int_result.unit_type == 12 && int_result.int_value == 40000);
+  }
   // @page page box: GetPageMarginFromRule (0x180B031A4) looks a margin up by
   // internal property id (0x800113AD..B0 = top/right/bottom/left) and receives
   // a value plus a separate !important flag.

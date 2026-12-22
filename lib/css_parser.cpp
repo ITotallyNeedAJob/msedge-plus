@@ -3185,6 +3185,104 @@ bool get_pixels_from_unit_value(const UnitValueStorage& value,
   }
 }
 
+int evaluate_postfix_stack(std::vector<CalcStackElement>* stack,
+                           CalcBinaryOp op, const CalcEvalContext& ctx) {
+  // EvaluatePostfixStack (0x18041FF80):
+  //   if (!count) return E_FAIL;
+  //   for each element: element[+12] = 0;
+  //   result = 0;
+  //   for (i = 0; i < count && result != 2; ++i)
+  //     if (element[i][+0]) {
+  //       r = i <= 0 ? -1 : i - element[i-1][+12] - 1;
+  //       l = r <= 0 ? -1 : r - element[r-1][+12] - 1;
+  //       if (l < 0 || l >= r || r >= i) result = 2;
+  //       else {
+  //         out_len = i - l + 1;
+  //         result = op(&element[l], r - l, &element[r], i - r,
+  //                     &element[i], ctx, &consumed);
+  //         if (result == 0 && consumed < out_len) {
+  //           delete [consumed + l, i);
+  //           count += consumed - out_len;
+  //           i = l + consumed - 1;
+  //         }
+  //       }
+  //     }
+  //   return result != 2 ? 0 : E_FAIL;
+  if (stack->empty()) return static_cast<int>(0x80004005u);
+  for (CalcStackElement& element : *stack) element.group_length = 0;
+  int result = 0;
+  for (int i = 0; i < static_cast<int>(stack->size()) && result != 2; ++i) {
+    CalcStackElement& element = (*stack)[static_cast<std::size_t>(i)];
+    if (element.kind == 0) continue;
+    const int right =
+        i <= 0 ? -1
+               : i - (*stack)[static_cast<std::size_t>(i - 1)].group_length - 1;
+    const int left =
+        right <= 0
+            ? -1
+            : right - (*stack)[static_cast<std::size_t>(right - 1)].group_length -
+                  1;
+    if (left < 0 || left >= right || right >= i) {
+      result = 2;
+      break;
+    }
+    const int out_len = i - left + 1;
+    // The DLL passes an uninitialized `consumed`; the real callback always
+    // writes it, so the port starts at 0.
+    std::size_t consumed = 0;
+    result = op(&(*stack)[static_cast<std::size_t>(left)],
+                static_cast<std::size_t>(right - left),
+                &(*stack)[static_cast<std::size_t>(right)],
+                static_cast<std::size_t>(i - right), &element, ctx, &consumed);
+    if (result == 0 && static_cast<int>(consumed) < out_len) {
+      // CImplAry::DeleteMultiple (0x180558088) removes [start, end]
+      // inclusive: new_count = count - (end - start + 1).
+      stack->erase(
+          stack->begin() + (static_cast<std::size_t>(left) + consumed),
+          stack->begin() + static_cast<std::size_t>(i) + 1);
+      i = left + static_cast<int>(consumed) - 1;
+    }
+  }
+  return result != 2 ? 0 : static_cast<int>(0x80004005u);
+}
+
+bool evaluate_binary_op(float left_sum, bool left_is_number, float right_sum,
+                        bool right_is_number, int opcode,
+                        UnitValueStorage* result) {
+  // EvaluateBinaryOp (0x1801559C0):
+  //   switch (op[+0]) {
+  //     case 2: v = right + left; case 3: v = left - right;
+  //     case 4: v = right * left; case 5: v = left / right;
+  //     case 6: v = fmodf(left, right); default: Fail();
+  //   }
+  //   this[+8] = (left is number && right is number) ? 12 : 8;
+  //   SetFloatValueHelper(this + 4, v);
+  //   *consumed = 1;
+  float value = 0.0f;
+  switch (opcode) {
+    case 2:
+      value = right_sum + left_sum;
+      break;
+    case 3:
+      value = left_sum - right_sum;
+      break;
+    case 4:
+      value = right_sum * left_sum;
+      break;
+    case 5:
+      value = left_sum / right_sum;
+      break;
+    case 6:
+      value = std::fmod(left_sum, right_sum);
+      break;
+    default:
+      return false;  // Abandonment::Fail()
+  }
+  result->unit_type = (left_is_number && right_is_number) ? 12 : 8;
+  set_float_value_helper(result, value);
+  return true;
+}
+
 bool get_float_value_in_doc_pixels(const UnitValueStorage& value,
                                    const LengthsToResolveUnitValue& lengths,
                                    const CUnitInfoFields& info,

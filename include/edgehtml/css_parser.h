@@ -628,6 +628,41 @@ struct CalcEvalContext {
 bool get_pixels_from_unit_value(const UnitValueStorage& value,
                                 const CalcEvalContext& ctx, float* out);
 
+// A 16-byte SCalcExprStackElement: the kind dword (+0, nonzero marks an
+// operator), the CUnitValue at +4 (unit byte +8, is_float +9) and the group
+// length at +12.
+struct CalcStackElement {
+  int kind = 0;            // +0
+  UnitValueStorage value;  // +4
+  int group_length = 0;    // +12
+};
+
+// The binary-op callback: the left and right operand groups, the operator
+// element, the context, and how many stack elements the result consumed.
+using CalcBinaryOp = int (*)(CalcStackElement* left, std::size_t left_count,
+                             CalcStackElement* right, std::size_t right_count,
+                             CalcStackElement* op, const CalcEvalContext& ctx,
+                             std::size_t* consumed);
+
+// Css3Calc::EvaluatePostfixStack (0x18041FF80): clears every element's +12
+// group length, then for each operator computes the right group start as
+// `i - element[i-1].group_length - 1` and the left one from the right start,
+// calls the callback, and when the result is shorter erases the consumed
+// elements. An empty stack or a malformed expression (a bad group boundary or
+// a callback result of 2) returns E_FAIL; every other callback result returns
+// success.
+int evaluate_postfix_stack(std::vector<CalcStackElement>* stack,
+                           CalcBinaryOp op, const CalcEvalContext& ctx);
+
+// CssCalcExpressionHelpers::EvaluateBinaryOp (0x1801559C0), the recovered
+// arithmetic: the opcode (2 add, 3 subtract, 4 multiply, 5 divide, 6 fmod;
+// others abandon) combines the left and right group float sums, the result
+// unit type is 12 when both groups are numbers and 8 otherwise, and the value
+// is stored with SetFloatValueHelper. Returns false for an unknown opcode.
+bool evaluate_binary_op(float left_sum, bool left_is_number, float right_sum,
+                        bool right_is_number, int opcode,
+                        UnitValueStorage* result);
+
 // CUnitValue::GetFloatValueInDocPixels (0x180157878): unit type 0 yields 0,
 // '%' (10) yields the internal float times `percentage_base` over 100, 13
 // yields the internal float, and every other unit goes through

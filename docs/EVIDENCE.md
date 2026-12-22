@@ -6879,3 +6879,45 @@ DLL's zero-value return there is an uninitialized float (a Hex-Rays
 artifact), so it stays unresolved. `EvaluateExpression` is not ported: it
 needs `EvaluatePostfixStack`, `EvaluateBinaryOp` and the opcode stack
 element helpers.
+
+## 220. EvaluatePostfixStack and EvaluateBinaryOp
+
+One bounded IDA session (`nice -n 15`, saved `edgehtml.i64`) dumped
+`Css3Calc::EvaluatePostfixStack` (`0x18041FF80`) and
+`CssCalcExpressionHelpers::EvaluateBinaryOp` (`0x1801559C0`):
+`work/edgehtml.postfix.pseudocode.txt`. `CImplAry::DeleteMultiple`
+(`0x180558088`) was read directly from the DLL with `objdump` (zero IDA).
+
+Recovered:
+* `EvaluatePostfixStack`: an empty stack is E_FAIL; every element's +12 group
+  length is cleared; each operator element (nonzero +0) computes its right
+  group start as `i - element[i-1].group_length - 1` and the left one from
+  that, abandons (result 2) when the boundaries are inconsistent, otherwise
+  calls the binary-op callback. When the callback succeeds and consumed fewer
+  elements than the output group, it deletes
+  `[left + consumed, i]` (inclusive), adjusts the count and resumes at
+  `left + consumed`. Only result 2 returns E_FAIL; other callback results
+  still return success.
+* `DeleteMultiple(size, start, end)`: from the assembly,
+  `new_count = count - (end - start + 1)` and a memmove of the tail from
+  `end + 1` - the end index is inclusive.
+* `EvaluateBinaryOp`: opcode 2 add, 3 subtract, 4 multiply, 5 divide,
+  6 `fmodf` (left op right), others abandon; the result unit is 12 when both
+  groups are numbers and 8 otherwise, the value goes through
+  `SetFloatValueHelper`, and one element is consumed. The group sums come from
+  `GetCalcStackGroupFloatSum` and the number test from
+  `IsCalcStackGroupANumber` (both not dumped).
+
+Ported: `CalcStackElement` (16-byte layout), the `CalcBinaryOp` callback type,
+`evaluate_postfix_stack` and `evaluate_binary_op` in
+`css_parser.h`/`css_parser.cpp`, reusing `set_float_value_helper`.
+
+Tests: an empty stack (E_FAIL), `[number, number, op]` collapsing to one
+element through a stub callback, an operator with no operands (E_FAIL), a
+callback result of 1 (success) and 2 (E_FAIL), the five arithmetic opcodes,
+a non-number group forcing unit 8, an unknown opcode, and int storage scaling
+by the result unit (4.0 -> 40000 at unit 12).
+
+Limits: the callback's group sums and number tests are not recovered, so
+`evaluate_binary_op` takes them as arguments; the `CImplAry` container
+semantics and the `SCalcEvalCtx` construction remain unported.
