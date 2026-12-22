@@ -2913,6 +2913,29 @@ int get_pixel_value_points(const UnitValueStorage& value, int dpi) {
   return convert_to_worker_points(round_scaled_unit_value(value), dpi);
 }
 
+int get_value_helper(const UnitValueStorage& value) {
+  // GetValueHelper (0x180508F80):
+  //   if (this[5] == 0) return *(unsigned int *)this;
+  //   v2 = TypeNames[this[4]].float_scale * *(float*)this;
+  //   v3 = (int)v2; v4 = fmodf(v2, 1.0); return v4 < 0.5 ? v3 : v3 + 1;
+  if (!value.is_float) return value.int_value;
+  return round_scaled_unit_value(value);
+}
+
+float get_float_value_internal(const UnitValueStorage& value) {
+  // GetFloatValueInternal (0x1803DBBB0):
+  //   if (!this[4]) return 0.0;
+  //   if (this[5] == 1) return *(float*)this;
+  //   v3 = TypeNames[this[4]].float_scale;
+  //   return v3 != 0.0 ? (float)*(int*)this / v3 : 0.0;
+  if (value.unit_type == 0) return 0.0f;
+  if (value.is_float) return value.float_value;
+  const CssUnitInfo* unit = css_unit_by_type(value.unit_type);
+  const float scale = unit != nullptr ? unit->float_scale : 0.0f;
+  if (scale != 0.0f) return static_cast<float>(value.int_value) / scale;
+  return 0.0f;
+}
+
 float global_from_layout_fl(const CUnitInfoFields& info, int value) {
   // GlobalFromLayoutFl (0x18023444C):
   //   v2 = (float)this[48] / (float)(1LL << this[49]);

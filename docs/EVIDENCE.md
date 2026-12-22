@@ -6683,3 +6683,27 @@ yielding a null related node with success, and the flag defaulting to false.
 Limits: attribute nodes are not modeled, so the dispatcher never sets a
 related node; the `IDispatch` QI and the relationship refcounting are not
 reproduced.
+
+## 214. CTypedValue accessors: GetValueHelper and GetFloatValueInternal
+
+One bounded IDA session (`nice -n 15`, saved `edgehtml.i64`) dumped both
+accessors (`0x180508F80`, `0x1803DBBB0`):
+`work/edgehtml.accessors.pseudocode.txt`.
+
+Recovered:
+* `GetValueHelper`: int storage returns the raw int; float storage returns
+  `TypeNames[unit].float_scale * stored`, truncated, rounded half-up (the same
+  rule as the pixel conversions, §211).
+* `GetFloatValueInternal`: unit type 0 returns 0; float storage returns the
+  stored float; int storage returns `(float)value / float_scale` (0 when the
+  scale is 0).
+
+Ported: `get_value_helper` and `get_float_value_internal` in
+`css_parser.h`/`css_parser.cpp`. This closes the accessor paths §200 recorded
+as unported.
+
+Tests: raw int storage, unit type 0 (both storage forms), int storage divided
+by the scale (`250 / 100 = 2.5`), float storage with half-up rounding
+(`1.5625 -> 2`, `2.5 -> 3`, `2.4 -> 2`) and the raw float return.
+
+Limits: none for these two functions - both branches are recovered.

@@ -3170,6 +3170,30 @@ void test_css_parser() {
     CHECK(get_related_node(event, nullptr) == static_cast<int>(0x80070057u));
     CHECK(!event.mutation_flag_216);
   }
+  // CTypedValue::GetValueHelper (0x180508F80) and GetFloatValueInternal
+  // (0x1803DBBB0): both storage forms.
+  {
+    UnitValueStorage v;
+    v.int_value = 42;
+    CHECK(get_value_helper(v) == 42);          // int storage: raw
+    CHECK(get_float_value_internal(v) == 0.0f);  // unit type 0 -> 0
+    v.unit_type = 8;  // zzz, scale 1
+    CHECK(get_float_value_internal(v) == 42.0f);
+    v.unit_type = 5;  // mm, scale 100
+    v.int_value = 250;
+    CHECK(get_float_value_internal(v) == 2.5f);
+    v.is_float = true;
+    v.float_value = 0.015625f;  // 1.5625 -> 2 (half-up)
+    CHECK(get_value_helper(v) == 2);
+    CHECK(get_float_value_internal(v) == 0.015625f);
+    v.unit_type = 24;  // rad, scale 1
+    v.float_value = 2.5f;
+    CHECK(get_value_helper(v) == 3);
+    v.float_value = 2.4f;
+    CHECK(get_value_helper(v) == 2);
+    v.unit_type = 0;  // unit type 0 short-circuits even for float storage
+    CHECK(get_float_value_internal(v) == 0.0f);
+  }
   // @page page box: GetPageMarginFromRule (0x180B031A4) looks a margin up by
   // internal property id (0x800113AD..B0 = top/right/bottom/left) and receives
   // a value plus a separate !important flag.

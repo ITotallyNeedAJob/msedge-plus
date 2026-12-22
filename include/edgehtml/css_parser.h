@@ -539,6 +539,16 @@ int convert_to_worker_points(int value, int dpi);
 // get_pixel_value, converted with convert_to_worker_points.
 int get_pixel_value_points(const UnitValueStorage& value, int dpi);
 
+// CTypedValue::GetValueHelper (0x180508F80): int storage returns the raw int;
+// float storage returns the stored float times the unit's float scale,
+// rounded half-up.
+int get_value_helper(const UnitValueStorage& value);
+
+// CTypedValue::GetFloatValueInternal (0x1803DBBB0): 0 for unit type 0; the raw
+// float for float storage; otherwise int value / unit float scale (0 when the
+// scale is 0).
+float get_float_value_internal(const UnitValueStorage& value);
+
 // The CUnitInfo fields recovered so far (offsets from the DLL layout).
 struct CUnitInfoFields {
   int layout_unit = 0;       // +192, divided by 2^layout_shift
