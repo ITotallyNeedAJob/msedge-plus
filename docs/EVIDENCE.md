@@ -6809,3 +6809,34 @@ returning NAN.
 Limits: the layout evaluation itself is not ported - `EvaluateToLayout`
 (`0x180260104`) and `CCssCalcHolder::CalcFromIndex` (`0x180260298`) remain
 undumped, so `get_calc_pixel_value_float` still returns false for unit 23.
+
+## 218. Calc layout evaluation chain (not ported)
+
+One bounded IDA session (`nice -n 15`, saved `edgehtml.i64`) dumped
+`Css3Calc::EvaluateToLayout` (`0x180260104`) and
+`CCssCalcHolder::CalcFromIndex` (`0x180260298`):
+`work/edgehtml.calceval2.pseudocode.txt`.
+
+Recovered:
+* `EvaluateToLayout`: clears the result `CUnitValue`, builds a 0x30-byte
+  `SCalcEvalCtx` (percentage bits at +24, element node at +32), and when an
+  element node is passed calls `Css3Calc::GetStats` (`0x180155540`) and
+  `CssCalcExpressionHelpers::GetCalcCtxFromNode` (`0x180155E8`). If the calc's
+  +44 field is 1 it stores
+  `GetPixelsFromUnitValue(ctx, calc->value(+32))` (`0x180155AF4`) as a unit-8
+  value with `CUnitValue::SetValue`; otherwise it runs
+  `Css3Calc::EvaluateExpression` (`0x1802601BC`) and stores 0 as unit 8 when
+  that returns non-zero.
+* `CalcFromIndex`: a TLS data-cache lookup (`CDataCacheBase::Elem`) that
+  abandons on a null entry - it has no portable state beyond index -> calc.
+
+No code change: the evaluation needs `SCalcEvalCtx`/`SCalcStats` built from a
+live element node, the fancy/char formats and the calc opcode stack, none of
+which are recovered. MSEdge+ evaluates `calc()` at parse time
+(`parse_calc_at`, §81-82), so the layout-time path behind unit 23 has no
+counterpart yet. The wrapper after the evaluation is already ported (§217).
+
+What a faithful port would still need: the context construction
+(`GetStats`, `GetCalcCtxFromNode`), the opcode evaluator
+(`EvaluateExpression` and its `SCalcExprStackElement`/`SCalcEvalCtx`
+helpers), `GetPixelsFromUnitValue` and `CUnitValue::SetValue`.
