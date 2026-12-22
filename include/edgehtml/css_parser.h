@@ -852,6 +852,15 @@ bool convert_to_unit_type(UnitValueStorage* value,
 int convert_to(int value, int from_unit, int to_unit,
                const CUnitInfoFields& info, int a5, int a6, int a7, bool a8);
 
+// FormatShiftedNumber (0x180357980): places the decimal point in the decimal
+// text of a value (the "<0d>" output of Format) using `decimals` from the
+// type descriptor, trims trailing zeros and a trailing point, then either
+// appends `unit` or terminates the string. `capacity` bounds every write.
+// Returns 0.
+int format_shifted_number(char16_t* buffer, std::size_t capacity,
+                          const char16_t* number_text, int decimals,
+                          const char16_t* unit, bool append_unit);
+
 // CUnitValue::GetFloatValueInDocPixels (0x180157878): unit type 0 yields 0,
 // '%' (10) yields the internal float times `percentage_base` over 100, 13
 // yields the internal float, and every other unit goes through

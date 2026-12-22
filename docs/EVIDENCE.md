@@ -7381,3 +7381,33 @@ Limits: `FormatBuffer` needs `Format`, `FormatFloatNumber`,
 `FormatShiftedNumber` and `ENUMDESC`, which are not dumped; the
 non-scaler -> scaler path of `ConvertToUnitType` still has a merged source
 value.
+
+## 236. FormatShiftedNumber and the Format family
+
+One bounded IDA session (`nice -n 15`, saved `edgehtml.i64`) dumped
+`FormatFloatNumber` (`0x18026638C`), `FormatShiftedNumber` (`0x180357980`)
+and `Format` (`0x180357B80`): `work/edgehtml.format.pseudocode.txt`.
+
+Recovered:
+* `Format(buffer, capacity, "<0d>", value)`: terminates the last slot, runs
+  `VFormatWorker` over an OutputStream and clears the stream on error - the
+  format engine itself is a subsystem.
+* `FormatFloatNumber`: normalizes non-finite values to +/-FLT_MAX and -0 to
+  0, then either prints with `%g` (plus the unit name) or, when the value has
+  at most four fractional digits and the scaled value fits an int, calls
+  `FormatShiftedNumber`.
+* `FormatShiftedNumber`: takes the decimal text of the value, splits a leading
+  '-', inserts the point from the descriptor's decimal count, pads or
+  truncates to it, trims trailing zeros and a trailing point, and appends the
+  unit when asked - every write bounded by the capacity.
+
+Ported: `format_shifted_number` in `css_parser.h`/`css_parser.cpp`, taking
+the decimal text as an argument (the `<0d>` step is the unresolved input).
+
+Tests: `21` with 2 decimals -> `0.21`, with 1 -> `2.1`, `-5` -> `-0.5`,
+`100` -> `1` (trim), `5` with 0 -> `5`, `5` with 1 and unit -> `0.5px`,
+`100` -> `1px`, and a capacity of 3 truncating `12345` to `12`.
+
+Limits: `Format`/`VFormatWorker` (the `<0d>` engine) and the `%g` path of
+`FormatFloatNumber` are not ported; the latter would also need to match
+MSVC's printf exactly.

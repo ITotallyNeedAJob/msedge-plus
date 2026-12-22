@@ -4950,4 +4950,91 @@ int convert_to(int value, int from_unit, int to_unit,
   }
   return value;
 }
+int format_shifted_number(char16_t* buffer, std::size_t capacity,
+                          const char16_t* number_text, int decimals,
+                          const char16_t* unit, bool append_unit) {
+  // FormatShiftedNumber (0x180357980):
+  //   text = Format("<0d>", value) into a 0x14 buffer;
+  //   n = strlen(text); src = text;
+  //   if (text[0] == '-') { buffer[0] = '-'; src = text + 1; --n; out = 1; }
+  //   if (n <= decimals) {
+  //     if (out < capacity - 1) { buffer[out++] = '0'; buffer[out++] = '.'; }
+  //     pad (decimals - n) zeros, then copy the n digits;
+  //   } else {
+  //     copy n - decimals digits, write '.', then up to `decimals` digits;
+  //   }
+  //   trim trailing zeros and a trailing '.';
+  //   if (!append_unit) terminate;
+  //   else if (strlen(unit) < capacity - out) copy the unit; else terminate;
+  std::size_t out = 0;
+  std::size_t n = 0;
+  while (number_text[n] != 0) ++n;
+  const char16_t* source = number_text;
+  if (n > 0 && number_text[0] == u'-') {
+    buffer[0] = u'-';
+    source = number_text + 1;
+    --n;
+    out = 1;
+  }
+  const std::size_t decimals_unsigned =
+      decimals > 0 ? static_cast<std::size_t>(decimals) : 0;
+  if (n <= decimals_unsigned) {
+    if (out < capacity - 1) {
+      buffer[out++] = u'0';
+      buffer[out++] = u'.';
+    }
+    for (std::size_t i = 0; i < decimals_unsigned - n && out < capacity; ++i) {
+      buffer[out++] = u'0';
+    }
+    for (std::size_t j = 0; j < n && out < capacity; ++j) {
+      buffer[out++] = *source++;
+    }
+  } else {
+    const std::size_t whole = n - decimals_unsigned;
+    for (std::size_t k = 0; k < whole && out < capacity - 1; ++k) {
+      buffer[out++] = *source++;
+    }
+    if (out < capacity) buffer[out++] = u'.';
+    for (std::size_t d = 0;
+         d < decimals_unsigned && out < capacity; ++d) {
+      buffer[out++] = *source++;
+    }
+  }
+  if (out == 0) {  // the DLL would read buffer[-1] here; the port stops
+    buffer[0] = 0;
+    return 0;
+  }
+  // Trim: a trailing point is dropped, then trailing zeros.
+  std::size_t last = out - 1;
+  char16_t c = buffer[last];
+  if (c == u'.') {
+    --out;
+  } else {
+    while (c == u'0') {
+      last = last - 1;
+      --out;
+      c = buffer[last];
+      if (c == u'.') {
+        --out;
+        break;
+      }
+    }
+  }
+  if (!append_unit) {
+    if (out >= capacity) out = capacity - 1;
+    buffer[out] = 0;
+  } else {
+    const std::size_t remaining = capacity - out;
+    std::size_t unit_length = 0;
+    while (unit[unit_length] != 0) ++unit_length;
+    if (unit_length < remaining) {
+      string_cch_copy_w(buffer + out, remaining, unit);
+    } else {
+      if (out >= capacity) out = capacity - 1;
+      buffer[out] = 0;
+    }
+  }
+  return 0;
+}
+
 }  // namespace edgehtml

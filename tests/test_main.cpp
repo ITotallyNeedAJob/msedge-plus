@@ -3921,6 +3921,26 @@ void test_css_parser() {
           -1073741823);
     CHECK(convert_to(-1, 9, 8, equal_scale, 0, 0, 0, true) == -1);
   }
+  // FormatShiftedNumber (0x180357980) with the "<0d>" decimal text supplied.
+  {
+    char16_t buf[16] = {};
+    CHECK(format_shifted_number(buf, 16, u"21", 2, u"", false) == 0);
+    CHECK(u16string(buf) == u"0.21");
+    CHECK(format_shifted_number(buf, 16, u"21", 1, u"", false) == 0);
+    CHECK(u16string(buf) == u"2.1");
+    CHECK(format_shifted_number(buf, 16, u"-5", 1, u"", false) == 0);
+    CHECK(u16string(buf) == u"-0.5");
+    CHECK(format_shifted_number(buf, 16, u"100", 2, u"", false) == 0);
+    CHECK(u16string(buf) == u"1");  // trailing zeros and point trimmed
+    CHECK(format_shifted_number(buf, 16, u"5", 0, u"", false) == 0);
+    CHECK(u16string(buf) == u"5");
+    CHECK(format_shifted_number(buf, 16, u"5", 1, u"px", true) == 0);
+    CHECK(u16string(buf) == u"0.5px");
+    CHECK(format_shifted_number(buf, 16, u"100", 2, u"px", true) == 0);
+    CHECK(u16string(buf) == u"1px");
+    CHECK(format_shifted_number(buf, 3, u"12345", 0, u"", false) == 0);
+    CHECK(u16string(buf) == u"12");  // capacity-bounded
+  }
   // @page page box: GetPageMarginFromRule (0x180B031A4) looks a margin up by
   // internal property id (0x800113AD..B0 = top/right/bottom/left) and receives
   // a value plus a separate !important flag.
