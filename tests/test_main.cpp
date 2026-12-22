@@ -4007,6 +4007,33 @@ void test_css_parser() {
     str.text.clear();
     CHECK(format_string(&str, nullptr) == 0 && str.text == u"(null)");
   }
+  // FormatColor (0x1807F1A30), FormatPound3 (0x1807F1C30) and FormatPlural
+  // (0x1807F1B70).
+  {
+    OutputBuffer out;
+    out.remaining = 32;
+    out.capacity = 32;
+    CHECK(format_color(&out, 0x332211u) == 0 && out.text == u"#112233");
+    out.text.clear();
+    CHECK(format_color(&out, 0x123456u) == 0 && out.text == u"#563412");
+    out.text.clear();
+    CHECK(format_color(&out, 0x0000FFu) == 0 && out.text == u"#ff0000");
+    out.text.clear();
+    CHECK(format_pound3(&out, 0x123456u) == 0 && out.text == u"#642");
+    out.text.clear();
+    CHECK(format_pound3(&out, 0x000000u) == 0 && out.text == u"#000");
+
+    OutputBuffer plural;
+    plural.remaining = 16;
+    plural.capacity = 16;
+    const char16_t* format = u"/one/two";
+    CHECK(format_plural(format, &plural, 1) == 0);
+    CHECK(plural.text == u"one");
+    plural.text.clear();
+    format = u"/one/two";
+    CHECK(format_plural(format, &plural, 2) == 0);
+    CHECK(plural.text == u"two" && *format == 0);
+  }
   // @page page box: GetPageMarginFromRule (0x180B031A4) looks a margin up by
   // internal property id (0x800113AD..B0 = top/right/bottom/left) and receives
   // a value plus a separate !important flag.

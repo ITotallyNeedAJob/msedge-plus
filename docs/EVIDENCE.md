@@ -7494,3 +7494,29 @@ string `hi` and `(null)`.
 
 Limits: the `FormatColor`, `FormatGuid`, `FormatPound3`, `FormatPlural` and
 `FormatRsrc` consumers remain undumped.
+
+## 240. FormatColor, FormatPound3 and FormatPlural
+
+One bounded IDA session (`nice -n 15`, saved `edgehtml.i64`) dumped
+`FormatColor` (`0x1807F1A30`), `FormatPound3` (`0x1807F1C30`) and
+`FormatPlural` (`0x1807F1B70`): `work/edgehtml.format3.pseudocode.txt`.
+
+Recovered:
+* `FormatColor`: writes `#`, then the 24-bit color with its red and blue
+  bytes swapped, as lowercase hex zero-padded to six digits.
+* `FormatPound3`: writes `#`, then a packed 12-bit value
+  (`(v & 0xF) << 8 | ((v & 0xF00 | (v >> 12) & 0xF0) >> 4)`) as lowercase hex
+  padded to three digits.
+* `FormatPlural`: the remaining format text begins with a separator; a count
+  of 1 emits the text up to the next separator (singular), anything else
+  emits the text after it (plural), and the pointer advances past the used
+  part.
+
+Ported: `format_color`, `format_pound3` and `format_plural` in
+`css_parser.h`/`css_parser.cpp` (hex via a shared padded-hex helper).
+
+Tests: `0x332211` -> `#112233`, `0x123456` -> `#563412`, `0x0000FF` ->
+`#ff0000`; pound-3 `0x123456` -> `#642` and `0` -> `#000`; and plural
+`/one/two` with counts 1 (`one`) and 2 (`two`, pointer at the end).
+
+Limits: `FormatGuid` and `FormatRsrc` remain undumped.

@@ -5131,4 +5131,80 @@ int format_string(OutputBuffer* out, const char16_t* argument) {
   return output_put_string(out, argument != nullptr ? argument : u"(null)");
 }
 
+namespace {
+// Writes lowercase hex zero-padded to `width` digits.
+int put_padded_hex(OutputBuffer* out, unsigned int value, int width) {
+  char buffer[40] = {};
+  std::snprintf(buffer, sizeof(buffer), "%x", value);
+  const int length = static_cast<int>(std::strlen(buffer));
+  for (int i = width - length; i > 0; --i) {
+    const int rc = output_put_char(out, u'0');
+    if (rc != 0) return rc;
+  }
+  for (int i = 0; i < length; ++i) {
+    const int rc = output_put_char(out, static_cast<char16_t>(buffer[i]));
+    if (rc != 0) return rc;
+  }
+  return 0;
+}
+}  // namespace
+
+int format_color(OutputBuffer* out, unsigned int color) {
+  // FormatColor (0x1807F1A30):
+  //   Put('#'); _ultow_s(c & 0xFF00 | (uint8)c << 16 | BYTE2(c), buf, 16);
+  //   CharLowerW(buf); pad to 6; Put(buf);
+  const int rc = output_put_char(out, u'#');
+  if (rc != 0) return rc;
+  const unsigned int swapped = (color & 0xFF00u) | ((color & 0xFFu) << 16) |
+                               ((color >> 16) & 0xFFu);
+  return put_padded_hex(out, swapped, 6);
+}
+
+int format_pound3(OutputBuffer* out, unsigned int value) {
+  // FormatPound3 (0x1807F1C30):
+  //   Put('#'); _ultow_s((v & 0xF) << 8 | ((v & 0xF00 | (v >> 12) & 0xF0) >> 4),
+  //   buf, 16); CharLowerW(buf); pad to 3; Put(buf);
+  const int rc = output_put_char(out, u'#');
+  if (rc != 0) return rc;
+  const unsigned int packed =
+      ((value & 0xFu) << 8) |
+      (((value & 0xF00u) | ((value >> 12) & 0xF0u)) >> 4);
+  return put_padded_hex(out, packed, 3);
+}
+
+int format_plural(const char16_t*& format, OutputBuffer* out, int count) {
+  // FormatPlural (0x1807F1B70):
+  //   sep = *p; q = p + 1;
+  //   if (count == 1) { emit to sep; skip to after the next sep; }
+  //   else { skip to the first sep; emit to the next sep; }
+  //   p = q;
+  const char16_t separator = *format;
+  const char16_t* p = format + 1;
+  if (count == 1) {
+    while (*p != 0) {
+      const char16_t c = *p++;
+      if (c == separator) break;
+      const int rc = output_put_char(out, c);
+      if (rc != 0) return rc;
+    }
+    while (*p != 0) {
+      if (*p++ == separator) break;
+    }
+  } else {
+    while (*p != 0) {
+      const char16_t c = *p++;
+      if (c != separator) continue;
+      while (*p != 0) {
+        const char16_t d = *p++;
+        if (d == separator) break;
+        const int rc = output_put_char(out, d);
+        if (rc != 0) return rc;
+      }
+      break;
+    }
+  }
+  format = p;
+  return 0;
+}
+
 }  // namespace edgehtml

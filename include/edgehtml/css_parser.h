@@ -894,6 +894,19 @@ int format_hex(OutputBuffer* out, unsigned int argument);
 // pointer.
 int format_string(OutputBuffer* out, const char16_t* argument);
 
+// FormatColor (0x1807F1A30): '#' then the 24-bit color with its red and blue
+// bytes swapped, as lowercase hex padded to 6 digits.
+int format_color(OutputBuffer* out, unsigned int color);
+
+// FormatPound3 (0x1807F1C30): '#' then the packed 12-bit form as lowercase
+// hex padded to 3 digits.
+int format_pound3(OutputBuffer* out, unsigned int value);
+
+// FormatPlural (0x1807F1B70): the remaining format text starts with a
+// separator; for a count of 1 the text up to the next separator is emitted,
+// otherwise the text after it. The pointer advances past the used part.
+int format_plural(const char16_t*& format, OutputBuffer* out, int count);
+
 // CUnitValue::GetFloatValueInDocPixels (0x180157878): unit type 0 yields 0,
 // '%' (10) yields the internal float times `percentage_base` over 100, 13
 // yields the internal float, and every other unit goes through
