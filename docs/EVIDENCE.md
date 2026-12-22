@@ -8042,3 +8042,31 @@ Tests: unit 0 (0), px int 250 (2), px float 2.5 (3) and 2.4 (2), unit 12
 int 25000 (2), zzz 42, and the rgb path for px float 100.0 (100).
 
 Limits: none for this function - both storage kinds are recovered.
+
+## 261. TryConsumeUnitValueOrReducibleFunction's decision
+
+One bounded IDA session (`nice -n 15`, saved `edgehtml.i64`) dumped
+`TryConsumeUnitValueOrReducibleFunction` (`0x18036A8B0`):
+`work/edgehtml.consumeuv.pseudocode.txt`.
+
+Recovered for number (2) and percentage (37) tokens:
+* treatment+40 bit 3 sets the result value's float flag;
+* treatment+42 bit 0 skips leading whitespace;
+* the numeric path applies when the first remaining char is a digit, '+'/'-',
+  '.'/'-' or '*'/'+' (`(c-'0') <= 9 || (c-'-') <= 1 || (c-'*') <= 1`), and a
+  failed `NumberFromString` does not fall back;
+* otherwise the enum path runs when a descriptor is present
+  (`EnumFromString`, then `SetValue(..., 15)`).
+
+Function tokens (42) go to `TryConsumeReducibleFunctionValue`; everything
+else to `TryConsumeTypedValue<CUnitValue>`.
+
+Ported: `UnitValueTextTarget`, `UnitValueTextResult` and
+`unit_value_text_target` in `css_parser.h`/`css_parser.cpp`.
+
+Tests: digits, a sign, a leading '.', '*', the space-skip with and without
+the skip bit (the latter recording the float flag), an ident, a missing
+descriptor and an empty text.
+
+Limits: `NumberFromString` is still not ported as a whole, and
+`TryConsumeReducibleFunctionValue` / `TryConsumeTypedValue` are not dumped.

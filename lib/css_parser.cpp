@@ -5767,4 +5767,34 @@ bool unit_value_to_rgb(const UnitValueStorage& value, unsigned char* out) {
   return true;
 }
 
+UnitValueTextResult unit_value_text_target(u16string_view text,
+                                           bool has_enum_desc,
+                                           int treatment_40,
+                                           int treatment_42) {
+  // TryConsumeUnitValueOrReducibleFunction (0x18036A8B0):
+  //   if (treatment[+40] & 8) this[5] = 1;
+  //   if (treatment[+42] & 1) skip leading spaces;
+  //   if (len && ((c - '0') <= 9 || (c - '-') <= 1 || (c - '*') <= 1))
+  //     return NumberFromString(...) == 0;
+  //   if (desc && EnumFromString(...) == 0) { SetValue(this, v, 15); return true; }
+  //   return false;
+  UnitValueTextResult result;
+  result.float_storage = (treatment_40 & 8) != 0;
+  std::size_t start = 0;
+  if ((treatment_42 & 1) != 0) {
+    while (start < text.size() && css_is_space_w(text[start])) ++start;
+  }
+  result.trimmed = text.substr(start);
+  if (!result.trimmed.empty()) {
+    const unsigned int c = static_cast<unsigned>(result.trimmed[0]);
+    if (c - 48 <= 9u || c - 45 <= 1u || c - 42 <= 1u) {
+      result.target = UnitValueTextTarget::Number;
+      return result;
+    }
+  }
+  result.target =
+      has_enum_desc ? UnitValueTextTarget::Enum : UnitValueTextTarget::Invalid;
+  return result;
+}
+
 }  // namespace edgehtml

@@ -4308,6 +4308,27 @@ void test_css_parser() {
     u.int_value = 42;
     CHECK(get_unscaled_unit_value(u) == 42);
   }
+  // TryConsumeUnitValueOrReducibleFunction's decision (0x18036A8B0).
+  {
+    UnitValueTextResult r = unit_value_text_target(u"123", true, 0, 0);
+    CHECK(r.target == UnitValueTextTarget::Number);
+    r = unit_value_text_target(u"-5", true, 0, 0);
+    CHECK(r.target == UnitValueTextTarget::Number);
+    r = unit_value_text_target(u".5", true, 0, 0);
+    CHECK(r.target == UnitValueTextTarget::Number);
+    r = unit_value_text_target(u"*2", true, 0, 0);
+    CHECK(r.target == UnitValueTextTarget::Number);
+    r = unit_value_text_target(u" 12", true, 0, 1);  // skip bit set
+    CHECK(r.target == UnitValueTextTarget::Number && r.trimmed == u"12");
+    r = unit_value_text_target(u" 12", true, 8, 0);  // no skip: enum path
+    CHECK(r.target == UnitValueTextTarget::Enum && r.float_storage);
+    r = unit_value_text_target(u"red", true, 0, 0);
+    CHECK(r.target == UnitValueTextTarget::Enum);
+    r = unit_value_text_target(u"red", false, 0, 0);  // no descriptor
+    CHECK(r.target == UnitValueTextTarget::Invalid);
+    r = unit_value_text_target(u"", true, 0, 0);
+    CHECK(r.target == UnitValueTextTarget::Enum);
+  }
   // NumberFromString's digit-buffer assembly (0x18036C520).
   {
     // "12.5px" with 2 integer digits and a 2-char unit at capacity 129: the

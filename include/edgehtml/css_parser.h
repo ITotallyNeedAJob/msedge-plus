@@ -559,6 +559,22 @@ int get_unscaled_unit_value(const UnitValueStorage& value);
 // otherwise the unscaled value, clamped to 0..255.
 bool unit_value_to_rgb(const UnitValueStorage& value, unsigned char* out);
 
+// TryConsumeUnitValueOrReducibleFunction (0x18036A8B0), the recovered decision
+// for number (2) and percentage (37) tokens: the text is numeric when, after
+// an optional leading-space skip (treatment+42 bit 0), it starts with a
+// digit, '+', '-', '.', '*' or '+'; otherwise the enum path applies when a
+// descriptor is present. A numeric start never falls back to the enum path.
+enum class UnitValueTextTarget { Number, Enum, Invalid };
+struct UnitValueTextResult {
+  UnitValueTextTarget target = UnitValueTextTarget::Invalid;
+  u16string_view trimmed;     // text after the optional leading-space skip
+  bool float_storage = false;  // treatment[+40] bit 3 sets the value's flag
+};
+UnitValueTextResult unit_value_text_target(u16string_view text,
+                                           bool has_enum_desc,
+                                           int treatment_40,
+                                           int treatment_42);
+
 // CUnitValue::SetLegacyShiftedAndMaskedValue (0x18053BAEC): the low nibble of
 // `packed` is the unit type and `packed >> 4` (arithmetic) the value. A float
 // value is divided by the TypeNames record's float scale (0 when the scale is
