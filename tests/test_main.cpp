@@ -3856,6 +3856,54 @@ void test_css_parser() {
     CHECK(string_cch_copy_w(buffer, 0, u"x") == static_cast<int>(0x80070057u));
     CHECK(buffer[0] == u'X');  // a zero capacity writes nothing
   }
+  // IsScalerUnit (0x1803A9398) and ConvertToUnitType (0x1803A9280).
+  {
+    CHECK(is_scaler_unit(0) && is_scaler_unit(9) && is_scaler_unit(12));
+    CHECK(is_scaler_unit(16) && is_scaler_unit(21));
+    CHECK(!is_scaler_unit(10) && !is_scaler_unit(11) &&
+          !is_scaler_unit(13) && !is_scaler_unit(22) && !is_scaler_unit(31));
+
+    UnitValueStorage v;
+    v.unit_type = 3;
+    v.int_value = 7;
+    CHECK(convert_to_unit_type(&v, 3, 0));  // equal unit: no-op
+    CHECK(v.unit_type == 3 && v.int_value == 7);
+    CHECK(convert_to_unit_type(&v, 0, 0));  // target 0 stores 0
+    CHECK(v.unit_type == 0 && v.int_value == 0);
+    v.unit_type = 0;
+    CHECK(convert_to_unit_type(&v, 0, 0));  // 0 -> 0 is the no-op
+    CHECK(v.unit_type == 0);
+
+    UnitValueStorage px;
+    // From unit 0: initialized to 100 * a5 px, then the scaler path.
+    CHECK(!convert_to_unit_type(&px, 3, 2));
+    CHECK(px.unit_type == 9 && px.int_value == 200);
+    px = UnitValueStorage{};
+    px.unit_type = 9;
+    CHECK(convert_to_unit_type(&px, 10, 0));  // scaler -> %
+    CHECK(px.unit_type == 10 && px.int_value == 10000);
+    px.unit_type = 9;
+    CHECK(convert_to_unit_type(&px, 11, 0));  // scaler -> *
+    CHECK(px.unit_type == 11 && px.int_value == 100);
+    px.unit_type = 9;
+    CHECK(!convert_to_unit_type(&px, 22, 0));  // Fail
+
+    UnitValueStorage non_scaler;
+    non_scaler.is_float = true;
+    non_scaler.unit_type = 22;  // fr, scale 10000
+    non_scaler.float_value = 1.0f;  // helper 10000
+    CHECK(convert_to_unit_type(&non_scaler, 10, 0));  // MulDiv(10000, 10000, 100)
+    // Float storage is kept: 1000000 / scale(100) = 10000.
+    CHECK(non_scaler.unit_type == 10 && non_scaler.float_value == 10000.0f);
+    non_scaler.is_float = true;
+    non_scaler.unit_type = 22;
+    non_scaler.float_value = 1.0f;
+    CHECK(convert_to_unit_type(&non_scaler, 11, 0));  // MulDiv(10000, 100, 10000)
+    CHECK(non_scaler.unit_type == 11 && non_scaler.float_value == 1.0f);
+    non_scaler.unit_type = 22;
+    CHECK(!convert_to_unit_type(&non_scaler, 8, 0));  // merged value
+    CHECK(!convert_to_unit_type(&non_scaler, 3, 0));  // Fail
+  }
   // @page page box: GetPageMarginFromRule (0x180B031A4) looks a margin up by
   // internal property id (0x800113AD..B0 = top/right/bottom/left) and receives
   // a value plus a separate !important flag.

@@ -833,6 +833,17 @@ bool sz_string_strip_whitespace(char16_t* text, int flags);
 int string_cch_copy_w(char16_t* destination, std::size_t size,
                       const char16_t* source);
 
+// CUnitValue::IsScalerUnit (0x1803A9398, from the assembly): unit <= 9,
+// unit 12, or units 16..21.
+bool is_scaler_unit(int unit_type);
+
+// CUnitValue::ConvertToUnitType (0x1803A9280), the recovered paths: an equal
+// unit is a no-op; unit 0 is first set to `100 * a5` px; a target of 0 stores
+// 0; from a scaler unit to '%' (10) or '*' (11) stores 10000 or 100; from a
+// non-scaler to '%'/'*' converts with MulDiv. Returns false for the paths
+// that need ConvertTo or the merged source value.
+bool convert_to_unit_type(UnitValueStorage* value, int target_unit, int a5);
+
 // CUnitValue::GetFloatValueInDocPixels (0x180157878): unit type 0 yields 0,
 // '%' (10) yields the internal float times `percentage_base` over 100, 13
 // yields the internal float, and every other unit goes through

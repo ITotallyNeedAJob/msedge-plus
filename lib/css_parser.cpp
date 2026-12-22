@@ -4086,6 +4086,56 @@ int string_cch_copy_w(char16_t* destination, std::size_t size,
   return 0;
 }
 
+bool is_scaler_unit(int unit_type) {
+  // IsScalerUnit (0x1803A9398), from the assembly:
+  //   cmp 9: <= -> true; cmp 12: == -> true; cmp 15: <= -> false;
+  //   cmp 21: <= -> true; else false.
+  return unit_type <= 9 || unit_type == 12 ||
+         (unit_type >= 16 && unit_type <= 21);
+}
+
+bool convert_to_unit_type(UnitValueStorage* value, int target_unit, int a5) {
+  // ConvertToUnitType (0x1803A9280):
+  //   if (this->unit == target) return;
+  //   if (this->unit == 0) SetValue(this, 100 * a5, 9);
+  //   if (target == 0) { SetValue(this, 0, 0); return; }
+  //   from = this->unit;
+  //   if (!IsScalerUnit(from) || !IsScalerUnit(target)) { ... branches ... }
+  //   else { v16 = ConvertTo(...); SetValue-like store with the target unit; }
+  if (value->unit_type == target_unit) return true;
+  if (value->unit_type == 0) set_unit_value(value, 100 * a5, 9);
+  if (target_unit == 0) {
+    set_unit_value(value, 0, 0);
+    return true;
+  }
+  const int from = value->unit_type;
+  const bool from_scaler = is_scaler_unit(from);
+  const bool to_scaler = is_scaler_unit(target_unit);
+  if (from_scaler && to_scaler) return false;  // ConvertTo not recovered
+  if (from_scaler) {
+    // Target is not a scaler unit.
+    if (target_unit == 10) {
+      set_unit_value(value, 10000, 10);
+      return true;
+    }
+    if (target_unit == 11) {
+      set_unit_value(value, 100, 11);
+      return true;
+    }
+    return false;  // Abandonment::Fail()
+  }
+  if (to_scaler) return false;  // the merged source value is not recovered
+  if (target_unit == 10) {
+    set_unit_value(value, mul_div(get_value_helper(*value), 10000, 100), 10);
+    return true;
+  }
+  if (target_unit == 11) {
+    set_unit_value(value, mul_div(get_value_helper(*value), 100, 10000), 11);
+    return true;
+  }
+  return false;  // Abandonment::Fail()
+}
+
 bool get_float_value_in_doc_pixels(const UnitValueStorage& value,
                                    const LengthsToResolveUnitValue& lengths,
                                    const CUnitInfoFields& info,

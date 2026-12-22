@@ -7316,3 +7316,36 @@ Limits: the serializer itself needs `SimplifyPostfixExpression` (ported at
 parse time, §81-97, but not as a standalone step),
 `CUnitValue::ConvertToUnitType` and `CUnitValue::FormatCStrAppend`, which
 are not dumped; the `CStr` string builder is modeled by the port's strings.
+
+## 234. ConvertToUnitType, IsScalerUnit and FormatCStrAppend
+
+One bounded IDA session (`nice -n 15`, saved `edgehtml.i64`) dumped
+`CUnitValue::ConvertToUnitType` (`0x1803A9280`) and
+`CUnitValue::FormatCStrAppend` (`0x18005E29C`):
+`work/edgehtml.fmt.pseudocode.txt`. `IsScalerUnit` (`0x1803A9398`) was read
+from the DLL with `objdump` (zero IDA).
+
+Recovered:
+* `IsScalerUnit`: `unit <= 9 || unit == 12 || 16 <= unit <= 21`.
+* `ConvertToUnitType`: an equal unit is a no-op; unit 0 is first set to
+  `100 * a5` px; a target of 0 stores 0. Then, when both units are "scaler"
+  it converts with `ConvertTo`; a scaler source to '%' (10) or '*' (11)
+  stores 10000 or 100; a non-scaler source to '%'/'*' is
+  `MulDiv(GetValueHelper, 10000, 100)` / `MulDiv(..., 100, 10000)`; other
+  combinations abandon.
+* `FormatCStrAppend`: formats into a 128-code-unit buffer with capacity 0x80
+  and appends it, abandoning on a negative result.
+
+Ported: `string_cch_copy_w` (from §233's dump), `is_scaler_unit` and the
+recovered `convert_to_unit_type` paths in `css_parser.h`/`css_parser.cpp`,
+reusing `set_unit_value`, `get_value_helper` and `mul_div`.
+
+Tests: the predicate over all its ranges; the equal-unit no-op; target 0;
+0 -> 0; 0 -> 3 initializing to 200 px then reporting the unresolved scaler
+path; scaler -> '%'/'*' (10000, 100) and the abandoning target 22;
+non-scaler (fr 1.0) -> '%' (1000000 stored as 10000.0 in float storage) and
+'*' (1.0); and the merged-value and abandoning paths.
+
+Limits: the both-scaler path needs `ConvertTo`, the non-scaler -> scaler path
+has a merged source value Hex-Rays lost, and `FormatCStrAppend` needs
+`CUnitValue::FormatBuffer` (`0x180357730`), all undumped.
