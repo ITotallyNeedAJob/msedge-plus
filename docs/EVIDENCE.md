@@ -6955,3 +6955,36 @@ int at unit 8), an unknown opcode, and the end-to-end
 Limits: the px branch of `get_pixels_from_unit_value` is still unresolved, so
 a group containing px returns false; the `SCalcEvalCtx` construction remains
 unported.
+
+## 222. GetPixelValueCore and IsValueZero
+
+One bounded IDA session (`nice -n 15`, saved `edgehtml.i64`) dumped
+`CUnitValue::GetPixelValueCore` (`0x180429970`) and `IsValueZero`
+(`0x18037ABB0`): `work/edgehtml.pxcore.pseudocode.txt`.
+
+Recovered:
+* `IsValueZero`: int storage compares with 0; float storage compares
+  `|value|` (sign bit masked) with `0.0001f`.
+* `GetPixelValueCore`: the stored value is first normalized (float storage
+  scaled and rounded half-up, int storage raw). Unit 9 (px) short-circuits to
+  the clamp when `100 * CUnitInfo+8 == +0`, otherwise `ConvertToWorker`;
+  units above 19 and 1..7 use `ConvertToWorker`; 0 and 15 return 0;
+  8/13/14 return the value unclamped; 11 is `a3 * value / 100`; 12 is
+  `MulDiv(value, a4 * DPI, 14400000)`; 10 is `GetPercentValue` then either
+  the clamp or `SnapLayoutToDocument`; 16..19 are
+  `a3 * GetValueHelper / 10000`. The clamp is
+  `max(v, -1073741823)` below zero and `min(v, 0x3FFFFFFF)` above.
+
+Ported: `is_value_zero` and `get_pixel_value_core` (recovered branches) in
+`css_parser.h`/`css_parser.cpp`; `get_pixels_from_unit_value`'s px branch now
+uses the core conversion when a CUnitInfo is present.
+
+Tests: zero/non-zero int, the `0.0001f` float threshold including a negative
+value; the px shortcut (50, and 0x3FFFFFFF for 2e9), the px scale mismatch,
+units 0/15 (0), 8 (42), 14 (unclamped -3), 11 (`50 * 200 / 100 = 100` and
+-100), 16 (`10000 * 5 / 10000 = 5`), and the false returns for units 3,
+10 and 12.
+
+Limits: `ConvertToWorker`, `GetPercentValue`, `CUnitInfo::SnapLayoutToDocument`
+and `MulDiv` are not recovered, so units 1..7, unit 9 with a scale mismatch,
+units above 19, 10 and 12 stay unresolved; `a4`/`a5` are only read there.

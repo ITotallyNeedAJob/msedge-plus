@@ -3524,6 +3524,62 @@ void test_css_parser() {
     CHECK(stack.size() == 1 && stack[0].value.float_value == 4.0f &&
           stack[0].value.unit_type == 12);
   }
+  // IsValueZero (0x18037ABB0) and GetPixelValueCore (0x180429970).
+  {
+    UnitValueStorage v;
+    CHECK(is_value_zero(v));  // int 0
+    v.int_value = 5;
+    CHECK(!is_value_zero(v));
+    v.is_float = true;
+    v.float_value = 0.00005f;
+    CHECK(is_value_zero(v));  // |x| < 0.0001
+    v.float_value = -0.00005f;
+    CHECK(is_value_zero(v));  // sign masked
+    v.float_value = 0.0002f;
+    CHECK(!is_value_zero(v));
+
+    CUnitInfoFields info;
+    info.dpi = 100;
+    info.field_8 = 1;  // 100 * 1 == 100: the px shortcut
+    int out = -1;
+    UnitValueStorage px;
+    px.is_float = true;
+    px.unit_type = 9;
+    px.float_value = 0.5f;  // scale 100 -> 50
+    CHECK(get_pixel_value_core(px, info, 0, 1, false, &out) && out == 50);
+    px.float_value = 2.0e7f;  // 2e9 >= 0x3FFFFFFF
+    CHECK(get_pixel_value_core(px, info, 0, 1, false, &out) &&
+          out == 0x3FFFFFFF);
+    info.field_8 = 96;
+    info.dpi = 96;  // 100 * 96 != 96 -> ConvertToWorker
+    CHECK(!get_pixel_value_core(px, info, 0, 1, false, &out));
+
+    UnitValueStorage u;
+    u.unit_type = 0;
+    CHECK(get_pixel_value_core(u, info, 0, 1, false, &out) && out == 0);
+    u.unit_type = 15;
+    CHECK(get_pixel_value_core(u, info, 0, 1, false, &out) && out == 0);
+    u.unit_type = 8;
+    u.int_value = 42;
+    CHECK(get_pixel_value_core(u, info, 0, 1, false, &out) && out == 42);
+    u.unit_type = 14;
+    u.int_value = -3;  // no clamp on the 8/13/14 path
+    CHECK(get_pixel_value_core(u, info, 0, 1, false, &out) && out == -3);
+    u.unit_type = 11;  // a3 * value / 100, then the clamp
+    u.int_value = 200;
+    CHECK(get_pixel_value_core(u, info, 50, 1, false, &out) && out == 100);
+    u.int_value = -200;
+    CHECK(get_pixel_value_core(u, info, 50, 1, false, &out) && out == -100);
+    u.unit_type = 16;  // a3 * GetValueHelper / 10000
+    u.int_value = 5;
+    CHECK(get_pixel_value_core(u, info, 10000, 1, false, &out) && out == 5);
+    u.unit_type = 3;  // ConvertToWorker
+    CHECK(!get_pixel_value_core(u, info, 0, 1, false, &out));
+    u.unit_type = 10;  // GetPercentValue / SnapLayoutToDocument
+    CHECK(!get_pixel_value_core(u, info, 0, 1, false, &out));
+    u.unit_type = 12;  // MulDiv
+    CHECK(!get_pixel_value_core(u, info, 0, 1, false, &out));
+  }
   // @page page box: GetPageMarginFromRule (0x180B031A4) looks a margin up by
   // internal property id (0x800113AD..B0 = top/right/bottom/left) and receives
   // a value plus a separate !important flag.

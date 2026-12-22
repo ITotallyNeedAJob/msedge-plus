@@ -3176,10 +3176,17 @@ bool get_pixels_from_unit_value(const UnitValueStorage& value,
     case 15:
     case 22:
       return false;  // Abandonment::Fail() in the DLL
-    case 9:
-      // Needs GetPixelValueCore and IsValueZero (not recovered); the no-info
-      // path also returns an uninitialized float in the DLL.
-      return false;
+    case 9: {
+      // px: with CUnitInfo, (float)GetPixelValueCore(this, info, 0, 1, false);
+      // without, a non-zero value abandons with InvalidArguments and the zero
+      // case returns an uninitialized float in the DLL (left unresolved).
+      if (!ctx.has_unit_info) return false;
+      int pixels = 0;
+      if (!get_pixel_value_core(value, ctx.info, 0, 1, false, &pixels))
+        return false;
+      *out = static_cast<float>(pixels);
+      return true;
+    }
     default:  // 1..7 and 16..21
       return get_float_value_in_units(value, 8, ctx.lengths, ctx.info, out) >= 0;
   }
@@ -3339,6 +3346,79 @@ bool evaluate_binary_op_groups(CalcStackElement* left, std::size_t left_count,
   }
   *consumed = 1;
   return true;
+}
+
+bool is_value_zero(const UnitValueStorage& value) {
+  // IsValueZero (0x18037ABB0):
+  //   if (this[5] != 1) return *(int*)this == 0;
+  //   return fabsf(*(float*)this) < 0.0001f;
+  if (!value.is_float) return value.int_value == 0;
+  return std::fabs(value.float_value) < 0.0001f;
+}
+
+bool get_pixel_value_core(const UnitValueStorage& value,
+                          const CUnitInfoFields& info, int a3, int a4,
+                          bool a5, int* out) {
+  // GetPixelValueCore (0x180429970):
+  //   v10 = rounded stored value; v7 = a3;
+  //   if (unit == 9) {
+  //     if (100 * info[+8] != info[+0]) return ConvertToWorker(v10, 9, 8, ...);
+  //     return clamp(v10);
+  //   }
+  //   if (unit > 19) return ConvertToWorker(v10, unit, 8, ...);
+  //   switch (unit) {
+  //     case 0: case 15: return 0;
+  //     case 1..7: return ConvertToWorker(v10, unit, 8, ...);
+  //     case 8: case 13: case 14: return v10;
+  //     case 10: v12 = GetPercentValue(this, v7, true);
+  //              if (a5) goto clamp; return SnapLayoutToDocument(info, v12);
+  //     case 11: v12 = v7 * v10 / 100; goto clamp;
+  //     case 12: v12 = MulDiv(v10, a4 * info[+0], 14400000); goto clamp;
+  //     case 16..19: return v7 * GetValueHelper(this) / 10000;
+  //   }
+  // clamp: negative -> max(v12, -1073741823), else min(v12, 0x3FFFFFFF).
+  (void)a4;
+  (void)a5;  // both are only read by the unresolved paths
+  // v10: float storage is scaled and rounded half-up, int storage is raw.
+  const int stored =
+      value.is_float ? round_scaled_unit_value(value) : value.int_value;
+  const auto clamp = [](int v) -> int {
+    if (v < 0) return v > -1073741823 ? v : -1073741823;
+    return v >= 0x3FFFFFFF ? 0x3FFFFFFF : v;
+  };
+  if (value.unit_type == 9) {
+    if (100 * info.field_8 != info.dpi) return false;  // ConvertToWorker
+    *out = clamp(stored);
+    return true;
+  }
+  if (value.unit_type > 19) return false;  // ConvertToWorker
+  switch (value.unit_type) {
+    case 0:
+    case 15:
+      *out = 0;
+      return true;
+    case 8:
+    case 13:
+    case 14:
+      *out = stored;  // no clamp on this path
+      return true;
+    case 11:
+      *out = clamp(static_cast<int>(static_cast<std::int64_t>(a3) * stored /
+                                    100));
+      return true;
+    case 16:
+    case 17:
+    case 18:
+    case 19:
+      *out = static_cast<int>(static_cast<std::int64_t>(a3) *
+                              get_value_helper(value) / 10000);
+      return true;
+    case 10:
+    case 12:
+      return false;  // GetPercentValue/SnapLayoutToDocument, MulDiv
+    default:  // 1..7
+      return false;  // ConvertToWorker
+  }
 }
 
 bool get_float_value_in_doc_pixels(const UnitValueStorage& value,

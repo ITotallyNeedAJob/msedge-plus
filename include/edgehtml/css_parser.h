@@ -622,9 +622,10 @@ struct CalcEvalContext {
 // on the unit type: '%' (10) scales by the percentage, 12/13 return the
 // internal float, 8 rounds int storage, 1..7 and 16..21 convert to unit 8,
 // and 23 defers to get_calc_pixel_value_float. Unit types 0, 11, 14, 15 and
-// 22 abandon in the DLL. Returns false for the unresolved px branch
-// (GetPixelValueCore / IsValueZero are not recovered), for unit 23 and for
-// the abandoning unit types.
+// 22 abandon in the DLL. The px branch (9) goes through get_pixel_value_core
+// when a CUnitInfo is present. Returns false for the branches still
+// unresolved (px without info, px with a scale mismatch, calc and the
+// abandoning unit types).
 bool get_pixels_from_unit_value(const UnitValueStorage& value,
                                 const CalcEvalContext& ctx, float* out);
 
@@ -683,6 +684,22 @@ bool evaluate_binary_op_groups(CalcStackElement* left, std::size_t left_count,
                                CalcStackElement* right, std::size_t right_count,
                                CalcStackElement* op, const CalcEvalContext& ctx,
                                std::size_t* consumed);
+
+// CUnitValue::IsValueZero (0x18037ABB0): int storage compares with 0; float
+// storage compares |value| (sign bit masked) with 0.0001f.
+bool is_value_zero(const UnitValueStorage& value);
+
+// CUnitValue::GetPixelValueCore (0x180429970), the recovered branches only.
+// The stored value is rounded first (round_scaled_unit_value). Resolved: unit
+// 9 when 100 * CUnitInfo+8 == +0 (clamped), units 0/15 (0), 8/13/14 (the
+// rounded value), 11 (`a3 * value / 100`, clamped) and 16..19
+// (`a3 * GetValueHelper / 10000`). Unresolved: units 1..7 and > 19 and the
+// unit 9 scale mismatch (ConvertToWorker), unit 10 (GetPercentValue,
+// SnapLayoutToDocument) and unit 12 (MulDiv). `a4` and `a5` are only read by
+// the unresolved paths.
+bool get_pixel_value_core(const UnitValueStorage& value,
+                          const CUnitInfoFields& info, int a3, int a4,
+                          bool a5, int* out);
 
 // CUnitValue::GetFloatValueInDocPixels (0x180157878): unit type 0 yields 0,
 // '%' (10) yields the internal float times `percentage_base` over 100, 13
