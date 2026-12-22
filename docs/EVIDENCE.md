@@ -7755,3 +7755,27 @@ Tests: an empty start, `abc`, the same-pointer no-op, replacement, `xy` +
 
 Limits: the header/length allocator is modeled rather than reproduced, so
 the no-op and overflow paths are documented rather than observable.
+
+## 250. ENUMDESC::StringPtrFromEnum and FormatBuffer's unit-15 path
+
+One bounded IDA session (`nice -n 15`, saved `edgehtml.i64`) dumped
+`ENUMDESC::StringPtrFromEnum` (`0x1803581F0`):
+`work/edgehtml.enumdesc.pseudocode.txt`.
+
+Recovered:
+* An `ENUMDESC` is a count (word at +0) followed by 24-byte entries: the
+  name pointer at entry +0 and the value dword at entry +16.
+* `StringPtrFromEnum`: the name of the first entry whose value matches, or
+  null (also when the count is 0).
+* `FormatBuffer`'s unit-15 case: the enum string is copied into the buffer
+  with its capacity; a missing name or a failed copy abandons.
+
+Ported: `EnumEntry`, `string_ptr_from_enum` and `format_buffer_enum` in
+`css_parser.h`/`css_parser.cpp`.
+
+Tests: the first and second entries, a missing value, an empty descriptor,
+a successful copy (`blue`), a missing name, and a truncated copy (capacity 2
+leaves `r`).
+
+Limits: the other FormatBuffer cases still need the property-descriptor
+treatment object, which is not modeled.

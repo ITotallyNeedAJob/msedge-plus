@@ -4201,6 +4201,20 @@ void test_css_parser() {
     str.Set(nullptr, 3);  // a null source copies nothing
     CHECK(str.length() == 0);
   }
+  // ENUMDESC::StringPtrFromEnum (0x1803581F0) and FormatBuffer's unit-15 path.
+  {
+    const EnumEntry entries[] = {{u"red", 1}, {u"blue", 2}};
+    CHECK(u16string(string_ptr_from_enum(entries, 2, 1)) == u"red");
+    CHECK(u16string(string_ptr_from_enum(entries, 2, 2)) == u"blue");
+    CHECK(string_ptr_from_enum(entries, 2, 3) == nullptr);
+    CHECK(string_ptr_from_enum(entries, 0, 1) == nullptr);  // empty
+    char16_t buffer[8] = {};
+    CHECK(format_buffer_enum(buffer, 8, entries, 2, 2));
+    CHECK(u16string(buffer) == u"blue");
+    CHECK(!format_buffer_enum(buffer, 8, entries, 2, 9));  // no name
+    CHECK(!format_buffer_enum(buffer, 2, entries, 2, 1));  // copy truncated
+    CHECK(u16string(buffer) == u"r");
+  }
   // @page page box: GetPageMarginFromRule (0x180B031A4) looks a margin up by
   // internal property id (0x800113AD..B0 = top/right/bottom/left) and receives
   // a value plus a separate !important flag.

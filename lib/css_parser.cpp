@@ -5511,4 +5511,28 @@ void CStrModel::Append(const char16_t* source) {
   storage_.append(source, n);
 }
 
+const char16_t* string_ptr_from_enum(const EnumEntry* entries,
+                                     std::size_t count, int value) {
+  // StringPtrFromEnum (0x1803581F0):
+  //   if (!this[+0]) return nullptr;
+  //   for (i = 0; i < count; ++i) if (entry[i].value == a2) return entry[i].name;
+  //   return nullptr;
+  for (std::size_t i = 0; i < count; ++i) {
+    if (entries[i].value == value) return entries[i].name;
+  }
+  return nullptr;
+}
+
+bool format_buffer_enum(char16_t* buffer, std::size_t capacity,
+                        const EnumEntry* entries, std::size_t count,
+                        int value) {
+  // FormatBuffer unit 15 (0x180357730):
+  //   s = StringPtrFromEnum(desc, value); if (!s) InvalidArguments();
+  //   rc = StringCchCopyW(buffer, capacity, s);
+  //   if (rc) InduceHRESULTAbandonment(rc); return 0;
+  const char16_t* const name = string_ptr_from_enum(entries, count, value);
+  if (name == nullptr) return false;
+  return string_cch_copy_w(buffer, capacity, name) == 0;
+}
+
 }  // namespace edgehtml

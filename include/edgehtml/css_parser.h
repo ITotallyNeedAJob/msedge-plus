@@ -429,6 +429,25 @@ class CStrModel {
   std::u16string storage_;
 };
 
+// One 24-byte ENUMDESC entry: the name pointer (qword +0) and the value
+// (dword +16).
+struct EnumEntry {
+  const char16_t* name = nullptr;
+  int value = 0;
+};
+
+// ENUMDESC::StringPtrFromEnum (0x1803581F0): the name of the first entry
+// whose value matches, or null (also for an empty descriptor).
+const char16_t* string_ptr_from_enum(const EnumEntry* entries,
+                                     std::size_t count, int value);
+
+// CUnitValue::FormatBuffer (0x180357730), unit 15: the enum string for the
+// value, copied into the buffer with its capacity. Returns false when the
+// value has no name or the copy fails (the DLL abandons in both cases).
+bool format_buffer_enum(char16_t* buffer, std::size_t capacity,
+                        const EnumEntry* entries, std::size_t count,
+                        int value);
+
 // SearchOptimizedTypeNames (0x1816DA190): the order ParseValueAndType tries
 // unit names in - px % pt pc in cm mm em ex * float vh vw vmin vmax ch rem fr.
 const CssUnitInfo* const* css_unit_search_order(unsigned* count);
