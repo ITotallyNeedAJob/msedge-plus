@@ -6707,3 +6707,28 @@ by the scale (`250 / 100 = 2.5`), float storage with half-up rounding
 (`1.5625 -> 2`, `2.5 -> 3`, `2.4 -> 2`) and the raw float return.
 
 Limits: none for these two functions - both branches are recovered.
+
+## 215. GetFloatValueInDocPixels (partial)
+
+One bounded IDA session (`nice -n 15`, saved `edgehtml.i64`) dumped
+`GetFloatValueInDocPixels` (`0x180157878`):
+`work/edgehtml.docpixels.pseudocode.txt`.
+
+Recovered dispatcher on the unit type:
+* 0: returns 0.0;
+* `%` (10): `(float)(internal * a5) / 100.0`;
+* 13: the internal float;
+* 23 (calc): px -> zzz via `ConvertFloatTo`, then `GetCalcPixelValueFloat`,
+  then zzz -> px via `ConvertFloatTo`;
+* default: `GetFloatValueInUnits(this, 9, ...)`;
+* any failure of the last two hits `Abandonment::AssertionFailed`.
+
+Ported: `get_float_value_in_doc_pixels` in `css_parser.h`/`css_parser.cpp`
+covering unit 0, `%` and 13; it returns false for the others.
+
+Tests: unit 0, `0.5 * 200% -> 1.0`, unit 13 returning the internal float, and
+the false return for units 3 and 23.
+
+Blocked: the default and calc branches need `GetFloatValueInUnits`
+(`0x18053AA88`) and `GetCalcPixelValueFloat` (`0x1808041E4`), neither dumped
+yet - queued for the next bounded session.

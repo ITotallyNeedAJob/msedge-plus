@@ -549,6 +549,14 @@ int get_value_helper(const UnitValueStorage& value);
 // scale is 0).
 float get_float_value_internal(const UnitValueStorage& value);
 
+// CUnitValue::GetFloatValueInDocPixels (0x180157878), only the branches whose
+// callees are recovered: unit type 0 yields 0, '%' (10) yields the internal
+// float times `percentage_base` over 100, and 13 yields the internal float.
+// Returns false for the other units - they need GetFloatValueInUnits or
+// GetCalcPixelValueFloat, which are not recovered yet.
+bool get_float_value_in_doc_pixels(const UnitValueStorage& value,
+                                   float percentage_base, float* out);
+
 // The CUnitInfo fields recovered so far (offsets from the DLL layout).
 struct CUnitInfoFields {
   int layout_unit = 0;       // +192, divided by 2^layout_shift

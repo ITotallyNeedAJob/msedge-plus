@@ -2936,6 +2936,39 @@ float get_float_value_internal(const UnitValueStorage& value) {
   return 0.0f;
 }
 
+bool get_float_value_in_doc_pixels(const UnitValueStorage& value,
+                                   float percentage_base, float* out) {
+  // GetFloatValueInDocPixels (0x180157878):
+  //   switch (this[4]) {
+  //     case 10: return (float)(GetFloatValueInternal() * a5) / 100.0;
+  //     case 13: return GetFloatValueInternal();
+  //     case 23: px -> zzz via ConvertFloatTo, GetCalcPixelValueFloat,
+  //              zzz -> px via ConvertFloatTo;
+  //     default: GetFloatValueInUnits(this, 9, a4, a3, &v18);
+  //   }
+  //   if (rc >= 0) return v18;
+  //   Abandonment::AssertionFailed();
+  // (unit type 0 returns 0.0)
+  *out = 0.0f;
+  switch (value.unit_type) {
+    case 0:
+      return true;
+    case 10: {
+      const float internal = get_float_value_internal(value);
+      const float product = internal * percentage_base;
+      *out = static_cast<float>(static_cast<double>(product) / 100.0);
+      return true;
+    }
+    case 13:
+      *out = get_float_value_internal(value);
+      return true;
+    case 23:
+      return false;  // needs GetCalcPixelValueFloat
+    default:
+      return false;  // needs GetFloatValueInUnits
+  }
+}
+
 float global_from_layout_fl(const CUnitInfoFields& info, int value) {
   // GlobalFromLayoutFl (0x18023444C):
   //   v2 = (float)this[48] / (float)(1LL << this[49]);

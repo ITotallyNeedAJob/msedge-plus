@@ -3194,6 +3194,23 @@ void test_css_parser() {
     v.unit_type = 0;  // unit type 0 short-circuits even for float storage
     CHECK(get_float_value_internal(v) == 0.0f);
   }
+  // GetFloatValueInDocPixels (0x180157878), recovered branches only.
+  {
+    UnitValueStorage v;
+    float out = -1.0f;
+    CHECK(get_float_value_in_doc_pixels(v, 100.0f, &out) && out == 0.0f);
+    v.is_float = true;
+    v.unit_type = 10;  // %
+    v.float_value = 0.5f;
+    CHECK(get_float_value_in_doc_pixels(v, 200.0f, &out) && out == 1.0f);
+    v.unit_type = 13;
+    v.float_value = 7.5f;
+    CHECK(get_float_value_in_doc_pixels(v, 200.0f, &out) && out == 7.5f);
+    v.unit_type = 3;   // needs GetFloatValueInUnits
+    CHECK(!get_float_value_in_doc_pixels(v, 100.0f, &out));
+    v.unit_type = 23;  // needs GetCalcPixelValueFloat
+    CHECK(!get_float_value_in_doc_pixels(v, 100.0f, &out));
+  }
   // @page page box: GetPageMarginFromRule (0x180B031A4) looks a margin up by
   // internal property id (0x800113AD..B0 = top/right/bottom/left) and receives
   // a value plus a separate !important flag.
