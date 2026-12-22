@@ -7914,3 +7914,23 @@ behavior, where the modern HTML5 algorithm would ignore the stray end tag.
 Limits: the `h1` end tag uses a different handler (`0x1804C13C0`, shared
 with several tags), which the port does not model; its existing HTML5
 handling is unchanged.
+
+## 256. CloseUpToTargetWithScope
+
+One bounded IDA session (`nice -n 15`, saved `edgehtml.i64`) dumped the
+`CHtmTag` overload (`0x1804C13C0`):
+`work/edgehtml.h1.pseudocode.txt`; the real `ELEMENT_TAG` overload
+(`0x1804C13D0`) was read from the DLL with `objdump` (zero IDA).
+
+Recovered:
+* The `CHtmTag` overload only forwards `*((_DWORD *)tag + 1)` - the token's
+  tag id - to `CloseUpToTargetWithScope(ELEMENT_TAG)`.
+* The real routine special-cases tag ids 67 (0x43) and 87 (0x57,
+  frameset), scans the open-element stack from the top for the tag
+  (`element[+0x78] >> 16`, the same field `CloseHeader` reads), compares
+  the current node's 16-bit tag id with it, and then calls the pop routine at
+  `0x1804C1610`. The cold branches (parse errors) were not decoded.
+
+No code change: this is the generic "close up to the target with scope
+checks" algorithm that MSEdge+'s existing end-tag path already implements;
+nothing in the window adds a behavior the port lacks.
