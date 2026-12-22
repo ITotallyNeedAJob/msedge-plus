@@ -7469,3 +7469,28 @@ width 3 on -5 (`0-5`, pad before the sign) and the unsigned form
 
 Limits: the argument-list copy and the other `Format*` functions are not
 ported; `OutputStream::Put(string)` is the same sink loop over a string.
+
+## 239. FormatHex, FormatString and the string sink
+
+One bounded IDA session (`nice -n 15`, saved `edgehtml.i64`) dumped
+`FormatHex` (`0x1802ABE10`) and `FormatString` (`0x180522990`):
+`work/edgehtml.format2.pseudocode.txt`; the string sink comes from §238's
+saved dump.
+
+Recovered:
+* `OutputStream::Put(string)`: E_FAIL for a null pointer, otherwise the
+  same write/grow loop as the single-character overload over the string.
+* `FormatHex`: the argument as unsigned hex (`_ultow_s`, base 16), padded
+  with zeros to eight digits (no padding once it is eight or more), then
+  written. It does not advance the format pointer.
+* `FormatString`: the argument string, or `(null)` when it is null.
+
+Ported: `output_put_string`, `format_hex` (hex text via `snprintf("%x")`)
+and `format_string` in `css_parser.h`/`css_parser.cpp`.
+
+Tests: the string sink writing and its null/full-buffer E_FAILs; hex
+`0x1A2B` -> `00001a2b`, `0` -> `00000000` and `0xFFFFFFFF` -> `ffffffff`;
+string `hi` and `(null)`.
+
+Limits: the `FormatColor`, `FormatGuid`, `FormatPound3`, `FormatPlural` and
+`FormatRsrc` consumers remain undumped.

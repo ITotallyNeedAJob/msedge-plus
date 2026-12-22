@@ -3977,6 +3977,36 @@ void test_css_parser() {
     CHECK(format_decimal(format, &dec, 0xFFFFFFFFu) == 0);
     CHECK(dec.text == u"4294967295");
   }
+  // OutputStream::Put(string) (0x1805229B0), FormatHex (0x1802ABE10) and
+  // FormatString (0x180522990).
+  {
+    OutputBuffer out;
+    out.remaining = 4;
+    out.capacity = 4;
+    CHECK(output_put_string(&out, u"ab") == 0 && out.text == u"ab");
+    CHECK(output_put_string(&out, nullptr) == static_cast<int>(0x80004005u));
+    out.remaining = 1;
+    CHECK(output_put_string(&out, u"xy") == static_cast<int>(0x80004005u));
+
+    OutputBuffer hex;
+    hex.remaining = 32;
+    hex.capacity = 32;
+    CHECK(format_hex(&hex, 0x1A2Bu) == 0);
+    CHECK(hex.text == u"00001a2b");
+    hex.text.clear();
+    CHECK(format_hex(&hex, 0) == 0);
+    CHECK(hex.text == u"00000000");
+    hex.text.clear();
+    CHECK(format_hex(&hex, 0xFFFFFFFFu) == 0);
+    CHECK(hex.text == u"ffffffff");  // already eight digits
+
+    OutputBuffer str;
+    str.remaining = 16;
+    str.capacity = 16;
+    CHECK(format_string(&str, u"hi") == 0 && str.text == u"hi");
+    str.text.clear();
+    CHECK(format_string(&str, nullptr) == 0 && str.text == u"(null)");
+  }
   // @page page box: GetPageMarginFromRule (0x180B031A4) looks a margin up by
   // internal property id (0x800113AD..B0 = top/right/bottom/left) and receives
   // a value plus a separate !important flag.

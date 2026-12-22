@@ -881,6 +881,19 @@ int output_put_char(OutputBuffer* out, char16_t c);
 int format_decimal(const char16_t*& format, OutputBuffer* out,
                    unsigned int argument);
 
+// OutputStream::Put(string) (0x1805229B0): writes a null-terminated string
+// through output_put_char; E_FAIL for a null pointer or a full non-growable
+// buffer.
+int output_put_string(OutputBuffer* out, const char16_t* text);
+
+// FormatHex (0x1802ABE10): the argument as unsigned lowercase hex,
+// zero-padded to 8 digits.
+int format_hex(OutputBuffer* out, unsigned int argument);
+
+// FormatString (0x180522990): the argument string, or "(null)" for a null
+// pointer.
+int format_string(OutputBuffer* out, const char16_t* argument);
+
 // CUnitValue::GetFloatValueInDocPixels (0x180157878): unit type 0 yields 0,
 // '%' (10) yields the internal float times `percentage_base` over 100, 13
 // yields the internal float, and every other unit goes through

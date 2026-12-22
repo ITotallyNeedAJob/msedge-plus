@@ -5094,4 +5094,41 @@ int format_decimal(const char16_t*& format, OutputBuffer* out,
   return 0;
 }
 
+int output_put_string(OutputBuffer* out, const char16_t* text) {
+  // OutputStream::Put(string) (0x1805229B0):
+  //   if (!a2) return E_FAIL;
+  //   for each code unit: the Put(wchar) write/grow logic;
+  if (text == nullptr) return static_cast<int>(0x80004005u);
+  while (*text != 0) {
+    const int rc = output_put_char(out, *text++);
+    if (rc != 0) return rc;
+  }
+  return 0;
+}
+
+int format_hex(OutputBuffer* out, unsigned int argument) {
+  // FormatHex (0x1802ABE10):
+  //   _ultow_s(argument, Buffer, 0x21, 16);
+  //   for (i = 8 - strlen(Buffer); i > 0; --i) Put('0');
+  //   return Put(Buffer);
+  char buffer[40] = {};
+  std::snprintf(buffer, sizeof(buffer), "%x", argument);
+  const int length = static_cast<int>(std::strlen(buffer));
+  for (int i = 8 - length; i > 0; --i) {
+    const int rc = output_put_char(out, u'0');
+    if (rc != 0) return rc;
+  }
+  for (int i = 0; i < length; ++i) {
+    const int rc = output_put_char(out, static_cast<char16_t>(buffer[i]));
+    if (rc != 0) return rc;
+  }
+  return 0;
+}
+
+int format_string(OutputBuffer* out, const char16_t* argument) {
+  // FormatString (0x180522990):
+  //   return Put(a2, *a3 ? *a3 : L"(null)");
+  return output_put_string(out, argument != nullptr ? argument : u"(null)");
+}
+
 }  // namespace edgehtml
