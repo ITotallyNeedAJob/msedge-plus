@@ -3695,6 +3695,21 @@ void test_css_parser() {
     CHECK(from_elements.has_em && from_elements.has_vh &&
           from_elements.has_vw && !from_elements.has_percent);
   }
+  // ViewportUnitInLayout (0x1802B5C64) and GetHeightInTwips (0x180478580).
+  {
+    CHECK(viewport_unit_in_layout(16, 800, 600) == 600);  // vh
+    CHECK(viewport_unit_in_layout(17, 800, 600) == 800);  // vw
+    CHECK(viewport_unit_in_layout(18, 800, 600) == 600);  // vmin
+    CHECK(viewport_unit_in_layout(18, 500, 600) == 500);
+    CHECK(viewport_unit_in_layout(19, 800, 600) == 800);  // vmax
+    CHECK(viewport_unit_in_layout(19, 500, 600) == 600);
+    CHECK(viewport_unit_in_layout(10, 800, 600) == 0);
+
+    int height = -1;
+    CHECK(get_height_in_twips(0x10, 240, &height) && height == 240);
+    CHECK(get_height_in_twips(0x00, 120, &height) && height == 120);
+    CHECK(!get_height_in_twips(0x20, 240, &height));  // HTML size path
+  }
   // @page page box: GetPageMarginFromRule (0x180B031A4) looks a margin up by
   // internal property id (0x800113AD..B0 = top/right/bottom/left) and receives
   // a value plus a separate !important flag.

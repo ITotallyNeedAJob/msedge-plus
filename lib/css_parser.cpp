@@ -3737,6 +3737,41 @@ void get_calc_stats(const std::vector<CalcStackElement>& elements,
   }
 }
 
+int viewport_unit_in_layout(int unit_type, int width, int height) {
+  // ViewportUnitInLayout (0x1802B5C64):
+  //   layout->vtable[+256](&width, &height);
+  //   switch (unit) {
+  //     case 16: return height;   case 17: return width;
+  //     case 18: return min(width, height);
+  //     case 19: return max(width, height);
+  //     default: return 0;
+  //   }
+  switch (unit_type) {
+    case 16:  // vh
+      return height;
+    case 17:  // vw
+      return width;
+    case 18:  // vmin
+      return width >= height ? height : width;
+    case 19:  // vmax
+      return width <= height ? height : width;
+    default:
+      return 0;
+  }
+}
+
+bool get_height_in_twips(int flags_2, int height_8, int* out) {
+  // GetHeightInTwips (0x180478580):
+  //   if ((this[+2] & 0x30) != 0x20) return this[+8];
+  //   ... HTML size conversion (ConvertTwipsToHtmlSize, the size table,
+  //       MulDiv) ...
+  if ((flags_2 & 0x30) != 0x20) {
+    *out = height_8;
+    return true;
+  }
+  return false;
+}
+
 bool get_float_value_in_doc_pixels(const UnitValueStorage& value,
                                    const LengthsToResolveUnitValue& lengths,
                                    const CUnitInfoFields& info,

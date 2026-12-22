@@ -756,6 +756,19 @@ void set_on_unit_type(CalcStats* stats, int unit_type);
 void get_calc_stats(const std::vector<CalcStackElement>& elements,
                     CalcStats* stats);
 
+// Tree::ElementNode::ViewportUnitInLayout (0x1802B5C64), the recovered
+// selection: vh (16) is the layout height, vw (17) the width, vmin (18) and
+// vmax (19) their minimum/maximum, anything else 0. The layout width/height
+// query itself (a CMarkup document-layout vtable call) is not modeled, so
+// the pair is passed in.
+int viewport_unit_in_layout(int unit_type, int width, int height);
+
+// CCharFormat::GetHeightInTwips (0x180478580), only the recovered branch:
+// when bits 0x30 of the flags at +2 are not 0x20, the height at +8 is
+// returned. The HTML-size path needs ConvertTwipsToHtmlSize, the size table
+// and MulDiv, so it returns false.
+bool get_height_in_twips(int flags_2, int height_8, int* out);
+
 // CUnitValue::GetFloatValueInDocPixels (0x180157878): unit type 0 yields 0,
 // '%' (10) yields the internal float times `percentage_base` over 100, 13
 // yields the internal float, and every other unit goes through

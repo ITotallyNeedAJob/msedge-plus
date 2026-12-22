@@ -7085,3 +7085,30 @@ in `css_parser.h`/`css_parser.cpp`.
 Tests: each flag set individually (vw still clear after vh), vmin setting
 both, an unrelated unit setting nothing, and a mixed opcode array where the
 operator element is ignored.
+
+## 226. ViewportUnitInLayout and GetHeightInTwips
+
+One bounded IDA session (`nice -n 15`, saved `edgehtml.i64`) dumped
+`Tree::ElementNode::ViewportUnitInLayout` (`0x1802B5C64`) and
+`CCharFormat::GetHeightInTwips` (`0x180478580`):
+`work/edgehtml.viewport.pseudocode.txt`.
+
+Recovered:
+* `ViewportUnitInLayout` asks the document layout for a width/height pair
+  (a vtable call at +256) and selects: vh -> height, vw -> width,
+  vmin -> min, vmax -> max, anything else 0.
+* `GetHeightInTwips`: when bits 0x30 of the flags at +2 are not 0x20 it
+  returns the height at +8; the HTML-size path uses
+  `ConvertTwipsToHtmlSize`, a size table and `MulDiv`.
+
+Ported: `viewport_unit_in_layout` (the layout pair passed in) and
+`get_height_in_twips` (the recovered branch) in
+`css_parser.h`/`css_parser.cpp`.
+
+Tests: vh/vw/vmin/vmax against 800x600 and a swapped pair, an unrelated unit,
+and the height branch for flags 0x10 and 0x00 with the HTML-size path
+reported as false.
+
+Limits: the document-layout query and the HTML-size conversion are not
+modeled; the latter also needs `MulDiv`, which is a Win32 import absent from
+the DLL.
