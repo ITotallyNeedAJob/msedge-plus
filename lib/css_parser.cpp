@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <cstdint>
 #include <cstdlib>
 #include <cstring>
 #include <limits>
@@ -2474,6 +2475,14 @@ bool css_is_space_w(char16_t wch) {
 bool css_is_alpha(char16_t wch) {
   return (wch >= u'a' && wch <= u'z') || (wch >= u'A' && wch <= u'Z');
 }
+
+// cvttss2si: NaN and out-of-range values produce INT_MIN.
+int truncate_float_to_int32(float x) {
+  if (!(x >= -2147483648.0f && x < 2147483648.0f)) {
+    return std::numeric_limits<int>::min();
+  }
+  return static_cast<int>(x);
+}
 }  // namespace
 
 bool css_parse_integer(u16string_view text, int* out) {
@@ -2841,6 +2850,41 @@ double apply_basic_conversion(double value, int from_type, int to_type) {
   const CssConversionFactor* factor = find_basic_conversion(from_type, to_type);
   if (factor == nullptr) return 0.0;
   return value * factor->numerator / factor->denominator;
+}
+
+int convert_to_worker(int value, int multiplier, int dpi) {
+  // ConvertToWorkerT<21,8,1,1,1> (0x18021C500):
+  //   v3 = 10 * a2 * a1 * (__int64)dpi / 1440000;
+  //   if (a1 <= 0) { r = 0xC0000001; if (v3 > 0xC0000001) return (unsigned)v3; }
+  //   else if (v3 >= 0x3FFFFFFF) return 0x3FFFFFFF;
+  //   else return (unsigned)v3;
+  const int scaled = static_cast<int>(static_cast<unsigned>(10) *
+                                      static_cast<unsigned>(multiplier) *
+                                      static_cast<unsigned>(value));
+  const std::int64_t v3 = static_cast<std::int64_t>(scaled) * dpi / 1440000;
+  if (value <= 0) {
+    if (v3 > -1073741823) {
+      return static_cast<int>(static_cast<unsigned int>(v3));
+    }
+    return -1073741823;
+  }
+  if (v3 >= 0x3FFFFFFF) return 0x3FFFFFFF;
+  return static_cast<int>(static_cast<unsigned int>(v3));
+}
+
+int get_pixel_value(const UnitValueStorage& value, int multiplier, int dpi) {
+  // GetPixelValueT<1,6,0,1> (0x180A508F0):
+  //   v5 = TypeNames[this[4]].float_scale * *(float*)this;
+  //   v6 = (int)v5; v7 = fmodf(v5, 1.0f); v8 = v6 + 1; if (v7 < 0.5f) v8 = v6;
+  //   return ConvertToWorkerT(v8, a3, a2);
+  const CssUnitInfo* unit = css_unit_by_type(value.unit_type);
+  const float v5 =
+      (unit != nullptr ? unit->float_scale : 0.0f) * value.float_value;
+  const int v6 = truncate_float_to_int32(v5);
+  const float v7 = std::fmod(v5, 1.0f);
+  int v8 = static_cast<int>(static_cast<unsigned>(v6) + 1u);
+  if (v7 < 0.5f) v8 = v6;
+  return convert_to_worker(v8, multiplier, dpi);
 }
 
 namespace {
@@ -3288,16 +3332,6 @@ int set_float_from_string(const CssParseTreatment& treatment, int unit_type,
   }
   return rc;
 }
-
-namespace {
-// cvttss2si: NaN and out-of-range values produce INT_MIN.
-int truncate_float_to_int32(float x) {
-  if (!(x >= -2147483648.0f && x < 2147483648.0f)) {
-    return std::numeric_limits<int>::min();
-  }
-  return static_cast<int>(x);
-}
-}  // namespace
 
 void set_float_value_helper(UnitValueStorage* value, float v) {
   // SetFloatValueHelper (0x18052E450):

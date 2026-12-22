@@ -519,6 +519,17 @@ const CssConversionFactor* find_basic_conversion(int from_type, int to_type);
 // value * numerator / denominator in double, as ConvertFloatTo computes it.
 double apply_basic_conversion(double value, int from_type, int to_type);
 
+// CUnitValue::ConvertToWorkerT<21,8,1,1,1> (0x18021C500): pixels from a value
+// in hundredths of the 1/1440-inch reference unit, a multiplier and the DPI
+// (CUnitInfo field 0). The `10 * multiplier * value` product wraps in 32
+// bits, then the 64-bit multiply by the DPI and divide by 1440000 happen, and
+// the result is clamped to 0x3FFFFFFF above and -1073741823 below.
+int convert_to_worker(int value, int multiplier, int dpi);
+
+// CUnitValue::GetPixelValueT<1,6,0,1> (0x180A508F0): the stored float times
+// the unit record's float scale, rounded half-up, converted to pixels.
+int get_pixel_value(const UnitValueStorage& value, int multiplier, int dpi);
+
 struct MediaContext {
   float width = 1024.0f;
   float height = 768.0f;

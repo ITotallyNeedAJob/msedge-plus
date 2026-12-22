@@ -3069,6 +3069,28 @@ void test_css_parser() {
     CHECK(apply_basic_conversion(1.0, 4, 5) == 10.0);
     CHECK(apply_basic_conversion(1.0, 2, 3) == 0.16666666666666666);  // 12/72
   }
+  // ConvertToWorkerT<21,8,1,1,1> (0x18021C500) and GetPixelValueT<1,6,0,1>
+  // (0x180A508F0): pixels from the 1/1440-inch reference units and the DPI.
+  {
+    // 144000 reference-hundredths = 1 inch -> 96 px at 96 DPI.
+    CHECK(convert_to_worker(144000, 1, 96) == 96);
+    CHECK(convert_to_worker(72000, 1, 96) == 48);
+    CHECK(convert_to_worker(72000, 2, 96) == 96);   // multiplier doubles
+    CHECK(convert_to_worker(-1, 1, 96) == 0);       // <= 0 path, v3 > clamp
+    CHECK(convert_to_worker(200000000, 1, 800000) == 0x3FFFFFFF);
+    CHECK(convert_to_worker(-200000000, 1, 800000) == -1073741823);
+    UnitValueStorage v;
+    v.is_float = true;
+    v.unit_type = 6;  // em, float scale 100
+    v.float_value = 1440.0f;  // 1440 reference units = 1 inch
+    CHECK(get_pixel_value(v, 1, 96) == 96);
+    // Half-up rounding: 2.5 rounds to 3, 2.4 to 2.
+    v.unit_type = 8;  // zzz, scale 1
+    v.float_value = 2.5f;
+    CHECK(get_pixel_value(v, 144000, 96) == 288);
+    v.float_value = 2.4f;
+    CHECK(get_pixel_value(v, 144000, 96) == 192);
+  }
   // @page page box: GetPageMarginFromRule (0x180B031A4) looks a margin up by
   // internal property id (0x800113AD..B0 = top/right/bottom/left) and receives
   // a value plus a separate !important flag.

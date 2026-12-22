@@ -6553,3 +6553,32 @@ pc->in 1/6); all §207 @page margin expectations still hold through the table.
 Limits: the px/relative-unit part of `ConvertFloatTo` needs the runtime
 `CUnitInfo` values (device DPI, viewport, fonts), so it is not ported; the
 base-unit conversion is.
+
+## 209. ConvertToWorkerT and GetPixelValueT (pixel conversion)
+
+One bounded IDA session (`nice -n 15`, saved `edgehtml.i64`) dumped
+`ConvertToWorkerT<21,8,1,1,1>` (`0x18021C500`) and `GetPixelValueT<1,6,0,1>`
+(`0x180A508F0`): `work/edgehtml.templ.pseudocode.txt`.
+
+Recovered:
+* `ConvertToWorkerT`: `v3 = 10 * mult * value * (int64)dpi / 1440000` - the
+  `10 * mult * value` product is 32-bit (wrapping), then the 64-bit multiply
+  and divide by 1440000 (= 1440 * 100, the reference units per inch times the
+  storage scale). Positive values clamp to `0x3FFFFFFF`; values <= 0 clamp to
+  `-1073741823` (`0xC0000001`) from below.
+* `GetPixelValueT`: `TypeNames[unit].float_scale * stored_float`, truncated,
+  then rounded half-up (`fmodf(x, 1.0f) < 0.5f` keeps the truncation), then
+  converted by `ConvertToWorkerT`.
+* `CUnitInfo` field 0 is the DPI this conversion uses.
+
+Ported: `convert_to_worker` and `get_pixel_value` in
+`css_parser.h`/`css_parser.cpp` (the `cvttss2si` helper moved up for reuse).
+
+Tests: 144000 reference-hundredths = 1 inch -> 96 px at 96 DPI, half an inch,
+the multiplier, the <= 0 path, both clamps (including the 32-bit wrap in the
+first product), 1440 em-reference units -> 96 px, and half-up rounding
+(2.5 -> 3, 2.4 -> 2) via the multiplier.
+
+Limits: only this one instantiation is ported; the template parameters of the
+other instantiations select different source units, and the `CUnitInfo` DPI
+is a caller-provided value (the runtime accessors are not reconstructed).
