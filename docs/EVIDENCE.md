@@ -8364,3 +8364,21 @@ Ported: `is_equal_helper` in `css_parser.h`/`css_parser.cpp`.
 Tests: equal and differing ints, different units, a float `1.5f` equal to the
 int `150` of unit px (and `1.6f` not), two unit-0 float values differing
 (NaN), and two equal unit-0 ints matching.
+
+## 272. IsCalcStackGroupValid
+
+No new IDA session: `CssCalcExpressionHelpers::IsCalcStackGroupValid`
+(`0x18041F9D8`) comes from the saved
+`work/edgehtml.simplify.pseudocode.txt`.
+
+Recovered: with `half = count >> 1`, every element at index 0..half must be an
+operand (kind 0) whose group length equals its index, and every element after
+that must be an operator (kind 2) with the same index match. The DLL reads
+element 0 even for an empty count; the port reports an empty group as valid
+without reading.
+
+Ported: `is_calc_stack_group_valid` in `css_parser.h`/`css_parser.cpp`.
+
+Tests: a valid `value, value, operator` group, a one-element prefix, a
+non-operator tail, a mismatched group length, a non-operand head, and a
+two-operand group.

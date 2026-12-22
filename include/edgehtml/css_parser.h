@@ -942,6 +942,13 @@ bool evaluate_binary_op(float left_sum, bool left_is_number, float right_sum,
 
 // CssCalcExpressionHelpers::IsCalcStackGroupANumber (0x18041F9AC): true when
 // every element of the group has unit type 12 or 13 (an empty group counts).
+// CssCalcExpressionHelpers::IsCalcStackGroupValid (0x18041F9D8): the first
+// half (indices 0..count/2) must be operand elements with group length equal
+// to the index, and the rest operator elements likewise. An empty group is
+// reported valid (the DLL still reads element 0 there).
+bool is_calc_stack_group_valid(const CalcStackElement* group,
+                               std::size_t count);
+
 bool is_calc_stack_group_a_number(const CalcStackElement* group,
                                   std::size_t count);
 

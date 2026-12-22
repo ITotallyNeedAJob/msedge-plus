@@ -3615,6 +3615,30 @@ void apply_scalar_to_calc_stack_group(CalcStackElement* group,
   }
 }
 
+bool is_calc_stack_group_valid(const CalcStackElement* group,
+                               std::size_t count) {
+  // IsCalcStackGroupValid (0x18041F9D8):
+  //   half = count >> 1;
+  //   for (i = 0; i <= half; ++i)
+  //     if (element[i].group_length != i || element[i].kind != 0) return false;
+  //   for (j = half + 1; j < count; ++j)
+  //     if (element[j].group_length != j || element[j].kind != 2) return false;
+  //   return true;
+  if (count == 0) return true;  // the DLL reads element 0 even then
+  const std::size_t half = count >> 1;
+  for (std::size_t i = 0; i <= half; ++i) {
+    if (group[i].group_length != static_cast<int>(i) || group[i].kind != 0) {
+      return false;
+    }
+  }
+  for (std::size_t j = half + 1; j < count; ++j) {
+    if (group[j].group_length != static_cast<int>(j) || group[j].kind != 2) {
+      return false;
+    }
+  }
+  return true;
+}
+
 bool is_calc_stack_group_a_number(const CalcStackElement* group,
                                   std::size_t count) {
   // IsCalcStackGroupANumber (0x18041F9AC):

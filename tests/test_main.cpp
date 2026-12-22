@@ -3976,6 +3976,33 @@ void test_css_parser() {
     ensure_simplified_and_serialized(&pair, info);
     CHECK(u16string(pair.text.text()) == u"calc(2em + 1px)");
   }
+  // IsCalcStackGroupValid (0x18041F9D8).
+  {
+    CalcStackElement valid[3];
+    valid[0].kind = 0;
+    valid[0].group_length = 0;
+    valid[1].kind = 0;
+    valid[1].group_length = 1;
+    valid[2].kind = 2;
+    valid[2].group_length = 2;
+    CHECK(is_calc_stack_group_valid(valid, 3));
+    CHECK(is_calc_stack_group_valid(valid, 1));  // only element 0 checked
+    valid[2].kind = 0;                            // the tail must be operators
+    CHECK(!is_calc_stack_group_valid(valid, 3));
+    valid[2].kind = 2;
+    valid[1].group_length = 5;  // group length must match the index
+    CHECK(!is_calc_stack_group_valid(valid, 3));
+    valid[1].group_length = 1;
+    valid[0].kind = 2;  // the head must be operands
+    CHECK(!is_calc_stack_group_valid(valid, 3));
+    // A two-operand group is valid (both are in the "first half").
+    CalcStackElement two[2];
+    two[0].kind = 0;
+    two[0].group_length = 0;
+    two[1].kind = 0;
+    two[1].group_length = 1;
+    CHECK(is_calc_stack_group_valid(two, 2));
+  }
   // IsEqualHelper (0x1804FB4B0).
   {
     UnitValueStorage a;
