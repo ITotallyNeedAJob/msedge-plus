@@ -5488,6 +5488,26 @@ void test_css_parser() {
     CHECK(get_compat_mode(document, nullptr) ==
           static_cast<int>(0x80004003u));  // E_POINTER
   }
+  // CFancyFormat::IsMsLegacyGridContainer (0x1804897A0).
+  {
+    FancyFormatView format;
+    CHECK(!is_ms_legacy_grid_container(format));  // display 0
+    format.field_419 = 0x0E;
+    CHECK(!is_ms_legacy_grid_container(format));  // +0x4F below 0x18
+    format.field_4f = 0x18;
+    CHECK(is_ms_legacy_grid_container(format));
+    format.field_4f = 0x19;
+    CHECK(is_ms_legacy_grid_container(format));
+    format.field_4f = 0x1A;
+    CHECK(!is_ms_legacy_grid_container(format));
+    format.field_4f = 0x17;  // 0xFF after the unsigned subtraction
+    CHECK(!is_ms_legacy_grid_container(format));
+    format.field_4f = 0x18;
+    format.field_419 = 0x2E;  // the low 5 bits are 0x0E
+    CHECK(is_ms_legacy_grid_container(format));
+    format.field_419 = 0x0F;
+    CHECK(!is_ms_legacy_grid_container(format));
+  }
   // CFancyFormat::IsPreserve3D (0x18053B1F4) and IsFigure (0x180524860).
   {
     FancyFormatView format;

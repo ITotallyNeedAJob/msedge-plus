@@ -1768,6 +1768,8 @@ struct FancyFormatView {
   unsigned char field_330 = 0;                        // +0x330
   unsigned char field_16c = 0;                        // +0x16C
   unsigned char field_173 = 0;                        // +0x173
+  unsigned char field_419 = 0;                        // +0x419
+  unsigned char field_4f = 0;                         // +0x4F
 };
 
 // CFancyFormat::HasTransformList (0x1803DB970): the transform list exists and
@@ -1826,6 +1828,10 @@ bool is_preserve3d(const FancyFormatView& format);
 // CFancyFormat::IsFigure (0x180524860): false when (+0x173 >> 5) is 1 or the
 // byte is below 0x20, true otherwise.
 bool is_figure(const FancyFormatView& format);
+
+// CFancyFormat::IsMsLegacyGridContainer (0x1804897A0): (+0x419 & 0x1F) is
+// 0x0E and the unsigned (+0x4F - 0x18) is at most 1.
+bool is_ms_legacy_grid_container(const FancyFormatView& format);
 
 // Css3Calc::EvaluateExpression (0x1802601BC): a one-element calc assigns its
 // stored value; otherwise the opcode array is copied and evaluated as a

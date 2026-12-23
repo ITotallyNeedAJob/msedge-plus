@@ -10502,3 +10502,17 @@ Ported: `FancyFormatView::field_16c` (+0x16C), `field_173` (+0x173),
 
 Tests: bit 7 clear/set (0x7F, 0x80, 0xFF) and the figure byte at 0, 0x1F,
 0x20, 0x3F, 0x40 and 0x80.
+
+## 362. CFancyFormat::IsMsLegacyGridContainer
+
+Zero IDA: decoded from `edgehtml.dll` with `objdump` (the saved `edgehtml.i64`
+still fails with `internal error 1228`).
+
+Recovered from `0x1804897A0`: `(this[0x419] & 0x1F)` must be `0x0E`, then the
+unsigned byte `(this[0x4F] - 0x18)` must be at most 1.
+
+Ported: `FancyFormatView::field_419` (+0x419), `field_4f` (+0x4F) and
+`is_ms_legacy_grid_container` in `css_parser.h`/`css_parser.cpp`.
+
+Tests: display 0, +0x4F at 0x17/0x18/0x19/0x1A, and the low-5-bit mask
+(0x2E matches, 0x0F does not).

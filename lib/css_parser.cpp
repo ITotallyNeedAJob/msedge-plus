@@ -5459,6 +5459,14 @@ bool is_figure(const FancyFormatView& format) {
   return true;
 }
 
+bool is_ms_legacy_grid_container(const FancyFormatView& format) {
+  // IsMsLegacyGridContainer (0x1804897A0):
+  //   if ((this[0x419] & 0x1F) != 0x0E) return false;
+  //   return (unsigned char)(this[0x4F] - 0x18) <= 1;
+  if ((format.field_419 & 0x1Fu) != 0x0Eu) return false;
+  return static_cast<unsigned char>(format.field_4f - 0x18) <= 1u;
+}
+
 int evaluate_expression(const std::vector<CalcStackElement>& elements,
                         const CalcEvalContext& ctx, UnitValueStorage* result) {
   // EvaluateExpression (0x1802601BC):
