@@ -1635,6 +1635,17 @@ int format_plural(const char16_t*& format, OutputBuffer* out, int count);
 // documented form {XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX} (uppercase hex).
 int format_guid(OutputBuffer* out, const Guid& guid);
 
+// VFormatWorker (0x180357BE0): walks the format text. '<' followed by one or
+// two digits selects a qword argument and a handler keyed by the next
+// character ('C' pound3, 'c' color, 'd' decimal, 'p' plural, 's' string,
+// 'x' hex; 'g' guid and 'i' resource are reported unsupported), requiring a
+// closing '>'; any other character is copied. '<' before a non-digit copies
+// the following character. `args` is the qword argument array (the DLL copies
+// ten from the varargs list unless flags bit 6 is set). Finally
+// (flags & 0xF) + 1 zero code units are written.
+int vformat_worker(unsigned flags, OutputBuffer* out,
+                   std::u16string_view format, const std::uintptr_t* args);
+
 // The LoadStringW helper (0x1804A01BC): selects the (id & 0xF)-th
 // length-prefixed string of the RT_STRING block ((id >> 4) + 1 - the block is
 // fetched by GetResource, which is not modeled and is passed in). Returns the

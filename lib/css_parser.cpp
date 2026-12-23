@@ -6204,6 +6204,85 @@ int format_guid(OutputBuffer* out, const Guid& guid) {
   return output_put_string(out, text);
 }
 
+int vformat_worker(unsigned flags, OutputBuffer* out,
+                   std::u16string_view format, const std::uintptr_t* args) {
+  // VFormatWorker (0x180357BE0):
+  //   for each char c:
+  //     if (c != '<') { Put(c); continue; }
+  //     if (format[1] is not a digit) { Put(format[1]); skip two; continue; }
+  //     parse one or two digits -> index; type = next char;
+  //     switch (type) { 'C' FormatPound3; 'c' FormatColor; 'd' FormatDecimal;
+  //                     'g' FormatGuid; 'i' FormatRsrc; 'p' FormatPlural;
+  //                     's' FormatString; 'x' FormatHex;
+  //                     default: return E_FAIL; }
+  //     if (rc) return rc; if (*cursor != '>') return E_FAIL;
+  //   for (i = flags & 0xF; i >= 0; --i) Put(0);
+  const char16_t* const text = format.data();
+  const std::size_t length = format.size();
+  std::size_t i = 0;
+  while (i < length) {
+    const char16_t c = text[i];
+    if (c != u'<') {
+      const int rc = output_put_char(out, c);
+      if (rc != 0) return rc;
+      ++i;
+      continue;
+    }
+    const char16_t next = i + 1 < length ? text[i + 1] : 0;
+    if (!(next >= u'0' && next <= u'9')) {
+      const int rc = output_put_char(out, next);
+      if (rc != 0) return rc;
+      i += 2;
+      continue;
+    }
+    std::size_t pos = i + 2;
+    int index = next - u'0';
+    if (pos < length && text[pos] >= u'0' && text[pos] <= u'9') {
+      index = (text[pos] - u'0') + 10 * index;
+      ++pos;
+    }
+    if (pos >= length) return static_cast<int>(0x80004005u);
+    const char16_t type = text[pos];
+    ++pos;
+    const std::uintptr_t argument = args[index];
+    const char16_t* spec = text + pos;
+    int rc = 0;
+    switch (type) {
+      case u'C':
+        rc = format_pound3(out, static_cast<unsigned int>(argument));
+        break;
+      case u'c':
+        rc = format_color(out, static_cast<unsigned int>(argument));
+        break;
+      case u'd':
+        rc = format_decimal(spec, out, static_cast<unsigned int>(argument));
+        break;
+      case u'p':
+        rc = format_plural(spec, out, static_cast<int>(argument));
+        break;
+      case u's':
+        rc = format_string(out, reinterpret_cast<const char16_t*>(argument));
+        break;
+      case u'x':
+        rc = format_hex(out, static_cast<unsigned int>(argument));
+        break;
+      case u'g':  // FormatGuid: the argument's shape is not pinned
+      case u'i':  // FormatRsrc: MUI resources are absent from the machine
+        return static_cast<int>(0x80004001u);  // E_NOTIMPL
+      default:
+        return static_cast<int>(0x80004005u);
+    }
+    if (rc != 0) return rc;
+    if (*spec != u'>') return static_cast<int>(0x80004005u);
+    i = static_cast<std::size_t>(spec - text) + 1;
+  }
+  for (int k = static_cast<int>(flags & 0xFu); k >= 0; --k) {
+    const int rc = output_put_char(out, 0);
+    if (rc != 0) return rc;
+  }
+  return 0;
+}
+
 int load_string_from_block(const char16_t* block, unsigned int id,
                            int* length, const char16_t** text) {
   // LoadStringW (0x1804A01BC):

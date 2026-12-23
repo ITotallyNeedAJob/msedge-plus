@@ -4019,6 +4019,47 @@ void test_css_parser() {
     CHECK(create_calc_from_text(u"calc(2 +)", treatment, &untouched) ==
           static_cast<int>(0x80070057u));
   }
+  // VFormatWorker (0x180357BE0).
+  {
+    const auto with_nul = [](const char16_t* text) {
+      return std::u16string(text) + char16_t(0);
+    };
+    const auto fresh = [] {
+      OutputBuffer o;
+      o.remaining = 128;
+      o.capacity = 128;
+      return o;
+    };
+    OutputBuffer out = fresh();
+    const std::uintptr_t args[2] = {
+        reinterpret_cast<std::uintptr_t>(u"hi"), 255};
+    CHECK(vformat_worker(0, &out, u"<0s>", args) == 0);
+    CHECK(out.text == with_nul(u"hi"));
+    out = fresh();
+    CHECK(vformat_worker(0, &out, u"a<1x>b", args) == 0);
+    CHECK(out.text == with_nul(u"a000000ffb"));  // hex is padded to 8
+    out = fresh();
+    CHECK(vformat_worker(0, &out, u"<0d>", args) == 0);
+    CHECK(!out.text.empty());
+    // '<' before a non-digit copies the following character.
+    out = fresh();
+    CHECK(vformat_worker(0, &out, u"<x", args) == 0);
+    CHECK(out.text == with_nul(u"x"));
+    // An unknown specifier or a missing '>' fails.
+    out = fresh();
+    CHECK(vformat_worker(0, &out, u"<0q>", args) == static_cast<int>(0x80004005u));
+    out = fresh();
+    CHECK(vformat_worker(0, &out, u"<0s", args) == static_cast<int>(0x80004005u));
+    // The guid and resource specifiers are reported.
+    out = fresh();
+    CHECK(vformat_worker(0, &out, u"<0g>", args) == static_cast<int>(0x80004001u));
+    out = fresh();
+    CHECK(vformat_worker(0, &out, u"<0i>", args) == static_cast<int>(0x80004001u));
+    // A two-digit index selects that argument.
+    const std::uintptr_t many[13] = {};
+    out = fresh();
+    CHECK(vformat_worker(0, &out, u"<12s>", many) == 0);
+  }
   // CBuffer (0x180368AD0 and friends).
   {
     CBufferModel buffer;

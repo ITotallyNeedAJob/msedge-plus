@@ -9241,3 +9241,30 @@ rejected; `calc(2+)` rejected after collecting `calc(2+)`; a non-function
 token rejected; and an unbalanced function rejected by the UV path.
 
 Limits: the text entry point is still the tokenizer-based reconstruction.
+
+## 307. VFormatWorker
+
+No new IDA session: `VFormatWorker` (`0x180357BE0`) comes from the saved
+`work/edgehtml.vformat.pseudocode.txt`.
+
+Recovered: it walks the format text; '<' followed by one or two digits selects
+a qword argument and a handler keyed by the next character ('C' pound3,
+'c' color, 'd' decimal, 'g' guid, 'i' resource, 'p' plural, 's' string,
+'x' hex), requiring a closing '>'; any other character is copied, and '<'
+before a non-digit copies the following character. The decimal and plural
+handlers receive the cursor and may consume more. Finally
+`(flags & 0xF) + 1` zero code units are written.
+
+Ported: `vformat_worker` in `css_parser.h`/`css_parser.cpp`, composing the
+already-ported `format_decimal`, `format_hex`, `format_string`, `format_color`,
+`format_pound3`, `format_plural` and the output helpers.
+
+Tests: `<0s>`, `a<1x>b` (the hex zero-padded to eight digits), `<0d>`, `<x`
+(the non-digit case), an unknown specifier and a missing '>' both E_FAIL, the
+guid and resource specifiers reported E_NOTIMPL, and a two-digit `<12s>`
+index.
+
+Limits: `%g` (FormatGuid) is reported because the argument's shape (a pointer
+or an inline GUID) is not pinned, and `%i` (FormatRsrc) because the MUI
+resources are absent; the argument array is taken directly (the DLL's ten-qword
+varargs copy is the caller's).
