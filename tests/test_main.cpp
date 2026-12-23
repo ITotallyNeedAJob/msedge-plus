@@ -6028,6 +6028,20 @@ void test_css_parser() {
     list.count = 2;
     CHECK(has_transform_list(format));
   }
+  // CFancyFormat::GetTransformOrigin worker (0x18029B750).
+  {
+    FancyFormatView format;
+    format.field_31c.int_value = 10;
+    format.field_324.int_value = 20;
+    format.field_32c.int_value = 30;
+    UnitValueStorage out[3];
+    CHECK(get_transform_origin(format, 3, out));
+    CHECK(out[0].int_value == 10 && out[1].int_value == 20 &&
+          out[2].int_value == 30);
+    out[0].unit_type = 0;
+    CHECK(!get_transform_origin(format, 2, out));  // the DLL abandons
+    CHECK(out[0].unit_type == 0);                   // untouched
+  }
   // CFancyFormat::GetScale worker (0x18029B650).
   {
     FancyFormatView format;

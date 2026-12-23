@@ -5436,6 +5436,20 @@ bool get_scale(const FancyFormatView& format, int count,
   return true;
 }
 
+bool get_transform_origin(const FancyFormatView& format, int count,
+                          UnitValueStorage* out) {
+  // GetTransformOrigin worker (0x18029B750), from the assembly:
+  //   if (count != 3) Abandon();
+  //   out[0] = *(QWORD*)&this[0x31C];
+  //   out[1] = *(QWORD*)&this[0x324];
+  //   out[2] = *(QWORD*)&this[0x32C];
+  if (count != 3) return false;  // the DLL abandons
+  out[0] = format.field_31c;
+  out[1] = format.field_324;
+  out[2] = format.field_32c;
+  return true;
+}
+
 bool has_perspective(const FancyFormatView& format) {
   // HasPerspective (0x180527C60), with the cold path at 0x18077CF74:
   //   u = this[0x338];

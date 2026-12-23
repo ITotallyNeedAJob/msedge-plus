@@ -10897,3 +10897,19 @@ Ported: `get_scale` in `css_parser.h`/`css_parser.cpp`.
 
 Tests: the three copied values with count 3, and count 1 reporting false with
 the output untouched.
+
+## 384. CFancyFormat::GetTransformOrigin worker
+
+Zero IDA: decoded from `edgehtml.dll` with `objdump` (the saved `edgehtml.i64`
+still fails with `internal error 1228`).
+
+Recovered from `0x18029B750` (the exported `0x18029B710` forwards with count
+3): any count other than 3 abandons; otherwise +0x31C, +0x324 and +0x32C are
+copied into out[0..2].
+
+Ported: `FancyFormatView::field_31c` (+0x31C), `field_324` (+0x324) and
+`get_transform_origin` in `css_parser.h`/`css_parser.cpp` (the third value
+reuses the already modeled `field_32c`).
+
+Tests: the three copied values with count 3, and count 2 reporting false with
+the output untouched.
