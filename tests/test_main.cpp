@@ -5488,6 +5488,48 @@ void test_css_parser() {
     CHECK(get_compat_mode(document, nullptr) ==
           static_cast<int>(0x80004003u));  // E_POINTER
   }
+  // CFancyFormat::HasDisplayTransform2D (0x180030A60).
+  {
+    FancyFormatView format;
+    // The all-identity format.
+    auto make_one = [] {
+      UnitValueStorage v;
+      v.is_float = true;
+      v.unit_type = 12;
+      v.float_value = 1.0f;
+      return v;
+    };
+    format.scale_x = make_one();
+    format.scale_y = make_one();
+    format.scale = make_one();
+    format.rotate_x.unit_type = 12;
+    format.rotate_y.unit_type = 12;
+    format.translate_z.unit_type = 12;
+    CHECK(!has_display_transform2d(format));
+    format.translate_x.int_value = 5;  // a translate -> common -> true
+    CHECK(has_display_transform2d(format));
+    format.translate_x.int_value = 0;
+    format.rotate_angle = 45.0f;  // unit 0 keeps the value
+    CHECK(has_display_transform2d(format));
+    format.rotate_angle = 0.0f;
+    format.scale_x.float_value = 2.0f;
+    CHECK(has_display_transform2d(format));
+    format.scale_x = make_one();
+    // A non-empty transform list goes straight to common.
+    TransformListView list;
+    list.count = 2;
+    format.transform_list = &list;
+    CHECK(has_display_transform2d(format));
+    list.field18 = 1;
+    CHECK(!has_display_transform2d(format));
+    // +0x330 with a zero value at +0x32C suppresses the transform.
+    format.transform_list = nullptr;
+    format.field_330 = 1;
+    format.translate_x.int_value = 5;
+    CHECK(!has_display_transform2d(format));
+    format.field_32c.int_value = 3;
+    CHECK(has_display_transform2d(format));
+  }
   // CFancyFormat::Has3DIndividualTransform (0x18024FD44).
   {
     FancyFormatView format;

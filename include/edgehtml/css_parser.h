@@ -1745,7 +1745,8 @@ void get_string_cstr_append(CStrModel* out, CalcSerializerState* calc);
 
 // The transform list object's observed field: the element count at +0x10.
 struct TransformListView {
-  int count = 0;  // +0x10
+  int count = 0;              // +0x10
+  unsigned char field18 = 0;  // +0x18
 };
 
 // CFancyFormat: only the observed fields. The transform list pointer is at
@@ -1763,6 +1764,8 @@ struct FancyFormatView {
   UnitValueStorage rotate_x;                          // +0x3D4
   UnitValueStorage rotate_y;                          // +0x3DC
   UnitValueStorage perspective;                       // +0x334
+  UnitValueStorage field_32c;                         // +0x32C
+  unsigned char field_330 = 0;                        // +0x330
 };
 
 // CFancyFormat::HasTransformList (0x1803DB970): the transform list exists and
@@ -1801,6 +1804,19 @@ bool has_perspective(const FancyFormatView& format);
 // translate unit is 23, the z translate is non-zero, or IsRotate3D or
 // IsScale3D holds.
 bool has_3d_individual_transform(const FancyFormatView& format);
+
+// The rotate-unit conversion shared by HasRotate (0x1803DBC00) and
+// HasDisplayTransform2D (0x180030A60): 0/24 keep the value, 25/29 (deg)
+// multiply by 180 and divide by pi, 26 (grad) multiplies by 200, 27 (turn)
+// divides by 2pi. False for the units that abandon in the DLL.
+bool convert_rotate_to_degrees(float* angle, unsigned char unit);
+
+// CFancyFormat::HasDisplayTransform2D (0x180030A60): true when a transform is
+// present - a non-empty transform list, a non-zero translate, a non-zero
+// angle, a scale differing from 1, or the +0x32C value when +0x330 is set -
+// unless the transform list's +0x18 byte is set or a 3D individual transform
+// exists.
+bool has_display_transform2d(const FancyFormatView& format);
 
 // Css3Calc::EvaluateExpression (0x1802601BC): a one-element calc assigns its
 // stored value; otherwise the opcode array is copied and evaluated as a

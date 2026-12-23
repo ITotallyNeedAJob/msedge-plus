@@ -5262,10 +5262,8 @@ bool is_scale3d(const FancyFormatView& format) {
   return !is_equal_helper(format.scale, one);
 }
 
-bool has_rotate(const FancyFormatView& format) {
-  // HasRotate (0x1803DBC00), from the assembly and its jump table at
-  // 0x1806679F8/0x180667A0C:
-  //   f = this[0x3CC]; u = this[0x3D0];
+bool convert_rotate_to_degrees(float* angle, unsigned char unit) {
+  // Shared jump tables (0x1806679F8/0x180667A0C and 0x1806586F4/0x180658708):
   //   switch (u) {
   //     case 0: case 24: break;
   //     case 25: case 29: f *= 180.0f; f /= pi; break;
@@ -5273,9 +5271,8 @@ bool has_rotate(const FancyFormatView& format) {
   //     case 27: f /= 2pi; break;
   //     default: Abandon();     // units 1..23, 28 and > 29
   //   }
-  //   return f != 0.0f;
-  float f = format.rotate_angle;
-  switch (format.rotate_unit) {
+  float f = *angle;
+  switch (unit) {
     case 0:
     case 24:
       break;
@@ -5293,6 +5290,17 @@ bool has_rotate(const FancyFormatView& format) {
     default:
       return false;  // the DLL abandons
   }
+  *angle = f;
+  return true;
+}
+
+bool has_rotate(const FancyFormatView& format) {
+  // HasRotate (0x1803DBC00):
+  //   f = this[0x3CC]; u = this[0x3D0];
+  //   <convert_rotate_to_degrees>
+  //   return f != 0.0f;
+  float f = format.rotate_angle;
+  if (!convert_rotate_to_degrees(&f, format.rotate_unit)) return false;
   return f != 0.0f;
 }
 
@@ -5379,6 +5387,59 @@ bool has_3d_individual_transform(const FancyFormatView& format) {
   if (is_rotate3d(format)) return true;
   if (is_scale3d(format)) return true;
   return false;
+}
+
+bool has_display_transform2d(const FancyFormatView& format) {
+  // HasDisplayTransform2D (0x180030A60), from the assembly:
+  //   if (list && list[0x10]) goto common;
+  //   if (HasTranslate(this)) goto common;
+  //   f = this[0x3CC]; u = this[0x3D0]; <convert_rotate_to_degrees>;
+  //   if (f != 0) goto common;
+  //   one = {1.0f, unit 12, float};
+  //   if (!IsEqualHelper(&this[0x3EC], &one)) goto common;
+  //   if (!IsEqualHelper(&this[0x3F4], &one)) goto common;
+  //   if (!IsEqualHelper(&this[0x3FC], &one)) goto common;
+  //   return false;
+  // common:
+  //   if (HasTransformList(this) && list[0x18]) return false;
+  //   if (Has3DIndividualTransform(this)) return false;
+  //   if (this[0x330] && IsValueZero(this + 0x32C)) return false;
+  //   return true;
+  bool go_common = false;
+  if (format.transform_list != nullptr && format.transform_list->count != 0) {
+    go_common = true;
+  }
+  if (!go_common) {
+    if (has_translate(format)) {
+      go_common = true;
+    } else {
+      float angle = format.rotate_angle;
+      if (!convert_rotate_to_degrees(&angle, format.rotate_unit)) {
+        return false;  // the DLL abandons
+      }
+      if (angle != 0.0f) {
+        go_common = true;
+      } else {
+        UnitValueStorage one;
+        one.is_float = true;
+        one.unit_type = 12;
+        one.float_value = 1.0f;
+        if (!is_equal_helper(format.scale_x, one) ||
+            !is_equal_helper(format.scale_y, one) ||
+            !is_equal_helper(format.scale, one)) {
+          go_common = true;
+        } else {
+          return false;
+        }
+      }
+    }
+  }
+  if (format.transform_list != nullptr && format.transform_list->field18 != 0) {
+    return false;
+  }
+  if (has_3d_individual_transform(format)) return false;
+  if (format.field_330 != 0 && is_value_zero(format.field_32c)) return false;
+  return true;
 }
 
 int evaluate_expression(const std::vector<CalcStackElement>& elements,

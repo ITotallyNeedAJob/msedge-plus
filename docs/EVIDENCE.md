@@ -10462,3 +10462,27 @@ non-zero z translate, a non-zero rotate x (float storage), and a changed z
 scale.
 
 Note: `IsScale3D` reads only the z scale (+0x3FC), which the tests respect.
+
+## 360. CFancyFormat::HasDisplayTransform2D
+
+Zero IDA: decoded from `edgehtml.dll` with `objdump` (the saved `edgehtml.i64`
+still fails with `internal error 1228`).
+
+Recovered from `0x180030A60`, its cold paths at `0x180658698`/`0x1806586D8`
+and its rotate jump tables at `0x1806586F4`/`0x180658708` (the same unit
+mapping as HasRotate's tables): a non-empty transform list (+0x870, count
++0x10) goes straight to the common check; otherwise a non-zero translate, a
+non-zero converted rotate angle, or a scale other than 1.0 unit 12 also go
+there, and an all-identity format returns false. The common check returns
+false when the transform list's +0x18 byte is set, when
+`Has3DIndividualTransform` holds, or when +0x330 is set and the +0x32C value
+is zero; otherwise true.
+
+Ported: `TransformListView::field18` (+0x18), `FancyFormatView::field_32c`
+(+0x32C) / `field_330` (+0x330), the shared `convert_rotate_to_degrees`
+(also used by `has_rotate`) and `has_display_transform2d` in
+`css_parser.h`/`css_parser.cpp`.
+
+Tests: the identity format (false), a translate, a rotate angle, a changed
+scale, a non-empty list (true) with +0x18 set (false), and the +0x330/+0x32C
+suppression.
