@@ -5488,6 +5488,26 @@ void test_css_parser() {
     CHECK(get_compat_mode(document, nullptr) ==
           static_cast<int>(0x80004003u));  // E_POINTER
   }
+  // CFancyFormat::HasTranslate (0x18037AD30).
+  {
+    FancyFormatView format;
+    CHECK(!has_translate(format));  // all zero
+    format.translate_x.is_float = true;
+    format.translate_x.float_value = 0.00005f;  // below the threshold
+    CHECK(!has_translate(format));
+    format.translate_x.float_value = 0.5f;
+    CHECK(has_translate(format));
+    format.translate_x.float_value = std::nanf("");
+    CHECK(has_translate(format));  // unordered compares like the DLL
+    format = FancyFormatView{};
+    format.translate_y.int_value = 3;
+    CHECK(has_translate(format));
+    format = FancyFormatView{};
+    format.translate_z.unit_type = 23;  // calc, even with a zero value
+    CHECK(has_translate(format));
+    format.translate_z.unit_type = 9;
+    CHECK(!has_translate(format));
+  }
   // CFancyFormat::HasScale (0x1803DBB20).
   {
     FancyFormatView format;

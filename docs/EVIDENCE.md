@@ -10393,3 +10393,22 @@ Ported: `FancyFormatView::scale_x` (+0x3EC), `scale_y` (+0x3F4) and
 
 Tests: a non-12 unit, a complete identity (false), a changed float x, an
 integer x of 10000, and a changed y.
+
+## 356. CFancyFormat::HasTranslate
+
+Zero IDA: decoded from `edgehtml.dll` with `objdump` (the saved `edgehtml.i64`
+still fails with `internal error 1228`).
+
+Recovered from `0x18037AD30` (with the int paths at `0x180641118`/`0x18064112A`):
+each translate component (+0x3B4/+0x3BC/+0x3C4, unit +0x3B8/+0x3C0/+0x3C8,
+is_float +0x3B9/+0x3C1/+0x3C9) is non-zero when float storage has
+`|value| >= 0.0001` (comiss `jbe`, so NaN counts) or int storage is not 0; if
+all are zero the result is true when any component's unit is 23 (calc).
+The 0.0001 constant is at `0x18154AA30` and the double abs mask at
+`0x18154AA40`.
+
+Ported: `FancyFormatView::translate_x/y/z` and `has_translate` in
+`css_parser.h`/`css_parser.cpp`.
+
+Tests: all zero, a float below the threshold, a float above it, NaN, an int
+component, a calc unit with a zero value, and a non-calc unit.

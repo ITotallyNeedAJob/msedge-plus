@@ -5321,6 +5321,25 @@ bool has_scale(const FancyFormatView& format) {
   return false;
 }
 
+bool has_translate(const FancyFormatView& format) {
+  // HasTranslate (0x18037AD30), from the assembly:
+  //   for each component v at +0x3B4/+0x3BC/+0x3C4 (unit +0x3B8.., is_float
+  //   +0x3B9..):
+  //     if (is_float) { if (!(|f| < 0.0001f)) return true; }  // comiss jbe
+  //     else if (i != 0) return true;
+  //   return unit_x == 23 || unit_y == 23 || unit_z == 23;
+  const auto non_zero = [](const UnitValueStorage& v) {
+    if (v.is_float) return !(std::fabs(v.float_value) < 0.0001f);
+    return v.int_value != 0;
+  };
+  if (non_zero(format.translate_x)) return true;
+  if (non_zero(format.translate_y)) return true;
+  if (non_zero(format.translate_z)) return true;
+  return format.translate_x.unit_type == 23 ||
+         format.translate_y.unit_type == 23 ||
+         format.translate_z.unit_type == 23;
+}
+
 int evaluate_expression(const std::vector<CalcStackElement>& elements,
                         const CalcEvalContext& ctx, UnitValueStorage* result) {
   // EvaluateExpression (0x1802601BC):

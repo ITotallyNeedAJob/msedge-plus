@@ -1755,6 +1755,9 @@ struct FancyFormatView {
   UnitValueStorage scale;                             // +0x3FC
   UnitValueStorage scale_x;                           // +0x3EC
   UnitValueStorage scale_y;                           // +0x3F4
+  UnitValueStorage translate_x;                       // +0x3B4
+  UnitValueStorage translate_y;                       // +0x3BC
+  UnitValueStorage translate_z;                       // +0x3C4
   float rotate_angle = 0.0f;                           // +0x3CC
   unsigned char rotate_unit = 0;                      // +0x3D0
 };
@@ -1777,6 +1780,11 @@ bool has_rotate(const FancyFormatView& format);
 // value equal to 1.0 and the y and z scales equal the same 1.0 unit-12 value.
 // An integer x scale is divided by 10000.0 first.
 bool has_scale(const FancyFormatView& format);
+
+// CFancyFormat::HasTranslate (0x18037AD30): true when any translate component
+// is non-zero (float storage: |value| >= 0.0001, NaN included; int storage:
+// != 0) or any component's unit is 23 (calc).
+bool has_translate(const FancyFormatView& format);
 
 // Css3Calc::EvaluateExpression (0x1802601BC): a one-element calc assigns its
 // stored value; otherwise the opcode array is copied and evaluated as a
