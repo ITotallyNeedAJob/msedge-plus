@@ -5442,6 +5442,61 @@ bool has_display_transform2d(const FancyFormatView& format) {
   return true;
 }
 
+bool has_display_transform3d(const FancyFormatView& format) {
+  // HasDisplayTransform3D (0x180030BC0), from the assembly:
+  //   if (list && list[0x10]) goto common;
+  //   if (HasTranslate(this)) goto common;
+  //   f = GetConvertedValue(&this[0x3CC], this[0x3D0]);
+  //   if (f != 0) goto common;
+  //   one = {1.0f, unit 12, float};
+  //   if (!IsEqualHelper(&this[0x3EC], &one)) goto common;
+  //   if (!IsEqualHelper(&this[0x3F4], &one)) goto common;
+  //   if (!IsEqualHelper(&this[0x3FC], &one)) goto common;
+  //   return false;
+  // common:
+  //   if (HasTransformList(this) && list[0x18]) return true;
+  //   if (Has3DIndividualTransform(this)) return true;
+  //   if (!this[0x330]) return false;
+  //   if (IsValueZero(this + 0x32C)) return false;
+  //   return true;
+  bool go_common = false;
+  if (format.transform_list != nullptr && format.transform_list->count != 0) {
+    go_common = true;
+  }
+  if (!go_common) {
+    if (has_translate(format)) {
+      go_common = true;
+    } else {
+      float angle = format.rotate_angle;
+      if (!convert_rotate_to_degrees(&angle, format.rotate_unit)) {
+        return false;  // the DLL abandons
+      }
+      if (angle != 0.0f) {
+        go_common = true;
+      } else {
+        UnitValueStorage one;
+        one.is_float = true;
+        one.unit_type = 12;
+        one.float_value = 1.0f;
+        if (!is_equal_helper(format.scale_x, one) ||
+            !is_equal_helper(format.scale_y, one) ||
+            !is_equal_helper(format.scale, one)) {
+          go_common = true;
+        } else {
+          return false;
+        }
+      }
+    }
+  }
+  if (format.transform_list != nullptr && format.transform_list->field18 != 0) {
+    return true;
+  }
+  if (has_3d_individual_transform(format)) return true;
+  if (format.field_330 == 0) return false;
+  if (is_value_zero(format.field_32c)) return false;
+  return true;
+}
+
 bool is_preserve3d(const FancyFormatView& format) {
   // IsPreserve3D (0x18053B1F4): return this[0x16C] >> 7;
   return ((format.field_16c >> 7) & 1u) != 0;

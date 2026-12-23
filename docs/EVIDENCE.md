@@ -10682,3 +10682,24 @@ Ported: a minimal `WorldTransformView` (+0 float, +4 float, +8 dword) and
 
 Tests: the flag clear (both 1.0), the flag set (0.5 and 0.25), and another bit
 set (still 1.0).
+
+## 372. CFancyFormat::HasDisplayTransform3D
+
+Zero IDA: decoded from `edgehtml.dll` with `objdump` (the saved `edgehtml.i64`
+still fails with `internal error 1228`).
+
+Recovered from `0x180030BC0`: the body is the same as
+`HasDisplayTransform2D`'s (a non-empty transform list, a translate, a
+converted rotate angle from `CAngleValue::GetConvertedValue`, or a scale other
+than 1.0 unit 12 all fall through to the common tail; an identity format
+returns false). The common tail differs: it returns true when the transform
+list's +0x18 byte is set or `Has3DIndividualTransform` holds, and otherwise
+only when +0x330 is set and the +0x32C value is non-zero.
+
+Ported: `has_display_transform3d` in `css_parser.h`/`css_parser.cpp`,
+composing `has_translate`, `convert_rotate_to_degrees`, `is_equal_helper`,
+`has_3d_individual_transform` and `is_value_zero`.
+
+Tests: identity (false), a 2D translate (false - the tail rejects it), a
+rotate angle (false), a transform list without and with +0x18 (false/true), a
+z translate (true), and +0x330 with a zero and a non-zero +0x32C (false/true).

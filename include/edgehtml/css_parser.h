@@ -1826,6 +1826,13 @@ bool convert_rotate_to_degrees(float* angle, unsigned char unit);
 // exists.
 bool has_display_transform2d(const FancyFormatView& format);
 
+// CFancyFormat::HasDisplayTransform3D (0x180030BC0): the same body checks as
+// HasDisplayTransform2D (list, translate, converted rotate, unit-12 scales),
+// but the common tail returns true for a transform list whose +0x18 byte is
+// set or a 3D individual transform, and otherwise only for a set +0x330 with a
+// non-zero +0x32C value.
+bool has_display_transform3d(const FancyFormatView& format);
+
 // CFancyFormat::IsPreserve3D (0x18053B1F4): bit 7 of the +0x16C byte.
 bool is_preserve3d(const FancyFormatView& format);
 

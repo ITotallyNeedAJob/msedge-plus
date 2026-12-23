@@ -5685,6 +5685,49 @@ void test_css_parser() {
     format.field_173 = 0x80;
     CHECK(is_figure(format));
   }
+  // CFancyFormat::HasDisplayTransform3D (0x180030BC0).
+  {
+    FancyFormatView format;
+    auto make_one = [] {
+      UnitValueStorage v;
+      v.is_float = true;
+      v.unit_type = 12;
+      v.float_value = 1.0f;
+      return v;
+    };
+    format.scale_x = make_one();
+    format.scale_y = make_one();
+    format.scale = make_one();
+    format.rotate_x.unit_type = 12;
+    format.rotate_y.unit_type = 12;
+    format.translate_z.unit_type = 12;
+    CHECK(!has_display_transform3d(format));  // identity
+    format.translate_x.int_value = 5;  // a 2D transform is not 3D
+    CHECK(!has_display_transform3d(format));
+    format.translate_x.int_value = 0;
+    format.rotate_angle = 45.0f;
+    CHECK(!has_display_transform3d(format));
+    format.rotate_angle = 0.0f;
+    // A transform list with +0x18 set is 3D.
+    TransformListView list;
+    list.count = 2;
+    format.transform_list = &list;
+    CHECK(!has_display_transform3d(format));
+    list.field18 = 1;
+    CHECK(has_display_transform3d(format));
+    // A 3D individual transform (z translate) is 3D.
+    format.transform_list = nullptr;
+    format.translate_z.int_value = 3;
+    CHECK(has_display_transform3d(format));
+    format.translate_z.int_value = 0;
+    // +0x330 needs a non-zero +0x32C value - but only once the body has
+    // fallen through to the common tail (a 2D translate does that).
+    format.translate_x.int_value = 5;
+    format.field_330 = 1;
+    CHECK(!has_display_transform3d(format));
+    format.field_32c.int_value = 2;
+    CHECK(has_display_transform3d(format));
+  }
   // CFancyFormat::HasDisplayTransform2D (0x180030A60).
   {
     FancyFormatView format;
