@@ -4100,6 +4100,30 @@ void test_css_parser() {
     text.SetLengthNoAlloc(0);
     CHECK(text.length() == 0 && u16string(text.text()).empty());
   }
+  // ValidateComponents' scheme pass (0x18000F7E0).
+  {
+    UriComponentView component;
+    component.text = u"http";
+    component.length = 4;
+    component.scheme_info = 1;  // the scheme character rules
+    CHECK(validate_uri_scheme_component(component) == 0);
+    // A bad character.
+    component.text = u"ht%tp";
+    component.length = 5;
+    CHECK(validate_uri_scheme_component(component) ==
+          static_cast<int>(0x80070057u));
+    // A single '*' is special-cased.
+    component.text = u"*";
+    component.length = 1;
+    CHECK(validate_uri_scheme_component(component) == 0);
+    // A null text is skipped.
+    component.text = nullptr;
+    CHECK(validate_uri_scheme_component(component) == 0);
+    // A non-'*' single character is walked.
+    component.text = u"%";
+    component.length = 1;
+    CHECK(validate_uri_scheme_component(component) != 0);
+  }
   // UriPropertyToBasicUriProperty (iertutil 0x18000C054).
   {
     CHECK(uri_property_to_basic_uri_property(5) == 6);

@@ -9947,3 +9947,21 @@ Ported: `uri_property_to_basic_uri_property` in `uri.h`/`uri.cpp`.
 Tests: the seven mapped properties and two unmapped ones (9 and 0).
 
 Limits: none for this function.
+
+## 339. ValidateComponents' scheme pass
+
+No new IDA session: `ValidateComponents` (`0x18000F7E0`) from the saved
+`work/iertutil.curiinit.pseudocode.txt`.
+
+Recovered: a null scheme text is skipped; the flags are derived
+(`uri_validation_flags`); a single '*' is accepted without walking; otherwise
+the scheme walk validates the text (`validate_uri_scheme_text`). A rejection
+is E_INVALIDARG.
+
+Ported: `validate_uri_scheme_component` in `uri.h`/`uri.cpp`, composing the
+three ported pieces.
+
+Tests: `http` accepted, a `%` in the middle rejected, the single '*' accepted,
+a null text skipped, and a lone `%` walked and rejected.
+
+Limits: the host and later component passes are not modeled.

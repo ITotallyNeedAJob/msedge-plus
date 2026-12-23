@@ -481,4 +481,26 @@ int uri_property_to_basic_uri_property(int property) {
   }
 }
 
+int validate_uri_scheme_component(const UriComponentView& component) {
+  // ValidateComponents (0x18000F7E0), the scheme pass:
+  //   if (!text) skip;
+  //   derive the flags;
+  //   if (enter) {
+  //     if (length != 1) walk;
+  //     if (text[0] == '*') ok; else walk;
+  //   }
+  if (component.text == nullptr) return 0;
+  const UriValidationFlags flags = uri_validation_flags(component);
+  if (!flags.enter_loop) return 0;
+  if (component.length == 1 && component.text[0] == u'*') return 0;
+  const u16string_view text(component.text, component.length);
+  if (!validate_uri_scheme_text(text,
+                               static_cast<int>(component.scheme_info & 7u),
+                               flags.check_percent, flags.check_plain,
+                               flags.reject_bare_percent)) {
+    return static_cast<int>(0x80070057u);
+  }
+  return 0;
+}
+
 }  // namespace edgehtml

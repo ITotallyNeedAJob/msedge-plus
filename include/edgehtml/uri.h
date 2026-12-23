@@ -153,4 +153,9 @@ bool validate_uri_scheme_text(u16string_view text, int kind,
 // its basic property - 5->6, 6->3, 7->2, 8->4, 10->5, 14->1, otherwise 0.
 int uri_property_to_basic_uri_property(int property);
 
+// ValidateComponents (0x18000F7E0), the scheme pass: skip a null text; derive
+// the flags; a single '*' is accepted, otherwise the scheme walk validates the
+// text. Returns 0 or E_INVALIDARG.
+int validate_uri_scheme_component(const UriComponentView& component);
+
 }  // namespace edgehtml
