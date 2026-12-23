@@ -351,4 +351,48 @@ UriValidationFlags uri_validation_flags(const UriComponentView& component) {
   return result;
 }
 
+bool validate_uri_component_text(u16string_view text, int kind,
+                                 bool check_percent, bool check_plain,
+                                 bool reject_bare_percent) {
+  // ValidateComponents (0x18000F7E0), one component walk:
+  //   for each code unit c:
+  //     if (check_percent && c == '%') {
+  //       if (IsPercentEncodedOctetW(p, length)) {
+  //         d = 16 * HexToWord(p[1]) + HexToWord(p[2]);
+  //         if ((kind != 1 && kind != 2 && kind != 4) || d == 0) return E_INVAL;
+  //       } else if (reject_bare_percent) return E_INVAL;
+  //     } else if (check_plain) {
+  //       if (kind == 1 || kind == 2) { if (c == 0) return E_INVAL; }
+  //       else if (kind == 4
+  //                && ((c <= 0x3E && (c == 0 || c == 34 || c == 60 || c == 62))
+  //                    || c < 0x20)) return E_INVAL;
+  //     }
+  for (std::size_t i = 0; i < text.size(); ++i) {
+    const char16_t c = text[i];
+    if (check_percent && c == u'%') {
+      if (is_percent_encoded_octet(text.substr(i))) {
+        const int high = hex_to_word(text[i + 1]);
+        const int low = hex_to_word(text[i + 2]);
+        // The decoded value is zero exactly when both digits are zero.
+        if ((kind != 1 && kind != 2 && kind != 4) ||
+            (high == 0 && low == 0)) {
+          return false;
+        }
+      } else if (reject_bare_percent) {
+        return false;
+      }
+    } else if (check_plain) {
+      if (kind == 1 || kind == 2) {
+        if (c == 0) return false;
+      } else if (kind == 4) {
+        if ((c <= 0x3Eu && (c == 0 || c == u'"' || c == u'<' || c == u'>')) ||
+            c < 0x20u) {
+          return false;
+        }
+      }
+    }
+  }
+  return true;
+}
+
 }  // namespace edgehtml

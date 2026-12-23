@@ -4086,6 +4086,23 @@ void test_css_parser() {
     text.SetLengthNoAlloc(0);
     CHECK(text.length() == 0 && u16string(text.text()).empty());
   }
+  // ValidateComponents' component walk (0x18000F7E0).
+  {
+    CHECK(validate_uri_component_text(u"abc", 0, true, true, true));
+    CHECK(validate_uri_component_text(u"%41", 1, true, true, true));
+    CHECK(!validate_uri_component_text(u"%00", 1, true, true, true));
+    CHECK(!validate_uri_component_text(u"%41", 0, true, true, true));
+    CHECK(!validate_uri_component_text(u"%zz", 1, true, true, true));
+    CHECK(validate_uri_component_text(u"%zz", 1, true, true, false));
+    const std::u16string with_nul(u"a\0b", 3);
+    CHECK(!validate_uri_component_text(with_nul, 1, true, true, true));
+    CHECK(validate_uri_component_text(with_nul, 0, true, true, true));
+    CHECK(!validate_uri_component_text(u"a\"b", 4, true, true, true));
+    CHECK(validate_uri_component_text(u"a b", 4, true, true, true));
+    CHECK(!validate_uri_component_text(std::u16string(1, 0x1F), 4, true,
+                                       true, true));
+    CHECK(validate_uri_component_text(u"a?b", 4, true, true, true));
+  }
   // ValidateComponents' first stage (0x18000F7E0).
   {
     UriComponentView component;  // scheme kind 0, flags 0

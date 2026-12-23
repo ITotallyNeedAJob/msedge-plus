@@ -119,4 +119,14 @@ struct UriValidationFlags {
 };
 UriValidationFlags uri_validation_flags(const UriComponentView& component);
 
+// ValidateComponents' per-component walk (0x18000F7E0) for the components
+// after the scheme (host, user name, password, query, path, fragment). `kind`
+// is the 3-bit scheme rule: 1/2 reject a NUL, 4 also rejects '"', '<', '>'
+// and controls. A '%' escape must be two hex digits; its decoded value must be
+// non-zero and the kind must be 1, 2 or 4, while a malformed escape is an
+// error only when `reject_bare_percent`. Returns false on a rejection.
+bool validate_uri_component_text(u16string_view text, int kind,
+                                 bool check_percent, bool check_plain,
+                                 bool reject_bare_percent);
+
 }  // namespace edgehtml

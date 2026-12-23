@@ -9573,3 +9573,26 @@ plain check; flags 4 tolerating a malformed '%'.
 
 Limits: the text walk itself (percent decoding plus `IsWCHARAllowed`, which is
 inlined) is not yet ported.
+
+## 321. ValidateComponents' component walk
+
+No new IDA session: `ValidateComponents` (`0x18000F7E0`) from the saved
+`work/iertutil.curiinit.pseudocode.txt`.
+
+Recovered: for each component after the scheme, walking its text with the
+scheme kind (3-bit rule at +56) and the derived flags: a '%' escape must be
+two hex digits, its decoded value must be non-zero and the kind must be 1, 2
+or 4; a malformed escape errors only when the reject flag is set. Plain
+characters: kinds 1/2 reject a NUL, kind 4 also rejects '"', '<', '>' (when at
+most 0x3E) and controls below 0x20. The decoded value is only tested for
+zero, so it is reproduced as "both hex digits are zero".
+
+Ported: `validate_uri_component_text` in `uri.h`/`uri.cpp`.
+
+Tests: a plain text of kind 0; `%41` of kind 1; `%00` rejected; `%41` of kind
+0 rejected; a malformed `%zz` rejected or tolerated by the flag; a NUL code
+unit rejected for kind 1 but allowed for kind 0; and the kind-4 rules for '"',
+a space, a control and '?'.
+
+Limits: the scheme component's own walk uses `IsWCHARAllowed`, which is
+inlined and still undecoded.
