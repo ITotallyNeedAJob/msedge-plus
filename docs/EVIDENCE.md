@@ -9907,3 +9907,28 @@ Ported: `get_compat_mode(const Node& document, u16string* out)` in
 
 Tests: a standards document -> `CSS1Compat`, a quirks one -> `BackCompat`, and
 a null output -> E_POINTER.
+
+## 337. IsWCHARAllowed and the scheme walk
+
+One bounded IDA session was spent on `0x180009AD8` in `edgehtml.i64` but that
+database does not hold iertutil at this address (separate `iertutil.i64` and
+`urlmon.i64` databases exist in `source-material/ida/work`), so the function
+was decoded from `Dll-dependencies/iertutil.dll` with `objdump` (zero IDA).
+
+Recovered: `IsWCHARAllowed(property, c, kind, true)` for the scheme name
+(property 12) is, by kind, the scheme character rule (1), `c != 0` (2 and 4,
+where quotes and controls are accepted because the 4th argument is true), or
+false (any other kind). The scheme walk decodes a '%' escape as
+`16 * HexToWord(p[1]) + HexToWord(p[2])` and accepts it through that rule; a
+malformed escape errors only when the reject flag is set.
+
+Ported: `is_wchar_allowed_scheme` and `validate_uri_scheme_text` in
+`uri.h`/`uri.cpp`, reusing `is_percent_encoded_octet`, `hex_to_word` and
+`validate_uri_scheme_char`.
+
+Tests: `abc` and `%41` accepted for kind 1, `%00`, `%20` and `%zz` rejected
+(the last accepted with the reject flag clear); kinds 2 and 4 accepting
+`%41` and rejecting `%00`; and kind 0 accepting plain text but no escape.
+
+Limits: the earlier `IsWCHARAllowed` reference for other properties and
+kinds is out of scope.

@@ -4100,6 +4100,23 @@ void test_css_parser() {
     text.SetLengthNoAlloc(0);
     CHECK(text.length() == 0 && u16string(text.text()).empty());
   }
+  // ValidateComponents' scheme walk (0x18000F7E0).
+  {
+    CHECK(validate_uri_scheme_text(u"abc", 1, true, true, true));
+    CHECK(validate_uri_scheme_text(u"%41", 1, true, true, true));  // 'A'
+    CHECK(!validate_uri_scheme_text(u"%00", 1, true, true, true));
+    CHECK(!validate_uri_scheme_text(u"%20", 1, true, true, true));  // ' '
+    CHECK(!validate_uri_scheme_text(u"%zz", 1, true, true, true));
+    CHECK(validate_uri_scheme_text(u"%zz", 1, true, true, false));
+    // Kinds 2 and 4 accept any non-zero decoded unit.
+    CHECK(!validate_uri_scheme_text(u"%00", 2, true, true, true));
+    CHECK(validate_uri_scheme_text(u"%41", 2, true, true, true));
+    CHECK(!validate_uri_scheme_text(u"%00", 4, true, true, true));
+    CHECK(validate_uri_scheme_text(u"a", 4, true, true, true));
+    // Kind 0 has no plain rule, but its percent path accepts nothing.
+    CHECK(validate_uri_scheme_text(u"a", 0, true, true, true));
+    CHECK(!validate_uri_scheme_text(u"%41", 0, true, true, true));
+  }
   // ValidateComponents' scheme rules (0x18000F7E0).
   {
     CHECK(validate_uri_scheme_char(u'a', 1));

@@ -135,4 +135,18 @@ bool validate_uri_component_text(u16string_view text, int kind,
 // 0x20; every other kind accepts anything.
 bool validate_uri_scheme_char(char16_t c, int kind);
 
+// IsWCHARAllowed (iertutil 0x180009AD8) for Uri_PROPERTY_SCHEME_NAME with its
+// 4th argument true, decoded from the assembly: kind 1 uses the scheme
+// character rule, kinds 2 and 4 accept any non-zero code unit, other kinds
+// accept nothing.
+bool is_wchar_allowed_scheme(char16_t c, int kind);
+
+// ValidateComponents' scheme walk (0x18000F7E0): a '%' escape must be two hex
+// digits whose decoded code unit is accepted (a malformed escape errors when
+// `reject_bare_percent`); otherwise the plain rule applies when
+// `check_plain` is set. Returns false on a rejection.
+bool validate_uri_scheme_text(u16string_view text, int kind,
+                              bool check_percent, bool check_plain,
+                              bool reject_bare_percent);
+
 }  // namespace edgehtml

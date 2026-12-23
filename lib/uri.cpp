@@ -420,4 +420,46 @@ bool validate_uri_scheme_char(char16_t c, int kind) {
   return true;
 }
 
+bool is_wchar_allowed_scheme(char16_t c, int kind) {
+  // IsWCHARAllowed (0x180009AD8), property 12, 4th argument true:
+  //   kind 1: the scheme character rule (0x18003CEE0);
+  //   kind 2: c != 0;  kind 4: c != 0 (quotes and controls allowed here);
+  //   otherwise false.
+  if (kind == 1) return validate_uri_scheme_char(c, 1);
+  if (kind == 2 || kind == 4) return c != 0;
+  return false;
+}
+
+bool validate_uri_scheme_text(u16string_view text, int kind,
+                              bool check_percent, bool check_plain,
+                              bool reject_bare_percent) {
+  // ValidateComponents (0x18000F7E0), the scheme walk:
+  //   for each code unit c:
+  //     if (check_percent && c == '%') {
+  //       if (IsPercentEncodedOctetW(...)) {
+  //         d = 16 * HexToWord(p[1]) + HexToWord(p[2]);
+  //         if (!IsWCHARAllowed(SCHEME_NAME, d, kind, true)) return E_INVAL;
+  //       } else if (reject_bare_percent) return E_INVAL;
+  //     } else if (check_plain) {
+  //       <scheme rules>;
+  //     }
+  for (std::size_t i = 0; i < text.size(); ++i) {
+    const char16_t c = text[i];
+    if (check_percent && c == u'%') {
+      if (is_percent_encoded_octet(text.substr(i))) {
+        const int decoded =
+            16 * hex_to_word(text[i + 1]) + hex_to_word(text[i + 2]);
+        if (!is_wchar_allowed_scheme(static_cast<char16_t>(decoded), kind)) {
+          return false;
+        }
+      } else if (reject_bare_percent) {
+        return false;
+      }
+    } else if (check_plain) {
+      if (!validate_uri_scheme_char(c, kind)) return false;
+    }
+  }
+  return true;
+}
+
 }  // namespace edgehtml
