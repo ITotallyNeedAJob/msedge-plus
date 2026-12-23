@@ -285,6 +285,11 @@ struct ElementNodeView {
 // node itself. A null +40 falls back to the node.
 const ElementNodeView& effective_element_node(const ElementNodeView& node);
 
+// Tree::ANode::Parent (0x1803A4C30, also reached through TreeReader::GetParent
+// 0x180585378): null when (+84 & 0x4000001) is 0x4000001, otherwise the
+// pointer at +48.
+const ElementNodeView* parent(const ElementNodeView& node);
+
 // Tree::ElementNode::GetRootFontHeightInTwips (0x180158A60), the early
 // defaults: 240 when the effective node lacks +84 bit 2 or has no markup at
 // +40; otherwise the tree walk continues (nullopt).

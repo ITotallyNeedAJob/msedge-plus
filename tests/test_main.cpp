@@ -5508,6 +5508,19 @@ void test_css_parser() {
     desc.flags = (1u << 28) | (1u << 27);
     CHECK(u16string(vtable_desc_to_string(desc)) == u"deep");
   }
+  // Tree::ANode::Parent (0x1803A4C30).
+  {
+    ElementNodeView node;
+    ElementNodeView other;
+    node.field48 = &other;
+    CHECK(parent(node) == &other);
+    node.flags84 = 0x4000000;  // masked value 0
+    CHECK(parent(node) == &other);
+    node.flags84 = 0x4000001;  // the special flags -> null
+    CHECK(parent(node) == nullptr);
+    node.flags84 = 0x4000003;
+    CHECK(parent(node) == nullptr);
+  }
   // get_compatMode (0x180573FA0).
   {
     Node document(NodeType::Document);

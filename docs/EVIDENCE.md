@@ -10738,3 +10738,18 @@ Limits: the override-format path through `0x1801C7A1C` (when the accessor is
 given an explicit format) is not ported. `HasMaskImage` (0x18004C328) was also
 surveyed: its cold path needs the same atom-cache and `ImgCtxCookie` helpers as
 `HasBackgroundImage`, so it stays blocked.
+
+## 375. Tree::ANode::Parent
+
+Zero IDA: decoded from `edgehtml.dll` with `objdump` (the saved `edgehtml.i64`
+still fails with `internal error 1228`).
+
+Recovered from `0x1803A4C30` (reached through the `TreeReader::GetParent`
+thunk at `0x180585378`): null when `(+84 flags & 0x4000001) == 0x4000001`,
+otherwise the pointer at +48.
+
+Ported: `parent(const ElementNodeView&)` in `dom.h`/`dom.cpp`, reusing the
+already modeled `flags84` (+84) and `field48` (+48).
+
+Tests: a normal node returns its +48 pointer, the masked-away flag 0x4000000
+still does, and 0x4000001 / 0x4000003 give null.

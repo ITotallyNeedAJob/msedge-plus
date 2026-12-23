@@ -1152,6 +1152,14 @@ const ElementNodeView& effective_element_node(const ElementNodeView& node) {
   return *node.field40;
 }
 
+const ElementNodeView* parent(const ElementNodeView& node) {
+  // Parent (0x1803A4C30):
+  //   if ((this[0x54] & 0x4000001) == 0x4000001) return null;
+  //   return this[0x30];
+  if ((node.flags84 & 0x4000001u) == 0x4000001u) return nullptr;
+  return node.field48;
+}
+
 std::optional<int> root_font_height_early(const ElementNodeView& node) {
   // GetRootFontHeightInTwips (0x180158A60):
   //   v2 = <effective node>;
