@@ -55,6 +55,52 @@ bool val_from_name(const HtmTagView& tag, const char16_t* name,
   *out = nullptr;
   return false;
 }
+
+AtomizeStatus atomize_from_standards_tag_strings(
+    HtmTagAtomizeView* tag,
+    const std::function<int(const char16_t*)>& tag_atoms,
+    const std::function<int(const char16_t*)>& namespace_atoms) {
+  // AtomizeFromStandardsTagStrings (0x180C21F6C):
+  //   if (!(flags & 0x100)) AssertionFailed();
+  //   if (flags & 0x800) AssertionFailed();
+  //   if (name && *name) tag_atom = tag_table.AddNameToAtomTableSlow(name);
+  //   if (namespace) namespace_atom = ns_table.AddNameToAtomTableSlow(ns);
+  //   if (local) local_atom = (namespace == local)
+  //                           ? namespace_atom
+  //                           : ns_table.AddNameToAtomTableSlow(local);
+  //   local_atom_out = local_atom;
+  //   flags |= 0x900;
+  //   namespace_atom_out = namespace_atom;
+  //   tag_atom_out = tag_atom;
+  //   return 0x900;
+  if ((tag->flags & HtmTagAtomizeView::kHasName) == 0) {
+    return AtomizeStatus::missing_name_flag;
+  }
+  if ((tag->flags & HtmTagAtomizeView::kHasAtoms) != 0) {
+    return AtomizeStatus::already_atomized;
+  }
+  int tag_atom = -1;
+  int namespace_atom = -1;
+  int local_atom = -1;
+  if (tag->name != nullptr && *tag->name != 0) {
+    tag_atom = tag_atoms(tag->name);
+  }
+  if (tag->namespace_name != nullptr) {
+    namespace_atom = namespace_atoms(tag->namespace_name);
+  }
+  if (tag->local_name != nullptr) {
+    if (tag->namespace_name == tag->local_name) {
+      local_atom = namespace_atom;
+    } else {
+      local_atom = namespace_atoms(tag->local_name);
+    }
+  }
+  tag->local_atom = local_atom;
+  tag->flags |= HtmTagAtomizeView::kAtomized;
+  tag->namespace_atom = namespace_atom;
+  tag->tag_atom = tag_atom;
+  return AtomizeStatus::ok;
+}
 namespace {
 
 #include "html_tokenizer_tables.inc"

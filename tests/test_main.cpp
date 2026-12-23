@@ -6291,6 +6291,77 @@ void test_css_parser() {
     CalcSerializerState c = a;
     CHECK(are_equal_calcs(&a, &c));
   }
+  // CHtmTag::AtomizeFromStandardsTagStrings (0x180C21F6C).
+  {
+    HtmTagAtomizeView tag;
+    int tag_calls = 0;
+    int ns_calls = 0;
+    auto tag_atoms = [&](const char16_t* name) {
+      ++tag_calls;
+      return name == u16string(u"div") ? 11 : 99;
+    };
+    auto ns_atoms = [&](const char16_t* name) {
+      ++ns_calls;
+      return name == u16string(u"http://www.w3.org/1999/xhtml") ? 21 : 98;
+    };
+    // The flag checks come first and change nothing.
+    CHECK(atomize_from_standards_tag_strings(&tag, tag_atoms, ns_atoms) ==
+          AtomizeStatus::missing_name_flag);
+    CHECK(tag.flags == 0 && tag.tag_atom == -1);
+    // The name flag is checked first, so 0x800 alone still reports it.
+    tag.flags = HtmTagAtomizeView::kHasAtoms;
+    CHECK(atomize_from_standards_tag_strings(&tag, tag_atoms, ns_atoms) ==
+          AtomizeStatus::missing_name_flag);
+    tag.flags = HtmTagAtomizeView::kHasName | HtmTagAtomizeView::kHasAtoms;
+    CHECK(atomize_from_standards_tag_strings(&tag, tag_atoms, ns_atoms) ==
+          AtomizeStatus::already_atomized);
+    CHECK(tag.flags ==
+          (HtmTagAtomizeView::kHasName | HtmTagAtomizeView::kHasAtoms));
+
+    // A null tag name (and an empty one) leaves the tag atom at -1.
+    HtmTagAtomizeView named;
+    named.flags = HtmTagAtomizeView::kHasName;
+    named.name = u"";
+    CHECK(atomize_from_standards_tag_strings(&named, tag_atoms, ns_atoms) ==
+          AtomizeStatus::ok);
+    CHECK(named.tag_atom == -1);
+    CHECK(named.flags == (HtmTagAtomizeView::kHasName |
+                          HtmTagAtomizeView::kAtomized));
+
+    // Tag name, namespace and a distinct local name: three lookups.
+    HtmTagAtomizeView full;
+    full.flags = HtmTagAtomizeView::kHasName;
+    full.name = u"div";
+    full.namespace_name = u"http://www.w3.org/1999/xhtml";
+    full.local_name = u"span";
+    tag_calls = ns_calls = 0;
+    CHECK(atomize_from_standards_tag_strings(&full, tag_atoms, ns_atoms) ==
+          AtomizeStatus::ok);
+    CHECK(full.tag_atom == 11 && full.namespace_atom == 21 &&
+          full.local_atom == 98);
+    CHECK(tag_calls == 1 && ns_calls == 2);
+
+    // The same pointer for namespace and local name reuses the namespace atom.
+    const char16_t* shared = u"http://www.w3.org/1999/xhtml";
+    HtmTagAtomizeView same;
+    same.flags = HtmTagAtomizeView::kHasName;
+    same.name = u"div";
+    same.namespace_name = shared;
+    same.local_name = shared;
+    tag_calls = ns_calls = 0;
+    CHECK(atomize_from_standards_tag_strings(&same, tag_atoms, ns_atoms) ==
+          AtomizeStatus::ok);
+    CHECK(same.namespace_atom == 21 && same.local_atom == 21);
+    CHECK(ns_calls == 1);
+
+    // A null namespace still atomizes the local name.
+    HtmTagAtomizeView local_only;
+    local_only.flags = HtmTagAtomizeView::kHasName;
+    local_only.local_name = u"span";
+    CHECK(atomize_from_standards_tag_strings(&local_only, tag_atoms, ns_atoms) ==
+          AtomizeStatus::ok);
+    CHECK(local_only.namespace_atom == -1 && local_only.local_atom == 98);
+  }
   // CBufferedStr::QuickAppend (0x18011C4E0).
   {
     BufferedStrModel buffer;

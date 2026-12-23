@@ -11081,3 +11081,28 @@ above the capacity, and an overflow returns instead of abandoning.
 Tests: the first append (capacity 1024), a non-growing append, a NUL that
 stops the copy while the length still grows, and a large append that grows by
 `a3 + 1`.
+
+## 395. CHtmTag::AtomizeFromStandardsTagStrings
+
+Hex-Rays pseudocode from the minimal database (`edgehtml_minimal.i64`, no
+symbols): `source-material/ida/work/edgehtml.minimal5.pseudocode.txt` at
+`0x180C21F6C`. The original `edgehtml.i64` is still unreadable.
+
+Recovered behaviour: the flag 0x100 must be set and 0x800 clear (otherwise the
+DLL abandons); the tag name (+8, when non-null and non-empty) is atomized in the
+tag table (CDoc+5520); the namespace (+0x18) is atomized in the namespace table
+(+5560); the local name (+0x10) is atomized in the namespace table too, or
+reuses the namespace atom when both pointers are equal. Missing names leave -1.
+The atoms are stored at +0x10 (local), +0x14 (namespace) and +0x18 (tag), the
+flags gain 0x900 and it returns 0x900.
+
+Ported: `HtmTagAtomizeView`, `AtomizeStatus`,
+`kAtomizeFromStandardsTagStringsResult` and
+`atomize_from_standards_tag_strings` in `html_tokenizer.h`/`html_tokenizer.cpp`.
+The atom tables are two `std::function` callbacks (they are unported);
+the port reports the flag failures as an enum instead of abandoning, and keeps
+the atoms in separate members instead of overwriting the name pointers.
+
+Tests: both flag checks (including that 0x100 is checked first), a null and an
+empty tag name, a full atomization with three lookups, the shared-pointer reuse
+(one namespace lookup), and a null namespace that still atomizes the local name.

@@ -135,6 +135,43 @@ const HtmTagAttributeEntry* attr_from_name_helper(const HtmTagView& tag,
 bool val_from_name(const HtmTagView& tag, const char16_t* name,
                    const char16_t** out);
 
+// CHtmTag name atomization: the flag word (+0), the tag name (+8), the local
+// name (+0x10), the namespace (+0x18) and the atom outputs (the DLL stores the
+// local atom at +0x10, the namespace atom at +0x14 and the tag atom at +0x18,
+// overwriting the pointers - kept as separate members here).
+struct HtmTagAtomizeView {
+  static constexpr unsigned short kHasName = 0x100;   // checked by the DLL
+  static constexpr unsigned short kHasAtoms = 0x800;  // checked by the DLL
+  static constexpr unsigned short kAtomized = 0x900;  // set on success
+  unsigned short flags = 0;                 // +0
+  const char16_t* name = nullptr;           // +8
+  const char16_t* local_name = nullptr;     // +0x10
+  const char16_t* namespace_name = nullptr; // +0x18
+  int local_atom = -1;                     // +0x10 output
+  int namespace_atom = -1;                 // +0x14 output
+  int tag_atom = -1;                       // +0x18 output
+};
+
+// The DLL's return code from a successful atomization.
+constexpr int kAtomizeFromStandardsTagStringsResult = 0x900;
+
+// The DLL abandons on these; the port reports them instead.
+enum class AtomizeStatus {
+  ok,
+  missing_name_flag,  // flag 0x100 clear
+  already_atomized,   // flag 0x800 set
+};
+
+// CHtmTag::AtomizeFromStandardsTagStrings (0x180C21F6C): the tag name is
+// atomized in the tag table, the namespace in the namespace table, and the
+// local name in the namespace table (reusing the namespace atom when the two
+// pointers are equal). Missing or empty names leave -1. On success the flags
+// gain 0x900.
+AtomizeStatus atomize_from_standards_tag_strings(
+    HtmTagAtomizeView* tag,
+    const std::function<int(const char16_t*)>& tag_atoms,
+    const std::function<int(const char16_t*)>& namespace_atoms);
+
 struct HtmlToken {
   HtmlTokenType type = HtmlTokenType::Character;
 
