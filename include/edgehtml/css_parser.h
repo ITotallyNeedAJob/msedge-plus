@@ -1821,6 +1821,8 @@ struct FancyFormatView {
   UnitValueStorage border_spacing_v;                 // +0x314
   unsigned char field_318 = 0;                       // +0x318
   unsigned char field_57 = 0;                        // +0x57
+  UnitValueStorage field_404;                        // +0x404
+  UnitValueStorage field_40c;                        // +0x40C
   float opacity = 0.0f;                              // +0x414
   unsigned char field_3 = 0;                          // +3
   float field_854 = 0.0f;                             // +0x854
@@ -1879,6 +1881,12 @@ bool get_transform_origin(const FancyFormatView& format, int count,
 // Any other count abandons in the DLL; the port reports false.
 bool get_perspective_origin(const FancyFormatView& format, int count,
                             UnitValueStorage* out);
+
+// CFancyFormat::GetObjectPosition worker (0x18029CCF0; the exported
+// 0x18029CCB0 forwards with count 2): copies +0x404 and +0x40C into out[0..1].
+// Any other count abandons in the DLL; the port reports false.
+bool get_object_position(const FancyFormatView& format, int count,
+                         UnitValueStorage* out);
 
 // CFancyFormat::HasPerspective (0x180527C60): false for unit 0 or 15, false
 // when the +0x334 value is zero, true otherwise.
