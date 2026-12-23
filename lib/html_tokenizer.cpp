@@ -163,6 +163,22 @@ AtomizeStatus atomize_from_standards_tag_strings(
   tag->tag_atom = tag_atom;
   return AtomizeStatus::ok;
 }
+
+void atomize_from_strings(
+    HtmTagAtomizeView* tag, const char16_t* local_name,
+    const char16_t* namespace_name, const char16_t* field_20,
+    const std::function<int(const char16_t*)>& tag_atoms,
+    const std::function<int(const char16_t*)>& namespace_atoms) {
+  // AtomizeFromStrings (0x180C1C0BC), from the assembly:
+  //   flags = (flags & 0xF7FF) | 0x100;
+  //   this[+0x10] = a3; this[+0x18] = a4; this[+0x20] = a5;
+  //   return AtomizeFromStandardsTagStrings(this, doc);
+  tag->flags = static_cast<unsigned short>((tag->flags & 0xF7FFu) | 0x100u);
+  tag->local_name = local_name;
+  tag->namespace_name = namespace_name;
+  tag->field_20 = field_20;
+  atomize_from_standards_tag_strings(tag, tag_atoms, namespace_atoms);
+}
 namespace {
 
 #include "html_tokenizer_tables.inc"

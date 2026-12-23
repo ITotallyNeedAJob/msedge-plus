@@ -6087,6 +6087,63 @@ bool set_angle_value(CssComponentValueModel* value, std::uint64_t source) {
   return true;
 }
 
+bool set_color_value(CssComponentValueModel* value, std::uint64_t source) {
+  // SetColorValue (0x1804248C8):
+  //   if (this[0] != 0) InvalidArguments();
+  //   this[0] = 4; this[+8 word] = 20; this[+16] = *(QWORD*)a2;
+  if (value->type != 0) return false;
+  value->type = 4;
+  value->field_8 = 20;
+  value->payload = source;
+  return true;
+}
+
+void set_border_spacing(FancyFormatView* format,
+                        const UnitValueStorage& horizontal,
+                        const UnitValueStorage& vertical) {
+  // SetBorderSpacing (0x180552154):
+  //   AssignmentHelper(&this[0x30C], a2);
+  //   AssignmentHelper(&this[0x314], a3);
+  assignment_helper(&format->border_spacing, horizontal);
+  assignment_helper(&format->border_spacing_v, vertical);
+}
+
+bool set_object_position(FancyFormatView* format, const UnitValueStorage& x,
+                         const UnitValueStorage& y, int count) {
+  // SetObjectPosition (0x1807AA0E0):
+  //   if (a3 != 2) InvalidArguments();
+  //   this[0x404] = a2[0]; this[0x40C] = a2[1];
+  if (count != 2) return false;
+  format->field_404 = x;
+  format->field_40c = y;
+  return true;
+}
+
+bool set_perspective_origin(FancyFormatView* format,
+                            const UnitValueStorage& x,
+                            const UnitValueStorage& y, int count) {
+  // SetPerspectiveOrigin (0x1807AA124):
+  //   if (a3 != 2) InvalidArguments();
+  //   this[0x33C] = a2[0]; this[0x344] = a2[1];
+  if (count != 2) return false;
+  format->field_33c = x;
+  format->field_344 = y;
+  return true;
+}
+
+bool set_scale(FancyFormatView* format, const UnitValueStorage& x,
+               const UnitValueStorage& y, const UnitValueStorage& z,
+               int count) {
+  // SetScale (0x1807AA168):
+  //   if (a3 != 3) InvalidArguments();
+  //   this[0x3EC] = a2[0]; this[0x3F4] = a2[1]; this[0x3FC] = a2[2];
+  if (count != 3) return false;
+  format->scale_x = x;
+  format->scale_y = y;
+  format->scale = z;
+  return true;
+}
+
 char normalize_editability(CharFormatView* format, ElementNodeView* element) {
   // NormalizeEditability (0x18052CAC0):
   //   tag = a2[+122];

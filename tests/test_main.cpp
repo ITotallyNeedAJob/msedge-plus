@@ -5509,6 +5509,30 @@ void test_css_parser() {
     desc.flags = (1u << 28) | (1u << 27);
     CHECK(u16string(vtable_desc_to_string(desc)) == u"deep");
   }
+  // CHtmTag::AtomizeFromStrings (0x180C1C0BC).
+  {
+    HtmTagAtomizeView tag;
+    tag.name = u"div";
+    tag.flags = HtmTagAtomizeView::kHasAtoms;  // 0x800 is cleared first
+    int tag_calls = 0;
+    auto tag_atoms = [&tag_calls](const char16_t*) {
+      ++tag_calls;
+      return 11;
+    };
+    auto ns_atoms = [](const char16_t* name) {
+      return name == u16string(u"http://www.w3.org/1999/xhtml") ? 21 : 98;
+    };
+    atomize_from_strings(&tag, u"span", u"http://www.w3.org/1999/xhtml", u"x",
+                         tag_atoms, ns_atoms);
+    CHECK(tag.flags == (HtmTagAtomizeView::kHasName |
+                        HtmTagAtomizeView::kAtomized));  // 0x900
+    CHECK(tag.local_name == u"span");
+    CHECK(tag.namespace_name == u"http://www.w3.org/1999/xhtml");
+    CHECK(tag.field_20 == u"x");
+    CHECK(tag.tag_atom == 11 && tag.namespace_atom == 21 &&
+          tag.local_atom == 98);
+    CHECK(tag_calls == 1);
+  }
   // CHtmTag::Matches (0x18018EEF4).
   {
     HtmTagView tag;
@@ -6168,6 +6192,37 @@ void test_css_parser() {
                                   static_cast<int>((p >> 16) & 0xFFu), eh, es,
                                   el);
     CHECK(h == eh && sat == es && l == el);
+  }
+  // CssComponentValue::SetColorValue (0x1804248C8) and the CFancyFormat
+  // setters SetBorderSpacing (0x180552154), SetObjectPosition (0x1807AA0E0),
+  // SetPerspectiveOrigin (0x1807AA124) and SetScale (0x1807AA168).
+  {
+    CssComponentValueModel value;
+    CHECK(set_color_value(&value, 0xABCDull));
+    CHECK(value.type == 4 && value.field_8 == 20 && value.payload == 0xABCDull);
+    CHECK(!set_color_value(&value, 0));
+
+    FancyFormatView format;
+    UnitValueStorage h;
+    h.int_value = 3;
+    h.unit_type = 9;
+    UnitValueStorage v;
+    v.int_value = 4;
+    v.unit_type = 10;
+    set_border_spacing(&format, h, v);
+    CHECK(format.border_spacing.unit_type == 9 && format.border_spacing.int_value == 3);
+    CHECK(format.border_spacing_v.unit_type == 10 && format.border_spacing_v.int_value == 4);
+
+    CHECK(set_object_position(&format, h, v, 2));
+    CHECK(format.field_404.unit_type == 9 && format.field_40c.unit_type == 10);
+    CHECK(!set_object_position(&format, h, v, 1));  // the count must be 2
+    CHECK(set_perspective_origin(&format, v, h, 2));
+    CHECK(format.field_33c.unit_type == 10 && format.field_344.unit_type == 9);
+    CHECK(!set_perspective_origin(&format, v, h, 3));
+    CHECK(set_scale(&format, h, v, h, 3));
+    CHECK(format.scale_x.unit_type == 9 && format.scale_y.unit_type == 10 &&
+          format.scale.unit_type == 9);
+    CHECK(!set_scale(&format, h, v, h, 2));
   }
   // CssComponentValue::SetFontStyleValue (0x18031B4A4) and
   // SetAngleValue (0x180810404).

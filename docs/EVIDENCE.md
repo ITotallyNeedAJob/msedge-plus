@@ -12019,3 +12019,38 @@ unmodeled objects.
 Tests: OLE colors (positive clearing the type, negative producing the system
 index with the kept byte 1 and unchanged alpha) and both component setters
 (success and the wrong-type refusal).
+
+## 429. CHtmTag::AtomizeFromStrings, CssComponentValue::SetColorValue and four CFancyFormat setters
+
+`AtomizeFromStrings` came from an earlier zero-IDA objdump; the rest from one
+bounded session, saved as
+`source-material/ida/work/edgehtml.minimal.batch26.pseudocode.txt`. The original
+`edgehtml.i64` is still unreadable.
+
+Recovered behaviour:
+- `CHtmTag::AtomizeFromStrings` (0x180C1C0BC): clears flag 0x800, sets flag
+  0x100, stores the local name at +0x10, the namespace at +0x18 and the third
+  string at +0x20, then tail-calls AtomizeFromStandardsTagStrings.
+- `CssComponentValue::SetColorValue` (0x1804248C8): the type must be 0; it
+  becomes 4 with the word +8 = 20 and the payload from the source.
+- `CFancyFormat::SetBorderSpacing` (0x180552154): AssignmentHelper into +0x30C
+  and +0x314.
+- `SetObjectPosition` (0x1807AA0E0), `SetPerspectiveOrigin` (0x1807AA124) and
+  `SetScale` (0x1807AA168): the count must be 2 (3 for the scale) or the DLL
+  abandons; the values are copied into +0x404/+0x40C, +0x33C/+0x344 and
+  +0x3EC/+0x3F4/+0x3FC.
+
+Ported: `atomize_from_strings` and `HtmTagAtomizeView::field_20` (+0x20) in
+`html_tokenizer.h`/`html_tokenizer.cpp`; `set_color_value`,
+`set_border_spacing`, `set_object_position`, `set_perspective_origin` and
+`set_scale` in `css_parser.h`/`css_parser.cpp` (the count failures return
+false instead of abandoning).
+
+Also in this batch: `CTransformList::AddEntry` needs the entry model and
+`Is3DTransform`, and the tokenizer handlers are internal state-machine pieces
+already covered by the ported tokenizer.
+
+Tests: the atomize path (0x800 cleared, 0x100 set, the three fields stored,
+three atom lookups with the shared-pointer reuse), the color setter, the border
+spacing assignment, and the three count-checked setters both succeeding and
+refusing the wrong count.

@@ -157,6 +157,7 @@ struct HtmTagAtomizeView {
   const char16_t* name = nullptr;           // +8
   const char16_t* local_name = nullptr;     // +0x10
   const char16_t* namespace_name = nullptr; // +0x18
+  const char16_t* field_20 = nullptr;     // +0x20
   int local_atom = -1;                     // +0x10 output
   int namespace_atom = -1;                 // +0x14 output
   int tag_atom = -1;                       // +0x18 output
@@ -179,6 +180,16 @@ enum class AtomizeStatus {
 // gain 0x900.
 AtomizeStatus atomize_from_standards_tag_strings(
     HtmTagAtomizeView* tag,
+    const std::function<int(const char16_t*)>& tag_atoms,
+    const std::function<int(const char16_t*)>& namespace_atoms);
+
+// CHtmTag::AtomizeFromStrings (0x180C1C0BC): clears flag 0x800, sets flag
+// 0x100, stores the local name at +0x10, the namespace at +0x18 and the third
+// string at +0x20, then runs AtomizeFromStandardsTagStrings (the doc is the
+// unmodeled atom-table owner).
+void atomize_from_strings(
+    HtmTagAtomizeView* tag, const char16_t* local_name,
+    const char16_t* namespace_name, const char16_t* field_20,
     const std::function<int(const char16_t*)>& tag_atoms,
     const std::function<int(const char16_t*)>& namespace_atoms);
 

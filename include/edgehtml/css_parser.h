@@ -2240,6 +2240,28 @@ struct CssComponentValueModel {
 // 20 and the payload is the source's first eight bytes. True on success.
 bool set_font_style_value(CssComponentValueModel* value, std::uint64_t source);
 bool set_angle_value(CssComponentValueModel* value, std::uint64_t source);
+// CssComponentValue::SetColorValue (0x1804248C8): as the angle setter with
+// the type 4. True on success.
+bool set_color_value(CssComponentValueModel* value, std::uint64_t source);
+
+// CFancyFormat::SetBorderSpacing (0x180552154): AssignmentHelper into the
+// +0x30C and +0x314 values.
+void set_border_spacing(FancyFormatView* format,
+                        const UnitValueStorage& horizontal,
+                        const UnitValueStorage& vertical);
+
+// CFancyFormat::SetObjectPosition (0x1807AA0E0), SetPerspectiveOrigin
+// (0x1807AA124) and SetScale (0x1807AA168): the count must be 2 (3 for the
+// scale) - the DLL abandons otherwise and the port returns false. The values
+// are copied into +0x404/+0x40C, +0x33C/+0x344 and +0x3EC/+0x3F4/+0x3FC.
+bool set_object_position(FancyFormatView* format, const UnitValueStorage& x,
+                         const UnitValueStorage& y, int count);
+bool set_perspective_origin(FancyFormatView* format,
+                            const UnitValueStorage& x,
+                            const UnitValueStorage& y, int count);
+bool set_scale(FancyFormatView* format, const UnitValueStorage& x,
+               const UnitValueStorage& y, const UnitValueStorage& z,
+               int count);
 
 // CCharFormat::NormalizeEditability (0x18052CAC0): for tag 61 (an input) the
 // element's +464 dword and for tag 113 (a textarea) its +340 dword receive
