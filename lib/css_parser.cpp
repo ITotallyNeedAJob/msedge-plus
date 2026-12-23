@@ -3452,6 +3452,42 @@ int simplify_binary_op(CalcStackElement* left, std::size_t left_count,
   return 0;
 }
 
+int parse_calc_function(CalcSerializerState* calc, CssTokenStreamModel* stream,
+                        const CssParseTreatment& treatment) {
+  // ParseFunction (0x18041F724):
+  //   stream.Skip();
+  //   result = ParseAndCreateExpression(stream, treatment, &this[32]);
+  //   if (result == 0) return ValidatePostfixExpression(this, treatment);
+  //   return result;
+  stream->advance();  // vtable+8
+  const int result =
+      parse_and_create_expression(stream, treatment, &calc->elements);
+  if (result == 0) {
+    return validate_postfix_expression(&calc->elements, &calc->simplified,
+                                       treatment);
+  }
+  return result;
+}
+
+int create_calc(CssTokenStreamModel* stream,
+                const CssParseTreatment& treatment, bool is_webkit,
+                CalcSerializerState* out) {
+  // Create (0x18080B6EC):
+  //   p = HeapAlloc(0x80); if (p) calc = Css3Calc(p, is_webkit, treatment[+16]);
+  //   result = ParseFunction(calc, stream, treatment);
+  //   if (result != 0) delete calc; else *out = calc;
+  //   return result;
+  // The constructor body is not recovered; only the two fields it is seen to
+  // set (the clamp at +16 and the webkit flag) are modelled.
+  CalcSerializerState calc;
+  calc.clamp = treatment.field16;
+  calc.is_webkit = is_webkit;
+  const int result = parse_calc_function(&calc, stream, treatment);
+  if (result != 0) return result;
+  *out = std::move(calc);
+  return 0;
+}
+
 int validate_postfix_expression(std::vector<CalcStackElement>* elements,
                                 bool* simplified,
                                 const CssParseTreatment& treatment) {

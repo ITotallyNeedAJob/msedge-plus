@@ -9000,3 +9000,28 @@ closing paren and an unexpected comma both failing.
 Limits: the handlers are the recovered pieces above; the CImplAry grows are
 modelled with `std::vector`. `Css3Calc::Create`/`ParseFunction` are saved but
 not yet wired.
+
+## 297. Css3Calc::Create and ParseFunction
+
+No new IDA session: both come from the saved
+`work/edgehtml.calc2.pseudocode.txt`.
+
+Recovered:
+* `ParseFunction`: skip the function token, parse the expression into the
+  element array (`ParseAndCreateExpression`), then validate it
+  (`ValidatePostfixExpression`).
+* `Create`: allocate a Css3Calc (the constructor takes the webkit flag and
+  treatment+16 as its clamp), parse, and keep it only on success - the DLL
+  deletes it otherwise.
+
+Ported: `parse_calc_function` and `create_calc` in `css_parser.h`/
+`css_parser.cpp`; `CalcSerializerState` gained the `clamp` (+16) and
+`is_webkit` fields, and `CssParseTreatment` its `field16` (+16).
+
+Tests: `calc(2)` -> one float 2 element, simplified; `calc(2 + 3)` folding to
+5 with the webkit flag stored; a dangling operator failing validation
+(E_FAIL) and leaving the output untouched; and treatment+41 bit 0 making the
+number parse reject an `ok` value (E_INVALIDARG).
+
+Limits: the Css3Calc constructor body is not recovered - only the two fields
+it is observed to set are modelled; the allocation is a value.

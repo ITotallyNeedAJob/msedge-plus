@@ -4654,6 +4654,61 @@ void test_css_parser() {
     CHECK(sanitize_email_value(&text, false) == 0);
     CHECK(text.empty());
   }
+  // Css3Calc::Create (0x18080B6EC) and ParseFunction (0x18041F724).
+  {
+    auto tok = [](CssTokenType type, const char16_t* number = u"",
+                  const char16_t* text = u"") {
+      CssToken t;
+      t.type = type;
+      t.number_text = number;
+      t.string = text;
+      return t;
+    };
+    CssParseTreatment treatment;
+    CalcSerializerState calc;
+    // calc(2): the function token is skipped, then 2 is parsed and validated.
+    CssTokenStreamModel simple({tok(CssTokenType::Function, u"", u"calc"),
+                                tok(CssTokenType::Number, u"2"),
+                                tok(CssTokenType::RParen)});
+    CHECK(create_calc(&simple, treatment, false, &calc) == 0);
+    CHECK(calc.elements.size() == 1 && calc.elements[0].value.float_value == 2.0f);
+    CHECK(calc.simplified);
+    // calc(2 + 3) simplifies to 5.
+    CssTokenStreamModel sum({tok(CssTokenType::Function, u"", u"calc"),
+                             tok(CssTokenType::Number, u"2"),
+                             tok(CssTokenType::Whitespace),
+                             tok(CssTokenType::Plus),
+                             tok(CssTokenType::Whitespace),
+                             tok(CssTokenType::Number, u"3"),
+                             tok(CssTokenType::RParen)});
+    CalcSerializerState folded;
+    CHECK(create_calc(&sum, treatment, true, &folded) == 0);
+    CHECK(folded.is_webkit);
+    CHECK(folded.elements.size() == 1 &&
+          folded.elements[0].value.float_value == 5.0f);
+    // A dangling operator fails validation (E_FAIL) and leaves the output
+    // untouched.
+    CssTokenStreamModel bad({tok(CssTokenType::Function, u"", u"calc"),
+                             tok(CssTokenType::Number, u"2"),
+                             tok(CssTokenType::Whitespace),
+                             tok(CssTokenType::Plus),
+                             tok(CssTokenType::Whitespace),
+                             tok(CssTokenType::RParen)});
+    CalcSerializerState untouched;
+    untouched.clamp = 42;
+    CHECK(create_calc(&bad, treatment, false, &untouched) ==
+          static_cast<int>(0x80004005u));
+    CHECK(untouched.clamp == 42);
+    // treatment+41 bit 0 makes the number parse reject an `ok` value.
+    treatment.flags41 = 1;
+    CssTokenStreamModel px({tok(CssTokenType::Function, u"", u"calc"),
+                            tok(CssTokenType::Dimension, u"2", u"px"),
+                            tok(CssTokenType::RParen)});
+    CalcSerializerState rejected;
+    CHECK(create_calc(&px, treatment, false, &rejected) ==
+          static_cast<int>(0x80070057u));
+    treatment.flags41 = 0;
+  }
   // HandleNumber (0x1802DCC90), HandleUnit (0x180420400), HandleValue
   // (0x1804202F8), HandlePossibleUnaryOp (0x180420498) and
   // ParseAndCreateExpression (0x1804200FC).

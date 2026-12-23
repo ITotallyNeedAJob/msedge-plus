@@ -577,6 +577,7 @@ const CssUnitInfo* const* css_unit_search_order(unsigned* count);
 struct EnumDesc;
 struct CssParseTreatment {
   const EnumDesc* enum_desc = nullptr;  // +0 (FromString's enum descriptor)
+  int field16 = 0;          // +16 (the calc clamp passed to the constructor)
   int field24 = 0;           // +24 (a second legacy value)
   int legacy_value = 0;      // +32 (read by FormatBuffer's legacy check)
   unsigned char flags40 = 0;
@@ -1047,6 +1048,8 @@ struct CalcSerializerState {
   CStrModel text;
   bool simplified = false;
   bool serialized = false;
+  int clamp = 0;          // +16, read by EvaluateToLayoutFloat
+  bool is_webkit = false;  // the Create flag (stored by the constructor)
 };
 
 // The binary-op callback: the left and right operand groups, the operator
@@ -1219,6 +1222,18 @@ int parse_and_create_expression(CssTokenStreamModel* stream,
 int validate_postfix_expression(std::vector<CalcStackElement>* elements,
                                 bool* simplified,
                                 const CssParseTreatment& treatment);
+
+// Css3Calc::ParseFunction (0x18041F724): skip the function token, parse the
+// expression into the element array, then validate it.
+int parse_calc_function(CalcSerializerState* calc, CssTokenStreamModel* stream,
+                        const CssParseTreatment& treatment);
+
+// Css3Calc::Create (0x18080B6EC): make a calc with the clamp from
+// treatment+16 and the webkit flag, parse it, and store it in `out` only on
+// success (the DLL deletes it otherwise). Returns 0 or the parse error.
+int create_calc(CssTokenStreamModel* stream,
+                const CssParseTreatment& treatment, bool is_webkit,
+                CalcSerializerState* out);
 
 // Css3Calc::EnsureSimplifiedAndSerialized (0x18005E16C): once, simplifies the
 // element array, then builds "calc(" + operands joined by " + " + ")" in the
