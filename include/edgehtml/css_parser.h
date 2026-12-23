@@ -607,6 +607,13 @@ class CssTokenStreamModel {
     return current_type();
   }
   int next_token_state() const { return state_; }
+  // CssValueTokenStream::BufferValueTokens (0x18036DF20): refill the stream
+  // from the tokenizer, stopping at EndOfFile, a ';' at the same block depth,
+  // '!', or `initial_type` at one less depth, recording a "var" function, and
+  // appending an EndOfFile token. The block depth is the tokenizer's token
+  // stack size.
+  void buffer_value_tokens(CssTokenizer* tokenizer, CssTokenType initial_type);
+  bool saw_var_function() const { return saw_var_; }
   // Replaces the tokens (used by the string reader) and reports the last one.
   void assign(std::vector<CssToken> tokens) {
     tokens_ = std::move(tokens);
@@ -616,11 +623,13 @@ class CssTokenStreamModel {
   CssTokenType last_type() const {
     return tokens_.empty() ? CssTokenType::EndOfFile : tokens_.back().type;
   }
+  const std::vector<CssToken>& tokens() const { return tokens_; }
 
  private:
   std::vector<CssToken> tokens_;
   std::size_t index_ = 0;
   int state_ = 0;  // +36
+  bool saw_var_ = false;  // +40
 };
 
 // CssValueParsingHelpers::CollectOneComponentIntoBuffer (0x180369470): reads

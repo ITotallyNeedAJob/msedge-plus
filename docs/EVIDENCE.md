@@ -9834,3 +9834,24 @@ returning the root.
 
 Limits: the format-resolution half after the walk (char/paragraph format
 caches, `AreAllFormatsValid`) is not modeled.
+
+## 333. CssValueTokenStream::BufferValueTokens
+
+No new IDA session: `BufferValueTokens` (`0x18036DF20`) comes from the saved
+`work/edgehtml.valuestream.pseudocode.txt`.
+
+Recovered: free the old tokens and reset the size; read the block depth
+(tokenizer+132); advance the tokenizer; then copy tokens until EndOfFile, a
+';' at the same depth, '!', or the initial token type at one less depth;
+a `var` function sets the stream's +40 byte; finally a zeroed EndOfFile token
+is appended.
+
+Ported: `CssTokenStreamModel::buffer_value_tokens`, `saw_var_function` and a
+`tokens()` accessor in `css_parser.h`/`css_parser.cpp`, reusing the ported
+tokenizer, `CssToken::copy_from` and the stream state.
+
+Tests: a ';' and a '!' ending the buffer (excluded), a plain ident run plus the
+EOF, a `var(--x)` setting the flag and `rgb(1)` not, and a parenthesised input.
+
+Limits: the block depth is modelled by the tokenizer's token-stack size; the
+vector growth is `std::vector`.

@@ -8010,6 +8010,53 @@ bool try_consume_comma_separator(CssTokenStreamModel* stream) {
   return true;
 }
 
+void CssTokenStreamModel::buffer_value_tokens(CssTokenizer* tokenizer,
+                                            CssTokenType initial_type) {
+  // BufferValueTokens (0x18036DF20):
+  //   free the old tokens; reset the size;
+  //   ensure room for 3;
+  //   depth = tokenizer[+132]; NextToken();
+  //   while (1) {
+  //     type = tokenizer[+48];
+  //     if (type == 22) break;
+  //     if (type == 8) { if (tokenizer[+132] == depth) break; }
+  //     else if (type == 25
+  //              || (type == initial_type && tokenizer[+132] == depth - 1))
+  //       break;
+  //     if (type == 42 && IsStringEqualTo(token, L"var")) stream[+40] = 1;
+  //     append a copy of the token; NextToken();
+  //   }
+  //   append a zeroed EndOfFile token.
+  tokens_.clear();
+  index_ = 0;
+  state_ = 0;
+  saw_var_ = false;
+  const int depth = static_cast<int>(tokenizer->token_stack().size());
+  tokenizer->next_token();
+  for (;;) {
+    const CssToken& token = tokenizer->current_token();
+    const CssTokenType type = token.type;
+    if (type == CssTokenType::EndOfFile) break;
+    const int current_depth = static_cast<int>(tokenizer->token_stack().size());
+    if (type == CssTokenType::Semicolon) {
+      if (current_depth == depth) break;
+    } else if (type == CssTokenType::Bang ||
+               (type == initial_type && current_depth == depth - 1)) {
+      break;
+    }
+    if (type == CssTokenType::Function && token.is_string_equal_to(u"var")) {
+      saw_var_ = true;
+    }
+    CssToken copy;
+    copy.copy_from(token);
+    tokens_.push_back(copy);
+    tokenizer->next_token();
+  }
+  CssToken eof;
+  eof.type = CssTokenType::EndOfFile;
+  tokens_.push_back(eof);
+}
+
 bool initialize_string_reader(CssTokenStreamModel* stream,
                               std::u16string_view text) {
   // Initialize (0x18042E68C):

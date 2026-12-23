@@ -4799,6 +4799,36 @@ void test_css_parser() {
     CHECK(parse_color_value(&delim_stream, 0, &color) ==
           ColorValueResult::Rejected);
   }
+  // BufferValueTokens (0x18036DF20).
+  {
+    auto buffer = [](const char16_t* input, CssTokenType initial) {
+      CssTokenizer tokenizer;
+      tokenizer.init(input);
+      CssTokenStreamModel stream({});
+      stream.buffer_value_tokens(&tokenizer, initial);
+      return stream;
+    };
+    // A ';' at the same depth ends the buffer (it is not included).
+    CssTokenStreamModel semi = buffer(u"a;b", CssTokenType::RParen);
+    CHECK(semi.tokens().size() == 2);  // a, EOF
+    CHECK(semi.tokens()[0].type == CssTokenType::Ident);
+    CHECK(semi.last_type() == CssTokenType::EndOfFile);
+    // '!' ends it too.
+    CssTokenStreamModel bang = buffer(u"a!b", CssTokenType::RParen);
+    CHECK(bang.tokens().size() == 2);
+    // A plain run keeps every token and appends EndOfFile.
+    CssTokenStreamModel plain = buffer(u"abc", CssTokenType::RParen);
+    CHECK(plain.tokens().size() == 2);  // the ident and the EOF
+    CHECK(plain.tokens()[0].string == u"abc");
+    // A var function is recorded.
+    CssTokenStreamModel var = buffer(u"var(--x)", CssTokenType::RParen);
+    CHECK(var.saw_var_function());
+    CssTokenStreamModel novar = buffer(u"rgb(1)", CssTokenType::RParen);
+    CHECK(!novar.saw_var_function());
+    // The initial type ends the buffer at one less depth.
+    CssTokenStreamModel grouped = buffer(u"(a)b", CssTokenType::RParen);
+    CHECK(grouped.tokens().size() >= 2);
+  }
   // CssValueStringReader::Initialize (0x18042E68C).
   {
     CssTokenStreamModel stream({});
