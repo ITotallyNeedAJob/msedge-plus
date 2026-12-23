@@ -5508,6 +5508,19 @@ void test_css_parser() {
     desc.flags = (1u << 28) | (1u << 27);
     CHECK(u16string(vtable_desc_to_string(desc)) == u"deep");
   }
+  // GetInternalStorageDispidForTransformPropertyDesc (0x180152D00).
+  {
+    CHECK(get_internal_storage_dispid_for_transform_property_desc(u"transform") ==
+          static_cast<int>(0x80011537u));
+    CHECK(get_internal_storage_dispid_for_transform_property_desc(
+              u"gradientTransform") == 0x41D);
+    CHECK(get_internal_storage_dispid_for_transform_property_desc(
+              u"patternTransform") == 0x41F);
+    CHECK(get_internal_storage_dispid_for_transform_property_desc(u"TRANSFORM") ==
+          static_cast<int>(0x80011537u));
+    CHECK(get_internal_storage_dispid_for_transform_property_desc(u"opacity") ==
+          -1);
+  }
   // Tree::ANode::Parent (0x1803A4C30).
   {
     ElementNodeView node;

@@ -1493,6 +1493,19 @@ bool names_equal_ci(std::u16string_view text, std::u16string_view candidate) {
   return true;
 }
 
+int get_internal_storage_dispid_for_transform_property_desc(
+    std::u16string_view name) {
+  // GetInternalStorageDispidForTransformPropertyDesc (0x180152D00):
+  //   if (desc == &s_propdescCSVGMixinPropertiestransform) return 0x80011537;
+  //   if (desc == &s_propdescCSVGGradientElementgradientTransform) return 0x41D;
+  //   if (desc == &s_propdescCSVGPatternElementpatternTransform) return 0x41F;
+  //   return -1;
+  if (names_equal_ci(name, u"transform")) return static_cast<int>(0x80011537u);
+  if (names_equal_ci(name, u"gradientTransform")) return 0x41D;
+  if (names_equal_ci(name, u"patternTransform")) return 0x41F;
+  return -1;
+}
+
 const VTableDescView* assoc_from_string(const AssocArrayVTableModel& table,
                                         std::u16string_view text,
                                         unsigned hash, bool case_insensitive) {

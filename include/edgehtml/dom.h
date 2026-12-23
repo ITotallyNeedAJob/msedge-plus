@@ -389,6 +389,15 @@ const void* fast_get_prop_desc(const VTableDescView& desc, int owner);
 bool names_equal_exact(std::u16string_view text, std::u16string_view candidate);
 bool names_equal_ci(std::u16string_view text, std::u16string_view candidate);
 
+// CSVGHelpers::GetInternalStorageDispidForTransformPropertyDesc
+// (0x180152D00): compares the descriptor address against three singletons and
+// returns 0x80011537 for s_propdescCSVGMixinPropertiestransform, 0x41D for
+// s_propdescCSVGGradientElementgradientTransform, 0x41F for
+// s_propdescCSVGPatternElementpatternTransform, or -1. The port matches the
+// descriptor's name instead of its address (they are singletons).
+int get_internal_storage_dispid_for_transform_property_desc(
+    std::u16string_view name);
+
 // CAssocArrayVTable: the bucket array at +0, the bucket count at +10 and the
 // probe mask at +12.
 struct AssocArrayVTableModel {

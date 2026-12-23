@@ -10777,3 +10777,22 @@ value, a changed group length, equal and differing float bits, and AreEqual
 with the same object, a null, both null, and an equal copy.
 
 This supersedes the "AreEqual not ported" note in §351.
+
+## 377. GetInternalStorageDispidForTransformPropertyDesc
+
+Zero IDA: decoded from `edgehtml.dll` with `objdump` (the saved `edgehtml.i64`
+still fails with `internal error 1228`).
+
+Recovered from `0x180152D00` and its cold path `0x1806E0472`: a descriptor
+address is compared against three singletons - `s_propdescCSVGMixinProperties
+transform` (0x181181DA0) -> 0x80011537, `s_propdescCSVGGradientElement
+gradientTransform` (0x18125E320) -> 0x41D, `s_propdescCSVGPatternElement
+patternTransform` (0x181266620) -> 0x41F - returning -1 otherwise. The
+descriptor names come from the saved `edgehtml.names.txt`.
+
+Ported: `get_internal_storage_dispid_for_transform_property_desc` in
+`dom.h`/`dom.cpp`, matching by descriptor name (they are singletons) with
+`names_equal_ci`.
+
+Tests: the three names, an upper-case variant, and an unrelated property
+(-1).
