@@ -11784,3 +11784,31 @@ hash form needs a structured port of the table and the SAtom entry lists.
 Tests: the exact comparison (equal, case-differing and a prefix), the exact
 flag ignored with more than one entry, and the case-insensitive path (equal,
 different, prefix).
+
+## 420. Hash table Insert and FindEntrySlow
+
+Pseudocode from the saved minimal-database batch (19) - no IDA session this
+turn. The atom table's hash form is an open-addressed array: 16-byte entries
+{key at +0 (0 or 1 = empty, low bit = collision marker), value at +8}, used
+count at +8, collision count at +12, growth threshold at +16, capacity at +24
+and probe mask at +28.
+
+Recovered behaviour:
+- `Insert` (0x180337CA0): growth is checked first (when collisions + used
+  reaches the threshold); the key probes from `key % capacity` with step
+  `(mask & (key >> 2)) + 1`, marking each occupied slot it passes, and lands in
+  the first free slot. A slot that already carried the low bit gives it up
+  (the collision count drops) and the key gains it.
+- `FindEntrySlow` (0x180337260): a zero key finds nothing; the first entry is
+  matched by key equality and CompareIt (with the entry's first atom name, the
+  name key and the list count), and a marked entry continues the probe until a
+  match or an unmarked slot.
+
+Ported: `AtomListEntryView`, `HashTableEntryModel`, `HashAtomTableModel`,
+`HashInsertStatus`, `hash_insert` and `find_entry_slow` in
+`atom_table.h`/`atom_table.cpp`. `Grow`/`Rehash` are unported (reported as
+NeedsGrow).
+
+Tests: an empty table, a first insert, a colliding insert (the step-4 probe to
+slot 0 with the marked slot), the threshold, a lookup through the probe, a
+wrong name, a zero key and an empty slot.

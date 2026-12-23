@@ -54,6 +54,52 @@ AtomAddStatus add_name_to_atom_table(AtomTableModel* table,
 bool compare_it(const char16_t* atom_name, std::uintptr_t key,
                 int entry_count);
 
+// The atom table's hash form: an open-addressed array of 16-byte entries
+// {key at +0 (0 or 1 = empty, low bit = collision marker), value at +8}, the
+// used count at +8, the collision count at +12, the growth threshold at +16,
+// the capacity at +24 and the probe mask at +28. Each value points at an atom
+// list whose first atom name is at +0 and whose count is at +12.
+struct AtomListEntryView {
+  std::vector<const char16_t*> atoms; // +0; its size is the count at +12
+};
+struct HashTableEntryModel {
+  std::uint64_t key = 0; // +0
+  int list = -1;        // +8, index into HashAtomTableModel::lists
+};
+struct HashAtomTableModel {
+  std::vector<HashTableEntryModel> entries; // +0 (the capacity at +24)
+  std::vector<AtomListEntryView> lists;
+  unsigned int used = 0;           // +8
+  unsigned int collisions = 0;     // +12
+  unsigned int capacity_limit = 0; // +16
+  unsigned int mask = 0;           // +28
+};
+
+// Insert (0x180337CA0) result. The DLL grows or rehashes the table first;
+// those are not ported yet.
+enum class HashInsertStatus {
+  Ok,
+  NeedsGrow,
+};
+
+// CHtPvPvBaseT::Insert (0x180337CA0): when collisions + used reaches the
+// threshold the table must grow (NeedsGrow here); otherwise the key probes
+// from key % capacity with step (mask & (key >> 2)) + 1, marking every occupied
+// slot it passes with the low bit, and is stored in the first free slot. A slot
+// that already carried the low bit gives it up (the collision count drops) and
+// the key gains the bit.
+HashInsertStatus hash_insert(HashAtomTableModel* table, std::uint64_t key,
+                             int list);
+
+// FindEntrySlow (0x180337260): a zero key finds nothing; the entry at
+// key % capacity is compared (key equality, then CompareIt with the entry's
+// first atom name, `name_key` and the list count), and when it is marked the
+// probe continues with the same step until a match or an unmarked slot. Null
+// when nothing matches.
+const HashTableEntryModel* find_entry_slow(const HashAtomTableModel& table,
+                                           std::uint64_t key,
+                                           std::uintptr_t name_key);
+
 // CAtomTable::GetNameFromAtom (0x180437F40): the name of the atom at index
 // `atom` (0 and the pointer in `out`), or 0x80020003 when it is out of range
 // (`out` is then untouched). Only the array form is modeled; the DLL reads the

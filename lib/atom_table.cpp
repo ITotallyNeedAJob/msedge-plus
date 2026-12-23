@@ -96,4 +96,92 @@ bool compare_it(const char16_t* atom_name, std::uintptr_t key,
   return fold(*atom_name) == fold(*other);
 }
 
+HashInsertStatus hash_insert(HashAtomTableModel* table, std::uint64_t key,
+                             int list) {
+  // Insert (0x180337CA0):
+  //   if (collisions + used >= threshold) { Rehash(cap) or Grow(); }
+  //   index = key % capacity;
+  //   entry = &entries[index];
+  //   while (entry->key > 1) {
+  //     entry->key |= 1;
+  //     step = (mask & (key >> 2)) + 1;
+  //     index = (step + index) % capacity;
+  //     entry = &entries[index];
+  //   }
+  //   if (entry->key & 1) { --collisions; key |= 1; }
+  //   entry->key = key; entry->value = list; ++used;
+  if (table->entries.empty()) return HashInsertStatus::NeedsGrow;
+  if (table->collisions + table->used >= table->capacity_limit) {
+    return HashInsertStatus::NeedsGrow;
+  }
+  const std::uint64_t capacity = table->entries.size();
+  std::size_t index = key % capacity;
+  HashTableEntryModel* entry = &table->entries[index];
+  if (entry->key > 1) {
+    const unsigned int step =
+        static_cast<unsigned int>((table->mask & (key >> 2)) + 1);
+    while (true) {
+      entry->key |= 1u;
+      index = (step + index) % capacity;
+      entry = &table->entries[index];
+      if (entry->key <= 1) break;
+    }
+  }
+  if ((entry->key & 1u) != 0) {
+    --table->collisions;
+    key |= 1u;
+  }
+  entry->key = key;
+  entry->list = list;
+  ++table->used;
+  return HashInsertStatus::Ok;
+}
+
+const HashTableEntryModel* find_entry_slow(const HashAtomTableModel& table,
+                                           std::uint64_t key,
+                                           std::uintptr_t name_key) {
+  // FindEntrySlow (0x180337260):
+  //   if (!key) return 0;
+  //   index = key % capacity; entry = &entries[index];
+  //   match(e) = e->key == key &&
+  //              CompareIt(compare_ctx, name_key, e->value, false);
+  //   if (match(entry)) return entry;
+  //   if (entry->key & 1) {
+  //     step = (mask & (key >> 2)) + 1;
+  //     do { index = (step + index) % capacity; entry = &entries[index];
+  //          if (match(entry)) return entry;
+  //     } while (entry->key & 1);
+  //   }
+  //   return 0;
+  if (key == 0) return nullptr;
+  if (table.entries.empty()) return nullptr;
+  const std::uint64_t capacity = table.entries.size();
+  const auto entry_matches = [&table, key, name_key](
+                                 const HashTableEntryModel& entry) {
+    if (entry.key != key) return false;
+    if (entry.list < 0 ||
+        static_cast<std::size_t>(entry.list) >= table.lists.size()) {
+      return false;
+    }
+    const AtomListEntryView& list = table.lists[entry.list];
+    const char16_t* atom_name = list.atoms.empty() ? u"" : list.atoms[0];
+    return compare_it(atom_name, name_key,
+                      static_cast<int>(list.atoms.size()));
+  };
+  std::size_t index = key % capacity;
+  const HashTableEntryModel* entry = &table.entries[index];
+  if (entry_matches(*entry)) return entry;
+  if ((entry->key & 1u) != 0) {
+    const unsigned int step =
+        static_cast<unsigned int>((table.mask & (key >> 2)) + 1);
+    while (true) {
+      index = (step + index) % capacity;
+      entry = &table.entries[index];
+      if (entry_matches(*entry)) return entry;
+      if ((entry->key & 1u) == 0) return nullptr;
+    }
+  }
+  return nullptr;
+}
+
 }  // namespace edgehtml

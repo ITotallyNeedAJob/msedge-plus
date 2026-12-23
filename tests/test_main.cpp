@@ -5813,6 +5813,41 @@ void test_css_parser() {
     one.cookies = {0, 1};
     CHECK(has_mask_image(format, &one));
   }
+  // CHtPvPvBaseT::Insert (0x180337CA0) and FindEntrySlow (0x180337260).
+  {
+    HashAtomTableModel table;
+    CHECK(hash_insert(&table, 4, 0) == HashInsertStatus::NeedsGrow);  // no array
+    table.entries.resize(8);
+    table.capacity_limit = 6;
+    table.mask = 7;
+    table.lists = {{{u"div", u"span"}}};
+    CHECK(hash_insert(&table, 4, 0) == HashInsertStatus::Ok);
+    CHECK(table.used == 1 && table.collisions == 0);
+    CHECK(table.entries[4].key == 4 && table.entries[4].list == 0);
+    // A colliding key marks the occupied slot and probes
+    // (step = (7 & (12 >> 2)) + 1 = 4, so slot 0).
+    CHECK(hash_insert(&table, 12, 0) == HashInsertStatus::Ok);
+    CHECK((table.entries[4].key & 1) != 0);  // the slot is marked
+    CHECK(table.entries[0].key == 12);
+    CHECK(table.used == 2);
+    // The threshold: collisions + used == 2 + ... reaches the limit.
+    table.collisions = 4;
+    table.used = 2;
+    CHECK(hash_insert(&table, 20, 0) == HashInsertStatus::NeedsGrow);
+    table.collisions = 0;
+    table.used = 2;
+    CHECK(hash_insert(&table, 20, 0) == HashInsertStatus::Ok);
+    // FindEntrySlow: key 12 is found through the probe starting at the marked
+    // slot 4.
+    const HashTableEntryModel* found =
+        find_entry_slow(table, 12, reinterpret_cast<std::uintptr_t>(u"div"));
+    CHECK(found != nullptr && found->key == 12);
+    // A key with a matching slot but a different name finds nothing.
+    CHECK(find_entry_slow(table, 12, reinterpret_cast<std::uintptr_t>(u"span")) ==
+          nullptr);
+    CHECK(find_entry_slow(table, 0, 0) == nullptr);  // a zero key
+    CHECK(find_entry_slow(table, 5, 0) == nullptr);  // an empty slot
+  }
   // CHashAtomTable::CompareIt (0x180369FF0).
   {
     const char16_t* stored = u"div";
