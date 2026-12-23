@@ -1909,6 +1909,7 @@ struct FancyFormatView {
   unsigned char field_174 = 0;                        // +0x174
   unsigned char field_52e = 0;                        // +0x52E
   unsigned char field_52a = 0;                        // +0x52A
+  unsigned char field_52c = 0;                        // +0x52C
   unsigned char field_418 = 0;                        // +0x418
   UnitValueStorage border_spacing;                   // +0x30C
   UnitValueStorage border_spacing_v;                 // +0x314
@@ -2092,6 +2093,14 @@ int get_logical_overflow_y(const FancyFormatView& format, int a2, int a3);
 // (base + selector) & 3; the field is at +0x264 plus 8 * index.
 int logical_clip_index(const FancyFormatView& format, int base, int a3,
                        int a4);
+
+// CFancyFormat::ComputeShouldUseContentEdgeForContentClipping (0x180527660):
+// clears the +0x52C flag 0x80, then sets it and returns 0x80 when the display
+// (+0x419 low 5 bits) is 11 - except for tag 61, which only sets it when the
+// display is 11 and the element's +0x16C low bits are not 0x50, and tags 101
+// and 113, which never set it; tag 216 always sets it.
+unsigned char compute_should_use_content_edge_for_content_clipping(
+    FancyFormatView* format, const ElementNodeView& element, int tag);
 
 // CFancyFormat::NormalizeCalcWidthAndHeightForTableParts (0x180298E1C): when
 // the display (+0x419 low 5 bits) is 2..4, 6 or 7, or the +0x418 low 5 bits

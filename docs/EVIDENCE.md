@@ -11445,3 +11445,30 @@ Ported: `calculate_subtraction_rectangles` in `layout.h`/`layout.cpp`
 Tests: a strictly-inside intersection (four strips, each edge checked), no
 intersection (the whole rect), full coverage (none), and the two partial
 corner overlaps (right + bottom, top + left).
+
+## 407. CFancyFormat::ComputeShouldUseContentEdgeForContentClipping
+
+Hex-Rays pseudocode from the minimal database (`edgehtml_minimal.i64`, no
+symbols), one bounded session; the batch is saved as
+`source-material/ida/work/edgehtml.minimal.batch11.pseudocode.txt`. The original
+`edgehtml.i64` is still unreadable.
+
+Recovered behaviour from `0x180527660`: the +0x52C flag 0x80 is cleared first;
+then it is set and 0x80 returned when the display (+0x419 low 5 bits) is 11 -
+except for tag 61, which only sets it when the display is 11 and the element's
++0x16C low bits are not 0x50, and tags 101 and 113, which never set it; tag 216
+always sets it. The DLL's char result is the signed 0x80, so the port models
+the flag byte as unsigned.
+
+Ported: `FancyFormatView::field_52c` (+0x52C), `ElementNodeView::field_364`
+(+364) and `compute_should_use_content_edge_for_content_clipping` in
+`css_parser.h`/`css_parser.cpp` (with `dom.h` for the element field).
+
+Also in this batch: `CalcScrollDelta` (long, needs the scroll pin model),
+`HasBackgroundImage`/`HasBackgroundPropagationBlockingValues` (atom
+deatomization), `CompareForBackgroundOrVisibilityChange` (CColorValue
+operator== unported), the transition value handlers and the
+`Set*DefaultCheckFlags` (PROPERTYDESC), so they were not ported.
+
+Tests: display 11 vs 5 for an ordinary tag, tag 61 with +364 0 and 0x50,
+tags 101/113, and tag 216 with display 3.

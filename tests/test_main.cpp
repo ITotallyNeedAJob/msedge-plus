@@ -5795,6 +5795,44 @@ void test_css_parser() {
     format.field_419 = 0x0F;
     CHECK(!is_ms_legacy_grid_container(format));
   }
+  // CFancyFormat::ComputeShouldUseContentEdgeForContentClipping (0x180527660).
+  {
+    FancyFormatView format;
+    ElementNodeView element;
+    format.field_419 = 11;
+    format.field_52c = 0x80;
+    CHECK(compute_should_use_content_edge_for_content_clipping(&format,
+                                                               element, 5) ==
+          0x80);
+    CHECK((format.field_52c & 0x80) != 0);
+    format.field_419 = 5;
+    CHECK(compute_should_use_content_edge_for_content_clipping(&format,
+                                                               element, 0) ==
+          0);
+    CHECK((format.field_52c & 0x80) == 0);
+    // Tag 61 needs display 11 and +364 low bits other than 0x50.
+    format.field_419 = 11;
+    element.field_364 = 0;
+    CHECK(compute_should_use_content_edge_for_content_clipping(&format,
+                                                               element, 61) ==
+          0x80);
+    element.field_364 = 0x50;
+    CHECK(compute_should_use_content_edge_for_content_clipping(&format,
+                                                               element, 61) ==
+          0);
+    // Tags 101 and 113 never set it; 216 always does.
+    format.field_419 = 11;
+    CHECK(compute_should_use_content_edge_for_content_clipping(&format,
+                                                               element, 101) ==
+          0);
+    CHECK(compute_should_use_content_edge_for_content_clipping(&format,
+                                                               element, 113) ==
+          0);
+    format.field_419 = 3;
+    CHECK(compute_should_use_content_edge_for_content_clipping(&format,
+                                                               element, 216) ==
+          0x80);
+  }
   // CFancyFormat::NormalizeCalcWidthAndHeightForTableParts (0x180298E1C).
   {
     FancyFormatView format;

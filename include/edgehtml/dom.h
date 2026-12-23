@@ -278,6 +278,7 @@ struct ElementNodeView {
   std::uint16_t word126 = 0;                 // +126, a format index
   std::uint16_t word130 = 0;                 // +130, a format index
   bool quirks_mode = false;                  // the markup byte at +1088
+  std::uint32_t field_364 = 0;               // +364
 };
 
 // The prologue several tree functions share: when the +84 flags are not

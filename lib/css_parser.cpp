@@ -5989,6 +5989,39 @@ void normalize_calc_width_and_height_for_table_parts(FancyFormatView* format) {
   }
 }
 
+unsigned char compute_should_use_content_edge_for_content_clipping(
+    FancyFormatView* format, const ElementNodeView& element, int tag) {
+  // ComputeShouldUseContentEdgeForContentClipping (0x180527660):
+  //   if (tag < 61) goto set;
+  //   if (tag == 61) {
+  //     if ((this[0x419] & 0x1F) != 0xB || (a2[+364] & 0x1F0) == 0x50) goto clear;
+  //     goto set;
+  //   }
+  //   if (tag == 101 || tag == 113) goto clear;
+  //   if (tag == 216) goto set;
+  // set:   this[0x52C] &= ~0x80; r = ((this[0x419] & 0x1F) == 11) << 7;
+  //        this[0x52C] |= r; return r;
+  // clear: this[0x52C] &= ~0x80; return 0;
+  const unsigned char display = format->field_419;
+  format->field_52c &= static_cast<unsigned char>(~0x80u);
+  if (tag == 61) {
+    if ((display & 0x1Fu) != 0x0Bu || (element.field_364 & 0x1F0u) == 0x50u) {
+      return 0;
+    }
+    format->field_52c |= 0x80u;
+    return 0x80;
+  }
+  if (tag == 101 || tag == 113) return 0;
+  if (tag == 216) {
+    format->field_52c |= 0x80u;
+    return 0x80;
+  }
+  // The DLL's char result is the signed 0x80; a flag byte is modeled.
+  const unsigned char result = ((display & 0x1F) == 11) ? 0x80 : 0;
+  format->field_52c |= result;
+  return result;
+}
+
 void get_border_spacing_pair(const FancyFormatView& format,
                              UnitValueStorage* out) {
   // GetBorderSpacingPair (0x180299AE0; the exported 0x180299AA0 forwards to
