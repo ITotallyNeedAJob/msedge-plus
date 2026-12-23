@@ -6946,7 +6946,9 @@ FormatBufferResult format_buffer(char16_t* buffer, std::size_t capacity,
                                  const UnitValueStorage& value,
                                  const CssParseTreatment& treatment,
                                  const EnumEntry* enum_entries,
-                                 std::size_t enum_count, bool keep_unit) {
+                                 std::size_t enum_count, bool keep_unit,
+                                 const CalcSerializerState* calc_holder,
+                                 std::size_t calc_holder_count) {
   // FormatBuffer (0x180357730):
   //   v13 = is_float
   //           ? (int)(float_scale * f) + (fmod(float_scale * f, 1) >= .5)
@@ -6991,8 +6993,19 @@ FormatBufferResult format_buffer(char16_t* buffer, std::size_t capacity,
                                 rounded)
                  ? FormatBufferResult::Ok
                  : FormatBufferResult::NoEnumName;
-    case 23:  // the calc string from CCssCalcHolder, not modeled
-      return FormatBufferResult::UnsupportedCalc;
+    case 23: {  // the serialized calc text from the holder
+      // CalcFromIndex(GetValueHelper(this)); StringCchCopyW(buffer, cap,
+      // calc->text). A missing holder or index abandons in the DLL.
+      const int index = get_value_helper(value);
+      if (calc_holder == nullptr || index < 0 ||
+          static_cast<std::size_t>(index) >= calc_holder_count) {
+        return FormatBufferResult::UnsupportedCalc;
+      }
+      return string_cch_copy_w(buffer, capacity,
+                               calc_holder[index].text.text()) == 0
+                 ? FormatBufferResult::Ok
+                 : FormatBufferResult::CopyFailed;
+    }
     default: {
       // v14 = 1; if (unit is 12 or 13
       //            || (!a5 && treatment[+40] >= 0
@@ -7031,11 +7044,12 @@ FormatBufferResult format_buffer(char16_t* buffer, std::size_t capacity,
   }
 }
 
-FormatBufferResult format_cstr_append(CStrModel* out,
-                                      const UnitValueStorage& value,
-                                      const CssParseTreatment& treatment,
-                                      const EnumEntry* enum_entries,
-                                      std::size_t enum_count, bool keep_unit) {
+FormatBufferResult format_cstr_append(
+    CStrModel* out, const UnitValueStorage& value,
+    const CssParseTreatment& treatment, const EnumEntry* enum_entries,
+    std::size_t enum_count, bool keep_unit,
+    const CalcSerializerState* calc_holder,
+    std::size_t calc_holder_count) {
   // FormatCStrAppend (0x18005E29C):
   //   hr = FormatBuffer(buf, 0x80, treatment, a4);
   //   if (hr < 0) InduceHRESULTAbandonment(hr);
@@ -7043,7 +7057,7 @@ FormatBufferResult format_cstr_append(CStrModel* out,
   char16_t buffer[128] = {};
   const FormatBufferResult result =
       format_buffer(buffer, 128, value, treatment, enum_entries, enum_count,
-                    keep_unit);
+                    keep_unit, calc_holder, calc_holder_count);
   if (result != FormatBufferResult::Ok) return result;
   out->Append(buffer);
   return FormatBufferResult::Ok;

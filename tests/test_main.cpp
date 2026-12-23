@@ -3976,6 +3976,34 @@ void test_css_parser() {
     ensure_simplified_and_serialized(&pair, info);
     CHECK(u16string(pair.text.text()) == u"calc(2em + 1px)");
   }
+  // FormatBuffer's unit 23 through a calc holder.
+  {
+    char16_t buf[32];
+    UnitValueStorage v;
+    v.unit_type = 23;
+    v.int_value = 1;  // holder index
+    CssParseTreatment tr;
+    CalcSerializerState holder[2];
+    holder[0].text.Set(u"calc(1px)", 9);
+    holder[1].text.Set(u"calc(2px)", 9);
+    CHECK(format_buffer(buf, 32, v, tr, nullptr, 0, false, holder, 2) ==
+          FormatBufferResult::Ok);
+    CHECK(u16string(buf) == u"calc(2px)");
+    // An index out of range is reported.
+    v.int_value = 2;
+    CHECK(format_buffer(buf, 32, v, tr, nullptr, 0, false, holder, 2) ==
+          FormatBufferResult::UnsupportedCalc);
+    // Without a holder it stays unsupported.
+    v.int_value = 0;
+    CHECK(format_buffer(buf, 32, v, tr, nullptr, 0, false) ==
+          FormatBufferResult::UnsupportedCalc);
+    // FormatCStrAppend forwards the holder.
+    CStrModel out;
+    v.int_value = 1;
+    CHECK(format_cstr_append(&out, v, tr, nullptr, 0, false, holder, 2) ==
+          FormatBufferResult::Ok);
+    CHECK(u16string(out.text()) == u"calc(2px)");
+  }
   // Css3Calc::GetString (0x18080B8F0 and 0x18080B8B4).
   {
     CalcSerializerState calc;

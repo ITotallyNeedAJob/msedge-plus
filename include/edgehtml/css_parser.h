@@ -728,6 +728,8 @@ UnitValueConsumeResult try_consume_unit_value_or_reducible_function(
     const CssParseTreatment& treatment, int flags, UnitValueStorage* value,
     u16string_view source);
 
+struct CalcSerializerState;
+
 // CUnitValue::FormatBuffer (0x180357730) result. The DLL returns an HRESULT
 // and abandons on failures; the port reports them instead.
 enum class FormatBufferResult {
@@ -747,16 +749,19 @@ FormatBufferResult format_buffer(char16_t* buffer, std::size_t capacity,
                                  const UnitValueStorage& value,
                                  const CssParseTreatment& treatment,
                                  const EnumEntry* enum_entries,
-                                 std::size_t enum_count, bool keep_unit);
+                                 std::size_t enum_count, bool keep_unit,
+                                 const CalcSerializerState* calc_holder = nullptr,
+                                 std::size_t calc_holder_count = 0);
 
 // CUnitValue::FormatCStrAppend (0x18005E29C): FormatBuffer into a
 // 128-code-unit buffer and append the text to `out` with CStr::Append. The
 // DLL abandons on a negative result; the port returns it and appends nothing.
-FormatBufferResult format_cstr_append(CStrModel* out,
-                                      const UnitValueStorage& value,
-                                      const CssParseTreatment& treatment,
-                                      const EnumEntry* enum_entries,
-                                      std::size_t enum_count, bool keep_unit);
+FormatBufferResult format_cstr_append(
+    CStrModel* out, const UnitValueStorage& value,
+    const CssParseTreatment& treatment, const EnumEntry* enum_entries,
+    std::size_t enum_count, bool keep_unit,
+    const CalcSerializerState* calc_holder = nullptr,
+    std::size_t calc_holder_count = 0);
 // NumberFromString's tail (0x18036C520), composing the ported pieces: the
 // mantissa is rounded by css_round_truncated (the sign from `has_sign` and
 // the first digit character), a zero '%' value becomes 100, the remaining

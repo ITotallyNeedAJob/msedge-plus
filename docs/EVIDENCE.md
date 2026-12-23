@@ -9046,3 +9046,27 @@ marking its group; a dirty part (field40 0) not marking it; and a 65-part
 group returning E_FAIL.
 
 Limits: the part struct models only the fields this function reads.
+
+## 299. FormatBuffer's unit 23 through a calc holder
+
+No new IDA session: the unit-23 branch of `FormatBuffer` (`0x180357730`) from
+the saved `work/edgehtml.fmtbuf.pseudocode.txt`, with the holder accessor
+`CCssCalcHolder::CalcFromIndex` (`0x180260298`, already dumped) read as a
+cache lookup.
+
+Recovered: unit 23 takes `CalcFromIndex(GetValueHelper(this))` and copies the
+calc's serialized text (the CStr at +24) into the buffer with StringCchCopyW.
+The holder is modeled as an array of `CalcSerializerState`, and an absent
+holder or an out-of-range index is reported (the DLL abandons when the lookup
+returns null).
+
+Ported: `format_buffer` and `format_cstr_append` gained optional
+`calc_holder`/`calc_holder_count` parameters (defaulted, so existing callers
+are unchanged) and the unit-23 branch now copies the holder text.
+
+Tests: index 1 of a two-entry holder -> `calc(2px)`; an out-of-range index and
+no holder both reported unsupported; `format_cstr_append` forwarding the
+holder and appending the text.
+
+Limits: the holder's TLS-backed cache and `std::set` membership are not
+reproduced - only the observable text lookup.
