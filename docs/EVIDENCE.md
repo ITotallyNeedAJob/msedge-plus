@@ -10049,3 +10049,25 @@ and an ignored argument; copy keeping the destination unit; scaling "zzz"
 unit; pixel scaling of int/float/zero/0x3FFFFFFF/other-unit values and the
 0.0001 threshold; and both range checks inside, below and above the bounds
 plus the fully unbounded case.
+
+## 342. CUnitValue::FormatCBufferAppend
+
+Zero IDA this time: the saved `edgehtml.i64` now fails to load (`internal
+error 1228` from `idat`, reproduced with a single target while
+`iertutil.i64` still opens), so `FormatCBufferAppend` (`0x18080412C`) was
+decoded from `edgehtml.dll` with `objdump`.
+
+Recovered from the assembly: a 128-code-unit stack buffer, then
+`FormatBuffer(this, buf, 0x80, treatment, true)` (keep_unit is hard-coded),
+an abandonment on a negative result, and `CBuffer::Append(buf)`
+(0x18041B59C).
+
+Ported: `format_cbuffer_append` in `css_parser.h`/`css_parser.cpp`,
+composing the existing `format_buffer` and `CBufferModel::Append`.
+
+Tests: `250 px` -> `2.5px`, a second call appends (`2.5px2.5px`), and a calc
+value without a holder returns `UnsupportedCalc` leaving the buffer
+unchanged.
+
+Not ported: `FormatBSTR` (0x1808040BC) needs the delay-loaded BSTR allocator
+and `Abandonment::CheckAllocationUntyped` (0x18053E600).

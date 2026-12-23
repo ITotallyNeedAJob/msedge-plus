@@ -7818,6 +7818,23 @@ FormatBufferResult format_cstr_append(
   return FormatBufferResult::Ok;
 }
 
+FormatBufferResult format_cbuffer_append(
+    CBufferModel* out, const UnitValueStorage& value,
+    const CssParseTreatment& treatment, const EnumEntry* enum_entries,
+    std::size_t enum_count, const CssCalcHolderModel* calc_holder) {
+  // FormatCBufferAppend (0x18080412C), from the assembly:
+  //   hr = FormatBuffer(this, buf, 0x80, treatment, true);
+  //   if (hr < 0) InduceHRESULTAbandonment(hr);
+  //   CBuffer::Append(a2, buf);
+  char16_t buffer[128] = {};
+  const FormatBufferResult result =
+      format_buffer(buffer, 128, value, treatment, enum_entries, enum_count,
+                    true, calc_holder);
+  if (result != FormatBufferResult::Ok) return result;
+  out->Append(buffer);
+  return FormatBufferResult::Ok;
+}
+
 namespace {
 // SParseAndFormatTreatment statics, decoded from their startup initializers:
 // +8 is INT_MAX and +16 INT_MIN in all three; +24 and +32 are zero.

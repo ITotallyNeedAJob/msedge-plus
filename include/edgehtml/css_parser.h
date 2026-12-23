@@ -977,6 +977,15 @@ FormatBufferResult format_cstr_append(
     const CssParseTreatment& treatment, const EnumEntry* enum_entries,
     std::size_t enum_count, bool keep_unit,
     const CssCalcHolderModel* calc_holder = nullptr);
+
+// CUnitValue::FormatCBufferAppend (0x18080412C): FormatBuffer into a
+// 128-code-unit buffer with keep_unit set, then CBuffer::Append. The DLL
+// abandons on a negative result; the port returns it and appends nothing.
+FormatBufferResult format_cbuffer_append(
+    CBufferModel* out, const UnitValueStorage& value,
+    const CssParseTreatment& treatment, const EnumEntry* enum_entries,
+    std::size_t enum_count,
+    const CssCalcHolderModel* calc_holder = nullptr);
 // NumberFromString's tail (0x18036C520), composing the ported pieces: the
 // mantissa is rounded by css_round_truncated (the sign from `has_sign` and
 // the first digit character), a zero '%' value becomes 100, the remaining

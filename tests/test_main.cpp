@@ -6062,6 +6062,26 @@ void test_css_parser() {
           FormatBufferResult::UnsupportedCalc);
     CHECK(u16string(text.text()) == u"2.5px2.5px");  // unchanged on failure
   }
+
+  // CUnitValue::FormatCBufferAppend (0x18080412C): FormatBuffer with
+  // keep_unit, then CBuffer::Append.
+  {
+    CBufferModel buffer;
+    UnitValueStorage value;
+    value.unit_type = 9;
+    value.int_value = 250;
+    CssParseTreatment treatment;
+    CHECK(format_cbuffer_append(&buffer, value, treatment, nullptr, 0) ==
+          FormatBufferResult::Ok);
+    CHECK(u16string(buffer.text()) == u"2.5px");
+    CHECK(format_cbuffer_append(&buffer, value, treatment, nullptr, 0) ==
+          FormatBufferResult::Ok);
+    CHECK(u16string(buffer.text()) == u"2.5px2.5px");  // appended
+    value.unit_type = 23;
+    CHECK(format_cbuffer_append(&buffer, value, treatment, nullptr, 0) ==
+          FormatBufferResult::UnsupportedCalc);
+    CHECK(u16string(buffer.text()) == u"2.5px2.5px");  // unchanged on failure
+  }
   // DetermineStripState (0x1804AA138), StringStripWhitespace (0x1804A9FA8)
   // and SzStringStripWhitespace (0x1804A9F60).
   {
