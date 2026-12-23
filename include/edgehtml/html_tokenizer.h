@@ -115,8 +115,9 @@ struct HtmlAttribute {
 // +8 and the attribute records at +0x40 (0x38 bytes each; the name pointer at
 // +0 and its length at +8).
 struct HtmTagAttributeEntry {
-  const char16_t* name = nullptr;  // +0
-  int length = 0;                 // +8
+  const char16_t* name = nullptr;   // +0
+  int length = 0;                  // +8
+  const char16_t* value = nullptr;  // +0x10
 };
 struct HtmTagView {
   unsigned short count = 0;                   // +8
@@ -128,6 +129,11 @@ struct HtmTagView {
 // (also for no attributes or a null name).
 const HtmTagAttributeEntry* attr_from_name_helper(const HtmTagView& tag,
                                                  const char16_t* name);
+
+// CHtmTag::ValFromName (0x180C22054): the first matching attribute's value
+// (+0x10) and true, or a null output and false.
+bool val_from_name(const HtmTagView& tag, const char16_t* name,
+                   const char16_t** out);
 
 struct HtmlToken {
   HtmlTokenType type = HtmlTokenType::Character;

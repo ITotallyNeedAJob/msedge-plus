@@ -11043,3 +11043,18 @@ Ported: `HtmTagAttributeEntry`, `HtmTagView` (count + entries) and
 
 Tests: no attributes, a null name, case-insensitive matches for two entries, a
 length mismatch, an unknown name and a null entry name.
+
+## 393. CHtmTag::ValFromName
+
+Zero IDA: decoded from `edgehtml.dll` with `objdump` (the saved `edgehtml.i64`
+still fails with `internal error 1228`).
+
+Recovered from `0x180C22054`: `AttrFromNameHelper` is consulted; a match copies
+the entry's +0x10 pointer to the output and returns true, otherwise the output
+is nulled and it returns false.
+
+Ported: `HtmTagAttributeEntry::value` (+0x10) and `val_from_name` in
+`html_tokenizer.h`/`html_tokenizer.cpp`, reusing `attr_from_name_helper`.
+
+Tests: a case-insensitive match returning the value, and an unknown name
+clearing the output.

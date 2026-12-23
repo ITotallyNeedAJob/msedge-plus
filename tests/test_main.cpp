@@ -5508,6 +5508,17 @@ void test_css_parser() {
     desc.flags = (1u << 28) | (1u << 27);
     CHECK(u16string(vtable_desc_to_string(desc)) == u"deep");
   }
+  // CHtmTag::ValFromName (0x180C22054).
+  {
+    HtmTagView tag;
+    tag.count = 2;
+    tag.entries = {{u"id", 2, u"x"}, {u"href", 4, u"https://a/"}};
+    const char16_t* out = u"sentinel";
+    CHECK(val_from_name(tag, u"HREF", &out));
+    CHECK(u16string(out) == u"https://a/");
+    CHECK(!val_from_name(tag, u"class", &out));
+    CHECK(out == nullptr);  // cleared when not found
+  }
   // CHtmTag::AttrFromNameHelper (0x180365AB0).
   {
     HtmTagView tag;

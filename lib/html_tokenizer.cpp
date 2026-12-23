@@ -40,6 +40,21 @@ const HtmTagAttributeEntry* attr_from_name_helper(const HtmTagView& tag,
   }
   return nullptr;
 }
+
+bool val_from_name(const HtmTagView& tag, const char16_t* name,
+                   const char16_t** out) {
+  // ValFromName (0x180C22054):
+  //   entry = AttrFromNameHelper(this, name);
+  //   if (entry) { *out = entry[0x10]; return true; }
+  //   *out = null; return false;
+  const HtmTagAttributeEntry* entry = attr_from_name_helper(tag, name);
+  if (entry != nullptr) {
+    *out = entry->value;
+    return true;
+  }
+  *out = nullptr;
+  return false;
+}
 namespace {
 
 #include "html_tokenizer_tables.inc"
