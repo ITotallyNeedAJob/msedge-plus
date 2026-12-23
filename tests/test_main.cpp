@@ -4577,6 +4577,14 @@ void test_css_parser() {
     CHECK(parse_color_value(&delim_stream, 0, &color) ==
           ColorValueResult::Rejected);
   }
+  // CssValueStringReader::Initialize (0x18042E68C).
+  {
+    CssTokenStreamModel stream({});
+    CHECK(initialize_string_reader(&stream, u"calc(2)"));
+    CHECK(stream.current_type() == CssTokenType::Function);
+    CHECK(initialize_string_reader(&stream, u""));  // the empty text also ends
+    CHECK(stream.current_type() == CssTokenType::EndOfFile);
+  }
   // TryConsumeCommaSeparator (0x180369070).
   {
     auto tok = [](CssTokenType type) {

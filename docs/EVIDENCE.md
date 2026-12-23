@@ -9347,3 +9347,25 @@ before loading the static at `0x181702698` is the rgba/hsla alpha path, so
 that static is `NumberStylesheet`; the hsl sat/light treatment is the one at
 `0x1817026C8`. The `treatment+41 bit 0` versus `ok == 1` conflict in
 `NumberFromString` remains open.
+
+## 311. CssValueStringReader::Initialize
+
+No new IDA session: `Initialize` (`0x18042E68C`) comes from the saved
+`work/edgehtml.valuestream.pseudocode.txt`.
+
+Recovered: it computes the text length, initializes the tokenizer
+(`CssTokenizer::Init`, at reader+80) over the text, initializes the value
+token stream over it, and returns whether the tokenizer's current token type
+(reader+128, the tokenizer's token at +48) is 22 (EndOfFile). Since buffering
+ends with an EndOfFile token, this is true for any text.
+
+Ported: `CssTokenStreamModel::assign`/`last_type` and
+`initialize_string_reader` in `css_parser.h`/`css_parser.cpp`.
+
+Tests: `calc(2)` initializes (first token Function), and the empty text also
+ends at EndOfFile.
+
+Limits: on the treatment/`ok` conflict, this turn's re-checks only confirmed
+that the static loaded before the alpha setup is `NumberStylesheet`; the
+`treatment+41 bit 0` versus `ok == 1` conflict in `NumberFromString` remains
+open.

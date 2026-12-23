@@ -7827,4 +7827,17 @@ bool try_consume_comma_separator(CssTokenStreamModel* stream) {
   return true;
 }
 
+bool initialize_string_reader(CssTokenStreamModel* stream,
+                              std::u16string_view text) {
+  // Initialize (0x18042E68C):
+  //   len = wcslen(text);
+  //   CssTokenizer::Init(this + 80, text, len);
+  //   CssValueTokenStream::Init(this, this + 80);
+  //   return this[+128] == 22;    // the tokenizer's current token type
+  // The buffer ends with an EndOfFile token, so the check is true.
+  CssTokenizer tokenizer;
+  stream->assign(tokenizer.tokenize(text));
+  return stream->last_type() == CssTokenType::EndOfFile;
+}
+
 }  // namespace edgehtml

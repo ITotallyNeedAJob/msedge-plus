@@ -584,6 +584,15 @@ class CssTokenStreamModel {
     return current_type();
   }
   int next_token_state() const { return state_; }
+  // Replaces the tokens (used by the string reader) and reports the last one.
+  void assign(std::vector<CssToken> tokens) {
+    tokens_ = std::move(tokens);
+    index_ = 0;
+    state_ = 0;
+  }
+  CssTokenType last_type() const {
+    return tokens_.empty() ? CssTokenType::EndOfFile : tokens_.back().type;
+  }
 
  private:
   std::vector<CssToken> tokens_;
@@ -607,6 +616,13 @@ bool collect_one_component_into_buffer(CssTokenStreamModel* stream,
 // from the DLL's assembly: skip the current token when it is whitespace, then
 // consume and accept a comma.
 bool try_consume_comma_separator(CssTokenStreamModel* stream);
+
+// CssValueStringReader::Initialize (0x18042E68C): tokenizes the text into the
+// stream. It returns whether the tokenizer's current token is EndOfFile
+// (type 22) - after buffering the token vector always ends with EndOfFile, so
+// it is true for any text.
+bool initialize_string_reader(CssTokenStreamModel* stream,
+                              std::u16string_view text);
 
 // CssValueParsingHelpers::TryConsumeColorValue (0x18043B5DC) result. The
 // function-token path (TryConsumeColorFunction) and the numeric text mapping
