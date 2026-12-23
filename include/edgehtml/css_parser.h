@@ -1839,12 +1839,16 @@ struct CharFormatView {
   unsigned short flags_0 = 0;   // +0
   unsigned char field_2 = 0;    // +2
   unsigned char field_54 = 0;   // +0x54
+  unsigned char field_9f = 0;   // +0x9F
 };
 
 // CCharFormat::GetWritingMode (0x180433EF8): when (+2 & 0x0C) is 4 the base is
 // `((~+0x54) >> 6 & 1) | 2`, otherwise `(+0x54 & 0x40) ? 1 : 0`; +0 bit 0x200
 // then adds 4.
 int get_writing_mode(const CharFormatView& format);
+
+// CCharFormat::IsEditable (0x1802AF978): the low two bits of +0x9F are set.
+bool is_editable(const CharFormatView& format);
 
 // Css3Calc::EvaluateExpression (0x1802601BC): a one-element calc assigns its
 // stored value; otherwise the opcode array is copied and evaluated as a

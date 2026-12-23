@@ -10534,3 +10534,19 @@ Tests: the default 0, +0x54 = 0x40 -> 1, +0x200 -> 5, the cold path with
 on the fast path -> 0.
 
 Limits: the rest of CCharFormat is not modeled.
+
+## 364. CCharFormat::IsEditable
+
+Zero IDA: decoded from `edgehtml.dll` with `objdump` (the saved `edgehtml.i64`
+still fails with `internal error 1228`).
+
+Recovered from `0x1802AF978`: `(this[0x9F] & 3) != 0`.
+
+Ported: `CharFormatView::field_9f` (+0x9F) and `is_editable` in
+`css_parser.h`/`css_parser.cpp`.
+
+Tests: 0 (false), 1, 2, 3 (true) and 0xFC (false - only the low two bits
+matter).
+
+Not ported: `GetLanguageId` (`0x1807A9608`) and `GetLineHeight` (`0x1807A9648`)
+go through the atom table and its sorting context.

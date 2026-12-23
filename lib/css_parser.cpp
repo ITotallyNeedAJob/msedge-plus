@@ -5487,6 +5487,11 @@ int get_writing_mode(const CharFormatView& format) {
   return base;
 }
 
+bool is_editable(const CharFormatView& format) {
+  // IsEditable (0x1802AF978): return (this[0x9F] & 3) != 0;
+  return (format.field_9f & 3u) != 0;
+}
+
 int evaluate_expression(const std::vector<CalcStackElement>& elements,
                         const CalcEvalContext& ctx, UnitValueStorage* result) {
   // EvaluateExpression (0x1802601BC):

@@ -5488,6 +5488,19 @@ void test_css_parser() {
     CHECK(get_compat_mode(document, nullptr) ==
           static_cast<int>(0x80004003u));  // E_POINTER
   }
+  // CCharFormat::IsEditable (0x1802AF978).
+  {
+    CharFormatView format;
+    CHECK(!is_editable(format));
+    format.field_9f = 0x01;
+    CHECK(is_editable(format));
+    format.field_9f = 0x02;
+    CHECK(is_editable(format));
+    format.field_9f = 0x03;
+    CHECK(is_editable(format));
+    format.field_9f = 0xFC;  // only the low two bits matter
+    CHECK(!is_editable(format));
+  }
   // CCharFormat::GetWritingMode (0x180433EF8).
   {
     CharFormatView format;
