@@ -5696,6 +5696,35 @@ void test_css_parser() {
     format.field_419 = 0x0F;
     CHECK(!is_ms_legacy_grid_container(format));
   }
+  // CRect::SafeAddOffsets (0x180066350).
+  {
+    IntRect rect;
+    rect.right = 100;
+    rect.bottom = 100;
+    IntRect offsets;
+    offsets.left = 10;
+    offsets.top = 20;
+    offsets.right = 5;
+    offsets.bottom = 5;
+    safe_add_offsets(&rect, offsets);
+    CHECK(rect.left == 10 && rect.top == 20 && rect.right == 95 &&
+          rect.bottom == 95);
+    // left == right -> both right and bottom are zeroed.
+    rect = IntRect{};
+    rect.right = 10;
+    rect.bottom = 10;
+    offsets = IntRect{};
+    offsets.left = 10;
+    safe_add_offsets(&rect, offsets);
+    CHECK(rect.left == 10 && rect.right == 0 && rect.bottom == 0);
+    // top == bottom -> zeroed too.
+    rect = IntRect{};
+    rect.right = 100;
+    offsets = IntRect{};
+    offsets.bottom = 1;
+    safe_add_offsets(&rect, offsets);
+    CHECK(rect.right == 0 && rect.bottom == 0);
+  }
   // CFancyFormat::GetNormalizedFlexDirection (0x18042C0F0).
   {
     FancyFormatView format;

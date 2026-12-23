@@ -15,6 +15,20 @@
 #include "edgehtml/font.h"
 
 namespace edgehtml {
+
+void safe_add_offsets(IntRect* rect, const IntRect& offsets) {
+  // SafeAddOffsets (0x180066350), from the assembly:
+  //   left += o.left; top += o.top; right -= o.right; bottom -= o.bottom;
+  //   if (left < right && top < bottom) return;
+  //   right = 0; bottom = 0;
+  rect->left += offsets.left;
+  rect->top += offsets.top;
+  rect->right -= offsets.right;
+  rect->bottom -= offsets.bottom;
+  if (rect->left < rect->right && rect->top < rect->bottom) return;
+  rect->right = 0;
+  rect->bottom = 0;
+}
 namespace {
 
 char16_t lower_char(char16_t c) {

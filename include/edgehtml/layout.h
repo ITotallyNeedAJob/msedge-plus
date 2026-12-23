@@ -25,6 +25,18 @@ struct Rect {
   float bottom() const { return y + h; }
 };
 
+// CRect: the Win32-style integer rectangle {left, top, right, bottom} the
+// EdgeHTML rectangle helpers operate on.
+struct IntRect {
+  int left = 0, top = 0, right = 0, bottom = 0;
+};
+
+// CRect::SafeAddOffsets (0x180066350): left += offsets.left,
+// top += offsets.top, right -= offsets.right, bottom -= offsets.bottom; when
+// the result is empty or inverted (left >= right or top >= bottom) the right
+// and bottom are zeroed.
+void safe_add_offsets(IntRect* rect, const IntRect& offsets);
+
 enum class BoxType {
   Block,
   Inline,

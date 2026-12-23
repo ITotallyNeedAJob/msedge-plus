@@ -10993,3 +10993,20 @@ Ported: `FancyFormatView::field_16b` (+0x16B), `field_174` (+0x174),
 
 Tests: the low-bit path, the origin branch, and both third-branch results
 (3 and 2) plus a 0 from the second branch.
+
+## 390. CRect::SafeAddOffsets
+
+Zero IDA: decoded from `edgehtml.dll` with `objdump` (the saved `edgehtml.i64`
+still fails with `internal error 1228`).
+
+Recovered from `0x180066350` on a Win32-style CRect {left, top, right, bottom}:
+`left += o.left; top += o.top; right -= o.right; bottom -= o.bottom;` and, when
+the result is empty or inverted (`left >= right || top >= bottom`), `right` and
+`bottom` become 0.
+
+Ported: `IntRect` (the integer rectangle) and `safe_add_offsets` in
+`layout.h`/`layout.cpp` - the port's existing `Rect` is a float {x, y, w, h}
+model, a different type.
+
+Tests: a kept rectangle, `left == right` zeroing both, and `top == bottom`
+zeroing both.
