@@ -6207,6 +6207,73 @@ bool contains_focus(const StyleSelectorView* selector) {
   });
 }
 
+bool contains_hover(const StyleSelectorView* selector) {
+  // ContainsHover (0x18053F940):
+  //   if (this[36] & 0x10) return 1;
+  //   next = this[+16]; return next && ContainsHover(next);
+  return contains_flag(selector, [](const StyleSelectorView& node) {
+    return (node.field_24 & 0x10u) != 0;
+  });
+}
+
+bool contains_sibling(const StyleSelectorView* selector) {
+  // ContainsSibling (0x18054A200):
+  //   if ((this[39] & 0xC0) > 0x40) return 1;
+  //   next = this[+16]; return next && ContainsSibling(next);
+  return contains_flag(selector, [](const StyleSelectorView& node) {
+    return (node.field_27 & 0xC0u) > 0x40u;
+  });
+}
+
+bool contains_link_only_active(const StyleSelectorView* selector) {
+  // ContainsLinkOnlyActive (0x1805641B0):
+  //   while (this[39] < 0x40 &&
+  //          (!(this[36] & 0x40) || (this[+32] & 0xFFFF0000) == 0x20000)) {
+  //     this = this[+16];
+  //     if (!this) return 1;
+  //   }
+  //   return 0;
+  while (selector != nullptr && selector->field_27 < 0x40u &&
+         ((selector->field_24 & 0x40u) == 0 ||
+          (selector->field_32 & 0xFFFF0000u) == 0x20000u)) {
+    selector = selector->next;
+    if (selector == nullptr) return true;
+  }
+  return false;
+}
+
+bool contains_link_only_hover(const StyleSelectorView* selector) {
+  // ContainsLinkOnlyHover (0x1805672C4): the same with +36 bit 0x10.
+  while (selector != nullptr && selector->field_27 < 0x40u &&
+         ((selector->field_24 & 0x10u) == 0 ||
+          (selector->field_32 & 0xFFFF0000u) == 0x20000u)) {
+    selector = selector->next;
+    if (selector == nullptr) return true;
+  }
+  return false;
+}
+
+int check_import_status(const StyleSheetImportView& sheet) {
+  // CheckImportStatus (0x18048C488):
+  //   while (this[+40] != 1 &&
+  //          (__int16)this[+148] == this[+148] >> 16) {
+  //     next = this[+72];
+  //     if (!next) { SetReadyState(this, 4); return; }
+  //     if (next == this) return;
+  //     this = next;
+  //   }
+  const StyleSheetImportView* current = &sheet;
+  while (current->field_40 != 1u &&
+         static_cast<std::int16_t>(current->field_148) ==
+             static_cast<int>(current->field_148) >> 16) {
+    const StyleSheetImportView* next = current->next;
+    if (next == nullptr) return 4;  // SetReadyState(4)
+    if (next == current) return 0;
+    current = next;
+  }
+  return 0;
+}
+
 const StyleSelectorView* preceding_parent_requirement(
     const StyleSelectorView* selector) {
   // PrecedingParentRequirement (0x1802611A0):

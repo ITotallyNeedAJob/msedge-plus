@@ -6194,6 +6194,57 @@ void test_css_parser() {
                                   el);
     CHECK(h == eh && sat == es && l == el);
   }
+  // CStyleSelector ContainsHover (0x18053F940), ContainsSibling
+  // (0x18054A200), ContainsLinkOnlyActive (0x1805641B0),
+  // ContainsLinkOnlyHover (0x1805672C4) and CStyleSheet::CheckImportStatus
+  // (0x18048C488).
+  {
+    StyleSelectorView second;
+    StyleSelectorView first;
+    first.next = &second;
+    second.field_24 = 0x10;  // hover on the second node
+    CHECK(contains_hover(&first));
+    second.field_24 = 0;
+    CHECK(!contains_hover(&first));
+    second.field_27 = 0x80;  // sibling: the high bits are 2
+    CHECK(contains_sibling(&first));
+    second.field_27 = 0x40;  // 1 is not above 0x40
+    CHECK(!contains_sibling(&first));
+
+    // Link-only walks while the condition holds and is true only when the
+    // chain ends inside it.
+    StyleSelectorView a;
+    a.field_27 = 0x40;  // the first node fails the size test
+    CHECK(!contains_link_only_active(&a));
+    a.field_27 = 0;
+    a.field_24 = 0x40;  // flag set but the high word is not 2
+    CHECK(!contains_link_only_active(&a));
+    a.field_32 = 0x00020000;
+    CHECK(contains_link_only_active(&a));  // the chain ends: true
+    a.field_24 = 0;  // flag clear: the walk continues and the chain ends
+    CHECK(contains_link_only_active(&a));
+    StyleSelectorView b;
+    b.field_24 = 0x10;
+    b.field_32 = 0x00020000;
+    CHECK(contains_link_only_hover(&b));
+    b.field_32 = 0;
+    CHECK(!contains_link_only_hover(&b));
+
+    // CheckImportStatus.
+    StyleSheetImportView sheet;
+    CHECK(check_import_status(sheet) == 4);  // no next: ready state 4
+    StyleSheetImportView tail;
+    tail.field_40 = 1;  // stops the walk
+    StyleSheetImportView root;
+    root.next = &tail;
+    CHECK(check_import_status(root) == 0);
+    StyleSheetImportView self;
+    self.next = &self;
+    CHECK(check_import_status(self) == 0);  // a self reference stops
+    StyleSheetImportView mismatch;
+    mismatch.field_148 = 0x00010002;  // the words differ
+    CHECK(check_import_status(mismatch) == 0);
+  }
   // CStyleSelector ContainsActive/ContainsKeyboardActive/ContainsFocus
   // (0x1803A3200/0x1803A3230/0x1803A55D0), PrecedingParentRequirement
   // (0x1802611A0) and CStyleSheet get_disabled/get_ie9_type

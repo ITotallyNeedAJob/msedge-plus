@@ -2256,6 +2256,7 @@ struct StyleSelectorView {
   unsigned char field_24 = 0;              // +36
   unsigned char field_25 = 0;              // +37
   unsigned char field_27 = 0;              // +39
+  unsigned int field_32 = 0;               // +32
   const StyleSelectorView* next = nullptr; // +16
 };
 
@@ -2266,6 +2267,34 @@ bool contains_active(const StyleSelectorView* selector);
 bool contains_keyboard_active(const StyleSelectorView* selector);
 // CStyleSelector::ContainsFocus (0x1803A55D0): the same for +36 bit 0x20.
 bool contains_focus(const StyleSelectorView* selector);
+
+// CStyleSelector::ContainsHover (0x18053F940): the same for +36 bit 0x10.
+bool contains_hover(const StyleSelectorView* selector);
+
+// CStyleSelector::ContainsSibling (0x18054A200): true when the +39 high 2
+// bits are 2 or 3 (strictly above 0x40) on this node or a following one.
+bool contains_sibling(const StyleSelectorView* selector);
+
+// CStyleSelector::ContainsLinkOnlyActive (0x1805641B0) and
+// ContainsLinkOnlyHover (0x1805672C4): walks while +39 is below 0x40 and
+// either the +36 flag (0x40 / 0x10) is clear or the +32 high word is 0x2;
+// true when the chain ends inside that walk, false when a node fails it.
+bool contains_link_only_active(const StyleSelectorView* selector);
+bool contains_link_only_hover(const StyleSelectorView* selector);
+
+// CStyleSheet import chain: the observed fields - the dword at +40, the dword
+// at +148 and the next pointer at +72.
+struct StyleSheetImportView {
+  unsigned int field_40 = 0;                  // +40
+  unsigned int field_148 = 0;                 // +148
+  const StyleSheetImportView* next = nullptr; // +72
+};
+
+// CStyleSheet::CheckImportStatus (0x18048C488): walks the chain while +40 is
+// not 1 and the low word of +148 (sign-extended) equals its high word; a null
+// next yields ready state 4 (the DLL calls SetReadyState), a self reference
+// stops. Returns 4 or 0.
+int check_import_status(const StyleSheetImportView& sheet);
 
 // CStyleSelector::PrecedingParentRequirement (0x1802611A0): advances through
 // the chain while the high 2 bits of +39 are non-zero, returning the node

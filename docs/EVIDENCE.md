@@ -12117,3 +12117,36 @@ Tests: each Contains predicate through the chain (including a later node),
 PrecedingParentRequirement for the stop-after-1, the 0 and the null-next
 cases, and the two getters (VARIANT_TRUE, the null E_POINTER and the type
 string).
+
+## 432. CStyleSelector hover/sibling/link-only predicates and CStyleSheet::CheckImportStatus
+
+Hex-Rays pseudocode from the minimal database (`edgehtml_minimal.i64`, no
+symbols), one bounded session; the batch is saved as
+`source-material/ida/work/edgehtml.minimal.batch29.pseudocode.txt`. The original
+`edgehtml.i64` is still unreadable.
+
+Recovered behaviour:
+- `ContainsHover` (0x18053F940): +36 bit 0x10 on this node or a following one.
+- `ContainsSibling` (0x18054A200): the +39 high 2 bits strictly above 0x40
+  (i.e. 2 or 3) on this node or a following one.
+- `ContainsLinkOnlyActive` (0x1805641B0) / `ContainsLinkOnlyHover`
+  (0x1805672C4): walks while +39 is below 0x40 and either the +36 flag
+  (0x40/0x10) is clear or the +32 high word is 0x2; true when the chain ends
+  inside the walk, false when a node fails it.
+- `CStyleSheet::CheckImportStatus` (0x18048C488): walks the +72 chain while
+  +40 is not 1 and the low word of +148 (sign-extended) equals its high word;
+  a null next yields ready state 4 (the DLL calls SetReadyState), a self
+  reference stops.
+
+Ported: `StyleSelectorView::field_32` (+32), `contains_hover`,
+`contains_sibling`, `contains_link_only_active`, `contains_link_only_hover`,
+`StyleSheetImportView` and `check_import_status` in
+`css_parser.h`/`css_parser.cpp`.
+
+Also in this batch: `ReverseSelectorList` mutates the chain through +24 and
+AddRefs (not modeled on a const view), and the sheet getters/add-ref functions
+are pointer chains, virtual calls or refcounts.
+
+Tests: hover/sibling on a later node (and the 0x40 boundary), every branch of
+the link-only walk, and CheckImportStatus for the null next (4), a stopping
+chain, a self reference and mismatched +148 words.
