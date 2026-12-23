@@ -1774,6 +1774,7 @@ struct FancyFormatView {
   UnitValueStorage border_spacing_v;                 // +0x314
   unsigned char field_318 = 0;                       // +0x318
   unsigned char field_57 = 0;                        // +0x57
+  float opacity = 0.0f;                              // +0x414
 };
 
 // CFancyFormat::HasTransformList (0x1803DB970): the transform list exists and
@@ -1837,6 +1838,11 @@ bool has_display_transform3d(const FancyFormatView& format);
 // list, a translate, a non-zero converted rotate angle, or a scale other than
 // 1.0 unit 12; false otherwise.
 bool has_transform(const FancyFormatView& format);
+
+// CFancyFormat::GetOpacity (0x1801C79B0): E_POINTER for a null output,
+// otherwise the +0x414 float. The DLL writes it as a VT_R4 VARIANT, modeled
+// here as a float out; the override-format path (0x1801C7A1C) is not ported.
+int get_opacity(const FancyFormatView& format, float* out);
 
 // CFancyFormat::IsPreserve3D (0x18053B1F4): bit 7 of the +0x16C byte.
 bool is_preserve3d(const FancyFormatView& format);

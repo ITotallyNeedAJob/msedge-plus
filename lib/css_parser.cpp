@@ -5526,6 +5526,15 @@ bool has_transform(const FancyFormatView& format) {
   return false;
 }
 
+int get_opacity(const FancyFormatView& format, float* out) {
+  // GetOpacity (0x1801C79B0), fast path:
+  //   if (!a2) return E_POINTER;
+  //   VARIANT(VT_R4, this[0x414]) = ...
+  if (out == nullptr) return static_cast<int>(0x80004003u);
+  *out = format.opacity;
+  return 0;
+}
+
 bool is_preserve3d(const FancyFormatView& format) {
   // IsPreserve3D (0x18053B1F4): return this[0x16C] >> 7;
   return ((format.field_16c >> 7) & 1u) != 0;

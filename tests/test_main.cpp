@@ -5685,6 +5685,14 @@ void test_css_parser() {
     format.field_173 = 0x80;
     CHECK(is_figure(format));
   }
+  // CFancyFormat::GetOpacity (0x1801C79B0).
+  {
+    FancyFormatView format;
+    format.opacity = 0.25f;
+    float out = -1.0f;
+    CHECK(get_opacity(format, &out) == 0 && out == 0.25f);
+    CHECK(get_opacity(format, nullptr) == static_cast<int>(0x80004003u));
+  }
   // CFancyFormat::HasTransform (0x180375A80).
   {
     FancyFormatView format;

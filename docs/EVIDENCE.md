@@ -10720,3 +10720,21 @@ Ported: `has_transform` in `css_parser.h`/`css_parser.cpp`, composing
 
 Tests: identity (false), a non-empty list, a translate, a rotate angle, a
 changed x scale, and the abandoning rotate unit 9 (reported false).
+
+## 374. CFancyFormat::GetOpacity
+
+Zero IDA: decoded from `edgehtml.dll` with `objdump` (the saved `edgehtml.i64`
+still fails with `internal error 1228`).
+
+Recovered from `0x1801C79B0`: a null output returns E_POINTER; otherwise the
+float at +0x414 is written to the output as a VT_R4 VARIANT.
+
+Ported: `FancyFormatView::opacity` (+0x414) and `get_opacity` (the VARIANT is
+modeled as a float out) in `css_parser.h`/`css_parser.cpp`.
+
+Tests: the value is read, and a null output gives E_POINTER.
+
+Limits: the override-format path through `0x1801C7A1C` (when the accessor is
+given an explicit format) is not ported. `HasMaskImage` (0x18004C328) was also
+surveyed: its cold path needs the same atom-cache and `ImgCtxCookie` helpers as
+`HasBackgroundImage`, so it stays blocked.
