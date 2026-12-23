@@ -133,6 +133,61 @@ bool fast_contains(const IntRect& rect, const IntRect& other) {
   return other.left >= rect.left && other.top >= rect.top &&
          other.right <= rect.right && other.bottom <= rect.bottom;
 }
+
+namespace {
+
+// abs32: the unsigned magnitude of an int, as the DLL computes it.
+unsigned abs32(int value) {
+  return value < 0 ? 0u - static_cast<unsigned>(value)
+                   : static_cast<unsigned>(value);
+}
+
+}  // namespace
+
+unsigned rect_area(const IntRect& rect) {
+  // Area (0x1803B0514):
+  //   if (right - left <= 0 || bottom - top <= 0) return 0;
+  //   return (unsigned)((right - left) * (bottom - top));
+  const int width = rect.right - rect.left;
+  const int height = rect.bottom - rect.top;
+  if (width <= 0 || height <= 0) return 0;
+  return static_cast<unsigned>(width * height);
+}
+
+bool is_rect_empty(const IntRect& rect) {
+  // IsRectEmpty (0x1803B5ED0):
+  //   return this->left >= this->right || this->top >= this->bottom;
+  return rect.left >= rect.right || rect.top >= rect.bottom;
+}
+
+bool is_near(const IntRect& rect, const IntRect& other, int x_tolerance,
+             int y_tolerance) {
+  // IsNear (0x1803AF400):
+  //   return (int)abs32(left - a2->left) <= a3 &&
+  //          (int)abs32(top - a2->top) <= a4 &&
+  //          (int)abs32(right - a2->right) <= a3 &&
+  //          (int)abs32(bottom - a2->bottom) <= a4;
+  return static_cast<int>(abs32(rect.left - other.left)) <= x_tolerance &&
+         static_cast<int>(abs32(rect.top - other.top)) <= y_tolerance &&
+         static_cast<int>(abs32(rect.right - other.right)) <= x_tolerance &&
+         static_cast<int>(abs32(rect.bottom - other.bottom)) <= y_tolerance;
+}
+
+void set_max_size(IntRect* rect, int cx, int cy) {
+  // SetMaxSize (0x180870930):
+  //   if (right - left > a2->cx) right = a2->cx + left;
+  //   if (bottom - top > a2->cy) bottom = a2->cy + top;
+  if (rect->right - rect->left > cx) rect->right = cx + rect->left;
+  if (rect->bottom - rect->top > cy) rect->bottom = cy + rect->top;
+}
+
+bool can_contain(const IntRect& rect, const IntRect& other) {
+  // CanContain (0x180AD21B0):
+  //   return a2->right - a2->left <= this->right - this->left &&
+  //          a2->bottom - a2->top <= this->bottom - this->top;
+  return other.right - other.left <= rect.right - rect.left &&
+         other.bottom - other.top <= rect.bottom - rect.top;
+}
 namespace {
 
 char16_t lower_char(char16_t c) {

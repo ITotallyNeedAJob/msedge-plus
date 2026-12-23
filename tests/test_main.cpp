@@ -5846,6 +5846,38 @@ void test_css_parser() {
     CHECK(!get_float_value_in_doc_pixels(calc, lengths, info, 10.0f, &out));
     CHECK(out == 0.0f);  // cleared before the switch
   }
+  // CRect::Area (0x1803B0514), IsRectEmpty (0x1803B5ED0),
+  // IsNear (0x1803AF400), SetMaxSize (0x180870930) and CanContain (0x180AD21B0).
+  {
+    CHECK(rect_area(IntRect{0, 0, 3, 4}) == 12u);
+    CHECK(rect_area(IntRect{0, 0, 0, 4}) == 0u);   // zero width
+    CHECK(rect_area(IntRect{0, 0, 3, 0}) == 0u);   // zero height
+    CHECK(rect_area(IntRect{5, 5, 2, 9}) == 0u);   // inverted width
+    CHECK(rect_area(IntRect{0, 0, 0x10000, 0x10000}) == 0u);  // 32-bit wrap
+
+    CHECK(is_rect_empty(IntRect{0, 0, 0, 5}));
+    CHECK(is_rect_empty(IntRect{0, 0, 5, 0}));
+    CHECK(!is_rect_empty(IntRect{0, 0, 5, 5}));
+
+    const IntRect base{10, 10, 20, 20};
+    CHECK(is_near(base, IntRect{10, 10, 20, 20}, 0, 0));
+    CHECK(is_near(base, IntRect{8, 12, 18, 18}, 2, 2));
+    CHECK(!is_near(base, IntRect{8, 10, 20, 20}, 1, 2));  // x edge 2 apart
+    CHECK(!is_near(base, IntRect{10, 8, 20, 20}, 2, 1));  // y edge 2 apart
+    CHECK(is_near(base, IntRect{10, 10, 22, 22}, 2, 2));
+
+    IntRect maxed{10, 20, 30, 60};
+    set_max_size(&maxed, 5, 100);  // width 20 -> 5, height 40 kept
+    CHECK(maxed.left == 10 && maxed.right == 15);
+    CHECK(maxed.top == 20 && maxed.bottom == 60);
+    set_max_size(&maxed, 100, 7);  // width kept, height -> 7
+    CHECK(maxed.right == 15 && maxed.bottom == 27);
+
+    CHECK(can_contain(IntRect{0, 0, 10, 10}, IntRect{0, 0, 10, 10}));
+    CHECK(can_contain(IntRect{0, 0, 10, 10}, IntRect{5, 5, 8, 8}));
+    CHECK(!can_contain(IntRect{0, 0, 10, 10}, IntRect{0, 0, 11, 5}));
+    CHECK(!can_contain(IntRect{0, 0, 10, 10}, IntRect{0, 0, 5, 11}));
+  }
   // CRect::IntersectRectFast (0x180126C50) and FastContains (0x180223D10).
   {
     IntRect r{2, 3, 20, 30};
@@ -6544,6 +6576,48 @@ void test_css_parser() {
           AtomizeStatus::ok);
     CHECK(local_only.namespace_atom == -1 && local_only.local_atom == 98);
   }
+  // CUnitValue::SetLegacyShiftedAndMaskedValue (0x18053BAEC) and
+  // IsLegalToHaveNoUnitTypeSpecifier (0x1804900BC).
+  {
+    UnitValueStorage value;
+    value.int_value = 0;
+    CHECK(set_legacy_shifted_and_masked_value(&value, (5 << 4) | 9) == 9);
+    CHECK(value.unit_type == 9 && value.int_value == 5);
+    UnitValueStorage as_float;
+    as_float.is_float = true;
+    CHECK(set_legacy_shifted_and_masked_value(&as_float, (100 << 4) | 9) == 9);
+    // Unit 9 has the float scale 100: 100 / 100 == 1.
+    CHECK(as_float.float_value == 1.0f);
+    // The unit is masked to the low nibble: 40 & 0xF is unit 8 (scale 1),
+    // and 40 also raises the shifted value ((1600 + 40) >> 4 == 102).
+    CHECK(set_legacy_shifted_and_masked_value(&as_float, (100 << 4) | 40) == 8);
+    CHECK(as_float.float_value == 102.0f);
+    // Unit 0 has no float scale: the value is 0.
+    CHECK(set_legacy_shifted_and_masked_value(&as_float, (100 << 4) | 0) == 0);
+    CHECK(as_float.float_value == 0.0f);
+    // The sign is kept by the arithmetic shift.
+    UnitValueStorage negative;
+    CHECK(set_legacy_shifted_and_masked_value(&negative, (-16 << 4) | 2) == 2);
+    CHECK(negative.int_value == -16);
+
+    CssParseTreatment treatment;
+    NumericValueParseContext ctx;
+    CHECK(is_legal_to_have_no_unit_type_specifier(treatment, ctx, false));
+    treatment.flags41 = 4;  // demands a unit with no digits and no sign
+    CHECK(!is_legal_to_have_no_unit_type_specifier(treatment, ctx, false));
+    treatment.flags40 = 1;
+    CHECK(is_legal_to_have_no_unit_type_specifier(treatment, ctx, false));
+    ctx.ok = 1;  // digits present: no demand
+    CHECK(is_legal_to_have_no_unit_type_specifier(treatment, ctx, false));
+    ctx.ok = 0;
+    treatment.flags42 = 4;  // an argument with no digits is rejected
+    CHECK(!is_legal_to_have_no_unit_type_specifier(treatment, ctx, true));
+    ctx.ok = 1;
+    CHECK(is_legal_to_have_no_unit_type_specifier(treatment, ctx, true));
+    treatment.flags41 = 0x84;  // the sign bit set: the demand does not apply
+    ctx.ok = 0;
+    CHECK(is_legal_to_have_no_unit_type_specifier(treatment, ctx, false));
+  }
   // CUnitValue::ScaleTo (0x180163D50) and IsNullOrZero (0x180257A74).
   {
     UnitValueStorage value;
@@ -6687,6 +6761,21 @@ void test_css_parser() {
     px.value.unit_type = 9;
     CHECK(!has_viewport_unit({px}));
     CHECK(has_viewport_unit({px, vw}));
+  }
+  // CStr::Compare (0x180333F1C) and StringSpan (0x18041B61C).
+  {
+    CStrModel text;
+    text.Set(u"HeLLo");
+    CHECK(text.Compare(u"hello"));
+    CHECK(text.Compare(u"HELLO"));
+    CHECK(!text.Compare(u"hell"));
+    CHECK(!text.Compare(u"helloo"));
+    CHECK(!text.Compare(u"hellp"));
+    const std::u16string_view span = text.StringSpan();
+    CHECK(span.data() == text.text() && span.size() == 5);
+    CStrModel empty;
+    CHECK(empty.StringSpan().size() == 0);
+    CHECK(empty.Compare(u""));
   }
   // CStr::EqualsMemcmp (0x180085664) and CStr::CopyToWString (0x180808B04).
   {

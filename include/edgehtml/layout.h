@@ -80,6 +80,27 @@ bool intersect_rect_fast(IntRect* rect, const IntRect& other);
 // other.right <= right and other.bottom <= bottom.
 bool fast_contains(const IntRect& rect, const IntRect& other);
 
+// CRect::Area (0x1803B0514): width times height, or 0 when either is not
+// positive (the product wraps as 32-bit unsigned).
+unsigned rect_area(const IntRect& rect);
+
+// CRect::IsRectEmpty (0x1803B5ED0): left >= right or top >= bottom.
+bool is_rect_empty(const IntRect& rect);
+
+// CRect::IsNear (0x1803AF400): every edge's absolute difference from the
+// other's is within the tolerance - x edges by `x_tolerance`, y edges by
+// `y_tolerance`.
+bool is_near(const IntRect& rect, const IntRect& other, int x_tolerance,
+             int y_tolerance);
+
+// CRect::SetMaxSize (0x180870930): when the width exceeds cx the right edge is
+// set to left + cx, and when the height exceeds cy the bottom is top + cy.
+void set_max_size(IntRect* rect, int cx, int cy);
+
+// CRect::CanContain (0x180AD21B0): the other's width and height are at most
+// this rect's.
+bool can_contain(const IntRect& rect, const IntRect& other);
+
 enum class BoxType {
   Block,
   Inline,

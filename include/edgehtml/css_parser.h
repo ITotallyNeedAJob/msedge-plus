@@ -478,6 +478,12 @@ class CStrModel {
   // CStr::EqualsMemcmp(other, length) (0x180085664): true when the length
   // matches and the code units equal `other` (a memcmp over 2 * length bytes).
   bool EqualsMemcmp(const char16_t* other, std::size_t length) const;
+  // CStr::Compare (0x180333F1C): case-insensitive equality with the
+  // NUL-terminated `other` (_tcsicmp(other, text) == 0). Only ASCII is folded.
+  bool Compare(const char16_t* other) const;
+  // CStr::StringSpan (0x18041B61C): the text pointer and its length, which the
+  // DLL reads from the 64-bit header word before the text (header >> 1).
+  std::u16string_view StringSpan() const;
   // CStr::CopyToWString (0x180808B04): the text as a std::wstring (an empty
   // default-constructed one when the text is null), modeled as u16string.
   std::u16string CopyToWString() const;
@@ -1734,6 +1740,22 @@ bool get_percent_value(const UnitValueStorage& value, int basis, bool a3,
 // CUnitValue::SetValue (0x180441180): sets the unit type; float storage
 // stores `v / float_scale` (0 when the scale is 0), int storage the raw `v`.
 void set_unit_value(UnitValueStorage* value, int v, int unit_type);
+
+// CUnitValue::SetLegacyShiftedAndMaskedValue (0x18053BAEC): the unit is the
+// low nibble of `packed` and the value its high bits; float storage divides by
+// the unit's float scale (0 when the scale is 0), int storage keeps the shift.
+// Returns the unit.
+unsigned char set_legacy_shifted_and_masked_value(UnitValueStorage* value,
+                                                  int packed);
+
+// CUnitValue::IsLegalToHaveNoUnitTypeSpecifier (0x1804900BC): a unit-less
+// value is legal unless the treatment's +41 flags (bit 2, no other bits, the
+// sign bit clear) and a context with no digits and no sign demand a unit
+// (then the +40 bit 0 decides); the +42 flag 4 rejects it for a non-zero
+// argument when the context has no digits.
+bool is_legal_to_have_no_unit_type_specifier(
+    const CssParseTreatment& treatment, const NumericValueParseContext& ctx,
+    bool argument);
 
 // CTypedValue::AssignmentHelper (0x180508F30): when both sides share the
 // storage kind the eight value bytes are copied; otherwise the unit type

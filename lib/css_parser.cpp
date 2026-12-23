@@ -4660,6 +4660,56 @@ void set_unit_value(UnitValueStorage* value, int v, int unit_type) {
   }
 }
 
+unsigned char set_legacy_shifted_and_masked_value(UnitValueStorage* value,
+                                                  int packed) {
+  // SetLegacyShiftedAndMaskedValue (0x18053BAEC):
+  //   unit = packed & 0xF; shifted = packed >> 4;
+  //   was_float = this[5] == 1;
+  //   this[4] = unit;
+  //   if (was_float) {
+  //     f = TypeNames[unit].float_scale;
+  //     *(float*)this = f != 0.0 ? (float)shifted / f : 0.0;
+  //   } else {
+  //     *(int*)this = shifted;
+  //   }
+  //   return unit;
+  const unsigned char unit = static_cast<unsigned char>(packed & 0xF);
+  const int shifted = packed >> 4;
+  const bool was_float = value->is_float;
+  value->unit_type = unit;
+  if (was_float) {
+    const CssUnitInfo* info = css_unit_by_type(unit);
+    const float scale = info != nullptr ? info->float_scale : 0.0f;
+    value->float_value = scale != 0.0f ? static_cast<float>(shifted) / scale
+                                      : 0.0f;
+  } else {
+    value->int_value = shifted;
+  }
+  return unit;
+}
+
+bool is_legal_to_have_no_unit_type_specifier(
+    const CssParseTreatment& treatment, const NumericValueParseContext& ctx,
+    bool argument) {
+  // IsLegalToHaveNoUnitTypeSpecifier (0x1804900BC):
+  //   v4 = a2[41]; v5 = 1;
+  //   if ((v4 & 4) && v4 >= 0 && a3[12] == 0 && !a4 && !(v4 & 0x19))
+  //     v5 = (a2[40] & 1) != 0;
+  //   if ((a2[42] & 4) && a4)
+  //     return a3[12] ? v5 : 0;
+  //   return v5;
+  const unsigned char v4 = treatment.flags41;
+  bool v5 = true;
+  if ((v4 & 4u) != 0 && static_cast<signed char>(v4) >= 0 &&
+      ctx.ok == 0 && !argument && (v4 & 0x19u) == 0) {
+    v5 = (treatment.flags40 & 1u) != 0;
+  }
+  if ((treatment.flags42 & 4u) != 0 && argument) {
+    return ctx.ok != 0 ? v5 : false;
+  }
+  return v5;
+}
+
 
 bool is_view_unit(const UnitValueStorage& value) {
   // IsViewUnit (0x1801586F8): return u >= 0x10 && u <= 0x13;
@@ -7888,6 +7938,23 @@ bool CStrModel::EqualsMemcmp(const char16_t* other, std::size_t length) const {
   if (this->length() != length) return false;
   if (length == 0) return true;
   return std::memcmp(storage_.c_str(), other, 2 * length) == 0;
+}
+
+bool CStrModel::Compare(const char16_t* other) const {
+  // Compare (0x180333F1C): return _tcsicmp(a2, *this) == 0;
+  const char16_t* text = storage_.c_str();
+  while (*other != 0 && ascii_lower_char(*other) == ascii_lower_char(*text)) {
+    ++other;
+    ++text;
+  }
+  return ascii_lower_char(*other) == ascii_lower_char(*text);
+}
+
+std::u16string_view CStrModel::StringSpan() const {
+  // StringSpan (0x18041B61C):
+  //   header = *this; length = header ? *(QWORD *)(header - 8) >> 1 : 0;
+  //   out = { header, length };
+  return std::u16string_view(text(), length());
 }
 
 std::u16string CStrModel::CopyToWString() const {

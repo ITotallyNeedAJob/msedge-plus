@@ -11235,3 +11235,46 @@ markup and atom subsystems.
 
 Tests: NormalizedDominantBaseline for each bit of both fields, and
 IsBorderColorVisited for set, clear and low-nibble-only bits.
+
+## 400. CRect Area/IsRectEmpty/IsNear/SetMaxSize/CanContain, CStr Compare/StringSpan, CUnitValue legacy helpers
+
+Hex-Rays pseudocode from the minimal database (`edgehtml_minimal.i64`, no
+symbols), one bounded session; the batch is saved as
+`source-material/ida/work/edgehtml.minimal.batch6.pseudocode.txt`. The original
+`edgehtml.i64` is still unreadable.
+
+Recovered behaviour:
+- `CRect::Area` (0x1803B0514): width * height, or 0 when either is not
+  positive (32-bit unsigned product).
+- `CRect::IsRectEmpty` (0x1803B5ED0): `left >= right || top >= bottom`.
+- `CRect::IsNear` (0x1803AF400): each edge's absolute difference is within the
+  tolerance (x edges by the first, y edges by the second).
+- `CRect::SetMaxSize` (0x180870930): clamps the width to cx and the height to
+  cy, keeping left/top.
+- `CRect::CanContain` (0x180AD21B0): the other's width and height are at most
+  this rect's.
+- `CStr::Compare` (0x180333F1C): `_tcsicmp(other, text) == 0`.
+- `CStr::StringSpan` (0x18041B61C): the text pointer and the length read from
+  the header word before it (`header >> 1`).
+- `CUnitValue::SetLegacyShiftedAndMaskedValue` (0x18053BAEC): unit = low
+  nibble, value = `packed >> 4`; float storage divides by the unit's float
+  scale (0 when the scale is 0), int storage keeps the shift; returns the unit.
+- `CUnitValue::IsLegalToHaveNoUnitTypeSpecifier` (0x1804900BC): a unit-less
+  value is legal unless the treatment's +41 flags (bit 2, no other bits, the
+  sign bit clear) together with a context without digits or sign demand one
+  (then +40 bit 0 decides); the +42 flag 4 rejects a non-zero argument when
+  the context has no digits.
+
+Ported: `rect_area`, `is_rect_empty`, `is_near`, `set_max_size`,
+`can_contain` in `layout.h`/`layout.cpp`; `CStrModel::Compare`,
+`CStrModel::StringSpan`, `set_legacy_shifted_and_masked_value`,
+`is_legal_to_have_no_unit_type_specifier` in `css_parser.h`/`css_parser.cpp`.
+`Compare` folds ASCII only (the DLL uses the CRT's locale-aware
+`_tcsicmp`).
+
+Tests: Area with zero, inverted and wrapping sizes; IsRectEmpty per axis;
+IsNear within and across each tolerance; SetMaxSize clamping width and height
+separately; CanContain equal, smaller and too-wide/too-tall; Compare equal
+case-insensitively and each mismatch; StringSpan for text and empty; the legacy
+setter for int, float, nibble masking and the zero scale; the unit-less
+legality conditions.
