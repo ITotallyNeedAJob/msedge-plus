@@ -6018,6 +6018,45 @@ bool has_background_propagation_blocking_values(
   return !(v2 == -1 || v2 == 8);
 }
 
+char normalize_editability(CharFormatView* format, ElementNodeView* element) {
+  // NormalizeEditability (0x18052CAC0):
+  //   tag = a2[+122];
+  //   if (tag == 61) {
+  //     v4 = IsTextAndNotHiddenInternal((a2[+364] >> 4) & 0x1F) &&
+  //          !(a2[+368] & 2) && !(this[0] & 0x20);
+  //     a2[+464] = this[0x9F] & 3;
+  //   } else {
+  //     if (tag != 113) return tag;
+  //     v4 = !(a2[+284] & 0x20) && !(this[0] & 0x20);
+  //     a2[+340] = this[0x9F] & 3;
+  //   }
+  //   if (v4) { this[0x9F] = (this[0x9F] & 0xFC) | 1; a2[+172] |= 0x20000; }
+  //   else { this[0x9F] &= 0xFC; a2[+172] &= ~0x20000; }
+  //   return this[0x9F];
+  const short tag = static_cast<short>(element->tag_dword120 >> 16);
+  bool editable;
+  if (tag == 61) {
+    editable =
+        is_text_and_not_hidden_internal((element->field_364 >> 4) & 0x1Fu) &&
+        (element->field_368 & 2u) == 0 && (format->flags_0 & 0x20u) == 0;
+    element->field_464 = format->field_9f & 3u;
+  } else if (tag == 113) {
+    editable = (element->field_284 & 0x20u) == 0 &&
+               (format->flags_0 & 0x20u) == 0;
+    element->field_340 = format->field_9f & 3u;
+  } else {
+    return static_cast<char>(tag);
+  }
+  if (editable) {
+    format->field_9f = static_cast<unsigned char>((format->field_9f & 0xFCu) | 1u);
+    element->field_172 |= 0x20000u;
+  } else {
+    format->field_9f &= 0xFCu;
+    element->field_172 &= ~0x20000u;
+  }
+  return static_cast<char>(format->field_9f);
+}
+
 int compare_for_background_or_visibility_change(
     const FancyFormatView& format, const FancyFormatView& other,
     unsigned int* descriptor_flags) {

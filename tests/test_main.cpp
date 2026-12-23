@@ -5795,6 +5795,47 @@ void test_css_parser() {
     format.field_419 = 0x0F;
     CHECK(!is_ms_legacy_grid_container(format));
   }
+  // CCharFormat::NormalizeEditability (0x18052CAC0).
+  {
+    CharFormatView format;
+    ElementNodeView element;
+    format.field_9f = 0x0A;  // low bits 2
+    element.tag_dword120 = 61u << 16;
+    element.field_364 = 6u << 4;  // input type 6: text-like
+    element.field_172 = 0;
+    CHECK(normalize_editability(&format, &element) == 9);
+    CHECK(format.field_9f == 0x09);  // (0x0A & 0xFC) | 1
+    CHECK(element.field_464 == 2);   // the old low bits
+    CHECK((element.field_172 & 0x20000u) != 0);
+
+    format.field_9f = 0x0A;
+    element.field_368 = 2;  // not editable
+    element.field_172 = 0x20000u;
+    CHECK(normalize_editability(&format, &element) == 8);
+    CHECK(format.field_9f == 0x08);  // 0x0A & 0xFC
+    CHECK((element.field_172 & 0x20000u) == 0);
+
+    format.field_9f = 0x0A;
+    format.flags_0 = 0x20;  // the format's own flag blocks it
+    element.field_368 = 0;
+    CHECK(normalize_editability(&format, &element) == 8);
+
+    // Tag 113 (a textarea) uses +284 and writes +340.
+    format.flags_0 = 0;
+    format.field_9f = 0x03;
+    element.tag_dword120 = 113u << 16;
+    element.field_284 = 0;
+    CHECK(normalize_editability(&format, &element) == 1);
+    CHECK(element.field_340 == 3);
+    element.field_284 = 0x20;  // readonly
+    CHECK(normalize_editability(&format, &element) == 0);
+
+    // Any other tag is returned unchanged.
+    format.field_9f = 0x0A;
+    element.tag_dword120 = 7u << 16;
+    CHECK(normalize_editability(&format, &element) == 7);
+    CHECK(format.field_9f == 0x0A);
+  }
   // CFancyFormat::HasBackgroundImage (0x1804BF880) and
   // HasBackgroundPropagationBlockingValues (0x1804BF850).
   {

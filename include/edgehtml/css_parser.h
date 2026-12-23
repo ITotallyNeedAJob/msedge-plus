@@ -2208,6 +2208,16 @@ struct CharFormatView {
   float field_18 = 0.0f;        // +0x18 (reached through the +8 pointer)
 };
 
+// CCharFormat::NormalizeEditability (0x18052CAC0): for tag 61 (an input) the
+// element's +464 dword and for tag 113 (a textarea) its +340 dword receive
+// the low two bits of the format's +0x9F byte, and those bits become 1
+// (keeping the upper six) when the control is editable - a text-like,
+// non-hidden input (tag 61) or a non-readonly textarea (tag 113) with the
+// format's +0 flag 0x20 clear - and the element's +172 dword gains 0x20000;
+// otherwise the bits are cleared and 0x20000 is removed. Any other tag is
+// returned unchanged. Returns the new low byte (the tag for other tags).
+char normalize_editability(CharFormatView* format, ElementNodeView* element);
+
 // CCharFormat::GetWritingMode (0x180433EF8): when (+2 & 0x0C) is 4 the base is
 // `((~+0x54) >> 6 & 1) | 2`, otherwise `(+0x54 & 0x40) ? 1 : 0`; +0 bit 0x200
 // then adds 4.

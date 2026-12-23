@@ -11604,3 +11604,32 @@ not modeled); `TransformListEntryView`, `TransformListView::entries` and
 Tests: the composition with no optional parts, each part alone and all
 together (against the EHash_SSE2 values), the mask bound, the transform CRC for
 no entries and two, and the CStr fold for "aB" (0x20C2) and an empty string.
+
+## 413. CCharFormat::NormalizeEditability
+
+Hex-Rays pseudocode from the minimal database (`edgehtml_minimal.i64`, no
+symbols), one bounded session; the batch is saved as
+`source-material/ida/work/edgehtml.minimal.batch15.pseudocode.txt`. The original
+`edgehtml.i64` is still unreadable.
+
+Recovered behaviour from `0x18052CAC0`: for tag 61 (an input) the element's
++464 dword and for tag 113 (a textarea) its +340 dword receive the low two bits
+of the format's +0x9F byte. Those bits then become 1 (keeping the upper six)
+and the element's +172 dword gains 0x20000 when the control is editable - a
+text-like, non-hidden input (the already ported IsTextAndNotHiddenInternal) or
+a textarea whose +284 flag 0x20 is clear - with the format's +0 flag 0x20
+clear; otherwise the bits are cleared and 0x20000 removed. Other tags are
+returned unchanged. The return value is the new +0x9F byte (or the tag).
+
+Ported: `ElementNodeView::field_172/284/340/464/368` in `dom.h` and
+`normalize_editability` in `css_parser.h`/`css_parser.cpp` (CharFormatView's
+existing `flags_0` and `field_9f`).
+
+Also in this batch: the remaining Normalize*/Get* targets need the
+formats-normalization context, font cache, atom tables or animated cache, so
+they were not ported.
+
+Tests: an editable input (returns 9, the element gets the old low bits and the
+flag), a non-editable one (+368 bit 2; returns 8, flag removed), the format's
+own 0x20 flag, a textarea with +284 clear and set, and another tag returned
+unchanged.
