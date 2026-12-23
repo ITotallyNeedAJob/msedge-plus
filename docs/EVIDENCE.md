@@ -11960,3 +11960,30 @@ is a virtual call - none has portable logic on its own.
 
 Tests: the ungated case, the gate with even and odd +1004 bytes, the 0x200 bit
 and bit 20 (reaching 0x20000 after the shift).
+
+## 427. Atom table ownership (Free/FreeArray) and the AddNameBySAtom field
+
+One bounded session on CSS tokenizer/parser callees turned out to be entirely
+already-ported code (NextChar, PeekNextChar, HandleHyphen, PushTokenStack,
+VerifyPopTokenStack and FallBackFromURIToFunction all exist in
+`css_tokenizer.h`/`css_tokenizer.cpp`), so no new port came from it; the batch
+is saved as
+`source-material/ida/work/edgehtml.minimal.batch24.pseudocode.txt`.
+
+The turn's real addition came from the saved atom-table batches:
+
+- `AddNameBySAtom` (0x18053EB18): the assembly settles the one unclear line -
+  after appending the atom to the table's array, the atom's +4 dword is set to
+  the +0 dword of the first atom in its list (or its own +0 when the list is
+  empty) and the atom is appended to the list; a newly created list is inserted
+  into the hash table with the atom's +4 value as key.
+- `CAtomTable::Free`/`FreeArray` (0x1801529A4/0x180152A04): the hash table (when
+  present) is freed and released, otherwise every atom entry is freed, and the
+  array is deleted.
+- `CHashAtomTable::Free` (0x18023C370): the atom lists referenced by the hash
+  entries are freed, then the atoms, and the hash table and array are cleared.
+
+Ported: `atom_table_free` and `hash_atom_table_free` in
+`atom_table.h`/`atom_table.cpp` (the model equivalents of the frees).
+
+Tests: a populated atom table and hash table freed to their empty state.

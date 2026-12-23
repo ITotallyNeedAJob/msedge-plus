@@ -414,4 +414,29 @@ void convert_to_hash(
   table->entries.clear();
 }
 
+void atom_table_free(AtomTableModel* table) {
+  // Free (0x1801529A4):
+  //   if (this->hash_table) { CHashAtomTable::Free(hash); free(hash); null; }
+  //   else FreeArray(this);
+  // FreeArray (0x180152A04):
+  //   for (i = 0; i < count; ++i) if (block[i]) HeapFree(block[i]);
+  //   CImplAry::DeleteAll(this);
+  table->entries.clear();
+  table->names.clear();
+  table->last_hash = 0;
+}
+
+void hash_atom_table_free(HashAtomTableModel* table) {
+  // Free (0x18023C370): the list pointers stored in the hash entries are
+  // destructed and freed, the atom array's entries are freed, the hash table
+  // is reinitialized and the array cleared.
+  table->entries.clear();
+  table->lists.clear();
+  table->used = 0;
+  table->collisions = 0;
+  table->capacity_limit = 0;
+  table->mask = 0;
+  table->extra = 0;
+}
+
 }  // namespace edgehtml

@@ -106,6 +106,16 @@ int get_atom_from_name(AtomTableModel* table, const char16_t* name,
 HashInsertStatus hash_insert(HashAtomTableModel* table, std::uint64_t key,
                              int list);
 
+// CAtomTable::Free / FreeArray (0x1801529A4 / 0x180152A04): the hash table
+// (when present) is freed and released, otherwise every atom entry is freed;
+// the array is then deleted. The model releases the entries and the names.
+void atom_table_free(AtomTableModel* table);
+
+// CHashAtomTable::Free (0x18023C370): every atom list referenced by the hash
+// entries is freed, then every atom of the table's array, then the hash table
+// and the array are cleared.
+void hash_atom_table_free(HashAtomTableModel* table);
+
 // CAtomTable::ConvertToHash (0x18053EA88): the hash table is created, then
 // every array entry is added with CHashAtomTable::AddNameBySAtom - each entry
 // must have a non-zero hash (the DLL asserts) - and finally the array is

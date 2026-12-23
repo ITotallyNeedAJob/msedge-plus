@@ -5871,6 +5871,30 @@ void test_css_parser() {
     CHECK(position == -1);
     CHECK(table.last_hash == 4u * hash_string_ci_detect(u"nope"));
   }
+  // CAtomTable::Free/FreeArray (0x1801529A4/0x180152A04) and
+  // CHashAtomTable::Free (0x18023C370).
+  {
+    AtomTableModel table;
+    table.names = {u"div"};
+    table.entries = {{0, 0x11, 3, table.names[0].c_str()}};
+    table.last_hash = 0x11;
+    atom_table_free(&table);
+    CHECK(table.entries.empty() && table.names.empty());
+    CHECK(table.last_hash == 0);
+    HashAtomTableModel hash;
+    hash.entries.resize(4);
+    hash.entries[1] = {0x11, 0};
+    hash.lists = {{{u"div"}}};
+    hash.used = 1;
+    hash.collisions = 2;
+    hash.capacity_limit = 3;
+    hash.mask = 3;
+    hash.extra = 7;
+    hash_atom_table_free(&hash);
+    CHECK(hash.entries.empty() && hash.lists.empty());
+    CHECK(hash.used == 0 && hash.collisions == 0);
+    CHECK(hash.capacity_limit == 0 && hash.mask == 0 && hash.extra == 0);
+  }
   // CAtomTable::ConvertToHash (0x18053EA88).
   {
     AtomTableModel table;
