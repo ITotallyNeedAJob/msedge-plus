@@ -396,4 +396,22 @@ void hash_rehash(HashAtomTableModel* table, unsigned int new_capacity) {
   }
 }
 
+void convert_to_hash(
+    AtomTableModel* table, HashAtomTableModel* hash,
+    const std::function<void(HashAtomTableModel&, const AtomEntryView&)>&
+        add_name_by_s_atom) {
+  // ConvertToHash (0x18053EA88):
+  //   hash = new CHashAtomTable(); this->hash_table = hash;
+  //   for (i = 0; i < this->count; ++i) {
+  //     if (entry[i][+4] == 0) AssertionFailed();
+  //     hash->AddNameBySAtom(&entry[i]);
+  //   }
+  //   CImplAry::DeleteAll(this);
+  for (const AtomEntryView& entry : table->entries) {
+    if (entry.hash == 0) return;  // the DLL abandons
+    add_name_by_s_atom(*hash, entry);
+  }
+  table->entries.clear();
+}
+
 }  // namespace edgehtml

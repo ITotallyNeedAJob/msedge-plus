@@ -5871,6 +5871,31 @@ void test_css_parser() {
     CHECK(position == -1);
     CHECK(table.last_hash == 4u * hash_string_ci_detect(u"nope"));
   }
+  // CAtomTable::ConvertToHash (0x18053EA88).
+  {
+    AtomTableModel table;
+    table.names = {u"div", u"span"};
+    table.entries = {{0, 0x11, 3, table.names[0].c_str()},
+                     {1, 0x22, 4, table.names[1].c_str()}};
+    HashAtomTableModel hash;
+    std::vector<unsigned int> added;
+    convert_to_hash(&table, &hash, [&added](HashAtomTableModel&,
+                                        const AtomEntryView& entry) {
+      added.push_back(entry.hash);
+    });
+    CHECK(added == std::vector<unsigned int>({0x11u, 0x22u}));
+    CHECK(table.entries.empty());  // deleted afterwards
+    // A zero hash stops before its add (the DLL asserts).
+    AtomTableModel bad;
+    bad.entries = {{0, 0x33, 1, u"a"}, {1, 0, 1, u"b"}};
+    added.clear();
+    convert_to_hash(&bad, &hash, [&added](HashAtomTableModel&,
+                                         const AtomEntryView& entry) {
+      added.push_back(entry.hash);
+    });
+    CHECK(added == std::vector<unsigned int>({0x33u}));
+    CHECK(bad.entries.size() == 2);  // the array was not deleted
+  }
   // CHtPvPvBaseT::Grow (0x180519E8C).
   {
     HashAtomTableModel table;

@@ -6,6 +6,7 @@
 
 #include <cstdint>
 #include <deque>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -104,6 +105,16 @@ int get_atom_from_name(AtomTableModel* table, const char16_t* name,
 // the key gains the bit.
 HashInsertStatus hash_insert(HashAtomTableModel* table, std::uint64_t key,
                              int list);
+
+// CAtomTable::ConvertToHash (0x18053EA88): the hash table is created, then
+// every array entry is added with CHashAtomTable::AddNameBySAtom - each entry
+// must have a non-zero hash (the DLL asserts) - and finally the array is
+// deleted. AddNameBySAtom is unported (one SAtom field it writes is not
+// established), so it is a callback.
+void convert_to_hash(
+    AtomTableModel* table, HashAtomTableModel* hash,
+    const std::function<void(HashAtomTableModel&, const AtomEntryView&)>&
+        add_name_by_s_atom);
 
 // CHtPvPvBaseT::Grow (0x180519E8C): picks the first prime above the capacity
 // from the DLL's table (37, 59, 89, ... - extracted from the binary), sets +20

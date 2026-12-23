@@ -11885,3 +11885,28 @@ extraction documented).
 
 Tests: growing 8 -> 37 (threshold 29, mask 31, extra 0, the entry kept), then
 37 -> 59 (threshold 47, extra 14), and a one-slot table whose entry 0 is reset.
+
+## 424. CHashAtomTable layout survey and CAtomTable::ConvertToHash
+
+One bounded session on CHashAtomTable (the constructor, Free and
+AddNameBySAtom); the batch is saved as
+`source-material/ida/work/edgehtml.minimal.batch21.pseudocode.txt`. The original
+`edgehtml.i64` is still unreadable.
+
+Recovered layout: +0 a byte flag, +8 the cached SAtom, +24 the cached hash-table
+entry, +32 a CImplPtrAry of SAtom pointers (count at +44), +56 the hash table
+(56 bytes: entries pointer at +56 with an inline one-entry array at +88,
+capacity at +80, mask at +84), +104 a back pointer. An SAtom has the id at +0,
+the hash at +4, the name length at +8 and the name at +12; a list is a
+CImplPtrAry (data +0, capacity +8, count +12).
+
+Recovered behaviour from `0x18053EA88` (ConvertToHash): the hash table is
+created, every array entry is added with AddNameBySAtom - each must have a
+non-zero hash (the DLL asserts) - and the array is finally deleted.
+
+Ported: `convert_to_hash` in `atom_table.h`/`atom_table.cpp`. AddNameBySAtom is
+a callback because one SAtom field it writes is not established - porting it
+would mean guessing.
+
+Tests: two entries added in order with the array cleared afterwards, and a
+zero-hash entry stopping before its add while the array stays.
