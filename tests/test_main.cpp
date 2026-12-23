@@ -6291,6 +6291,27 @@ void test_css_parser() {
     CalcSerializerState c = a;
     CHECK(are_equal_calcs(&a, &c));
   }
+  // CBufferedStr::QuickAppend (0x18011C4E0).
+  {
+    BufferedStrModel buffer;
+    quick_append(&buffer, u"abc", 3);
+    CHECK(buffer.capacity == 1024 && buffer.length == 3);
+    CHECK(u16string(buffer.data.c_str()) == u"abc");
+    quick_append(&buffer, u"de", 2);  // no growth
+    CHECK(buffer.capacity == 1024 && buffer.length == 5);
+    CHECK(u16string(buffer.data.c_str()) == u"abcde");
+    // A NUL stops the copy, but the whole length is still added.
+    quick_append(&buffer, u"x\0y", 3);
+    CHECK(buffer.length == 8);
+    CHECK(u16string(buffer.data.c_str()) == u"abcdex");
+    // A large append grows by length + 1.
+    BufferedStrModel big;
+    quick_append(&big, u"a", 1);
+    const std::u16string source(1025, u'z');
+    quick_append(&big, source.c_str(), source.size());
+    CHECK(big.capacity == 1024 + 1026);
+    CHECK(big.length == 1026);
+  }
   // Css3Calc::GetStringCStrAppend (0x18080B910).
   {
     CalcSerializerState calc;

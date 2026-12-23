@@ -1784,6 +1784,24 @@ bool are_equal_calcs(const CalcSerializerState* left,
 // vtable+0x18, dispatched through the CFG guard) appended to a CStr.
 void get_string_cstr_append(CStrModel* out, CalcSerializerState* calc);
 
+// CBufferedStr: the UTF-16 block (+0), the capacity (+8) and the length
+// (+0xC).
+struct BufferedStrModel {
+  std::u16string data;
+  unsigned capacity = 0;  // +8
+  unsigned length = 0;    // +0xC
+};
+
+// CBufferedStr::QuickAppend (0x18011C4E0): rejects an overflow, grows the
+// block (by 1024, or a3 + 1 when larger) when length + a3 does not fit,
+// copies up to a3 code units from the source stopping at a NUL or when the
+// block fills (the terminator then overwrites the last copied unit), and
+// finally adds the whole a3 to the length - even when fewer were copied.
+// The DLL can write one unit past the block and can leave length above the
+// capacity; the model grows instead of overflowing (documented deviation).
+void quick_append(BufferedStrModel* buffer, const char16_t* source,
+                  std::size_t length);
+
 // The transform list object's observed field: the element count at +0x10.
 struct TransformListView {
   int count = 0;              // +0x10

@@ -5281,6 +5281,60 @@ void get_string_cstr_append(CStrModel* out, CalcSerializerState* calc) {
   out->Append(get_calc_string(calc, nullptr));
 }
 
+void quick_append(BufferedStrModel* buffer, const char16_t* source,
+                  std::size_t length) {
+  // QuickAppend (0x18011C4E0), from the recovered pseudocode:
+  //   if (!data) Set(this, null);
+  //   if (length > 0xFFFFFFFF || this->length > ~length) ArithmeticOverflow();
+  //   if (this->length + length >= this->capacity) {
+  //     extra = length > 0x400 ? (unsigned)(length + 1) : 1024;
+  //     new_capacity = this->capacity + extra;
+  //     block = CheckAllocation(HeapAlloc(2 * new_capacity));
+  //     StringCchCopyNW(block, new_capacity, data, this->length);
+  //     Free(this); this->capacity = new_capacity; data = block;
+  //   }
+  //   available = this->capacity - this->length;
+  //   ptr = &data[this->length];
+  //   if (available && available <= 0x7FFFFFFF && length <= 0x7FFFFFFE) {
+  //     for (i = 0; i < length; ++i) {
+  //       c = source[i]; if (!c) break;
+  //       *ptr++ = c; if (--available == 0) { --ptr; break; }
+  //     }
+  //   }
+  //   *ptr = 0;
+  //   this->length += length;
+  if (length > 0xFFFFFFFFu ||
+      buffer->length > static_cast<unsigned>(~length)) {
+    return;  // the DLL abandons (ArithmeticOverflow)
+  }
+  if (buffer->length + static_cast<unsigned>(length) >= buffer->capacity) {
+    const unsigned extra =
+        length > 0x400u ? static_cast<unsigned>(length + 1) : 1024u;
+    const unsigned new_capacity = buffer->capacity + extra;
+    buffer->data.resize(new_capacity);  // the new block; old text kept
+    buffer->capacity = new_capacity;
+  }
+  unsigned available = buffer->capacity - buffer->length;
+  std::size_t index = buffer->length;
+  if (available != 0 && available <= 0x7FFFFFFFu && length <= 0x7FFFFFFEu) {
+    for (std::size_t i = 0; i < length; ++i) {
+      const char16_t c = source[i];
+      if (c == 0) break;
+      buffer->data[index++] = c;
+      if (--available == 0) {
+        --index;
+        break;
+      }
+    }
+  }
+  if (index >= buffer->data.size()) {
+    // The DLL writes past the block when length == capacity; the model grows.
+    buffer->data.resize(index + 1);
+  }
+  buffer->data[index] = 0;
+  buffer->length += static_cast<unsigned>(length);
+}
+
 bool has_transform_list(const FancyFormatView& format) {
   // HasTransformList (0x1803DB970), from the assembly:
   //   list = this[0x870];

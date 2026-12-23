@@ -11058,3 +11058,26 @@ Ported: `HtmTagAttributeEntry::value` (+0x10) and `val_from_name` in
 
 Tests: a case-insensitive match returning the value, and an unknown name
 clearing the output.
+
+## 394. CBufferedStr::QuickAppend
+
+Hex-Rays pseudocode from the minimal database (`edgehtml_minimal.i64`, no
+symbols): `source-material/ida/work/edgehtml.minimal5.pseudocode.txt` at
+`0x18011C4E0`. The original `edgehtml.i64` is still unreadable.
+
+Recovered behaviour: a null block is first initialized; `a3 > 0xFFFFFFFF` or
+`length > ~a3` abandons with an arithmetic overflow; when
+`length + a3 >= capacity` the block grows by 1024 (or by `a3 + 1` when
+`a3 > 0x400`) and the old text is copied; then up to `a3` units are copied from
+the source, stopping at a NUL or when the block fills (the terminator then
+overwrites the last copied unit); finally the whole `a3` is added to the
+length, even when fewer units were copied.
+
+Ported as `BufferedStrModel` (+0 block, +8 capacity, +0xC length) and
+`quick_append` in `css_parser.h`/`css_parser.cpp`. Documented deviations: the
+model grows instead of writing one unit past the block or leaving the length
+above the capacity, and an overflow returns instead of abandoning.
+
+Tests: the first append (capacity 1024), a non-growing append, a NUL that
+stops the copy while the length still grows, and a large append that grows by
+`a3 + 1`.
