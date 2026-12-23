@@ -294,6 +294,15 @@ bool is_quirks_body_element(const ElementNodeView& node);
 const ElementNodeView* get_next_preorder_node(const ElementNodeView* root,
                                               const ElementNodeView* node);
 
+// Tree::ANode::Parent as the tree code inlines it: null when the node's flags
+// are 0x4000001 (or the node is null), otherwise the +48 pointer.
+const ElementNodeView* element_node_parent(const ElementNodeView* node);
+
+// Dom::TreeReader::GetNextSibling (0x18045B810): the next node after `node`
+// that is not inside a subtree whose +84 bit 1 is set - the next sibling, or
+// the sibling of an ancestor, skipping flagged subtrees in preorder.
+const ElementNodeView* get_next_sibling(const ElementNodeView* node);
+
 // Tree::ElementNode::IsQuirksZeroTopBottomChildMargins (0x1804536F0): the
 // effective node (itself or the +48 pointer) has flag +84 bit 2 and, through
 // +40, a quirks markup, and its tag is 18, 112 or 115 (with tag < 19 or

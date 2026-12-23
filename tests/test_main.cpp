@@ -5178,6 +5178,32 @@ void test_css_parser() {
     CHECK(get_font_height_in_twips(21, 0, 100, nullptr) == 1);
     CHECK(get_font_height_in_twips(14, 0, 100, nullptr) == 1);
   }
+  // GetNextSibling (0x18045B810) and element_node_parent.
+  {
+    ElementNodeView a;
+    ElementNodeView b;
+    a.field64 = &b;
+    CHECK(get_next_sibling(&a) == &b);
+    // A sibling flagged at +84 bit 1 is returned directly.
+    b.flags84 = 2;
+    CHECK(get_next_sibling(&a) == &b);
+    // No sibling: climb to the parent's sibling.
+    ElementNodeView leaf;
+    ElementNodeView parent;
+    ElementNodeView uncle;
+    leaf.field48 = &parent;
+    parent.field64 = &uncle;
+    CHECK(get_next_sibling(&leaf) == &uncle);
+    // A root-marked parent ends the walk.
+    ElementNodeView root_marked;
+    root_marked.flags84 = 0x4000001;
+    ElementNodeView leaf2;
+    leaf2.field48 = &root_marked;
+    CHECK(get_next_sibling(&leaf2) == nullptr);
+    CHECK(element_node_parent(&root_marked) == nullptr);
+    CHECK(element_node_parent(&leaf) == &parent);
+    CHECK(element_node_parent(nullptr) == nullptr);
+  }
   // GetNextPreorderNode (0x1803C0ED0).
   {
     ElementNodeView root;

@@ -9790,3 +9790,24 @@ child's first child, climbing to the sibling, and the end.
 
 Limits: `GetNextSibling` is saved but not yet ported; the walk's node fields
 are guarded where the DLL would dereference null.
+
+## 331. Dom::TreeReader::GetNextSibling
+
+No new IDA session: `GetNextSibling` (`0x18045B810`) comes from the saved
+`work/edgehtml.treereader.pseudocode.txt`.
+
+Recovered: take the +64 sibling; if absent, climb +48 parents (stopping at the
+0x4000001 root flags) until one has a sibling or +84 bit 1 is set (then null);
+from that sibling, in preorder, skip into children (+144 when +84 bit 0) while
+descending past nodes whose +84 bit 1 is clear, bounded by the scope node (the
+sibling's ancestor chain), returning the first node that is null or flagged.
+
+Ported: `element_node_parent` (the inlined `Tree::ANode::Parent`) and
+`get_next_sibling` in `dom.h`/`dom.cpp`.
+
+Tests: the plain next sibling; a flagged sibling returned directly; a leaf
+climbing to its parent's sibling; a root-marked parent ending the walk; and the
+parent helper for the root flags, an ordinary node and null.
+
+Limits: the DLL's null dereferences on the scope/ancestor pointers are
+guarded.

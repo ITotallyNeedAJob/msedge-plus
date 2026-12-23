@@ -1185,6 +1185,93 @@ const ElementNodeView* get_next_preorder_node(const ElementNodeView* root,
   return result;
 }
 
+const ElementNodeView* element_node_parent(const ElementNodeView* node) {
+  // Parent: (node[+84] & 0x4000001) == 0x4000001 ? null : node[+48];
+  if (node == nullptr) return nullptr;
+  if ((node->flags84 & 0x4000001u) == 0x4000001u) return nullptr;
+  return node->field48;
+}
+
+const ElementNodeView* get_next_sibling(const ElementNodeView* node) {
+  // GetNextSibling (0x18045B810):
+  //   v1 = node[+64];
+  //   if (!v1) {
+  //     do {
+  //       if ((node[+84] & 0x4000001) == 0x4000001) return nullptr;
+  //       node = node[+48]; if (!node) return nullptr;
+  //     } while ((node[+84] & 2) == 0 && node[+64] == 0);
+  //     if (node[+84] & 2) return nullptr;
+  //     v1 = node[+64]; if (!v1) return nullptr;
+  //   }
+  //   if ((v1[+84] & 2) == 0) {
+  //     v3 = (v1[+84] & 0x4000001) == 0x4000001 ? null : v1[+48];
+  //     if ((v3[+84] & 2) == 0)
+  //       do { v5 = Parent(v3); if (!v5) break; v3 = v5; }
+  //       while ((v5[+84] & 2) == 0);
+  //     do {
+  //       if ((v1[+84] & 1) == 0 || (v4 = v1[+144]) == 0) {
+  //         if (v1 == v3) goto LABEL_23;
+  //         while (1) {
+  //           v4 = v1[+64]; if (v4) break;
+  //           v1 = (v1[+84] & 0x4000001) == 0x4000001 ? 0 : v1[+48];
+  //           if (v1 == v3) goto LABEL_23;
+  //         }
+  //         if (v1 == v3) LABEL_23: v4 = 0;
+  //       }
+  //       v1 = v4;
+  //     } while (v4 != 0 && (v4[+84] & 2) == 0);
+  //   }
+  //   return v1;
+  const ElementNodeView* current = node;
+  const ElementNodeView* sibling = current->field64;
+  if (sibling == nullptr) {
+    do {
+      if ((current->flags84 & 0x4000001u) == 0x4000001u) return nullptr;
+      current = current->field48;
+      if (current == nullptr) return nullptr;
+    } while ((current->flags84 & 2u) == 0 && current->field64 == nullptr);
+    if ((current->flags84 & 2u) != 0) return nullptr;
+    sibling = current->field64;
+    if (sibling == nullptr) return nullptr;
+  }
+  if ((sibling->flags84 & 2u) == 0) {
+    const ElementNodeView* scope =
+        (sibling->flags84 & 0x4000001u) == 0x4000001u ? nullptr
+                                                      : sibling->field48;
+    if (scope == nullptr) return sibling;  // the DLL would dereference null
+    if ((scope->flags84 & 2u) == 0) {
+      for (;;) {
+        const ElementNodeView* const parent = element_node_parent(scope);
+        if (parent == nullptr) break;
+        scope = parent;
+        if ((parent->flags84 & 2u) != 0) break;
+      }
+    }
+    const ElementNodeView* next = nullptr;
+    do {
+      next = (sibling->flags84 & 1u) != 0 ? sibling->field144 : nullptr;
+      if (next == nullptr) {
+        if (sibling == scope) {
+          next = nullptr;
+        } else {
+          for (;;) {
+            next = sibling->field64;
+            if (next != nullptr) break;
+            sibling = (sibling->flags84 & 0x4000001u) == 0x4000001u
+                          ? nullptr
+                          : sibling->field48;
+            if (sibling == scope) break;
+            if (sibling == nullptr) break;
+          }
+          if (sibling == scope) next = nullptr;
+        }
+      }
+      sibling = next;
+    } while (next != nullptr && (next->flags84 & 2u) == 0);
+  }
+  return sibling;
+}
+
 bool is_quirks_body_element(const ElementNodeView& node) {
   // IsQuirksBodyElement (0x180450150):
   //   if ((node[+120] & 0xFFFF0000) == 0x120000 && markup[+1088] != 0)
