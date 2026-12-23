@@ -10444,3 +10444,21 @@ Ported: `FancyFormatView::perspective` (+0x334) and `has_perspective` in
 
 Tests: unit 0, unit 15, a zero int value, a non-zero int, a float below the
 0.0001 threshold and one above it.
+
+## 359. CFancyFormat::Has3DIndividualTransform
+
+Zero IDA: decoded from `edgehtml.dll` with `objdump` (the saved `edgehtml.i64`
+still fails with `internal error 1228`).
+
+Recovered from `0x18024FD44`: true when the z translate unit (+0x3C8) is 23,
+or the z translate (+0x3C4) is not zero (`IsValueZero`), or `IsRotate3D`, or
+`IsScale3D`; false otherwise.
+
+Ported: `has_3d_individual_transform` in `css_parser.h`/`css_parser.cpp`,
+composing the already ported `is_value_zero`, `is_rotate3d` and `is_scale3d`.
+
+Tests: the default format, the all-identity format (false), a calc z unit, a
+non-zero z translate, a non-zero rotate x (float storage), and a changed z
+scale.
+
+Note: `IsScale3D` reads only the z scale (+0x3FC), which the tests respect.

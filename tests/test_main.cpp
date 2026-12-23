@@ -5488,6 +5488,37 @@ void test_css_parser() {
     CHECK(get_compat_mode(document, nullptr) ==
           static_cast<int>(0x80004003u));  // E_POINTER
   }
+  // CFancyFormat::Has3DIndividualTransform (0x18024FD44).
+  {
+    FancyFormatView format;
+    CHECK(has_3d_individual_transform(format));  // rotate/scale default differ
+    // The all-identity format.
+    format.translate_z.unit_type = 12;
+    format.rotate_x.unit_type = 12;
+    format.rotate_y.unit_type = 12;
+    format.scale_x.is_float = true;
+    format.scale_x.unit_type = 12;
+    format.scale_x.float_value = 1.0f;
+    format.scale_y.is_float = true;
+    format.scale_y.unit_type = 12;
+    format.scale_y.float_value = 1.0f;
+    format.scale.is_float = true;
+    format.scale.unit_type = 12;
+    format.scale.float_value = 1.0f;
+    CHECK(!has_3d_individual_transform(format));
+    format.translate_z.unit_type = 23;  // calc z translate
+    CHECK(has_3d_individual_transform(format));
+    format.translate_z.unit_type = 12;
+    format.translate_z.int_value = 5;  // non-zero z translate
+    CHECK(has_3d_individual_transform(format));
+    format.translate_z.int_value = 0;
+    format.rotate_x.is_float = true;
+    format.rotate_x.float_value = 30.0f;  // rotate x is a unit-12 float now
+    CHECK(has_3d_individual_transform(format));
+    format.rotate_x.float_value = 0.0f;
+    format.scale.float_value = 2.0f;  // the z scale IsScale3D reads is not 1
+    CHECK(has_3d_individual_transform(format));
+  }
   // CFancyFormat::HasPerspective (0x180527C60).
   {
     FancyFormatView format;

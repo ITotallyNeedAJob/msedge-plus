@@ -1797,6 +1797,11 @@ bool is_rotate3d(const FancyFormatView& format);
 // when the +0x334 value is zero, true otherwise.
 bool has_perspective(const FancyFormatView& format);
 
+// CFancyFormat::Has3DIndividualTransform (0x18024FD44): true when the z
+// translate unit is 23, the z translate is non-zero, or IsRotate3D or
+// IsScale3D holds.
+bool has_3d_individual_transform(const FancyFormatView& format);
+
 // Css3Calc::EvaluateExpression (0x1802601BC): a one-element calc assigns its
 // stored value; otherwise the opcode array is copied and evaluated as a
 // postfix stack with the binary-op callback, and a one-element result is

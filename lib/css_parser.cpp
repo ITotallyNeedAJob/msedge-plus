@@ -5367,6 +5367,20 @@ bool has_perspective(const FancyFormatView& format) {
   return true;
 }
 
+bool has_3d_individual_transform(const FancyFormatView& format) {
+  // Has3DIndividualTransform (0x18024FD44), from the assembly:
+  //   if (this[0x3C8] == 0x17) return true;
+  //   if (!IsValueZero(this + 0x3C4)) return true;
+  //   if (IsRotate3D(this)) return true;
+  //   if (IsScale3D(this)) return true;
+  //   return false;
+  if (format.translate_z.unit_type == 0x17) return true;
+  if (!is_value_zero(format.translate_z)) return true;
+  if (is_rotate3d(format)) return true;
+  if (is_scale3d(format)) return true;
+  return false;
+}
+
 int evaluate_expression(const std::vector<CalcStackElement>& elements,
                         const CalcEvalContext& ctx, UnitValueStorage* result) {
   // EvaluateExpression (0x1802601BC):
