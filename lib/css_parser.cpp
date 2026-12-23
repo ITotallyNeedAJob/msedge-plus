@@ -3611,6 +3611,54 @@ int create_calc_from_text(std::u16string_view text,
   return 0;
 }
 
+bool try_consume_css_function_value(CssTokenStreamModel* stream,
+                                    std::u16string* buffer,
+                                    CalcSerializerState* out,
+                                    const CssParseTreatment& treatment,
+                                    std::u16string_view source) {
+  // TryConsumeCssFunctionValue (0x180832634):
+  //   if (buffer.length != 0 || CollectOneComponentIntoBuffer(stream, buffer)) {
+  //     return CssFunctionValue::Create(buffer.text ?: L"", buffer.length,
+  //                                     treatment, out) == 0;
+  //   }
+  //   return false;
+  if (buffer->empty() &&
+      !collect_one_component_into_buffer(stream, buffer, source)) {
+    return false;
+  }
+  return create_calc_from_text(*buffer, treatment, out) == 0;
+}
+
+bool try_consume_reducible_function_value(CssTokenStreamModel* stream,
+                                          std::u16string* buffer,
+                                          const CssParseTreatment& treatment,
+                                          UnitValueStorage* value,
+                                          std::u16string_view source) {
+  // TryConsumeReducibleFunctionValue (0x1808327F4):
+  //   if (current type != 42) abandon;
+  //   ok = TryConsumeCssFunctionValue(stream, buffer, &calc, treatment);
+  //   if (ok && calc->ValidatePostfixExpression() == 0 && calc.count == 1)
+  //     result = EvaluateToUnitValue(calc, ctx = {}, value);
+  //   else result = false;
+  //   release calc;
+  //   return result;
+  if (stream->current_type() != CssTokenType::Function) {
+    return false;  // the DLL abandons
+  }
+  CalcSerializerState calc;
+  if (!try_consume_css_function_value(stream, buffer, &calc, treatment,
+                                     source)) {
+    return false;
+  }
+  if (validate_postfix_expression(&calc.elements, &calc.simplified, treatment) !=
+          0 ||
+      calc.elements.size() != 1) {
+    return false;
+  }
+  const CalcEvalContext ctx;
+  return evaluate_to_unit_value(calc.elements, ctx, value);
+}
+
 int validate_postfix_expression(std::vector<CalcStackElement>* elements,
                                 bool* simplified,
                                 const CssParseTreatment& treatment) {
@@ -7371,7 +7419,13 @@ UnitValueConsumeResult try_consume_unit_value_or_reducible_function(
     }
     return UnitValueConsumeResult::Rejected;
   }
-  if (type == 42) return UnitValueConsumeResult::ReducibleUnsupported;
+  if (type == 42) {
+    if (try_consume_reducible_function_value(stream, buffer, treatment, value,
+                                            source)) {
+      return UnitValueConsumeResult::Consumed;
+    }
+    return UnitValueConsumeResult::Rejected;
+  }
   return try_consume_typed_unit_value(stream, buffer, treatment, flags, value,
                                      source)
              ? UnitValueConsumeResult::Consumed

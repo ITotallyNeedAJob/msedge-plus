@@ -9214,3 +9214,30 @@ the output untouched; `calc(2)  ` parses.
 
 Limits: the model's `advance` remains the raw cursor move used by the earlier
 ports; the state machine is used where the DLL relies on it.
+
+## 306. TryConsumeCssFunctionValue and TryConsumeReducibleFunctionValue
+
+No new IDA session: both come from the saved
+`work/edgehtml.consume2.pseudocode.txt`.
+
+Recovered:
+* `TryConsumeCssFunctionValue`: collect one component into an empty buffer,
+  then create the function value from its text (`CssFunctionValue::Create`).
+* `TryConsumeReducibleFunctionValue`: for a function token, consume it,
+  require `ValidatePostfixExpression` to succeed with exactly one element, and
+  evaluate it to a unit value with a zeroed context; otherwise false. A
+  non-function token abandons in the DLL and returns false in the port.
+
+Ported: `try_consume_css_function_value` and
+`try_consume_reducible_function_value` in `css_parser.h`/`css_parser.cpp`,
+composing `collect_one_component_into_buffer`, `create_calc_from_text`,
+`validate_postfix_expression` and `evaluate_to_unit_value`.
+`try_consume_unit_value_or_reducible_function`'s function branch now calls it,
+and `UnitValueConsumeResult` lost its `ReducibleUnsupported` member.
+
+Tests: `calc(2)` reducing to the single value (unit 12, int 20000 through
+assignment_helper into an int-typed destination); a non-calc function
+rejected; `calc(2+)` rejected after collecting `calc(2+)`; a non-function
+token rejected; and an unbalanced function rejected by the UV path.
+
+Limits: the text entry point is still the tokenizer-based reconstruction.

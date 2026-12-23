@@ -775,11 +775,10 @@ bool try_consume_typed_unit_value(CssTokenStreamModel* stream,
                                   u16string_view source);
 
 // CssValueParsingHelpers::TryConsumeUnitValueOrReducibleFunction
-// (0x18036A8B0) result. The reducible-function path is not modeled.
+// (0x18036A8B0) result.
 enum class UnitValueConsumeResult {
   Consumed,
   Rejected,
-  ReducibleUnsupported,
 };
 // CssValueParsingHelpers::TryConsumeUnitValueOrReducibleFunction
 // (0x18036A8B0): for a number or percentage token it sets the float flag from
@@ -1336,6 +1335,25 @@ int create_calc(CssTokenStreamModel* stream,
 int create_calc_from_text(std::u16string_view text,
                           const CssParseTreatment& treatment,
                           CalcSerializerState* out);
+
+// CssValueParsingHelpers::TryConsumeCssFunctionValue (0x180832634): collect
+// one component into an empty buffer, then create the function value from its
+// text.
+bool try_consume_css_function_value(CssTokenStreamModel* stream,
+                                    std::u16string* buffer,
+                                    CalcSerializerState* out,
+                                    const CssParseTreatment& treatment,
+                                    std::u16string_view source);
+
+// CssValueParsingHelpers::TryConsumeReducibleFunctionValue (0x1808327F4):
+// for a function token, consume it, require a valid postfix expression of one
+// element and evaluate it to a unit value. A non-function token abandons in
+// the DLL and returns false here.
+bool try_consume_reducible_function_value(CssTokenStreamModel* stream,
+                                          std::u16string* buffer,
+                                          const CssParseTreatment& treatment,
+                                          UnitValueStorage* value,
+                                          std::u16string_view source);
 
 // Css3Calc::Create(text) name check (0x18041F540): the text starts with
 // L"calc(" (Calc) or L"-webkit-calc(" (WebkitCalc), compared ASCII

@@ -4279,6 +4279,55 @@ void test_css_parser() {
     CHECK(!try_consume_typed_unit_value(&delim_stream, &delim_buffer, treatment,
                                        0, &value3, u""));
   }
+  // TryConsumeReducibleFunctionValue (0x1808327F4).
+  {
+    auto tok = [](CssTokenType type, const char16_t* text = u"") {
+      CssToken t;
+      t.type = type;
+      t.string = text;
+      return t;
+    };
+    CssParseTreatment treatment;
+    UnitValueStorage value;
+    // calc(2) reduces to the single value 2.
+    CssToken fn = tok(CssTokenType::Function, u"calc");
+    CssToken number;
+    number.type = CssTokenType::Number;
+    number.number_text = u"2";
+    CssToken close;
+    close.type = CssTokenType::RParen;
+    CssTokenStreamModel stream({fn, number, close});
+    u16string buffer;
+    CHECK(try_consume_reducible_function_value(&stream, &buffer, treatment,
+                                              &value, u"calc(2)"));
+    // assignment_helper into the default int-typed value: round(2 * 10000).
+    CHECK(value.unit_type == 12 && value.int_value == 20000);
+    // A non-calc function is rejected.
+    CssToken rgb = tok(CssTokenType::Function, u"rgb");
+    CssTokenStreamModel rgb_stream({rgb, number, close});
+    u16string rgb_buffer;
+    CHECK(!try_consume_reducible_function_value(&rgb_stream, &rgb_buffer,
+                                                treatment, &value, u"rgb(2)"));
+    // A dangling operator is rejected by validation.
+    CssToken plus;
+    plus.type = CssTokenType::Plus;
+    plus.raw_start = 6;  // 'calc(2+)': the '+' is at index 6
+    plus.raw_length = 1;
+    CssTokenStreamModel bad({fn, number, plus, close});
+    u16string bad_buffer;
+    CHECK(collect_one_component_into_buffer(&bad, &bad_buffer, u"calc(2+)"));
+    CHECK(bad_buffer == u"calc(2+)");
+    CalcSerializerState diag;
+    CHECK(create_calc_from_text(u"calc(2+)", treatment, &diag) ==
+          static_cast<int>(0x80070057u));
+    CHECK(!try_consume_reducible_function_value(&bad, &bad_buffer, treatment,
+                                                &value, u"calc(2+)"));
+    // A non-function token is rejected.
+    CssTokenStreamModel ident({tok(CssTokenType::Ident, u"calc")});
+    u16string ident_buffer;
+    CHECK(!try_consume_reducible_function_value(&ident, &ident_buffer,
+                                                treatment, &value, u""));
+  }
   // TryConsumeUnitValueOrReducibleFunction (0x18036A8B0).
   {
     EnumDesc desc;
@@ -4333,7 +4382,7 @@ void test_css_parser() {
               &num_stream2, &num_buffer2, treatment, 0, &num_value2, u"") ==
           UnitValueConsumeResult::Consumed);
     CHECK(num_value2.unit_type == 9 && num_value2.int_value == 1200);
-    // A function is reported.
+    // An unbalanced function fails to collect and is rejected.
     CssToken fn;
     fn.type = CssTokenType::Function;
     fn.string = u"rgb";
@@ -4341,7 +4390,7 @@ void test_css_parser() {
     u16string fn_buffer;
     CHECK(try_consume_unit_value_or_reducible_function(
               &fn_stream, &fn_buffer, treatment, 0, &num_value, u"") ==
-          UnitValueConsumeResult::ReducibleUnsupported);
+          UnitValueConsumeResult::Rejected);
     // A delimiter is rejected.
     CssToken delim;
     delim.type = CssTokenType::Delim;
