@@ -9769,3 +9769,24 @@ helper's redirection case updated.
 
 Limits: the tree walk after these checks (`GetNextPreorderNode`,
 `GetNextSibling`, the font cache) is not modeled.
+
+## 330. TreeReader::GetNextPreorderNode
+
+One bounded IDA session (`nice -n 15`, saved `edgehtml.i64`) dumped
+`Tree::TreeReader::GetNextPreorderNode` (`0x1803C0ED0`) and
+`Dom::TreeReader::GetNextSibling` (`0x18045B810`):
+`work/edgehtml.treereader.pseudocode.txt`.
+
+Recovered (`GetNextPreorderNode`): a null node returns the root; the first
+child (+144) is returned when the node's +84 bit 0 is set and it has one;
+otherwise the next sibling (+64), climbing parents (+48, null when the flags
+are 0x4000001) until one has a sibling, returning null at the root or the end.
+
+Ported: `get_next_preorder_node` in `dom.h`/`dom.cpp`; `ElementNodeView`
+gained its +64 sibling and +144 child fields.
+
+Tests: a small tree - null returning the root, the root's first child, that
+child's first child, climbing to the sibling, and the end.
+
+Limits: `GetNextSibling` is saved but not yet ported; the walk's node fields
+are guarded where the DLL would dereference null.

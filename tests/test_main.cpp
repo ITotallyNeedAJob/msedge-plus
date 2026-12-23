@@ -5178,6 +5178,26 @@ void test_css_parser() {
     CHECK(get_font_height_in_twips(21, 0, 100, nullptr) == 1);
     CHECK(get_font_height_in_twips(14, 0, 100, nullptr) == 1);
   }
+  // GetNextPreorderNode (0x1803C0ED0).
+  {
+    ElementNodeView root;
+    ElementNodeView a;
+    ElementNodeView b;
+    ElementNodeView c;
+    root.flags84 = 0x4000001;
+    root.field144 = &a;
+    a.flags84 = 0x4000001;
+    a.field48 = &root;
+    a.field64 = &b;
+    a.field144 = &c;
+    b.field48 = &root;
+    c.field48 = &a;
+    CHECK(get_next_preorder_node(&root, nullptr) == &root);
+    CHECK(get_next_preorder_node(&root, &root) == &a);   // first child
+    CHECK(get_next_preorder_node(&root, &a) == &c);      // its first child
+    CHECK(get_next_preorder_node(&root, &c) == &b);      // up to a's sibling
+    CHECK(get_next_preorder_node(&root, &b) == nullptr);  // end
+  }
   // effective_element_node and GetRootFontHeightInTwips' early defaults
   // (0x180158A60).
   {

@@ -266,6 +266,8 @@ struct ElementNodeView {
   std::uint32_t flags84 = 0;                 // +84
   const ElementNodeView* field40 = nullptr;  // +40
   const ElementNodeView* field48 = nullptr;  // +48
+  const ElementNodeView* field64 = nullptr;  // +64, next sibling
+  const ElementNodeView* field144 = nullptr; // +144, first child
   std::uint32_t tag_dword120 = 0;            // +120 (the tag id in its high word)
   bool quirks_mode = false;                  // the markup byte at +1088
 };
@@ -283,6 +285,14 @@ std::optional<int> root_font_height_early(const ElementNodeView& node);
 // Tree::ElementNode::IsQuirksBodyElement (0x180450150): the tag id's high
 // word is 0x12 and the markup is in quirks mode.
 bool is_quirks_body_element(const ElementNodeView& node);
+
+// Tree::TreeReader::GetNextPreorderNode (0x1803C0ED0): the next node in
+// preorder within `root`'s subtree - the first child when the node's +84 bit 0
+// is set and it has one, otherwise the next sibling, climbing parents
+// (+48, null when the flags are 0x4000001) until one has a sibling; null at
+// the end.
+const ElementNodeView* get_next_preorder_node(const ElementNodeView* root,
+                                              const ElementNodeView* node);
 
 // Tree::ElementNode::IsQuirksZeroTopBottomChildMargins (0x1804536F0): the
 // effective node (itself or the +48 pointer) has flag +84 bit 2 and, through

@@ -1153,6 +1153,38 @@ std::optional<int> root_font_height_early(const ElementNodeView& node) {
   return std::nullopt;
 }
 
+const ElementNodeView* get_next_preorder_node(const ElementNodeView* root,
+                                              const ElementNodeView* node) {
+  // GetNextPreorderNode (0x1803C0ED0):
+  //   if (!node) return root;
+  //   if ((node[+84] & 1) == 0 || (result = node[+144]) == nullptr) {
+  //     if (node == root) return nullptr;
+  //     while (1) {
+  //       result = node[+64];
+  //       if (result) break;
+  //       node = (node[+84] & 0x4000001) == 0x4000001 ? nullptr : node[+48];
+  //       if (node == root) return nullptr;
+  //     }
+  //     if (node == root) return nullptr;
+  //   }
+  //   return result;
+  if (node == nullptr) return root;
+  const ElementNodeView* result = nullptr;
+  if ((node->flags84 & 1u) == 0 || (result = node->field144) == nullptr) {
+    if (node == root) return nullptr;
+    for (;;) {
+      if (node == nullptr) return nullptr;  // the DLL would dereference it
+      result = node->field64;
+      if (result != nullptr) break;
+      node = (node->flags84 & 0x4000001u) == 0x4000001u ? nullptr
+                                                       : node->field48;
+      if (node == root) return nullptr;
+    }
+    if (node == root) return nullptr;
+  }
+  return result;
+}
+
 bool is_quirks_body_element(const ElementNodeView& node) {
   // IsQuirksBodyElement (0x180450150):
   //   if ((node[+120] & 0xFFFF0000) == 0x120000 && markup[+1088] != 0)
