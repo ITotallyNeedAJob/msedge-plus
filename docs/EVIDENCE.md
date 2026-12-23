@@ -10486,3 +10486,19 @@ Ported: `TransformListView::field18` (+0x18), `FancyFormatView::field_32c`
 Tests: the identity format (false), a translate, a rotate angle, a changed
 scale, a non-empty list (true) with +0x18 set (false), and the +0x330/+0x32C
 suppression.
+
+## 361. CFancyFormat::IsPreserve3D and IsFigure
+
+Zero IDA: decoded from `edgehtml.dll` with `objdump` (the saved `edgehtml.i64`
+still fails with `internal error 1228`).
+
+Recovered:
+- `IsPreserve3D` (`0x18053B1F4`): `this[0x16C] >> 7` (a one-byte field).
+- `IsFigure` (`0x180524860`): `b = this[0x173]`; false when `(b >> 5) == 1` or
+  `b < 0x20`; true otherwise.
+
+Ported: `FancyFormatView::field_16c` (+0x16C), `field_173` (+0x173),
+`is_preserve3d` and `is_figure` in `css_parser.h`/`css_parser.cpp`.
+
+Tests: bit 7 clear/set (0x7F, 0x80, 0xFF) and the figure byte at 0, 0x1F,
+0x20, 0x3F, 0x40 and 0x80.

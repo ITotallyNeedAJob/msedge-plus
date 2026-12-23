@@ -5442,6 +5442,23 @@ bool has_display_transform2d(const FancyFormatView& format) {
   return true;
 }
 
+bool is_preserve3d(const FancyFormatView& format) {
+  // IsPreserve3D (0x18053B1F4): return this[0x16C] >> 7;
+  return ((format.field_16c >> 7) & 1u) != 0;
+}
+
+bool is_figure(const FancyFormatView& format) {
+  // IsFigure (0x180524860):
+  //   b = this[0x173];
+  //   if ((b >> 5) == 1) return false;
+  //   if (b < 0x20) return false;
+  //   return true;
+  const unsigned char b = format.field_173;
+  if ((b >> 5) == 1) return false;
+  if (b < 0x20) return false;
+  return true;
+}
+
 int evaluate_expression(const std::vector<CalcStackElement>& elements,
                         const CalcEvalContext& ctx, UnitValueStorage* result) {
   // EvaluateExpression (0x1802601BC):

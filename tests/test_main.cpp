@@ -5488,6 +5488,29 @@ void test_css_parser() {
     CHECK(get_compat_mode(document, nullptr) ==
           static_cast<int>(0x80004003u));  // E_POINTER
   }
+  // CFancyFormat::IsPreserve3D (0x18053B1F4) and IsFigure (0x180524860).
+  {
+    FancyFormatView format;
+    CHECK(!is_preserve3d(format));
+    format.field_16c = 0x80;
+    CHECK(is_preserve3d(format));
+    format.field_16c = 0x7F;
+    CHECK(!is_preserve3d(format));
+    format.field_16c = 0xFF;
+    CHECK(is_preserve3d(format));
+
+    CHECK(!is_figure(format));  // 0 < 0x20
+    format.field_173 = 0x1F;
+    CHECK(!is_figure(format));
+    format.field_173 = 0x20;  // >> 5 == 1
+    CHECK(!is_figure(format));
+    format.field_173 = 0x3F;
+    CHECK(!is_figure(format));
+    format.field_173 = 0x40;
+    CHECK(is_figure(format));
+    format.field_173 = 0x80;
+    CHECK(is_figure(format));
+  }
   // CFancyFormat::HasDisplayTransform2D (0x180030A60).
   {
     FancyFormatView format;

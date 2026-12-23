@@ -1766,6 +1766,8 @@ struct FancyFormatView {
   UnitValueStorage perspective;                       // +0x334
   UnitValueStorage field_32c;                         // +0x32C
   unsigned char field_330 = 0;                        // +0x330
+  unsigned char field_16c = 0;                        // +0x16C
+  unsigned char field_173 = 0;                        // +0x173
 };
 
 // CFancyFormat::HasTransformList (0x1803DB970): the transform list exists and
@@ -1817,6 +1819,13 @@ bool convert_rotate_to_degrees(float* angle, unsigned char unit);
 // unless the transform list's +0x18 byte is set or a 3D individual transform
 // exists.
 bool has_display_transform2d(const FancyFormatView& format);
+
+// CFancyFormat::IsPreserve3D (0x18053B1F4): bit 7 of the +0x16C byte.
+bool is_preserve3d(const FancyFormatView& format);
+
+// CFancyFormat::IsFigure (0x180524860): false when (+0x173 >> 5) is 1 or the
+// byte is below 0x20, true otherwise.
+bool is_figure(const FancyFormatView& format);
 
 // Css3Calc::EvaluateExpression (0x1802601BC): a one-element calc assigns its
 // stored value; otherwise the opcode array is copied and evaluated as a
