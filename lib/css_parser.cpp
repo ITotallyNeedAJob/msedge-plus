@@ -4749,6 +4749,144 @@ bool is_percent_or_calc_with_percent(const UnitValueStorage& value,
   return false;
 }
 
+namespace {
+float float_from_bits(unsigned bits) {
+  float result;
+  std::memcpy(&result, &bits, sizeof(result));
+  return result;
+}
+
+unsigned float_bits(float value) {
+  unsigned bits;
+  std::memcpy(&bits, &value, sizeof(bits));
+  return bits;
+}
+}  // namespace
+
+float get_float_value(const UnitValueStorage& value) {
+  // GetFloatValue (0x1805B2A4C):
+  //   if (this[4] != 0) return GetFloatValueInternal(this);
+  //   return *(float*)&1048574;   // 0x000FFFFE
+  if (value.unit_type != 0) return get_float_value_internal(value);
+  return float_from_bits(1048574u);
+}
+
+bool enum_compare(const UnitValueStorage& value, int a2) {
+  // EnumCompare (0x1805316D0), from the assembly:
+  //   if (this[4] == 15) return GetValueHelper(this) == 0;
+  //   return 0;
+  // The `J` argument in the mangled name is never read.
+  (void)a2;
+  if (value.unit_type == 15) return get_value_helper(value) == 0;
+  return false;
+}
+
+void copy_from(UnitValueStorage* value, const UnitValueStorage& source) {
+  // CopyFrom (0x1805187C0), from the assembly:
+  //   this[5] = a2[5];
+  //   if (this[5] == a2[5]) *(QWORD*)this = *(QWORD*)a2;  // always true
+  //   else { this[4] = a2[4]; ... }                        // unreachable
+  // The unit type is deliberately not copied on the taken path.
+  value->is_float = source.is_float;
+  value->int_value = source.int_value;
+  value->float_value = source.float_value;
+}
+
+void scale_to(UnitValueStorage* value, int unit_type) {
+  // ScaleTo (0x180163D50), from the assembly:
+  //   u = this[4]; if (!u) return;
+  //   if (this[5]) { this[4] = 9; return; }
+  //   scale = (unsigned short)TypeNames[u].scale;
+  //   if (!scale) { *(DWORD*)this = 0; return; }
+  //   SetValue(this, MulDiv(*(DWORD*)this, 100, scale), 9);
+  // The target unit argument is never read (the result is always px).
+  (void)unit_type;
+  if (value->unit_type == 0) return;
+  if (value->is_float) {
+    value->unit_type = 9;
+    return;
+  }
+  const CssUnitInfo* unit = css_unit_by_type(value->unit_type);
+  const unsigned short scale =
+      unit != nullptr ? static_cast<unsigned short>(unit->scale) : 0;
+  if (scale == 0) {
+    value->int_value = 0;
+    return;
+  }
+  set_unit_value(value, mul_div(value->int_value, 100, scale), 9);
+}
+
+void scale_pixel_value_by(UnitValueStorage* value, float factor) {
+  // ScalePixelValueBy (0x18020E4C0), from the assembly:
+  //   if (this[4] != 8) return;
+  //   if (this[5]) { if (fabsf(*(float*)this) < 0.0001f) return; }
+  //   else if (*(DWORD*)this == 0) return;
+  //   if (*(DWORD*)this == 0x3FFFFFFF) return;
+  //   if (this[5]) *(float*)this = GetFloatValueInternal(this) * factor;
+  //   else *(DWORD*)this = (int)((float)*(DWORD*)this * factor);
+  if (value->unit_type != 8) return;
+  if (value->is_float) {
+    if (std::fabs(value->float_value) < 0.0001f) return;
+    if (float_bits(value->float_value) == 0x3FFFFFFFu) return;
+    value->float_value = get_float_value_internal(*value) * factor;
+  } else {
+    if (value->int_value == 0) return;
+    if (value->int_value == 0x3FFFFFFF) return;
+    value->int_value =
+        truncate_float_to_int32(static_cast<float>(value->int_value) * factor);
+  }
+}
+
+int ensure_long_within_range(const UnitValueStorage& value,
+                             const CssParseTreatment& treatment) {
+  // EnsureLongWithinRange (0x18054487C):
+  //   min = treatment[16]; max = *(INT64*)(treatment + 8);
+  //   if (min == INT_MIN && max == 0x7FFFFFFF) return 0;
+  //   v = GetValueHelper(this);
+  //   if (min != INT_MIN && v < (min >> 4)) return E_INVALIDARG;
+  //   if (max != 0x7FFFFFFF && v > ((int)max >> 4)) return E_INVALIDARG;
+  //   return 0;
+  const int low = treatment.field16;
+  const long long high = treatment.field8;
+  if (low == static_cast<int>(0x80000000u) && high == 0x7FFFFFFF) return 0;
+  const int v = get_value_helper(value);
+  if (low != static_cast<int>(0x80000000u) && v < (low >> 4)) {
+    return static_cast<int>(0x80070057u);
+  }
+  if (high != 0x7FFFFFFF && v > (static_cast<int>(high) >> 4)) {
+    return static_cast<int>(0x80070057u);
+  }
+  return 0;
+}
+
+int ensure_float_within_range(const UnitValueStorage& value,
+                              const CssParseTreatment& treatment) {
+  // EnsureFloatWithinRange (0x18055272C):
+  //   min = treatment[16]; max = *(INT64*)(treatment + 8);
+  //   if (min == INT_MIN && max == 0x7FFFFFFF) return 0;
+  //   u = this[4];
+  //   f = u ? GetFloatValueInternal(this) : bits(1048574);
+  //   v = f * TypeNames[u].float_scale;
+  //   if (min != INT_MIN && (float)(min >> 4) > v) return E_INVALIDARG;
+  //   if (max != 0x7FFFFFFF && v > (float)((int)max >> 4)) return E_INVALIDARG;
+  //   return 0;
+  const int low = treatment.field16;
+  const long long high = treatment.field8;
+  if (low == static_cast<int>(0x80000000u) && high == 0x7FFFFFFF) return 0;
+  const float f = value.unit_type != 0 ? get_float_value_internal(value)
+                                      : float_from_bits(1048574u);
+  const CssUnitInfo* unit = css_unit_by_type(value.unit_type);
+  const float v = f * (unit != nullptr ? unit->float_scale : 0.0f);
+  if (low != static_cast<int>(0x80000000u) &&
+      static_cast<float>(low >> 4) > v) {
+    return static_cast<int>(0x80070057u);
+  }
+  if (high != 0x7FFFFFFF && v > static_cast<float>(static_cast<int>(high) >> 4)) {
+    return static_cast<int>(0x80070057u);
+  }
+  return 0;
+}
+
 void assignment_helper(UnitValueStorage* value,
                        const UnitValueStorage& source) {
   // AssignmentHelper (0x180508F30):

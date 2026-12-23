@@ -704,6 +704,8 @@ const CssUnitInfo* const* css_unit_search_order(unsigned* count);
 struct EnumDesc;
 struct CssParseTreatment {
   const EnumDesc* enum_desc = nullptr;  // +0 (FromString's enum descriptor)
+  long long field8 = 0x7FFFFFFF;  // +8 (the Ensure*WithinRange upper bound,
+                                 //     shifted; 0x7FFFFFFF means unbounded)
   int field16 = 0;          // +16 (the calc clamp passed to the constructor)
   int field24 = 0;           // +24 (a second legacy value)
   int legacy_value = 0;      // +32 (read by FormatBuffer's legacy check)
@@ -801,6 +803,41 @@ void set_points_from_twips(UnitValueStorage* value, int twips);
 // abandons when the calc index is not cached; the port returns false there.
 bool is_percent_or_calc_with_percent(const UnitValueStorage& value,
                                      const struct CssCalcHolderModel* holder);
+
+// CUnitValue::GetFloatValue (0x1805B2A4C): GetFloatValueInternal for a typed
+// value; a null unit returns the float with bits 1048574 (a tiny denormal).
+float get_float_value(const UnitValueStorage& value);
+
+// CUnitValue::EnumCompare (0x1805316D0): unit 15 and a zero value. The
+// assembly never reads the second argument.
+bool enum_compare(const UnitValueStorage& value, int a2);
+
+// CUnitValue::CopyFrom (0x1805187C0): copies the is_float flag and the eight
+// value bytes (never the unit type). The DLL's conversion branch is
+// unreachable: its compare is against the value just stored.
+void copy_from(UnitValueStorage* value, const UnitValueStorage& source);
+
+// CUnitValue::ScaleTo (0x180163D50): unit 0 does nothing; float storage just
+// becomes unit 9; int storage becomes MulDiv(value, 100, TypeNames[u].scale)
+// as unit 9, or 0 when that scale is 0. The target unit argument is unused.
+void scale_to(UnitValueStorage* value, int unit_type);
+
+// CUnitValue::ScalePixelValueBy (0x18020E4C0): only unit 8 moves; zero and
+// 0x3FFFFFFF raw values are left alone, otherwise the stored value is
+// multiplied by `factor` (float storage through GetFloatValueInternal).
+void scale_pixel_value_by(UnitValueStorage* value, float factor);
+
+// CUnitValue::EnsureLongWithinRange (0x18054487C): the value must lie in
+// [field16 >> 4, (int)field8 >> 4] (INT_MIN / 0x7FFFFFFF are unbounded).
+// Returns 0 or E_INVALIDARG.
+int ensure_long_within_range(const UnitValueStorage& value,
+                             const CssParseTreatment& treatment);
+
+// CUnitValue::EnsureFloatWithinRange (0x18055272C): the same bounds against
+// GetFloatValueInternal * TypeNames[u].float_scale (a null unit starts from
+// the bits-1048574 float). Returns 0 or E_INVALIDARG.
+int ensure_float_within_range(const UnitValueStorage& value,
+                              const CssParseTreatment& treatment);
 
 // AddPseudoFromPartMap's table lookup (0x18034E950): the index of the first
 // table name that equals `name` as a whole, ASCII case-insensitively (a fold

@@ -6249,6 +6249,118 @@ void test_css_parser() {
       CHECK(!is_percent_or_calc_with_percent(v, &holder));
     }
 
+    // GetFloatValue (0x1805B2A4C), EnumCompare (0x1805316D0), CopyFrom
+    // (0x1805187C0), ScaleTo (0x180163D50), ScalePixelValueBy (0x18020E4C0),
+    // EnsureLongWithinRange (0x18054487C) and EnsureFloatWithinRange
+    // (0x18055272C).
+    {
+      UnitValueStorage v;
+      CHECK(get_float_value(v) > 0.0f && get_float_value(v) < 1e-38f);
+      v.unit_type = 9;
+      v.is_float = true;
+      v.float_value = 1.5f;
+      CHECK(get_float_value(v) == get_float_value_internal(v));
+
+      v = UnitValueStorage{};
+      v.unit_type = 15;
+      CHECK(enum_compare(v, 0));
+      CHECK(enum_compare(v, 77));  // the argument is never read
+      v.int_value = 3;
+      CHECK(!enum_compare(v, 0));
+      v.unit_type = 9;
+      v.int_value = 0;
+      CHECK(!enum_compare(v, 0));
+
+      UnitValueStorage dest;
+      dest.unit_type = 8;
+      dest.int_value = 7;
+      UnitValueStorage src;
+      src.unit_type = 3;
+      src.is_float = true;
+      src.float_value = 2.5f;
+      copy_from(&dest, src);
+      CHECK(dest.is_float && dest.float_value == 2.5f);
+      CHECK(dest.unit_type == 8);  // the unit type is not copied
+      src.is_float = false;
+      src.int_value = 11;
+      copy_from(&dest, src);
+      CHECK(!dest.is_float && dest.int_value == 11);
+
+      v = UnitValueStorage{};
+      scale_to(&v, 9);
+      CHECK(v.unit_type == 0 && v.int_value == 0);
+      v.unit_type = 8;  // "zzz", integer scale 1
+      v.int_value = 3;
+      scale_to(&v, 9);
+      CHECK(v.unit_type == 9 && v.int_value == 300);
+      v.unit_type = 9;  // px, integer scale 100
+      v.int_value = 50;
+      scale_to(&v, 9);
+      CHECK(v.unit_type == 9 && v.int_value == 50);
+      v.unit_type = 8;
+      v.is_float = true;
+      v.float_value = 1.25f;
+      scale_to(&v, 1);
+      CHECK(v.unit_type == 9 && v.float_value == 1.25f);
+
+      v = UnitValueStorage{};
+      v.unit_type = 8;
+      v.int_value = 100;
+      scale_pixel_value_by(&v, 0.5f);
+      CHECK(v.int_value == 50);
+      v.int_value = 0;
+      scale_pixel_value_by(&v, 0.5f);
+      CHECK(v.int_value == 0);
+      v.int_value = 0x3FFFFFFF;
+      scale_pixel_value_by(&v, 0.5f);
+      CHECK(v.int_value == 0x3FFFFFFF);
+      v.unit_type = 9;
+      v.int_value = 100;
+      scale_pixel_value_by(&v, 0.5f);
+      CHECK(v.int_value == 100);
+      v.unit_type = 8;
+      v.is_float = true;
+      v.float_value = 2.0f;
+      scale_pixel_value_by(&v, 0.5f);
+      CHECK(v.float_value == 1.0f);
+      v.float_value = 0.00005f;
+      scale_pixel_value_by(&v, 0.5f);
+      CHECK(v.float_value == 0.00005f);  // below the 0.0001 threshold
+
+      v = UnitValueStorage{};
+      v.int_value = 150;
+      CssParseTreatment tr;
+      CHECK(ensure_long_within_range(v, tr) == 0);  // both unbounded
+      tr.field16 = 100 << 4;
+      tr.field8 = 200 << 4;
+      CHECK(ensure_long_within_range(v, tr) == 0);
+      v.int_value = 99;
+      CHECK(ensure_long_within_range(v, tr) == static_cast<int>(0x80070057u));
+      v.int_value = 201;
+      CHECK(ensure_long_within_range(v, tr) == static_cast<int>(0x80070057u));
+      tr.field16 = static_cast<int>(0x80000000u);
+      tr.field8 = 0x7FFFFFFF;
+      v.int_value = 999999;
+      CHECK(ensure_long_within_range(v, tr) == 0);
+
+      v = UnitValueStorage{};
+      v.unit_type = 9;  // px, float scale 100
+      v.is_float = true;
+      v.float_value = 1.5f;  // 150 in px
+      CssParseTreatment ftr;
+      CHECK(ensure_float_within_range(v, ftr) == 0);
+      ftr.field16 = 100 << 4;
+      ftr.field8 = 200 << 4;
+      CHECK(ensure_float_within_range(v, ftr) == 0);
+      ftr.field16 = 160 << 4;
+      CHECK(ensure_float_within_range(v, ftr) ==
+            static_cast<int>(0x80070057u));
+      ftr.field16 = 0;
+      ftr.field8 = 140 << 4;
+      CHECK(ensure_float_within_range(v, ftr) ==
+            static_cast<int>(0x80070057u));
+    }
+
     CUnitInfoFields info;
     info.dpi = 96;
     info.field_8 = 96;

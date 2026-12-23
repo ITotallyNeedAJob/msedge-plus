@@ -10005,3 +10005,47 @@ unit 10 zero/non-zero, unit 0/15, units 6/7/20/21 vs 8/19), the truncating
 percent accessors (250 -> 2 / 2.5, -250 -> -2), `SetPointsFromTwips`
 (20 -> 1000, 10 -> 500, 15 -> 750 half-up), and the calc-percent path with a
 holder element carrying a percent operand and a non-cached index.
+
+## 341. CUnitValue scaling, copy and range checks
+
+One bounded IDA session (`nice -n 15`, saved `edgehtml.i64`) dumped seven
+functions to `work/edgehtml.unitaccess.pseudocode.txt`: `ScaleTo`
+(0x180163D50), `ScalePixelValueBy` (0x18020E4C0), `CopyFrom` (0x1805187C0),
+`EnumCompare` (0x1805316D0), `EnsureLongWithinRange` (0x18054487C),
+`EnsureFloatWithinRange` (0x18055272C) and `GetFloatValue` (0x1805B2A4C).
+
+Each was checked against its assembly in `edgehtml.dll` (zero IDA) because
+Hex-Rays left uninitialized temporaries:
+- `GetFloatValue`: `GetFloatValueInternal` for a typed value; a null unit
+  returns the float with bits 1048574.
+- `EnumCompare`: unit 15 and `GetValueHelper() == 0`; the `J` argument is
+  never read.
+- `CopyFrom`: stores `is_float` then copies the eight value bytes; the
+  compare is against the value just stored, so the conversion branch is
+  unreachable. The unit type is not copied.
+- `ScaleTo`: unit 0 does nothing; float storage becomes unit 9; int storage
+  becomes `MulDiv(value, 100, (unsigned short)TypeNames[u].scale)` as unit 9,
+  or zero when the scale word is 0. The target unit argument is never read.
+  The `MulDiv` call is `WINHTTP.dll!MulDiv` (resolved from the DLL's import
+  table at 0x18147F428); Hex-Rays mislabels it `PowerClearRequest`.
+- `ScalePixelValueBy`: only unit 8; a zero (or |float| < 0.0001, the constant
+  at 0x18154AA30 = 1e-4) or 0x3FFFFFFF raw value is left alone; otherwise the
+  value is multiplied by the factor (float storage via
+  `GetFloatValueInternal`, int storage via cvttss2si).
+- `EnsureLongWithinRange` / `EnsureFloatWithinRange`: the bounds are
+  `treatment+16 >> 4` (INT_MIN = unbounded) and the low dword of the qword at
+  `treatment+8 >> 4` (0x7FFFFFFF = unbounded); the float variant compares
+  `GetFloatValueInternal * TypeNames[u].float_scale` (a null unit starts from
+  the bits-1048574 float). A violation is E_INVALIDARG.
+
+Ported in `css_parser.h`/`css_parser.cpp`: `get_float_value`, `enum_compare`,
+`copy_from`, `scale_to`, `scale_pixel_value_by`, `ensure_long_within_range`,
+`ensure_float_within_range`; `CssParseTreatment` gained the documented
+64-bit `field8` (+8) with 0x7FFFFFFF as the unbounded default.
+
+Tests: the denormal from a null unit; enum compare with a zero/non-zero value
+and an ignored argument; copy keeping the destination unit; scaling "zzz"
+(int scale 1) 3 -> 300 px, px 50 -> 50, and float storage just changing the
+unit; pixel scaling of int/float/zero/0x3FFFFFFF/other-unit values and the
+0.0001 threshold; and both range checks inside, below and above the bounds
+plus the fully unbounded case.
