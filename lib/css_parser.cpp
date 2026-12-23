@@ -5355,6 +5355,18 @@ bool is_rotate3d(const FancyFormatView& format) {
            is_equal_helper(format.rotate_y, zero));
 }
 
+bool has_perspective(const FancyFormatView& format) {
+  // HasPerspective (0x180527C60), with the cold path at 0x18077CF74:
+  //   u = this[0x338];
+  //   if (!u || u == 15) return false;
+  //   if (IsValueZero(&this[0x334])) return false;
+  //   return true;
+  const unsigned char unit = format.perspective.unit_type;
+  if (unit == 0 || unit == 15) return false;
+  if (is_value_zero(format.perspective)) return false;
+  return true;
+}
+
 int evaluate_expression(const std::vector<CalcStackElement>& elements,
                         const CalcEvalContext& ctx, UnitValueStorage* result) {
   // EvaluateExpression (0x1802601BC):

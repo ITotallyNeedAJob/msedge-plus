@@ -1762,6 +1762,7 @@ struct FancyFormatView {
   unsigned char rotate_unit = 0;                      // +0x3D0
   UnitValueStorage rotate_x;                          // +0x3D4
   UnitValueStorage rotate_y;                          // +0x3DC
+  UnitValueStorage perspective;                       // +0x334
 };
 
 // CFancyFormat::HasTransformList (0x1803DB970): the transform list exists and
@@ -1791,6 +1792,10 @@ bool has_translate(const FancyFormatView& format);
 // CFancyFormat::IsRotate3D (0x18024FDE4): true unless both the +0x3D4 and
 // +0x3DC values equal a 0.0 float value of unit 12.
 bool is_rotate3d(const FancyFormatView& format);
+
+// CFancyFormat::HasPerspective (0x180527C60): false for unit 0 or 15, false
+// when the +0x334 value is zero, true otherwise.
+bool has_perspective(const FancyFormatView& format);
 
 // Css3Calc::EvaluateExpression (0x1802601BC): a one-element calc assigns its
 // stored value; otherwise the opcode array is copied and evaluated as a

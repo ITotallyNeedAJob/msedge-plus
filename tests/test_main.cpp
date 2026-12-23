@@ -5488,6 +5488,22 @@ void test_css_parser() {
     CHECK(get_compat_mode(document, nullptr) ==
           static_cast<int>(0x80004003u));  // E_POINTER
   }
+  // CFancyFormat::HasPerspective (0x180527C60).
+  {
+    FancyFormatView format;
+    CHECK(!has_perspective(format));  // unit 0
+    format.perspective.unit_type = 15;  // enum
+    CHECK(!has_perspective(format));
+    format.perspective.unit_type = 9;
+    CHECK(!has_perspective(format));  // zero value
+    format.perspective.int_value = 5;
+    CHECK(has_perspective(format));
+    format.perspective.is_float = true;
+    format.perspective.float_value = 0.00005f;  // |x| < 0.0001
+    CHECK(!has_perspective(format));
+    format.perspective.float_value = 0.5f;
+    CHECK(has_perspective(format));
+  }
   // CFancyFormat::IsRotate3D (0x18024FDE4).
   {
     FancyFormatView format;

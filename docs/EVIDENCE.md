@@ -10429,3 +10429,18 @@ Ported: `FancyFormatView::rotate_x` (+0x3D4), `rotate_y` (+0x3DC) and
 
 Tests: unit-0 values (never equal to the unit-12 zero), both zero, a non-zero
 x, back to zero, a non-zero y, and a different y unit.
+
+## 358. CFancyFormat::HasPerspective
+
+Zero IDA: decoded from `edgehtml.dll` with `objdump` (the saved `edgehtml.i64`
+still fails with `internal error 1228`).
+
+Recovered from `0x180527C60` with its cold path at `0x18077CF74`: the unit byte
+at +0x338 is 0 or 15 -> false; otherwise `IsValueZero(this + 0x334)` -> false;
+otherwise true.
+
+Ported: `FancyFormatView::perspective` (+0x334) and `has_perspective` in
+`css_parser.h`/`css_parser.cpp`, reusing `is_value_zero`.
+
+Tests: unit 0, unit 15, a zero int value, a non-zero int, a float below the
+0.0001 threshold and one above it.
