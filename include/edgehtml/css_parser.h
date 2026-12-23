@@ -855,6 +855,12 @@ int set_float_value_keep_units(UnitValueStorage* value,
                                const CUnitInfoFields& info, float a3,
                                int unit_type, int a5, int a6);
 
+// _7csnipre (0x180368F90): ASCII case-insensitive prefix compare. A length of
+// -1 means "up to the null terminator". True when the first n2 code units of
+// s1 equal s2 (A-Z folded on both sides) and n2 <= n1.
+bool cs_ni_prefix_equal(const char16_t* s1, int n1, const char16_t* s2,
+                        int n2);
+
 // AddPseudoFromPartMap's table lookup (0x18034E950): the index of the first
 // table name that equals `name` as a whole, ASCII case-insensitively (a fold
 // by 0x20 is accepted only when the table name's code unit is a letter), or

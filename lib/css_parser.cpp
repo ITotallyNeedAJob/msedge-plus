@@ -4963,6 +4963,37 @@ int set_float_value_keep_units(UnitValueStorage* value,
   return 0;
 }
 
+bool cs_ni_prefix_equal(const char16_t* s1, int n1, const char16_t* s2,
+                        int n2) {
+  // _7csnipre (0x180368F90), from the assembly:
+  //   if (n2 == -1) n2 = wcslen(s2);
+  //   if (n1 == -1) n1 = wcslen(s1);
+  //   if (n2 > n1) return false;
+  //   for (i = 0; i < n2; ++i) {
+  //     a = s1[i]; b = s2[i];
+  //     if (b >= 'A' && b <= 'Z') b += 0x20;
+  //     if (a >= 'A' && a <= 'Z') a += 0x20;
+  //     if (a != b) return false;
+  //   }
+  //   return true;
+  const auto length = [](const char16_t* text) {
+    std::size_t n = 0;
+    while (text[n] != 0) ++n;
+    return n;
+  };
+  if (n2 == -1) n2 = static_cast<int>(length(s2));
+  if (n1 == -1) n1 = static_cast<int>(length(s1));
+  if (n2 > n1) return false;
+  for (int i = 0; i < n2; ++i) {
+    char16_t a = s1[i];
+    char16_t b = s2[i];
+    if (b >= u'A' && b <= u'Z') b = static_cast<char16_t>(b + 0x20);
+    if (a >= u'A' && a <= u'Z') a = static_cast<char16_t>(a + 0x20);
+    if (a != b) return false;
+  }
+  return true;
+}
+
 void assignment_helper(UnitValueStorage* value,
                        const UnitValueStorage& source) {
   // AssignmentHelper (0x180508F30):

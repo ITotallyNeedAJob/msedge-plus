@@ -10115,3 +10115,26 @@ Tests: the equal-unit scale (1.5 px -> 150); units 13..15 skipping the lookup;
 the zero/non-scaler target rejections; a current unit 0 storing the target;
 the percent path with a5 = 0 and 2 (10000 and 5000); and two scaler units
 going through `ConvertTo` and keeping the current unit.
+
+## 345. _7csnipre
+
+Zero IDA: `_7csnipre` (`0x180368F90`) was decoded from `edgehtml.dll` with
+`objdump` (the saved `edgehtml.i64` still fails with `internal error 1228`).
+
+Recovered: a length of -1 is expanded to the null-terminated length of that
+string; then false when n2 > n1; otherwise the first n2 code units are
+compared with ASCII A-Z folded to a-z on both sides, returning true when they
+all match.
+
+Ported: `cs_ni_prefix_equal` in `css_parser.h`/`css_parser.cpp`.
+
+Tests: exact match with different case, a longer s1 (prefix), a longer s2
+(rejected), the -1 sentinels on either side, empty strings, punctuation, and a
+non-letter mismatch (`'` vs `` ` ``).
+
+Limits: the DLL's >2^31 length assertion is not modeled; null pointers are
+not handled.
+
+Context: this is a callee of `LookupTypeName` (0x1804A96D4), which together
+with the `TypeDesc` search table at 0x1816DA190 is needed before
+`CUnitValue::FromValueAndUnit` (0x1804A9658) can be ported.

@@ -6456,6 +6456,20 @@ void test_css_parser() {
       CHECK(v.unit_type == 12);
     }
 
+    // _7csnipre (0x180368F90): case-insensitive prefix compare.
+    {
+      CHECK(cs_ni_prefix_equal(u"px", 2, u"PX", 2));
+      CHECK(cs_ni_prefix_equal(u"pxx", 3, u"px", 2));  // prefix
+      CHECK(!cs_ni_prefix_equal(u"px", 2, u"pxx", 3));  // n2 > n1
+      CHECK(cs_ni_prefix_equal(u"abc", -1, u"AB", -1));
+      CHECK(cs_ni_prefix_equal(u"abc", -1, u"ab", 2));
+      CHECK(!cs_ni_prefix_equal(u"a", -1, u"ab", -1));
+      CHECK(cs_ni_prefix_equal(u"", -1, u"", -1));
+      CHECK(cs_ni_prefix_equal(u"[x]", 3, u"[X]", 3));
+      CHECK(!cs_ni_prefix_equal(u"1", 1, u"@", 1));
+      CHECK(!cs_ni_prefix_equal(u"a'b", 3, u"A`B", 3));  // ' vs `
+    }
+
     CUnitInfoFields info;
     info.dpi = 96;
     info.field_8 = 96;
