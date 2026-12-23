@@ -5156,6 +5156,28 @@ void test_css_parser() {
     CHECK(slow_get_prop_desc(desc, 1) == inner[1]);
     CHECK(slow_get_prop_desc(desc, 2) == nullptr);
   }
+  // GetFontHeightInTwips (0x180158CF0).
+  {
+    FontSizeContextValues context;
+    context.font_height = 16;
+    context.ex_height = 8;
+    context.ch_width = 4;
+    // Units 8..19 are 1.
+    CHECK(get_font_height_in_twips(9, 0, 100, nullptr) == 1);
+    CHECK(get_font_height_in_twips(19, 0, 100, nullptr) == 1);
+    // em: the HTML size table path for an html-sized height.
+    CHECK(get_font_height_in_twips(6, 0x20, 240, nullptr) == 200);
+    // em without the html-size flags is the raw height.
+    CHECK(get_font_height_in_twips(6, 0, 240, nullptr) == 240);
+    // ex and ch use the context.
+    CHECK(get_font_height_in_twips(7, 0, 32, &context) == 32);
+    CHECK(get_font_height_in_twips(20, 0, 32, &context) == 8);
+    CHECK(get_font_height_in_twips(7, 0, 32, nullptr) == 0);
+    CHECK(get_font_height_in_twips(20, 0, 32, nullptr) == 0);
+    // Other units are 1.
+    CHECK(get_font_height_in_twips(21, 0, 100, nullptr) == 1);
+    CHECK(get_font_height_in_twips(14, 0, 100, nullptr) == 1);
+  }
   // IsQuirksBodyElement (0x180450150) and IsQuirksZeroTopBottomChildMargins
   // (0x1804536F0).
   {

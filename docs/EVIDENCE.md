@@ -9722,3 +9722,25 @@ non-quirks markup, and the +48 redirection.
 
 Limits: the view models only the fields read; a null +40 is guarded where the
 DLL would dereference it.
+
+## 328. GetFontHeightInTwips (CCharFormat)
+
+No new IDA session: `0x180158CF0` comes from the saved
+`work/edgehtml.fontheight.pseudocode.txt`.
+
+Recovered: units 8..19 return 1; em (6) goes through `GetHeightInTwips` (the
+CCharFormat flags word at +2 and the height at +8, already ported); ex (7) and
+ch (20) initialize an `SFontSizeContext` and return
+`GetExHeightInTwips`/`GetChWidthInTwips`; any other unit returns 1, and ex/ch
+without a markup pointer return 0.
+
+Ported: `FontSizeContextValues` and `get_font_height_in_twips` in
+`css_parser.h`/`css_parser.cpp`. `SFontSizeContext::Init` itself needs
+`CMarkup` and the font cache, so the context is a caller-supplied value.
+
+Tests: units 9 and 19 -> 1; em at 240 with the HTML-size flags -> 200 and
+without them -> 240; ex and ch with a context -> 32 and 8, without -> 0; units
+21 and 14 -> 1.
+
+Limits: `Init` is not ported (its fields are the documented context), and the
+`CMarkup` presence is the `context != nullptr` test.

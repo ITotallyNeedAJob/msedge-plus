@@ -4850,6 +4850,43 @@ bool get_height_in_twips(int flags_2, int height_8, int* out) {
   return true;
 }
 
+int get_font_height_in_twips(unsigned char unit_type, int flags_2,
+                             int height_8,
+                             const FontSizeContextValues* context) {
+  // GetFontHeightInTwips (0x180158CF0):
+  //   unit = value[+4];
+  //   if (unit >= 8 && unit < 0x14) return 1;
+  //   v6 = unit - 6;
+  //   if (v6 == 0) {   // em
+  //     ... GetHeightInTwips(this) with this[+2] and this[+8] ...
+  //   }
+  //   v9 = v6 - 1;
+  //   if (v9 != 0) {
+  //     if (v9 != 13) return 1;
+  //     if (markup) { Init; return GetChWidthInTwips(this, &ctx); }
+  //   } else if (markup) { Init; return GetExHeightInTwips(this, &ctx); }
+  //   return 0;
+  const unsigned int unit = unit_type;
+  if (unit >= 8u && unit < 0x14u) return 1;
+  if (unit == 6u) {  // em
+    int out = 0;
+    if (!get_height_in_twips(flags_2, height_8, &out)) return 0;
+    return out;
+  }
+  const unsigned int remaining = unit - 6u - 1u;
+  if (remaining != 0) {
+    if (remaining != 13u) return 1;
+    if (context != nullptr) {
+      return ch_width_in_twips(height_8, context->font_height,
+                               context->ch_width);
+    }
+  } else if (context != nullptr) {
+    return ex_height_in_twips(height_8, context->font_height,
+                              context->ex_height);
+  }
+  return 0;
+}
+
 int convert_twips_to_html_size(int twips) {
   // ConvertTwipsToHtmlSize (0x180321060):
   //   v1 = 0; p = table;

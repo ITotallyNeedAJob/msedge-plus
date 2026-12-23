@@ -1583,6 +1583,23 @@ int mul_div(int number, int numerator, int denominator);
 // ctx[0]) when ctx[0] > 0, and twice the larger of ex and height / 2.
 int ex_height_in_twips(int height, int context_0, int context_1);
 
+// The values SFontSizeContext::Init fills from the font cache (its body needs
+// CMarkup and CFontCache and is not portable): the font height at +0, the ex
+// height at +4 and the ch width at +8.
+struct FontSizeContextValues {
+  int font_height = 0;  // +0
+  int ex_height = 0;    // +4
+  int ch_width = 0;     // +8
+};
+
+// CCharFormat::GetFontHeightInTwips (0x180158CF0): 1 for units 8..19; em goes
+// through get_height_in_twips (flags at +2, height at +8); ex (7) and ch (20)
+// use the font-size context through ex_height_in_twips/ch_width_in_twips when
+// one is supplied; other units return 1, and a missing context 0.
+int get_font_height_in_twips(unsigned char unit_type, int flags_2,
+                             int height_8,
+                             const FontSizeContextValues* context);
+
 // CCharFormat::GetChWidthInTwips (0x180158E44): MulDiv(ctx[2], height,
 // ctx[0]) when positive, else height / 2.
 int ch_width_in_twips(int height, int context_0, int context_2);
