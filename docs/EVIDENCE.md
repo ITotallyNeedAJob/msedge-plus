@@ -11377,3 +11377,30 @@ normalization context and line-height machinery (unported).
 Tests: RestrictRange in range and on all four extremes; inflate/offset with
 small and overflowing deltas (clamping each edge); the table-parts reset for
 both display conditions, an untouched format and a non-calc unit.
+
+## 404. CUnitValue::FormatCBufferedStrAppend
+
+Hex-Rays pseudocode from the minimal database (`edgehtml_minimal.i64`, no
+symbols), one bounded session; the batch is saved as
+`source-material/ida/work/edgehtml.minimal.batch10.pseudocode.txt`. The original
+`edgehtml.i64` is still unreadable.
+
+Recovered behaviour from `0x1802F8BE0`: FormatBuffer into a 128-code-unit
+buffer with keep_unit set and the static `SParseAndFormatTreatment::Unset`,
+then QuickAppend of the text length. The assembly (checked zero-IDA) shows the
+treatment argument is never forwarded - r9 is the static's address and the
+stack byte is keep_unit - so the parameter is dead. `Unset` lies in the
+uninitialized data tail of the image, so a default-constructed treatment
+stands in for it. The DLL abandons on a negative FormatBuffer result.
+
+Ported: `format_cbuffered_str_append` in `css_parser.h`/`css_parser.cpp`
+(reusing `format_buffer` and `quick_append`).
+
+Also in this batch: `CFancyFormat::ComputeCrc` (EHash_SSE2, CharUpperW,
+CTransformList), `GetRootFancyFormatSizes` (markup/context),
+`CalcScrollDelta` and `CalculateSubtractionRectangles` (the unestablished SSE
+IntersectRect) and the `Normalize*`/`Compute*` format workers need unported
+subsystems, so they were not ported.
+
+Tests: a px value formatted and appended twice, and a calc unit leaving the
+buffer unchanged.

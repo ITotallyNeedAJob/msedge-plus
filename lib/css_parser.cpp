@@ -9026,6 +9026,24 @@ FormatBufferResult format_cbuffer_append(
   return FormatBufferResult::Ok;
 }
 
+FormatBufferResult format_cbuffered_str_append(
+    BufferedStrModel* out, const UnitValueStorage& value,
+    const EnumEntry* enum_entries, std::size_t enum_count,
+    const CssCalcHolderModel* calc_holder) {
+  // FormatCBufferedStrAppend (0x1802F8BE0):
+  //   rc = FormatBuffer(this, buf, 0x80, &Unset, true);
+  //   if (rc < 0) InduceHRESULTAbandonment(rc);
+  //   QuickAppend(a2, buf, wcslen(buf));
+  char16_t buffer[128] = {};
+  const CssParseTreatment treatment;
+  const FormatBufferResult result =
+      format_buffer(buffer, 128, value, treatment, enum_entries, enum_count,
+                    true, calc_holder);
+  if (result != FormatBufferResult::Ok) return result;
+  quick_append(out, buffer, std::char_traits<char16_t>::length(buffer));
+  return FormatBufferResult::Ok;
+}
+
 bool format_bstr(const UnitValueStorage& value,
                  const CssParseTreatment& treatment,
                  const EnumEntry* enum_entries, std::size_t enum_count,

@@ -1861,6 +1861,17 @@ void buffered_str_set(BufferedStrModel* buffer, const char16_t* source);
 void quick_append(BufferedStrModel* buffer, const char16_t* source,
                   std::size_t length);
 
+// CUnitValue::FormatCBufferedStrAppend (0x1802F8BE0): FormatBuffer into a
+// 128-code-unit buffer with keep_unit set and the static Unset treatment (the
+// treatment argument of the DLL function is never forwarded; Unset lies in the
+// uninitialized data tail, so a default-constructed treatment stands in for
+// it), then CBufferedStr::QuickAppend of the text. The DLL abandons on a
+// negative result; the port returns it and appends nothing.
+FormatBufferResult format_cbuffered_str_append(
+    BufferedStrModel* out, const UnitValueStorage& value,
+    const EnumEntry* enum_entries, std::size_t enum_count,
+    const CssCalcHolderModel* calc_holder = nullptr);
+
 // The transform list object's observed field: the element count at +0x10.
 struct TransformListView {
   int count = 0;              // +0x10
