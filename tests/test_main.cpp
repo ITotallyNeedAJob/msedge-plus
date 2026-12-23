@@ -6194,6 +6194,29 @@ void test_css_parser() {
                                   el);
     CHECK(h == eh && sat == es && l == el);
   }
+  // STextPosition::IsBeforeCharacter (0x18048C2D0) and IsBeforeTextNodeEdge
+  // (0x18048C2A8).
+  {
+    ElementNodeView node;  // +84 is 0
+    TextPositionView position;
+    position.node = &node;
+    position.offset = -1;
+    CHECK(!is_before_character(position));
+    position.offset = 0;
+    position.end = 5;
+    CHECK(is_before_character(position));
+    position.offset = 4;
+    CHECK(is_before_character(position));
+    position.offset = 5;
+    CHECK(!is_before_character(position));  // the end is exclusive
+    // At the node edge (not before a character) the node flag decides.
+    CHECK(is_before_text_node_edge(position));
+    node.flags84 = 1;
+    CHECK(!is_before_text_node_edge(position));
+    node.flags84 = 0;
+    position.offset = 2;  // before a character: always false
+    CHECK(!is_before_text_node_edge(position));
+  }
   // TreeReader::CompareInSameTree (0x18048D590).
   {
     ElementNodeView node_a;

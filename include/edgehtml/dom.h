@@ -1351,4 +1351,18 @@ bool are_in_same_tree(const ElementNodeView& a, const ElementNodeView& b);
 // +0x90 (first child) and +0x40 (next).
 int compare_in_same_tree(ElementNodeView* a, ElementNodeView* b);
 
+// Tree::STextPosition: the node at +0, the offset at +8 and the end at +12.
+struct TextPositionView {
+  const ElementNodeView* node = nullptr;  // +0
+  int offset = 0;                        // +8
+  int end = 0;                           // +12
+};
+
+// STextPosition::IsBeforeCharacter (0x18048C2D0): 0 <= offset < end.
+bool is_before_character(const TextPositionView& position);
+
+// STextPosition::IsBeforeTextNodeEdge (0x18048C2A8): false when before a
+// character, false for a node whose +84 flags have bit 0, true otherwise.
+bool is_before_text_node_edge(const TextPositionView& position);
+
 }  // namespace edgehtml

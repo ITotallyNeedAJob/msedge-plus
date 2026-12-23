@@ -7135,4 +7135,22 @@ int compare_in_same_tree(ElementNodeView* a, ElementNodeView* b) {
   return 2 - (static_cast<unsigned int>(v14) < v4->field_80 ? 1 : 0);
 }
 
+bool is_before_character(const TextPositionView& position) {
+  // IsBeforeCharacter (0x18048C2D0):
+  //   v = this[+8]; if (v < 0) return false; return v < this[+12];
+  const int offset = position.offset;
+  if (offset < 0) return false;
+  return offset < position.end;
+}
+
+bool is_before_text_node_edge(const TextPositionView& position) {
+  // IsBeforeTextNodeEdge (0x18048C2A8):
+  //   if (IsBeforeCharacter(this)) return 0;
+  //   if (this->node[84] & 1) return 0;
+  //   return 1;
+  if (is_before_character(position)) return false;
+  if ((position.node->flags84 & 1u) != 0) return false;
+  return true;
+}
+
 }  // namespace edgehtml

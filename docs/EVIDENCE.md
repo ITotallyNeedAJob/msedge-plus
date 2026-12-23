@@ -12286,3 +12286,29 @@ as dwords) was found through a failing test and fixed to unsigned.
 
 Tests: the same node (0), two children with zero indices (the assignment from
 0x7FFFFFFF and +256, results 1 and 2) and directly compared non-zero indices.
+
+## 438. STextPosition::IsBeforeCharacter and IsBeforeTextNodeEdge
+
+Hex-Rays pseudocode from the minimal database (`edgehtml_minimal.i64`, no
+symbols), one bounded session; the batch is saved as
+`source-material/ida/work/edgehtml.minimal.batch34.pseudocode.txt`. The original
+`edgehtml.i64` is still unreadable. IsBeforeCharacter was decoded zero-IDA
+with objdump.
+
+Recovered behaviour (STextPosition: the node at +0, the offset at +8, the end
+at +12):
+- `IsBeforeCharacter` (0x18048C2D0): `0 <= offset < end`.
+- `IsBeforeTextNodeEdge` (0x18048C2A8): false when before a character, false
+  when the node's +84 flags have bit 0, true otherwise.
+
+Ported: `TextPositionView`, `is_before_character` and `is_before_text_node_edge`
+in `dom.h`/`dom.cpp`.
+
+Not ported from this batch: `MoveToNextPosition` (0x1803A1D60, the normalizer
+used by CPCompatibleCompare) walks the tree through `MoveToNode`,
+`GetLookasidePtr`, `GetParentCrossDocument` and element/tag fields - the next
+family to port; its no-argument overload (0x18079820C) just calls it with
+false.
+
+Tests: offsets -1, 0, end-1 and end for IsBeforeCharacter, and the node-edge
+predicate at the edge with the node flag set and clear and before a character.
