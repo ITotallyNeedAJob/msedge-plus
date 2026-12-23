@@ -9070,3 +9070,33 @@ holder and appending the text.
 
 Limits: the holder's TLS-backed cache and `std::set` membership are not
 reproduced - only the observable text lookup.
+
+## 300. The CBuffer model
+
+One bounded IDA session (`nice -n 15`, saved `edgehtml.i64`) dumped all twelve
+`CBuffer` methods - `Append` (three overloads), `Set`, `GrowBuffer`, `Clear`,
+`Free`, `SetInitialSize`, `TrimTrailingWhitespace`, `_7ToLower`, `TransferFrom`
+and `AllocBSTR`: `work/edgehtml.cbuffer.pseudocode.txt`. The free
+`_7ToLower` (`0x18011EDA4`) was decoded from the assembly with `objdump`
+(zero IDA): it only maps ASCII A-Z to a-z.
+
+Recovered: the buffer is data (+0), end (+8), capacity (+16) and length (+24);
+growth is `capacity += max(capacity / 2, minimum) + 1` (with overflow checks);
+`Append` grows only when `length + size` is not below the capacity; `Set`
+grows when the size is at least the capacity; `Append(char)` grows when
+`length + 1` is at least the capacity; `Clear` keeps the block; `Free` zeroes
+the fields; `SetInitialSize` replaces the block when larger (leaking the old
+one and keeping the length); `TrimTrailingWhitespace` drops trailing
+`IsCharSpaceW`; `TransferFrom` frees then moves and zeroes the other;
+`AllocBSTR` copies the text, or is null when empty.
+
+Ported: `CBufferModel` in `css_parser.h`/`css_parser.cpp`, with the capacity
+and length state kept so the growth behaviour is observable.
+
+Tests: growth to 3, then 5, `Set` growth to 11, a fitting `Set` not growing,
+trailing-whitespace trimming, ASCII lowercasing and its bounds check,
+`AllocBSTR` before and after `Clear`, `TransferFrom`, and `SetInitialSize` +
+`Free`.
+
+Limits: the heap block is a `u16string` of capacity code units; allocation
+failures and the uninitialized bytes after `SetInitialSize` are not modelled.

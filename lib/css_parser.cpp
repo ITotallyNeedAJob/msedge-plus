@@ -6335,6 +6335,156 @@ void CStrModel::Append(const char16_t* source) {
   storage_.append(source, n);
 }
 
+void CBufferModel::GrowBuffer(std::size_t minimum) {
+  // GrowBuffer (0x18038A830):
+  //   v4 = max(capacity >> 1, minimum);
+  //   overflow checks (v4 == SIZE_MAX, capacity > ~(v4 + 1), the sum);
+  //   capacity = capacity + v4 + 1;
+  std::size_t grow = capacity_ >> 1;
+  if (grow < minimum) grow = minimum;
+  if (grow == std::numeric_limits<std::size_t>::max()) return;
+  const std::size_t extra = grow + 1;
+  if (capacity_ > ~extra) return;
+  const std::size_t next = capacity_ + extra;
+  if (next > 0x7FFFFFFFFFFFFFFFull) return;
+  data_.resize(next, 0);
+  capacity_ = next;
+}
+
+void CBufferModel::Append(std::u16string_view text) {
+  // Append (0x180368AD0):
+  //   if (length > ~size) overflow;
+  //   if (length + size < capacity) goto copy;
+  //   grow = max(capacity >> 1, size); overflow checks;
+  //   capacity += grow + 1;
+  // copy: memcpy(end, text, 2*size); length += size; data[length] = 0;
+  const std::size_t n = text.size();
+  if (length_ > std::numeric_limits<std::size_t>::max() - n) return;
+  if (!(length_ + n < capacity_)) {
+    std::size_t grow = capacity_ >> 1;
+    if (grow < n) grow = n;
+    if (grow == std::numeric_limits<std::size_t>::max()) return;
+    const std::size_t extra = grow + 1;
+    if (capacity_ > ~extra) return;
+    const std::size_t next = capacity_ + extra;
+    if (next > 0x7FFFFFFFFFFFFFFFull) return;
+    data_.resize(next, 0);
+    capacity_ = next;
+  }
+  if (n > 0x7FFFFFFFFFFFFFFFull) return;
+  if (2 * n > 2 * (capacity_ - length_)) return;  // the DLL fails here
+  if (data_.size() < length_ + n + 1) data_.resize(length_ + n + 1, 0);
+  data_.replace(length_, n, text);
+  length_ += n;
+  data_[length_] = 0;
+}
+
+void CBufferModel::Append(char16_t c) {
+  // Append (0x1804317F0):
+  //   if (length == -1) overflow; next = length + 1;
+  //   if (next >= capacity) GrowBuffer(1);
+  //   data[length] = c; length = next; data[length] = 0;
+  if (length_ == std::numeric_limits<std::size_t>::max()) return;
+  const std::size_t next = length_ + 1;
+  if (next >= capacity_) GrowBuffer(1);
+  if (data_.size() < next + 1) data_.resize(next + 1, 0);
+  data_[length_] = c;
+  length_ = next;
+  data_[length_] = 0;
+}
+
+void CBufferModel::Set(std::u16string_view text) {
+  // Set (0x180368E40):
+  //   if (size > 0x7FFF...) overflow;
+  //   if (size >= capacity) GrowBuffer(size);
+  //   memcpy(data, text, 2*size); data[size] = 0; length = size;
+  const std::size_t n = text.size();
+  if (n > 0x7FFFFFFFFFFFFFFFull) return;
+  if (n >= capacity_) GrowBuffer(n);
+  if (data_.size() < n + 1) data_.resize(n + 1, 0);
+  data_.replace(0, n, text);
+  data_[n] = 0;
+  length_ = n;
+}
+
+void CBufferModel::Clear() {
+  // Clear (0x18038E160): end = data; if (data) *data = 0; length = 0;
+  if (!data_.empty()) data_[0] = 0;
+  length_ = 0;
+}
+
+void CBufferModel::Free() {
+  // Free (0x1804C1B60): if (data) { HeapFree; the four fields = 0; }
+  if (capacity_ == 0) return;
+  data_.clear();
+  capacity_ = 0;
+  length_ = 0;
+}
+
+void CBufferModel::SetInitialSize(std::size_t size) {
+  // SetInitialSize (0x1805237E0):
+  //   if (size != 0 && size <= 0x3FFF... && size > capacity) {
+  //     alloc 2*size; data = end = alloc; *alloc = 0; capacity = size; }
+  // The old block is not freed and the length is not reset (as in the DLL).
+  if (size == 0 || size > 0x3FFFFFFFFFFFFFFFull || size <= capacity_) return;
+  data_.assign(size, 0);
+  capacity_ = size;
+}
+
+void CBufferModel::TrimTrailingWhitespace() {
+  // TrimTrailingWhitespace (0x180544FCC):
+  //   if (length != 0) {
+  //     all = false;
+  //     for (i = length - 1; IsCharSpaceW(data[i]); --i) {
+  //       data[i] = 0;
+  //       if (i == 0) { all = true; break; }
+  //     }
+  //     length = all ? 0 : i + 1;
+  //   }
+  if (length_ == 0) return;
+  int i = static_cast<int>(length_) - 1;
+  bool all = false;
+  while (i >= 0 && css_is_space_w(data_[static_cast<std::size_t>(i)])) {
+    data_[static_cast<std::size_t>(i)] = 0;
+    if (i == 0) {
+      all = true;
+      break;
+    }
+    --i;
+  }
+  length_ = all ? 0 : static_cast<std::size_t>(i + 1);
+}
+
+void CBufferModel::ToLower(std::size_t start, std::size_t count) {
+  // _7ToLower (0x18011ED5C): when start + count <= length, for each code unit
+  // in [start, start + count): 'A'..'Z' get +0x20 (the free _7ToLower at
+  // 0x18011EDA4, decoded from the assembly).
+  if (start + count > length_) return;  // the DLL abandons
+  for (std::size_t i = start; i < start + count; ++i) {
+    if (data_[i] >= u'A' && data_[i] <= u'Z') data_[i] = data_[i] + 0x20;
+  }
+}
+
+void CBufferModel::TransferFrom(CBufferModel* other) {
+  // TransferFrom (0x180808DDC):
+  //   Free(this); copy the four fields from other; zero other's four fields.
+  Free();
+  data_ = std::move(other->data_);
+  capacity_ = other->capacity_;
+  length_ = other->length_;
+  other->data_.clear();
+  other->capacity_ = 0;
+  other->length_ = 0;
+}
+
+std::optional<std::u16string> CBufferModel::AllocBSTR() const {
+  // AllocBSTR (0x18011C168):
+  //   if (!data || !length) return null;
+  //   return SysAllocStringLen(data, (UINT)length);
+  if (capacity_ == 0 || length_ == 0) return std::nullopt;
+  return std::u16string(text());
+}
+
 const char16_t* string_ptr_from_enum(const EnumEntry* entries,
                                      std::size_t count, int value) {
   // StringPtrFromEnum (0x1803581F0):

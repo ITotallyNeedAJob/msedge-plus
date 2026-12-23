@@ -3976,6 +3976,44 @@ void test_css_parser() {
     ensure_simplified_and_serialized(&pair, info);
     CHECK(u16string(pair.text.text()) == u"calc(2em + 1px)");
   }
+  // CBuffer (0x180368AD0 and friends).
+  {
+    CBufferModel buffer;
+    CHECK(buffer.text().empty() && buffer.length() == 0);
+    buffer.Append(u"ab");  // grows to 0 + max(0, 2) + 1 = 3
+    CHECK(buffer.capacity() == 3);
+    buffer.Append(u'c');   // 3 + max(1, 1) + 1 = 5
+    CHECK(buffer.capacity() == 5);
+    CHECK(buffer.text() == u"abc" && buffer.length() == 3);
+    buffer.Set(u"hello");  // 5 + max(2, 5) + 1 = 11
+    CHECK(buffer.capacity() == 11 && buffer.text() == u"hello");
+    buffer.Set(u"a");      // fits: no growth
+    CHECK(buffer.capacity() == 11 && buffer.text() == u"a");
+    buffer.Set(u"ab  ");
+    buffer.TrimTrailingWhitespace();
+    CHECK(buffer.text() == u"ab" && buffer.length() == 2);
+    buffer.Set(u"AB");
+    buffer.ToLower(0, 2);
+    CHECK(buffer.text() == u"ab");
+    buffer.ToLower(0, 3);  // beyond the length: unchanged
+    CHECK(buffer.text() == u"ab");
+    CHECK(buffer.AllocBSTR().has_value() && *buffer.AllocBSTR() == u"ab");
+    buffer.Clear();
+    CHECK(buffer.length() == 0 && buffer.text().empty());
+    CHECK(!buffer.AllocBSTR().has_value());
+    // TransferFrom moves the content and zeroes the other.
+    CBufferModel other;
+    other.Append(u"xy");
+    buffer.TransferFrom(&other);
+    CHECK(buffer.text() == u"xy");
+    CHECK(other.length() == 0 && other.capacity() == 0);
+    // SetInitialSize allocates an empty block of that capacity.
+    CBufferModel fresh;
+    fresh.SetInitialSize(15);
+    CHECK(fresh.capacity() == 15 && fresh.length() == 0);
+    fresh.Free();
+    CHECK(fresh.capacity() == 0);
+  }
   // FormatBuffer's unit 23 through a calc holder.
   {
     char16_t buf[32];

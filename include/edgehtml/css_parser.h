@@ -460,6 +460,53 @@ class CStrModel {
   std::u16string storage_;
 };
 
+// CBuffer, the DLL's growable UTF-16 buffer: the data at +0, the end pointer
+// at +8, the capacity at +16 and the length at +24. The heap block is modelled
+// by a u16string of `capacity` code units and the logical text is its first
+// `length` code units.
+class CBufferModel {
+ public:
+  // Append (0x180368AD0 / 0x18041B59C / 0x1804317F0): grows geometrically when
+  // length + size is not below the capacity, then copies and terminates.
+  void Append(std::u16string_view text);
+  void Append(char16_t c);
+  // Set (0x180368E40): grows when size is at least the capacity, then copies.
+  void Set(std::u16string_view text);
+  // Clear (0x18038E160): empties the text, keeping the block.
+  void Clear();
+  // Free (0x1804C1B60): releases the block and zeroes the fields.
+  void Free();
+  // SetInitialSize (0x1805237E0): when larger than the capacity, replaces the
+  // block with an empty one of that capacity (the old block is not freed and
+  // the length is not reset, as in the DLL).
+  void SetInitialSize(std::size_t size);
+  // TrimTrailingWhitespace (0x180544FCC): zeroes and drops trailing
+  // IsCharSpaceW code units.
+  void TrimTrailingWhitespace();
+  // _7ToLower (0x18011ED5C): for [start, start+count) within the length,
+  // ASCII A-Z become a-z.
+  void ToLower(std::size_t start, std::size_t count);
+  // TransferFrom (0x180808DDC): frees this block, takes the other's fields
+  // and zeroes the other.
+  void TransferFrom(CBufferModel* other);
+  // AllocBSTR (0x18011C168): a copy of the text, or null when empty.
+  std::optional<std::u16string> AllocBSTR() const;
+
+  std::u16string_view text() const {
+    return std::u16string_view(data_).substr(0, length_);
+  }
+  std::size_t length() const { return length_; }
+  std::size_t capacity() const { return capacity_; }
+
+ private:
+  // GrowBuffer (0x18038A830): capacity += max(capacity / 2, minimum) + 1.
+  void GrowBuffer(std::size_t minimum);
+
+  std::u16string data_;
+  std::size_t capacity_ = 0;
+  std::size_t length_ = 0;
+};
+
 // One 24-byte ENUMDESC entry: the name pointer (qword +0) and the value
 // (dword +16).
 struct EnumEntry {
