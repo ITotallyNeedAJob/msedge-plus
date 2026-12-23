@@ -116,10 +116,12 @@ struct HtmlAttribute {
 // +0 and its length at +8).
 struct HtmTagAttributeEntry {
   const char16_t* name = nullptr;   // +0
-  int length = 0;                  // +8
+  int length = 0;                  // +8 (the name's length)
   const char16_t* value = nullptr;  // +0x10
+  int value_length = 0;            // +0x18
 };
 struct HtmTagView {
+  int field_4 = 0;                            // +4
   unsigned short count = 0;                   // +8
   std::vector<HtmTagAttributeEntry> entries;  // +0x40
 };
@@ -134,6 +136,14 @@ const HtmTagAttributeEntry* attr_from_name_helper(const HtmTagView& tag,
 // (+0x10) and true, or a null output and false.
 bool val_from_name(const HtmTagView& tag, const char16_t* name,
                    const char16_t** out);
+
+// CHtmTag::Matches (0x18018EEF4): the dword at +4 must be equal and the
+// attribute counts must be equal; then every attribute of `tag` must find a
+// distinct, not yet used attribute of `other` with the same name length, the
+// same (null-terminated) name, the same value length and - when the value
+// length is non-zero - the same value text. A null name or value is compared
+// as an empty string (the DLL would dereference it).
+bool matches(const HtmTagView& tag, const HtmTagView& other);
 
 // CHtmTag name atomization: the flag word (+0), the tag name (+8), the local
 // name (+0x10), the namespace (+0x18) and the atom outputs (the DLL stores the

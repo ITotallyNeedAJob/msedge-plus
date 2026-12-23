@@ -58,6 +58,58 @@ bool contains(const IntRect& rect, const IntPoint& point) {
   }
   return false;
 }
+
+void extend_to(IntRect* rect, const IntPoint& point) {
+  // ExtendTo (0x18012D43C):
+  //   x = a2->x;
+  //   if (x < this->left) this->left = x;
+  //   if (x > this->right) this->right = x;
+  //   y = a2->y;
+  //   if (y < this->top) this->top = y;
+  //   if (y > this->bottom) this->bottom = y;
+  if (point.x < rect->left) rect->left = point.x;
+  if (point.x > rect->right) rect->right = point.x;
+  if (point.y < rect->top) rect->top = point.y;
+  if (point.y > rect->bottom) rect->bottom = point.y;
+}
+
+bool is_rect_straight(const IntRect& rect) {
+  // IsRectStraight (0x18019FD10):
+  //   return this->left <= this->right && this->top <= this->bottom;
+  return rect.left <= rect.right && rect.top <= rect.bottom;
+}
+
+unsigned rect_size(const IntRect& rect, int vertical) {
+  // Size (0x180209554):
+  //   if (a2 != 0) return (unsigned)(this->bottom - this->top);
+  //   return (unsigned)(this->right - this->left);
+  if (vertical != 0) {
+    return static_cast<unsigned>(rect.bottom - rect.top);
+  }
+  return static_cast<unsigned>(rect.right - rect.left);
+}
+
+bool clip_to(IntRect* rect, const IntRect& clip) {
+  // ClipTo (0x18023514C): the SSE test requires, for all four lanes,
+  //   this->right > this->left, this->bottom > this->top,
+  //   a2->right > a2->left, a2->bottom > a2->top,
+  //   a2->right > this->left, a2->bottom > this->top,
+  //   this->right > a2->left, this->bottom > a2->top.
+  // Then: left = max(left, a2->left); top = max(top, a2->top);
+  //       right = min(right, a2->right); bottom = min(bottom, a2->bottom);
+  // and it returns 1; otherwise it returns 0 without changing the rect.
+  const bool valid = rect->right > rect->left &&
+                     rect->bottom > rect->top &&
+                     clip.right > clip.left && clip.bottom > clip.top &&
+                     clip.right > rect->left && clip.bottom > rect->top &&
+                     rect->right > clip.left && rect->bottom > clip.top;
+  if (!valid) return false;
+  if (rect->left < clip.left) rect->left = clip.left;
+  if (rect->top < clip.top) rect->top = clip.top;
+  if (rect->right > clip.right) rect->right = clip.right;
+  if (rect->bottom > clip.bottom) rect->bottom = clip.bottom;
+  return true;
+}
 namespace {
 
 char16_t lower_char(char16_t c) {

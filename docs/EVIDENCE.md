@@ -11140,3 +11140,40 @@ comparison of FastIntersects; the exclusive right/bottom bounds of Contains; Set
 with text, null, a 1024-unit and a 1023-unit source (capacity 1025 vs 1024);
 Free nulling the block while keeping capacity and length, and being a no-op on
 an already null block.
+
+## 397. CRect::ExtendTo / IsRectStraight / Size / ClipTo and CHtmTag::Matches
+
+Hex-Rays pseudocode from the minimal database (`edgehtml_minimal.i64`, no
+symbols), one bounded session; the batch is saved as
+`source-material/ida/work/edgehtml.minimal.batch3.pseudocode.txt`. The original
+`edgehtml.i64` is still unreadable. `_7ToLower` (the global at 0x18011EDA4) was
+decoded zero-IDA with `objdump`: ASCII A-Z become a-z in [start, end).
+
+Recovered behaviour:
+- `CRect::ExtendTo` (0x18012D43C): left/top shrink to the point, right/bottom
+  grow to it.
+- `CRect::IsRectStraight` (0x18019FD10): `left <= right && top <= bottom`.
+- `CRect::Size` (0x180209554): `bottom - top` when the argument is non-zero,
+  else `right - left`, as unsigned.
+- `CRect::ClipTo` (0x18023514C): an SSE test requires both rects to be
+  strictly non-empty and to overlap in all four comparisons; only then the
+  rect is clamped to the other (left/top raised, right/bottom lowered) and 1
+  is returned, otherwise it is unchanged and 0 is returned.
+- `CHtmTag::Matches` (0x18018EEF4): the +4 dwords and the attribute counts
+  must be equal; then each attribute of `this` must find a distinct, unused
+  attribute of the other tag with the same name length, the same
+  NUL-terminated name, the same value length and - when that length is
+  non-zero - the same value text.
+
+Ported: `extend_to`, `is_rect_straight`, `rect_size`, `clip_to` (plus
+`IntPoint`) in `layout.h`/`layout.cpp`; `HtmTagAttributeEntry::value_length`
+(+0x18), `HtmTagView::field_4` (+4) and `matches` in
+`html_tokenizer.h`/`html_tokenizer.cpp`. A null name or value is compared as an
+empty string (the DLL would dereference it).
+
+Tests: ExtendTo inside/outside in every direction; IsRectStraight with equal,
+valid and inverted edges; Size for width, height and unsigned wrap-around;
+ClipTo clamping, no overlap and empty rects on either side; Matches for empty
+tags, the +4 mismatch, count mismatch, attribute order, value length, value
+text, name length, name text, the zero-value-length rule and a duplicated
+attribute that cannot reuse the same match.

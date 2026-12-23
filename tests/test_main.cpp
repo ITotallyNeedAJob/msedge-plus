@@ -5508,6 +5508,54 @@ void test_css_parser() {
     desc.flags = (1u << 28) | (1u << 27);
     CHECK(u16string(vtable_desc_to_string(desc)) == u"deep");
   }
+  // CHtmTag::Matches (0x18018EEF4).
+  {
+    HtmTagView tag;
+    HtmTagView other;
+    CHECK(edgehtml::matches(tag, other));  // empty tags match
+    tag.field_4 = 1;
+    CHECK(!edgehtml::matches(tag, other));  // the +4 dword differs
+    other.field_4 = 1;
+    tag.count = 2;
+    tag.entries = {{u"id", 2, u"a", 1}, {u"href", 4, u"https://x/", 9}};
+    CHECK(!edgehtml::matches(tag, other));  // counts differ
+    other.count = 2;
+    other.entries = {{u"href", 4, u"https://x/", 9}, {u"id", 2, u"a", 1}};
+    CHECK(edgehtml::matches(tag, other));  // order does not matter
+    other.entries[0].value_length = 8;  // same name, other value length
+    CHECK(!edgehtml::matches(tag, other));
+    other.entries[0].value_length = 9;
+    other.entries[0].value = u"https://y/";  // same length, other text
+    CHECK(!edgehtml::matches(tag, other));
+    other.entries[0].value = u"https://x/";
+    other.entries[1].length = 3;  // name length differs
+    CHECK(!edgehtml::matches(tag, other));
+    other.entries[1].length = 2;
+    other.entries[1].name = u"idx";  // same length, other name
+    CHECK(!edgehtml::matches(tag, other));
+    other.entries[1].name = u"id";
+    // A zero value length matches regardless of the value pointer - but only
+    // when both sides have zero.
+    HtmTagView zeroed;
+    zeroed.count = 1;
+    zeroed.entries = {{u"a", 1, nullptr, 0}};
+    HtmTagView zeroed2;
+    zeroed2.count = 1;
+    zeroed2.entries = {{u"a", 1, u"ignored", 0}};
+    CHECK(edgehtml::matches(zeroed, zeroed2));
+    CHECK(edgehtml::matches(tag, other));  // fully restored
+    // One attribute of other cannot serve two attributes of tag.
+    HtmTagView dup;
+    dup.count = 2;
+    dup.entries = {{u"a", 1, u"", 0}, {u"a", 1, u"", 0}};
+    HtmTagView single;
+    single.count = 1;
+    single.entries = {{u"a", 1, u"", 0}};
+    CHECK(!edgehtml::matches(dup, single));
+    single.entries.push_back({u"a", 1, u"", 0});
+    single.count = 2;
+    CHECK(edgehtml::matches(dup, single));
+  }
   // CHtmTag::ValFromName (0x180C22054).
   {
     HtmTagView tag;
@@ -5746,6 +5794,39 @@ void test_css_parser() {
     CHECK(is_ms_legacy_grid_container(format));
     format.field_419 = 0x0F;
     CHECK(!is_ms_legacy_grid_container(format));
+  }
+  // CRect::ExtendTo (0x18012D43C), IsRectStraight (0x18019FD10),
+  // Size (0x180209554) and ClipTo (0x18023514C).
+  {
+    IntRect r{0, 0, 10, 10};
+    extend_to(&r, IntPoint{5, 5});   // inside: unchanged
+    CHECK(r.left == 0 && r.top == 0 && r.right == 10 && r.bottom == 10);
+    extend_to(&r, IntPoint{-5, 20});  // left and bottom grow
+    CHECK(r.left == -5 && r.top == 0 && r.right == 10 && r.bottom == 20);
+    extend_to(&r, IntPoint{30, -7});  // right and top grow
+    CHECK(r.left == -5 && r.top == -7 && r.right == 30 && r.bottom == 20);
+
+    CHECK(is_rect_straight(IntRect{0, 0, 0, 0}));  // equal edges are straight
+    CHECK(is_rect_straight(IntRect{1, 5, 5, 9}));
+    CHECK(!is_rect_straight(IntRect{5, 5, 1, 9}));  // left > right
+    CHECK(!is_rect_straight(IntRect{0, 9, 9, 5}));
+
+    CHECK(rect_size(IntRect{10, 20, 30, 45}, 0) == 20u);  // width
+    CHECK(rect_size(IntRect{10, 20, 30, 45}, 1) == 25u);  // height
+    CHECK(rect_size(IntRect{30, 45, 10, 20}, 0) ==
+          static_cast<unsigned>(-20));  // unsigned wrap-around
+
+    IntRect inner{2, 3, 20, 30};
+    CHECK(clip_to(&inner, IntRect{0, 0, 10, 10}));
+    CHECK(inner.left == 2 && inner.top == 3 && inner.right == 10 &&
+          inner.bottom == 10);
+    IntRect unchanged{2, 3, 8, 9};
+    CHECK(!clip_to(&unchanged, IntRect{10, 10, 20, 20}));  // no overlap
+    CHECK(unchanged.left == 2 && unchanged.right == 8);     // untouched
+    IntRect empty_self{5, 5, 5, 9};  // right == left: not strictly non-empty
+    CHECK(!clip_to(&empty_self, IntRect{0, 0, 10, 10}));
+    IntRect empty_clip{0, 0, 10, 10};
+    CHECK(!clip_to(&empty_clip, IntRect{5, 5, 5, 9}));
   }
   // CRect::IsClear (0x180065458), FastIntersects (0x18006B0C0) and
   // Contains (0x180127D3C).

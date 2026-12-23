@@ -54,6 +54,23 @@ bool fast_intersects(const IntRect& rect, const IntRect& other);
 // top <= point.y < bottom.
 bool contains(const IntRect& rect, const IntPoint& point);
 
+// CRect::ExtendTo (0x18012D43C): includes the point - left/top shrink to it,
+// right/bottom grow to it.
+void extend_to(IntRect* rect, const IntPoint& point);
+
+// CRect::IsRectStraight (0x18019FD10): left <= right and top <= bottom.
+bool is_rect_straight(const IntRect& rect);
+
+// CRect::Size (0x180209554): the height (bottom - top) when `vertical` is
+// non-zero, otherwise the width (right - left), as an unsigned value.
+unsigned rect_size(const IntRect& rect, int vertical);
+
+// CRect::ClipTo (0x18023514C): when both rects are non-empty (strictly) and
+// they overlap, the rect is clamped to the other (left/top raised to it,
+// right/bottom lowered to it) and true is returned; otherwise the rect is
+// unchanged and false is returned.
+bool clip_to(IntRect* rect, const IntRect& clip);
+
 enum class BoxType {
   Block,
   Inline,

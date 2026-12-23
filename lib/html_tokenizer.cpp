@@ -56,6 +56,68 @@ bool val_from_name(const HtmTagView& tag, const char16_t* name,
   return false;
 }
 
+namespace {
+
+// The NUL-terminated string comparison the DLL inlines (a manual loop over
+// both strings). A null pointer is compared as an empty string.
+bool same_z_string(const char16_t* a, const char16_t* b) {
+  if (a == nullptr) a = u"";
+  if (b == nullptr) b = u"";
+  while (*a != 0 && *a == *b) {
+    ++a;
+    ++b;
+  }
+  return *a == *b;
+}
+
+}  // namespace
+
+bool matches(const HtmTagView& tag, const HtmTagView& other) {
+  // Matches (0x18018EEF4):
+  //   if (this[+4] != a2[+4]) return 0;
+  //   if (this->count != a2->count) return 0;
+  //   used = HeapAlloc(count); zero it;
+  //   for (i = 0; i < this->count; ++i) {
+  //     found = 0;
+  //     for (j = 0; j < this->count; ++j) {
+  //       if (used[j]) continue;
+  //       if (e[i].name_len != o[j].name_len) continue;
+  //       if (wcscmp(e[i].name, o[j].name)) continue;
+  //       used[j] = 1;
+  //       if (e[i].value_len != o[j].value_len) { result = 0; break; }
+  //       if (e[i].value_len && wcscmp(e[i].value, o[j].value)) {
+  //         result = 0; break;
+  //       }
+  //       found = 1; break;
+  //     }
+  //     result &= found; if (!result) break;
+  //   }
+  //   free(used); return result;
+  if (tag.field_4 != other.field_4) return false;
+  if (tag.count != other.count) return false;
+  std::vector<bool> used(other.count, false);
+  for (std::size_t i = 0; i < tag.count; ++i) {
+    const HtmTagAttributeEntry& entry = tag.entries[i];
+    bool found = false;
+    for (std::size_t j = 0; j < other.count; ++j) {
+      if (used[j]) continue;
+      const HtmTagAttributeEntry& candidate = other.entries[j];
+      if (entry.length != candidate.length) continue;
+      if (!same_z_string(entry.name, candidate.name)) continue;
+      used[j] = true;
+      if (entry.value_length != candidate.value_length) break;
+      if (entry.value_length != 0 &&
+          !same_z_string(entry.value, candidate.value)) {
+        break;
+      }
+      found = true;
+      break;
+    }
+    if (!found) return false;
+  }
+  return true;
+}
+
 AtomizeStatus atomize_from_standards_tag_strings(
     HtmTagAtomizeView* tag,
     const std::function<int(const char16_t*)>& tag_atoms,
