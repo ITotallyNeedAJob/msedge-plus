@@ -3557,6 +3557,186 @@ int get_calc_string_to_buffer(CalcSerializerState* calc,
   return string_cch_copy_w(buffer, 0x80, text);
 }
 
+void handle_number(float value, std::vector<CalcStackElement>* out) {
+  // HandleNumber (0x1802DCC90):
+  //   v6 = {unit 12, is_float}; SetFloatValueHelper(&v6, value);
+  //   v4 = {unit 0, is_float}; AssignmentHelper(&v4, &v6);
+  //   out->append({kind 0, value = v4, group_length 0});
+  UnitValueStorage typed;
+  typed.unit_type = 12;
+  typed.is_float = true;
+  set_float_value_helper(&typed, value);
+  UnitValueStorage assigned;
+  assigned.is_float = true;
+  assignment_helper(&assigned, typed);
+  CalcStackElement element;
+  element.kind = 0;
+  element.value = assigned;
+  out->push_back(element);
+}
+
+int handle_unit(std::u16string_view text, const CssParseTreatment& treatment,
+                std::vector<CalcStackElement>* out) {
+  // HandleUnit (0x180420400):
+  //   rc = FromString(&v10, text, len, treatment);
+  //   if (rc != 0) return rc;
+  //   if (v10.unit != 22) {
+  //     v8 = {unit 0, is_float}; AssignmentHelper(&v8, &v10);
+  //     out->append({kind 0, value = v8, group_length 0}); return rc;
+  //   }
+  //   return E_INVALIDARG;
+  UnitValueStorage parsed;
+  const FromStringResult result =
+      from_string(&parsed, text, treatment, treatment.enum_desc);
+  if (result != FromStringResult::Ok) {
+    return static_cast<int>(0x80070057u);
+  }
+  if (parsed.unit_type == 22) return static_cast<int>(0x80070057u);
+  UnitValueStorage assigned;
+  assigned.is_float = true;
+  assignment_helper(&assigned, parsed);
+  CalcStackElement element;
+  element.kind = 0;
+  element.value = assigned;
+  out->push_back(element);
+  return 0;
+}
+
+int handle_value(const CssToken& token, std::u16string* buffer,
+                 const CssParseTreatment& treatment,
+                 std::vector<CalcStackElement>* out) {
+  // HandleValue (0x1804202F8):
+  //   switch (token[+0]) {
+  //     case 2:  GetNumericDouble(); HandleNumber((float)value, out); return 0;
+  //     case 37: buffer += token[+24..+32]; buffer += '%'; break;
+  //     case 38: buffer += token[+24..+32]; buffer += StringSpan(); break;
+  //     default: return E_INVALIDARG;
+  //   }
+  //   return HandleUnit(buffer.text ?: L"", treatment, out);
+  switch (token.type) {
+    case CssTokenType::Number:
+      handle_number(static_cast<float>(token.get_numeric_double()), out);
+      return 0;
+    case CssTokenType::Percentage:
+      buffer->append(token.number_text);
+      buffer->push_back(u'%');
+      break;
+    case CssTokenType::Dimension:
+      buffer->append(token.number_text);
+      buffer->append(token.string);  // StringSpan
+      break;
+    default:
+      return static_cast<int>(0x80070057u);
+  }
+  return handle_unit(*buffer, treatment, out);
+}
+
+int handle_possible_unary_op(int op, CssTokenStreamModel* stream,
+                             std::u16string* buffer,
+                             const CssParseTreatment& treatment,
+                             std::vector<int>* op_stack,
+                             std::vector<CalcStackElement>* out) {
+  // HandlePossibleUnaryOp (0x180420498):
+  //   if (stream.Next() == 41) HandleOp(op, op_stack, out);
+  //   else HandleValue(stream.Current(), buffer, treatment, out);
+  if (stream->advance_and_type() == CssTokenType::Whitespace) {
+    handle_op(op, op_stack, out);
+    return 0;
+  }
+  const CssToken* const token = stream->current();
+  if (token == nullptr) return static_cast<int>(0x80070057u);
+  return handle_value(*token, buffer, treatment, out);
+}
+
+int parse_and_create_expression(CssTokenStreamModel* stream,
+                                const CssParseTreatment& treatment,
+                                std::vector<CalcStackElement>* out) {
+  // ParseAndCreateExpression (0x1804200FC):
+  //   depth = 1; op_stack = {}; buffer = {};
+  //   type = current type;
+  //   while (!stream.AtEnd()) {
+  //     switch (dispatch(type)) {
+  //       ')' : if (--depth == 0) break;
+  //             HandleRParen(op_stack, out);
+  //       value: rc = HandleValue(current, buffer, treatment, out);
+  //       '(' or calc(: ++depth; HandleOp(1, op_stack, out);
+  //       '*': HandleOp(4); '/': HandleOp(5); "mod": HandleOp(6);
+  //       '+': rc = HandlePossibleUnaryOp(2, ...);
+  //       '-': buffer += '-'; rc = HandlePossibleUnaryOp(3, ...);
+  //       whitespace: nothing;  default: rc = E_INVALIDARG;
+  //     }
+  //     if (depth == 0) break;
+  //     stream.Next(); buffer.Clear(); type = current type;
+  //     if (rc != 0) break;
+  //   }
+  //   if (rc == 0) { rc = E_INVALIDARG;
+  //                  if (type == ')') { PopRemainingOps(op_stack, out); rc = 0; } }
+  int depth = 1;
+  std::vector<int> op_stack;
+  u16string buffer;
+  int result = 0;
+  CssTokenType type = stream->current_type();
+  while (!stream->at_end()) {
+    const CalcTokenAction action = calc_token_action(*stream->current());
+    bool stop = false;
+    switch (action) {
+      case CalcTokenAction::CloseGroup:
+        if (--depth == 0) {
+          stop = true;
+        } else {
+          handle_rparen(&op_stack, out);
+        }
+        break;
+      case CalcTokenAction::Value:
+        result = handle_value(*stream->current(), &buffer, treatment, out);
+        break;
+      case CalcTokenAction::OpenGroup:
+        ++depth;
+        handle_op(1, &op_stack, out);
+        break;
+      case CalcTokenAction::MulOp:
+        handle_op(4, &op_stack, out);
+        break;
+      case CalcTokenAction::DivOp:
+        handle_op(5, &op_stack, out);
+        break;
+      case CalcTokenAction::ModOp:
+        handle_op(6, &op_stack, out);
+        break;
+      case CalcTokenAction::PlusOp:
+        result = handle_possible_unary_op(2, stream, &buffer, treatment,
+                                         &op_stack, out);
+        break;
+      case CalcTokenAction::MinusOp:
+        buffer.push_back(u'-');
+        result = handle_possible_unary_op(3, stream, &buffer, treatment,
+                                         &op_stack, out);
+        break;
+      case CalcTokenAction::Ignore:
+        break;
+      case CalcTokenAction::Invalid:
+        result = static_cast<int>(0x80070057u);
+        break;
+    }
+    if (stop) {
+      type = CssTokenType::RParen;
+      break;
+    }
+    stream->advance();
+    buffer.clear();
+    type = stream->current_type();
+    if (result != 0) break;
+  }
+  if (result == 0) {
+    result = static_cast<int>(0x80070057u);
+    if (type == CssTokenType::RParen) {
+      pop_remaining_ops(&op_stack, out);
+      result = 0;
+    }
+  }
+  return result;
+}
+
 void handle_op(int op, std::vector<int>* op_stack,
                std::vector<CalcStackElement>* out) {
   // HandleOp (0x180420524):

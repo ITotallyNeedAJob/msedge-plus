@@ -1181,6 +1181,37 @@ void handle_rparen(std::vector<int>* op_stack,
 void pop_remaining_ops(std::vector<int>* op_stack,
                        std::vector<CalcStackElement>* out);
 
+// CssCalcExpressionHelpers::HandleNumber (0x1802DCC90): appends a float-typed
+// element (unit 12) holding the value.
+void handle_number(float value, std::vector<CalcStackElement>* out);
+// CssCalcExpressionHelpers::HandleUnit (0x180420400): parses the text with
+// FromString; unit 22 (fr) is E_INVALIDARG; otherwise the value is appended.
+// Returns 0 or an HRESULT.
+int handle_unit(std::u16string_view text, const CssParseTreatment& treatment,
+                std::vector<CalcStackElement>* out);
+// CssCalcExpressionHelpers::HandleValue (0x1804202F8): a number token appends
+// its numeric value; a percentage appends its text plus '%' and a dimension
+// its text plus the unit span, both then going to handle_unit; anything else
+// is E_INVALIDARG.
+int handle_value(const CssToken& token, std::u16string* buffer,
+                 const CssParseTreatment& treatment,
+                 std::vector<CalcStackElement>* out);
+// CssCalcExpressionHelpers::HandlePossibleUnaryOp (0x180420498): advances the
+// stream; if that lands on whitespace it is a binary op (handle_op), otherwise
+// the current token is a value.
+int handle_possible_unary_op(int op, CssTokenStreamModel* stream,
+                             std::u16string* buffer,
+                             const CssParseTreatment& treatment,
+                             std::vector<int>* op_stack,
+                             std::vector<CalcStackElement>* out);
+// CssCalcExpressionHelpers::ParseAndCreateExpression (0x1804200FC): the
+// infix-to-postfix loop over the stream (starting inside one group, so the
+// caller has consumed the function token). Returns 0 when the expression ends
+// on the closing ')'.
+int parse_and_create_expression(CssTokenStreamModel* stream,
+                                const CssParseTreatment& treatment,
+                                std::vector<CalcStackElement>* out);
+
 // Css3Calc::ValidatePostfixExpression (0x18041F780): simplifies, requires a
 // valid postfix shape (E_FAIL otherwise), and when treatment+41 bit 0 is set
 // also requires the whole group to be a number. Returns 0, the simplify error,

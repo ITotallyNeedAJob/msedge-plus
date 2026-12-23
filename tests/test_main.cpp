@@ -4654,6 +4654,87 @@ void test_css_parser() {
     CHECK(sanitize_email_value(&text, false) == 0);
     CHECK(text.empty());
   }
+  // HandleNumber (0x1802DCC90), HandleUnit (0x180420400), HandleValue
+  // (0x1804202F8), HandlePossibleUnaryOp (0x180420498) and
+  // ParseAndCreateExpression (0x1804200FC).
+  {
+    auto tok = [](CssTokenType type, const char16_t* number = u"",
+                  const char16_t* text = u"") {
+      CssToken t;
+      t.type = type;
+      t.number_text = number;
+      t.string = text;
+      return t;
+    };
+    std::vector<CalcStackElement> out;
+    handle_number(2.5f, &out);
+    CHECK(out.size() == 1 && out[0].kind == 0);
+    CHECK(out[0].value.unit_type == 12 && out[0].value.float_value == 2.5f);
+    // A percentage goes through FromString into a unit-10 element.
+    out.clear();
+    u16string buffer;
+    CssParseTreatment treatment;
+    treatment.legacy_value = 10;  // keeps '%' (a zero treatment defaults to px)
+    CHECK(handle_value(tok(CssTokenType::Percentage, u"50"), &buffer,
+                       treatment, &out) == 0);
+    CHECK(out.size() == 1 && out[0].value.unit_type == 10 &&
+          out[0].value.float_value == 50.0f);
+    treatment.legacy_value = 0;
+    // 'fr' is rejected.
+    out.clear();
+    buffer.clear();
+    CHECK(handle_value(tok(CssTokenType::Dimension, u"1", u"fr"), &buffer,
+                       treatment, &out) == static_cast<int>(0x80070057u));
+    // 2 + 3 builds the postfix expression.
+    out.clear();
+    CssTokenStreamModel sum({tok(CssTokenType::Number, u"2"),
+                             tok(CssTokenType::Whitespace),
+                             tok(CssTokenType::Plus),
+                             tok(CssTokenType::Whitespace),
+                             tok(CssTokenType::Number, u"3"),
+                             tok(CssTokenType::RParen)});
+    CHECK(parse_and_create_expression(&sum, treatment, &out) == 0);
+    CHECK(out.size() == 3);
+    CHECK(out[0].value.float_value == 2.0f);
+    CHECK(out[1].value.float_value == 3.0f);
+    CHECK(out[2].kind == 2);  // add
+    // A nested paren group.
+    out.clear();
+    CssTokenStreamModel nested({tok(CssTokenType::LParen),
+                                tok(CssTokenType::Number, u"2"),
+                                tok(CssTokenType::RParen),
+                                tok(CssTokenType::RParen)});
+    CHECK(parse_and_create_expression(&nested, treatment, &out) == 0);
+    CHECK(out.size() == 1 && out[0].value.float_value == 2.0f);
+    // A nested calc function is another group.
+    out.clear();
+    CssTokenStreamModel calc({tok(CssTokenType::Function, u"", u"calc"),
+                              tok(CssTokenType::Number, u"2"),
+                              tok(CssTokenType::RParen),
+                              tok(CssTokenType::RParen)});
+    CHECK(parse_and_create_expression(&calc, treatment, &out) == 0);
+    CHECK(out.size() == 1 && out[0].value.float_value == 2.0f);
+    // A dimension carries its unit.
+    out.clear();
+    CssTokenStreamModel px({tok(CssTokenType::Dimension, u"12", u"px"),
+                            tok(CssTokenType::RParen)});
+    CHECK(parse_and_create_expression(&px, treatment, &out) == 0);
+    CHECK(out.size() == 1 && out[0].value.unit_type == 9 &&
+          out[0].value.float_value == 12.0f);
+    // A missing closing paren fails.
+    out.clear();
+    CssTokenStreamModel open({tok(CssTokenType::Number, u"2"),
+                              tok(CssTokenType::Plus),
+                              tok(CssTokenType::Number, u"3")});
+    CHECK(parse_and_create_expression(&open, treatment, &out) ==
+          static_cast<int>(0x80070057u));
+    // An unexpected token fails.
+    out.clear();
+    CssTokenStreamModel bad({tok(CssTokenType::Comma),
+                             tok(CssTokenType::RParen)});
+    CHECK(parse_and_create_expression(&bad, treatment, &out) ==
+          static_cast<int>(0x80070057u));
+  }
   // HandleOp (0x180420524), HandleRParen (0x1802D4788) and PopRemainingOps
   // (0x1804205D8).
   {

@@ -8967,3 +8967,36 @@ Limits: `HandleValue` still needs `HandleNumber` and `HandleUnit`,
 `HandlePossibleUnaryOp` calls `HandleValue`, so the parser loop is not yet
 wired. `HandleRParen` deletes index -1 in the DLL when no '(' exists; the port
 guards it.
+
+## 296. HandleNumber, HandleUnit, HandleValue, HandlePossibleUnaryOp and the parser loop
+
+One bounded IDA session (`nice -n 15`, saved `edgehtml.i64`) dumped
+`HandleNumber` (`0x1802DCC90`) and `HandleUnit` (`0x180420400`):
+`work/edgehtml.handlenum.pseudocode.txt`.
+
+Recovered and ported:
+* `HandleNumber`: appends a float element (unit 12) holding the value.
+* `HandleUnit`: `FromString` the text; unit 22 (fr) is E_INVALIDARG; else the
+  value is assigned into a float element.
+* `HandleValue`: a number appends its numeric value; a percentage appends its
+  text plus '%' and a dimension its text plus the unit span, both then going to
+  `HandleUnit`; any other token is E_INVALIDARG.
+* `HandlePossibleUnaryOp`: advances the stream; whitespace makes it a binary
+  operator (`handle_op`), otherwise the current token is a value.
+* `ParseAndCreateExpression`: the infix-to-postfix loop, starting inside one
+  group, composing `calc_token_action`, `handle_op`, `handle_rparen`,
+  `pop_remaining_ops` and the handlers; it succeeds only when it ends on the
+  closing ')'.
+
+Ported: `handle_number`, `handle_unit`, `handle_value`,
+`handle_possible_unary_op` and `parse_and_create_expression` in
+`css_parser.h`/`css_parser.cpp`.
+
+Tests: a number element; `50%` with a legacy value keeping '%' (unit 10,
+float 50); `fr` rejected; `2 + 3` producing the postfix `[2, 3, add]`; a nested
+paren group; a nested `calc(` group; `12px` (unit 9, float 12); a missing
+closing paren and an unexpected comma both failing.
+
+Limits: the handlers are the recovered pieces above; the CImplAry grows are
+modelled with `std::vector`. `Css3Calc::Create`/`ParseFunction` are saved but
+not yet wired.
