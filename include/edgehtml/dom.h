@@ -1290,4 +1290,16 @@ bool is_empty(const ImgCtxCookieView& cookie);
 unsigned int get_sandbox_flags(unsigned int flags_1012, unsigned char byte_1004,
                                unsigned int* out);
 
+// CONTENT_POSITION::Compare (0x18048E1BC): the two text positions are
+// compared first by CPCompatibleCompare (which normalizes them and compares
+// the tree nodes - the tree core is unported, so its result is passed in),
+// then a differing flag byte returns -1 when the first is set and 1
+// otherwise, and finally the int at +0 is subtracted.
+int compare_content_position(int field_0_a, unsigned char flag_a, int field_0_b,
+                             unsigned char flag_b, int position_compare);
+
+// CMarkupPointer::IsPositioned (0x180B989E0), the API wrapper: E_INVALIDARG
+// (0x80070057) for a null output, otherwise the inner result and 0.
+int is_positioned_api(bool positioned, int* out);
+
 }  // namespace edgehtml

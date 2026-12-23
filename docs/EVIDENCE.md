@@ -12150,3 +12150,33 @@ are pointer chains, virtual calls or refcounts.
 Tests: hover/sibling on a later node (and the 0x40 boundary), every branch of
 the link-only walk, and CheckImportStatus for the null next (4), a stopping
 chain, a self reference and mismatched +148 words.
+
+## 433. CONTENT_POSITION::Compare outer logic and CMarkupPointer::IsPositioned
+
+One bounded session on CMarkupPointer (batch30, saved as
+`source-material/ida/work/edgehtml.minimal.batch30.pseudocode.txt`) plus
+zero-IDA objdump of the callees.
+
+Recovered structure: `CONTENT_POSITION` is the int at +0, a flag byte at +4 and
+a `STextPosition` at +8 (a tree node at +0 and an offset at +8). The comparison
+chain is CONTENT_POSITION::Compare (0x18048E1BC) -> CPCompatibleCompare
+(0x18048AFB4, normalizes both positions) -> STextPosition::Compare
+(0x18048D3A4; the offset -1 flag, then TreeReader::Compare of the nodes) ->
+TreeReader::Compare (0x18048D3F0), which walks real tree nodes (+0x54 flags,
++0x30/+0x28 links). The tree core is the frontier and is not ported.
+
+Ported:
+- `compare_content_position` in `dom.h`/`dom.cpp`: the position comparison
+  (passed in), then a differing flag byte (-1 when the first is set, else 1),
+  then the +0 difference.
+- `is_positioned_api` (0x180B989E0): E_INVALIDARG for a null output, else the
+  inner result and 0.
+
+Also in this batch: the six CMarkupPointer IsLeftOf/RightOf/EqualTo wrappers
+are exactly `CONTENT_POSITION::Compare(...) <= 0 / >= 0 / < 0 / > 0 / == 0`,
+and LeftInternal/RightInternal forward to ThereInternal - all blocked on the
+tree core (or a pointer model), recorded for when TreeReader::Compare is
+ported.
+
+Tests: the position result winning, the flag ordering both ways and the int
+difference; the positioned wrapper for true, false and a null output.

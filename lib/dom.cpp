@@ -6925,4 +6925,27 @@ unsigned int get_sandbox_flags(unsigned int flags_1012,
   return r;
 }
 
+int compare_content_position(int field_0_a, unsigned char flag_a,
+                             int field_0_b, unsigned char flag_b,
+                             int position_compare) {
+  // Compare (0x18048E1BC), from the assembly:
+  //   r = CPCompatibleCompare(&this->pos, &a2->pos);
+  //   if (r) return r;
+  //   if (this->flag != a2->flag)
+  //     return this->flag ? -1 : 1;
+  //   return this->field_0 - a2->field_0;
+  if (position_compare != 0) return position_compare;
+  if (flag_a != flag_b) return flag_a != 0 ? -1 : 1;
+  return field_0_a - field_0_b;
+}
+
+int is_positioned_api(bool positioned, int* out) {
+  // IsPositioned (0x180B989E0):
+  //   if (a2) { *a2 = IsPositioned(this); return 0; }
+  //   return 0x80070057;
+  if (out == nullptr) return static_cast<int>(0x80070057u);
+  *out = positioned ? 1 : 0;
+  return 0;
+}
+
 }  // namespace edgehtml

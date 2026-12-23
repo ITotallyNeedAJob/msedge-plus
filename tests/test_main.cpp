@@ -6194,6 +6194,21 @@ void test_css_parser() {
                                   el);
     CHECK(h == eh && sat == es && l == el);
   }
+  // CONTENT_POSITION::Compare (0x18048E1BC) and
+  // CMarkupPointer::IsPositioned (0x180B989E0).
+  {
+    // The position comparison wins when non-zero.
+    CHECK(compare_content_position(1, 1, 2, 0, -5) == -5);
+    CHECK(compare_content_position(1, 1, 2, 0, 0) == -1);  // flag set first
+    CHECK(compare_content_position(1, 0, 2, 1, 0) == 1);   // flag clear first
+    CHECK(compare_content_position(7, 1, 2, 1, 0) == 5);   // the int difference
+    int out = -1;
+    CHECK(is_positioned_api(true, &out) == 0);
+    CHECK(out == 1);
+    CHECK(is_positioned_api(false, &out) == 0);
+    CHECK(out == 0);
+    CHECK(is_positioned_api(true, nullptr) == static_cast<int>(0x80070057u));
+  }
   // CStyleSelector ContainsHover (0x18053F940), ContainsSibling
   // (0x18054A200), ContainsLinkOnlyActive (0x1805641B0),
   // ContainsLinkOnlyHover (0x1805672C4) and CStyleSheet::CheckImportStatus
