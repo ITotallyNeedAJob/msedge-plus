@@ -1753,6 +1753,8 @@ struct TransformListView {
 struct FancyFormatView {
   const TransformListView* transform_list = nullptr;  // +0x870
   UnitValueStorage scale;                             // +0x3FC
+  float rotate_angle = 0.0f;                           // +0x3CC
+  unsigned char rotate_unit = 0;                      // +0x3D0
 };
 
 // CFancyFormat::HasTransformList (0x1803DB970): the transform list exists and
@@ -1762,6 +1764,12 @@ bool has_transform_list(const FancyFormatView& format);
 // CFancyFormat::IsScale3D (0x18024FD9C): true when the +0x3FC value is not
 // equal to a 1.0 float value of unit 12.
 bool is_scale3d(const FancyFormatView& format);
+
+// CFancyFormat::HasRotate (0x1803DBC00): the angle at +0x3CC converted to
+// degrees by its unit at +0x3D0 (units 0/24 none, 25/29 deg, 26 grad, 27 turn)
+// and compared with zero. Every other unit abandons in the DLL; the port
+// returns false for them.
+bool has_rotate(const FancyFormatView& format);
 
 // Css3Calc::EvaluateExpression (0x1802601BC): a one-element calc assigns its
 // stored value; otherwise the opcode array is copied and evaluated as a

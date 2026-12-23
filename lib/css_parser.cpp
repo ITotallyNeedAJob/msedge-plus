@@ -5262,6 +5262,40 @@ bool is_scale3d(const FancyFormatView& format) {
   return !is_equal_helper(format.scale, one);
 }
 
+bool has_rotate(const FancyFormatView& format) {
+  // HasRotate (0x1803DBC00), from the assembly and its jump table at
+  // 0x1806679F8/0x180667A0C:
+  //   f = this[0x3CC]; u = this[0x3D0];
+  //   switch (u) {
+  //     case 0: case 24: break;
+  //     case 25: case 29: f *= 180.0f; f /= pi; break;
+  //     case 26: f *= 200.0f; break;
+  //     case 27: f /= 2pi; break;
+  //     default: Abandon();     // units 1..23, 28 and > 29
+  //   }
+  //   return f != 0.0f;
+  float f = format.rotate_angle;
+  switch (format.rotate_unit) {
+    case 0:
+    case 24:
+      break;
+    case 25:
+    case 29:
+      f = f * 180.0f;
+      f = f / 3.14159274f;
+      break;
+    case 26:
+      f = f * 200.0f;
+      break;
+    case 27:
+      f = f / 6.28318548f;
+      break;
+    default:
+      return false;  // the DLL abandons
+  }
+  return f != 0.0f;
+}
+
 int evaluate_expression(const std::vector<CalcStackElement>& elements,
                         const CalcEvalContext& ctx, UnitValueStorage* result) {
   // EvaluateExpression (0x1802601BC):

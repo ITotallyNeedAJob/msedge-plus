@@ -10354,3 +10354,24 @@ Ported: `FancyFormatView::scale` (+0x3FC) and `is_scale3d` in
 
 Tests: a 1.0 unit-12 float scale is not 3D, 2.0 is, and 1.0 with another unit
 is (different units are never equal).
+
+## 354. CFancyFormat::HasRotate
+
+Zero IDA: decoded from `edgehtml.dll` with `objdump` (the saved `edgehtml.i64`
+still fails with `internal error 1228`).
+
+Recovered from `0x1803DBC00` and its jump tables at `0x1806679F8` (dword
+targets) / `0x180667A0C` (30 byte indices), read from the DLL: the float at
++0x3CC and the unit byte at +0x3D0 are converted by unit - 0 and 24 keep the
+value, 25 and 29 (deg) multiply by 180 and divide by pi, 26 (grad) multiplies
+by 200, 27 (turn) divides by 2pi - and the result is compared with zero.
+Units 1..23, 28 and above 29 reach an abandonment.
+
+Constants read from the DLL: 180.0 (0x18154AA2C), pi (0x18154AA28), 200.0
+(0x181592920), 2pi (0x18154B108).
+
+Ported: `FancyFormatView::rotate_angle` (+0x3CC), `rotate_unit` (+0x3D0) and
+`has_rotate` in `css_parser.h`/`css_parser.cpp`.
+
+Tests: unit 0 zero/non-zero, rad, deg (including zero), grad 0.5, turn 2pi
+and zero, plus the abandoning units 9 and 30 (reported as false).

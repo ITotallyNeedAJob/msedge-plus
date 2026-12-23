@@ -5488,6 +5488,32 @@ void test_css_parser() {
     CHECK(get_compat_mode(document, nullptr) ==
           static_cast<int>(0x80004003u));  // E_POINTER
   }
+  // CFancyFormat::HasRotate (0x1803DBC00).
+  {
+    FancyFormatView format;
+    CHECK(!has_rotate(format));  // unit 0, zero angle
+    format.rotate_angle = 1.0f;
+    CHECK(has_rotate(format));  // unit 0, no conversion
+    format.rotate_unit = 24;    // rad
+    CHECK(has_rotate(format));
+    format.rotate_unit = 25;  // deg: 1 * 180 / pi
+    CHECK(has_rotate(format));
+    format.rotate_angle = 0.0f;
+    CHECK(!has_rotate(format));
+    format.rotate_unit = 26;  // grad: 0.5 * 200
+    format.rotate_angle = 0.5f;
+    CHECK(has_rotate(format));
+    format.rotate_unit = 27;  // turn: 2pi / 2pi
+    format.rotate_angle = 6.28318548f;
+    CHECK(has_rotate(format));
+    format.rotate_angle = 0.0f;
+    CHECK(!has_rotate(format));
+    format.rotate_angle = 1.0f;
+    format.rotate_unit = 9;  // the DLL abandons here
+    CHECK(!has_rotate(format));
+    format.rotate_unit = 30;
+    CHECK(!has_rotate(format));
+  }
   // CFancyFormat::IsScale3D (0x18024FD9C).
   {
     FancyFormatView format;
