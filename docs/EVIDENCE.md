@@ -10550,3 +10550,21 @@ matter).
 
 Not ported: `GetLanguageId` (`0x1807A9608`) and `GetLineHeight` (`0x1807A9648`)
 go through the atom table and its sorting context.
+
+## 365. CFancyFormat::HasVisitedColor
+
+Zero IDA: decoded from `edgehtml.dll` with `objdump` (the saved `edgehtml.i64`
+still fails with `internal error 1228`).
+
+Recovered from `0x180523BB0`: true when `block_a[0x9D] & 4`, or
+`(signed char)block_b[3] < 0`, or `(signed char)block_b[0x167] < 0`, or
+`block_b[0x16B] & 0xF0`, or `block_c[0xB2] & 0x60`, or
+`(signed char)block_c[0xB2] < 0`; false otherwise. The three blocks are
+reached at +0x2A8, +0x2B8 and +0x2C0 and the DLL dereferences them without a
+null check.
+
+Ported: `FormatInfoView` (the three block pointers) and `has_visited_color` in
+`css_parser.h`/`css_parser.cpp`.
+
+Tests: the all-zero blocks, each triggering bit/byte in turn, the 0x0F
+non-trigger nibble, and the sign-bit cases.

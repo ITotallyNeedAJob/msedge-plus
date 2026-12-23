@@ -5488,6 +5488,37 @@ void test_css_parser() {
     CHECK(get_compat_mode(document, nullptr) ==
           static_cast<int>(0x80004003u));  // E_POINTER
   }
+  // CFancyFormat::HasVisitedColor (0x180523BB0).
+  {
+    unsigned char block_a[0xA0] = {};
+    unsigned char block_b[0x170] = {};
+    unsigned char block_c[0xB4] = {};
+    FormatInfoView format;
+    format.block_a = block_a;
+    format.block_b = block_b;
+    format.block_c = block_c;
+    CHECK(!has_visited_color(format));
+    block_a[0x9D] = 0x04;
+    CHECK(has_visited_color(format));
+    block_a[0x9D] = 0;
+    block_b[3] = 0x80;
+    CHECK(has_visited_color(format));
+    block_b[3] = 0;
+    block_b[0x167] = 0xFF;
+    CHECK(has_visited_color(format));
+    block_b[0x167] = 0;
+    block_b[0x16B] = 0x10;
+    CHECK(has_visited_color(format));
+    block_b[0x16B] = 0x0F;  // only the high nibble matters
+    CHECK(!has_visited_color(format));
+    block_b[0x16B] = 0;
+    block_c[0xB2] = 0x20;
+    CHECK(has_visited_color(format));
+    block_c[0xB2] = 0x80;  // the sign bit
+    CHECK(has_visited_color(format));
+    block_c[0xB2] = 0x1F;
+    CHECK(!has_visited_color(format));
+  }
   // CCharFormat::IsEditable (0x1802AF978).
   {
     CharFormatView format;

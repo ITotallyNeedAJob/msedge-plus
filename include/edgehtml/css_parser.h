@@ -1850,6 +1850,21 @@ int get_writing_mode(const CharFormatView& format);
 // CCharFormat::IsEditable (0x1802AF978): the low two bits of +0x9F are set.
 bool is_editable(const CharFormatView& format);
 
+// CFormatInfo: only the observed fields - three format blocks reached at
+// +0x2A8, +0x2B8 and +0x2C0 (the DLL dereferences them without a null check).
+// The bytes read are documented at the accessor.
+struct FormatInfoView {
+  const unsigned char* block_a = nullptr;  // +0x2A8
+  const unsigned char* block_b = nullptr;  // +0x2B8
+  const unsigned char* block_c = nullptr;  // +0x2C0
+};
+
+// CFancyFormat::HasVisitedColor (0x180523BB0): true when block_a[0x9D] has
+// bit 2, block_b[3] or block_b[0x167] is negative as a signed byte,
+// block_b[0x16B] has any of bits 4..7, or block_c[0xB2] has bit 5, bit 6 or
+// bit 7 (the sign test covers the last).
+bool has_visited_color(const FormatInfoView& format);
+
 // Css3Calc::EvaluateExpression (0x1802601BC): a one-element calc assigns its
 // stored value; otherwise the opcode array is copied and evaluated as a
 // postfix stack with the binary-op callback, and a one-element result is

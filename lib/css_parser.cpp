@@ -5492,6 +5492,27 @@ bool is_editable(const CharFormatView& format) {
   return (format.field_9f & 3u) != 0;
 }
 
+bool has_visited_color(const FormatInfoView& format) {
+  // HasVisitedColor (0x180523BB0), from the assembly:
+  //   a = this[0x2A8]; if (a[0x9D] & 4) return true;
+  //   b = this[0x2B8];
+  //   if ((signed char)b[3] < 0) return true;
+  //   if ((signed char)b[0x167] < 0) return true;
+  //   if (b[0x16B] & 0xF0) return true;
+  //   c = this[0x2C0]; al = c[0xB2];
+  //   if (al & 0x60) return true;
+  //   if ((signed char)al < 0) return true;
+  //   return false;
+  if ((format.block_a[0x9D] & 0x04u) != 0) return true;
+  if (static_cast<signed char>(format.block_b[3]) < 0) return true;
+  if (static_cast<signed char>(format.block_b[0x167]) < 0) return true;
+  if ((format.block_b[0x16B] & 0xF0u) != 0) return true;
+  const unsigned char al = format.block_c[0xB2];
+  if ((al & 0x60u) != 0) return true;
+  if (static_cast<signed char>(al) < 0) return true;
+  return false;
+}
+
 int evaluate_expression(const std::vector<CalcStackElement>& elements,
                         const CalcEvalContext& ctx, UnitValueStorage* result) {
   // EvaluateExpression (0x1802601BC):
