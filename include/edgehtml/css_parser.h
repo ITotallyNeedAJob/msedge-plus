@@ -651,9 +651,8 @@ bool initialize_string_reader(CssTokenStreamModel* stream,
 // function-token path (TryConsumeColorFunction) and the numeric text mapping
 // are not modeled yet and are reported.
 enum class ColorValueResult {
-  Consumed,     // parsed as a color and the token consumed
-  Rejected,     // not a color (the token is left in place)
-  Unsupported,  // a token kind whose text mapping is not modeled (see above)
+  Consumed,  // parsed as a color and the token consumed
+  Rejected,  // not a color (the token is left in place)
 };
 // CssValueParsingHelpers::TryConsumeColorValue (0x18043B5DC): ident, hash and
 // hash id go to TryConsumeColorText; number and dimension only with `flags`

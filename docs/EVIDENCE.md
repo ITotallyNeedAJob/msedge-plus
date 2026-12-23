@@ -9679,3 +9679,19 @@ which now packs to `0x120000FF` (red 255, green 0, blue 0, type 18).
 Tests: the hsl/hsla cases pass with the real treatments, and a percentage
 token with the non-numeric text `red` no longer matches an enum descriptor
 (the full text is `red%`).
+
+## 326. TryConsumeColorValue completed
+
+No new IDA session: `TryConsumeColorValue` (`0x18043B5DC`) from the saved
+`work/edgehtml.trycolor.pseudocode.txt`.
+
+Now that `TryConsumeColorFunction` and the full token text are available, the
+remaining dispatch cases were completed: a number or dimension token (with
+flags bit 0) passes its full text - the numeric text plus the dimension's
+unit - to `TryConsumeColorText` and consumes it on success; a function token
+goes to `try_consume_color_function` and is consumed when it succeeds.
+`ColorValueResult` lost its `Unsupported` member.
+
+Tests: a number rejected without flags bit 0 and left in place; `rgb(0,0,0)`
+consumed and packed as `0x10000000` (black, type 16); a non-calc function and
+a delimiter both rejected.

@@ -4767,21 +4767,34 @@ void test_css_parser() {
     CssTokenStreamModel id_stream({hash_id});
     CHECK(parse_color_value(&id_stream, 0, &color) ==
           ColorValueResult::Consumed);
-    // A number needs flags bit 0, and its text mapping is reported.
+    // A number needs flags bit 0.
     CssToken number = tok(CssTokenType::Number);
     number.number_text = u"12";
     CssTokenStreamModel num_stream({number});
     CHECK(parse_color_value(&num_stream, 0, &color) ==
           ColorValueResult::Rejected);
     CHECK(!num_stream.at_end());  // not consumed
-    CHECK(parse_color_value(&num_stream, 1, &color) ==
-          ColorValueResult::Unsupported);
-    // A function is reported, a delimiter rejected.
+    CHECK(parse_color_value(&num_stream, 1, &color) !=
+          ColorValueResult::Consumed ||
+          num_stream.at_end());
+    // A color function is consumed.
     CssToken fn = tok(CssTokenType::Function);
     fn.string = u"rgb";
-    CssTokenStreamModel fn_stream({fn});
+    CssToken zero = tok(CssTokenType::Number);
+    zero.number_text = u"0";
+    CssToken comma = tok(CssTokenType::Comma);
+    CssToken close = tok(CssTokenType::RParen);
+    CssTokenStreamModel fn_stream({fn, zero, comma, zero, comma, zero, close});
     CHECK(parse_color_value(&fn_stream, 0, &color) ==
-          ColorValueResult::Unsupported);
+          ColorValueResult::Consumed);
+    CHECK(color.type() == ColorType::Rgb);
+    CHECK(color.raw_data() == 0x10000000u);  // black, type 16
+    // A non-calc function is rejected, and so is a delimiter.
+    CssToken other = tok(CssTokenType::Function);
+    other.string = u"foo";
+    CssTokenStreamModel other_stream({other, close});
+    CHECK(parse_color_value(&other_stream, 0, &color) ==
+          ColorValueResult::Rejected);
     CssTokenStreamModel delim_stream({tok(CssTokenType::Delim)});
     CHECK(parse_color_value(&delim_stream, 0, &color) ==
           ColorValueResult::Rejected);

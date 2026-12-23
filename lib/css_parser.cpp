@@ -7710,13 +7710,21 @@ ColorValueResult try_consume_color_value(CssTokenStreamModel* stream,
     case 57:
       return consume_text(kind);
     case 2:
-    case 38:
+    case 38: {
       if ((flags & 1) == 0) return ColorValueResult::Rejected;
-      // The numeric token's text mapping is not modeled (number_text plus a
-      // '%' or the unit).
-      return ColorValueResult::Unsupported;
+      // The token's full decoded text: the numeric text plus '%' or the unit.
+      u16string text = token != nullptr ? token->number_text : u16string();
+      if (kind == 38 && token != nullptr) text.append(token->string);
+      bool consumed = false;
+      try_consume_color_text(kind, false, text, flags, out, &consumed);
+      if (!consumed) return ColorValueResult::Rejected;
+      stream->advance();
+      return ColorValueResult::Consumed;
+    }
     case 42:
-      return ColorValueResult::Unsupported;  // TryConsumeColorFunction
+      return try_consume_color_function(stream, flags, out)
+                 ? ColorValueResult::Consumed
+                 : ColorValueResult::Rejected;
     default:
       return ColorValueResult::Rejected;
   }
