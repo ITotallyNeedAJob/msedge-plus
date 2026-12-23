@@ -11404,3 +11404,23 @@ subsystems, so they were not ported.
 
 Tests: a px value formatted and appended twice, and a calc unit leaving the
 buffer unchanged.
+
+## 405. CRect::IntersectRect and CRect::Union
+
+The DLL versions are SSE shuffles (pseudocode from the minimal database,
+batch9). Their exact lane semantics were established zero-IDA by replaying the
+identical intrinsic sequence in a scratch program on sample rects: the results
+are the classic rectangle operations.
+
+Recovered behaviour:
+- `CRect::IntersectRect` (0x1803B5560): left = max, top = max, right = min,
+  bottom = min; true when right > left and bottom > top, otherwise the whole
+  rect is zeroed and false returned.
+- `CRect::Union` (0x180A5D89C): left = min, top = min, right = max, bottom =
+  max (the bounding box).
+
+Ported: `intersect_rect` and `union_rect` in `layout.h`/`layout.cpp`.
+
+Tests: a partial overlap, touching edges (zeroed), a contained rect (unchanged
+intersection), a disjoint pair, and unions with an overlapping rect, a
+negative-origin rect and a contained rect.

@@ -118,6 +118,17 @@ void inflate_rect_restrict_range(IntRect* rect, int dx, int dy);
 // edges) or dy (y edges) and clamped like RestrictRange.
 void offset_rect_restrict_range(IntRect* rect, int dx, int dy);
 
+// CRect::IntersectRect (0x1803B5560): the rect becomes the intersection
+// (left/top raised to the other's, right/bottom lowered); when it is empty
+// (right <= left or bottom <= top) the whole rect is zeroed and false is
+// returned. (SSE in the DLL; the semantics were established by replaying the
+// intrinsic sequence.)
+bool intersect_rect(IntRect* rect, const IntRect& other);
+
+// CRect::Union (0x180A5D89C): the rect becomes the bounding box of both
+// (left/top lowered, right/bottom raised).
+void union_rect(IntRect* rect, const IntRect& other);
+
 enum class BoxType {
   Block,
   Inline,

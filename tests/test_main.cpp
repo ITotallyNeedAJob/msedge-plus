@@ -5907,6 +5907,31 @@ void test_css_parser() {
     CHECK(!get_float_value_in_doc_pixels(calc, lengths, info, 10.0f, &out));
     CHECK(out == 0.0f);  // cleared before the switch
   }
+  // CRect::IntersectRect (0x1803B5560) and Union (0x180A5D89C).
+  {
+    IntRect r{2, 3, 20, 30};
+    CHECK(intersect_rect(&r, IntRect{10, 10, 40, 40}));
+    CHECK(r.left == 10 && r.top == 10 && r.right == 20 && r.bottom == 30);
+    IntRect touching{0, 0, 10, 10};
+    CHECK(!intersect_rect(&touching, IntRect{10, 10, 20, 20}));
+    CHECK(touching.left == 0 && touching.top == 0 &&
+          touching.right == 0 && touching.bottom == 0);  // zeroed
+    IntRect inner{4, 4, 6, 6};
+    CHECK(intersect_rect(&inner, IntRect{0, 0, 10, 10}));
+    CHECK(inner.left == 4 && inner.right == 6);  // unchanged
+    IntRect disjoint{0, 0, 10, 10};
+    CHECK(!intersect_rect(&disjoint, IntRect{20, 20, 30, 30}));
+
+    IntRect u{2, 3, 20, 30};
+    union_rect(&u, IntRect{10, 10, 40, 40});
+    CHECK(u.left == 2 && u.top == 3 && u.right == 40 && u.bottom == 40);
+    IntRect u2{-5, -5, 5, 5};
+    union_rect(&u2, IntRect{0, 0, 10, 10});
+    CHECK(u2.left == -5 && u2.top == -5 && u2.right == 10 && u2.bottom == 10);
+    IntRect u3{0, 0, 10, 10};
+    union_rect(&u3, IntRect{4, 4, 6, 6});  // a contained rect changes nothing
+    CHECK(u3.left == 0 && u3.top == 0 && u3.right == 10 && u3.bottom == 10);
+  }
   // CRect::RestrictRange (0x18004EF68), InflateRectRestrictRange (0x180CCB7AC)
   // and OffsetRectRestrictRange (0x180CCBEEC).
   {

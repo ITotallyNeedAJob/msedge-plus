@@ -245,6 +245,33 @@ void offset_rect_restrict_range(IntRect* rect, int dx, int dy) {
   rect->right = restrict_edge(static_cast<std::int64_t>(rect->right) + dx);
   rect->bottom = restrict_edge(static_cast<std::int64_t>(rect->bottom) + dy);
 }
+
+bool intersect_rect(IntRect* rect, const IntRect& other) {
+  // IntersectRect (0x1803B5560), SSE in the DLL; replayed on samples:
+  //   left = max(left, a2->left); top = max(top, a2->top);
+  //   right = min(right, a2->right); bottom = min(bottom, a2->bottom);
+  //   non-empty = right > left && bottom > top;
+  //   if (!non-empty) rect = {0, 0, 0, 0};
+  //   return non-empty;
+  if (rect->left < other.left) rect->left = other.left;
+  if (rect->top < other.top) rect->top = other.top;
+  if (rect->right > other.right) rect->right = other.right;
+  if (rect->bottom > other.bottom) rect->bottom = other.bottom;
+  const bool non_empty =
+      rect->right > rect->left && rect->bottom > rect->top;
+  if (!non_empty) *rect = IntRect{};
+  return non_empty;
+}
+
+void union_rect(IntRect* rect, const IntRect& other) {
+  // Union (0x180A5D89C), SSE in the DLL; replayed on samples:
+  //   left = min(left, a2->left); top = min(top, a2->top);
+  //   right = max(right, a2->right); bottom = max(bottom, a2->bottom);
+  if (other.left < rect->left) rect->left = other.left;
+  if (other.top < rect->top) rect->top = other.top;
+  if (other.right > rect->right) rect->right = other.right;
+  if (other.bottom > rect->bottom) rect->bottom = other.bottom;
+}
 namespace {
 
 char16_t lower_char(char16_t c) {
