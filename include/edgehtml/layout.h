@@ -71,6 +71,15 @@ unsigned rect_size(const IntRect& rect, int vertical);
 // unchanged and false is returned.
 bool clip_to(IntRect* rect, const IntRect& clip);
 
+// CRect::IntersectRectFast (0x180126C50): clamps the rect to the other on every
+// edge; true when the result is non-empty (top < bottom and left < right),
+// otherwise the whole rect is zeroed and false returned.
+bool intersect_rect_fast(IntRect* rect, const IntRect& other);
+
+// CRect::FastContains (0x180223D10): other.left >= left, other.top >= top,
+// other.right <= right and other.bottom <= bottom.
+bool fast_contains(const IntRect& rect, const IntRect& other);
+
 enum class BoxType {
   Block,
   Inline,

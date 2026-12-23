@@ -11177,3 +11177,33 @@ ClipTo clamping, no overlap and empty rects on either side; Matches for empty
 tags, the +4 mismatch, count mismatch, attribute order, value length, value
 text, name length, name text, the zero-value-length rule and a duplicated
 attribute that cannot reuse the same match.
+
+## 398. CRect::IntersectRectFast and CRect::FastContains
+
+Hex-Rays pseudocode from the minimal database (`edgehtml_minimal.i64`, no
+symbols), one bounded session; the batch is saved as
+`source-material/ida/work/edgehtml.minimal.batch4.pseudocode.txt`. The original
+`edgehtml.i64` is still unreadable. (The session's last target failed on the
+IDA 9.5 `ida_bytes.create_insn` rename; `minimal_decompile.py` now treats that
+step as an optional fallback.)
+
+Recovered behaviour:
+- `CRect::IntersectRectFast` (0x180126C50): left/top raised to the other's,
+  right/bottom lowered to it; true when the result is non-empty
+  (top < bottom and left < right), otherwise the whole rect is zeroed and
+  false returned.
+- `CRect::FastContains` (0x180223D10): `other.left >= left`, `other.top >= top`,
+  `other.right <= right` and `other.bottom <= bottom`.
+
+Ported: `intersect_rect_fast` and `fast_contains` in `layout.h`/`layout.cpp`.
+
+Also confirmed already ported (no change): `CUnitValue::ScaleTo`,
+`CUnitValue::IsNullOrZero`, `CUnitValue::ScalePixelValueBy`,
+`CFancyFormat::HasMaskImage/HasSVGFilterElement/UseSVGFilterAtoms` still need
+the atom deatomization tables.
+
+Tests: IntersectRectFast clamping, a disjoint pair (whole rect zeroed on both
+axes), touching edges and a contained rect; FastContains equal edges, a
+strictly inner rect, the zero rect and each failing edge. New tests for the
+existing ScaleTo/IsNullOrZero round out the coverage (zero unit, float unit
+change, scale 100 and 1, an out-of-range unit, unit 0 / zero / non-zero).

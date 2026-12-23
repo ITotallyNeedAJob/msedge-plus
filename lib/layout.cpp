@@ -110,6 +110,29 @@ bool clip_to(IntRect* rect, const IntRect& clip) {
   if (rect->bottom > clip.bottom) rect->bottom = clip.bottom;
   return true;
 }
+
+bool intersect_rect_fast(IntRect* rect, const IntRect& other) {
+  // IntersectRectFast (0x180126C50):
+  //   left = max(left, a2->left); top = max(top, a2->top);
+  //   right = min(right, a2->right); bottom = min(bottom, a2->bottom);
+  //   if (top < bottom && left < right) return 1;
+  //   right = bottom = 0; left = top = 0; return 0;
+  if (rect->left < other.left) rect->left = other.left;
+  if (rect->top < other.top) rect->top = other.top;
+  if (rect->right > other.right) rect->right = other.right;
+  if (rect->bottom > other.bottom) rect->bottom = other.bottom;
+  if (rect->top < rect->bottom && rect->left < rect->right) return true;
+  *rect = IntRect{};
+  return false;
+}
+
+bool fast_contains(const IntRect& rect, const IntRect& other) {
+  // FastContains (0x180223D10):
+  //   return a2->left >= this->left && a2->top >= this->top &&
+  //          a2->right <= this->right && a2->bottom <= this->bottom;
+  return other.left >= rect.left && other.top >= rect.top &&
+         other.right <= rect.right && other.bottom <= rect.bottom;
+}
 namespace {
 
 char16_t lower_char(char16_t c) {

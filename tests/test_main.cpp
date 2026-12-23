@@ -5795,6 +5795,31 @@ void test_css_parser() {
     format.field_419 = 0x0F;
     CHECK(!is_ms_legacy_grid_container(format));
   }
+  // CRect::IntersectRectFast (0x180126C50) and FastContains (0x180223D10).
+  {
+    IntRect r{2, 3, 20, 30};
+    CHECK(intersect_rect_fast(&r, IntRect{10, 10, 40, 40}));
+    CHECK(r.left == 10 && r.top == 10 && r.right == 20 && r.bottom == 30);
+    IntRect no_overlap{0, 0, 5, 5};
+    CHECK(!intersect_rect_fast(&no_overlap, IntRect{10, 20, 30, 40}));
+    // The whole rect is zeroed on failure, on both axes.
+    CHECK(no_overlap.left == 0 && no_overlap.top == 0 &&
+          no_overlap.right == 0 && no_overlap.bottom == 0);
+    IntRect touching{0, 0, 10, 10};
+    CHECK(!intersect_rect_fast(&touching, IntRect{10, 10, 20, 20}));
+    IntRect inside{4, 4, 6, 6};
+    CHECK(intersect_rect_fast(&inside, IntRect{0, 0, 10, 10}));
+    CHECK(inside.left == 4 && inside.right == 6);  // unchanged
+
+    const IntRect outer{0, 0, 10, 10};
+    CHECK(fast_contains(outer, IntRect{0, 0, 10, 10}));  // equal edges pass
+    CHECK(fast_contains(outer, IntRect{2, 2, 8, 8}));
+    CHECK(fast_contains(outer, IntRect{}));  // the zero rect is inside
+    CHECK(!fast_contains(outer, IntRect{-1, 0, 5, 5}));
+    CHECK(!fast_contains(outer, IntRect{0, -1, 5, 5}));
+    CHECK(!fast_contains(outer, IntRect{0, 0, 11, 5}));
+    CHECK(!fast_contains(outer, IntRect{0, 0, 5, 11}));
+  }
   // CRect::ExtendTo (0x18012D43C), IsRectStraight (0x18019FD10),
   // Size (0x180209554) and ClipTo (0x18023514C).
   {
@@ -6467,6 +6492,50 @@ void test_css_parser() {
     CHECK(atomize_from_standards_tag_strings(&local_only, tag_atoms, ns_atoms) ==
           AtomizeStatus::ok);
     CHECK(local_only.namespace_atom == -1 && local_only.local_atom == 98);
+  }
+  // CUnitValue::ScaleTo (0x180163D50) and IsNullOrZero (0x180257A74).
+  {
+    UnitValueStorage value;
+    value.int_value = 50;
+    value.unit_type = 0;  // a zero unit is ignored
+    scale_to(&value, 8);
+    CHECK(value.int_value == 50 && value.unit_type == 0);
+    // A float value only changes its unit.
+    UnitValueStorage as_float;
+    as_float.float_value = 1.5f;
+    as_float.unit_type = 6;
+    as_float.is_float = true;
+    scale_to(&as_float, 8);
+    CHECK(as_float.unit_type == 9 && as_float.is_float);
+    CHECK(as_float.float_value == 1.5f);
+    // Unit 10 (%) has scale 100: the value is unchanged, the unit becomes 9.
+    UnitValueStorage percent;
+    percent.int_value = 42;
+    percent.unit_type = 10;
+    scale_to(&percent, 16);
+    CHECK(percent.int_value == 42 && percent.unit_type == 9);
+    // Unit 13 has scale 1: MulDiv(7, 100, 1) == 700.
+    UnitValueStorage scale_one;
+    scale_one.int_value = 7;
+    scale_one.unit_type = 13;
+    scale_to(&scale_one, 0);
+    CHECK(scale_one.int_value == 700 && scale_one.unit_type == 9);
+    // An out-of-range unit has no TypeNames record: the value is zeroed.
+    UnitValueStorage unknown;
+    unknown.int_value = 5;
+    unknown.unit_type = 40;
+    scale_to(&unknown, 8);
+    CHECK(unknown.int_value == 0 && unknown.unit_type == 40);
+
+    UnitValueStorage nul;
+    CHECK(is_null_or_zero(nul));  // unit 0
+    UnitValueStorage zero;
+    zero.unit_type = 10;  // a non-zero unit with a zero value
+    CHECK(is_null_or_zero(zero));
+    UnitValueStorage nonzero;
+    nonzero.int_value = 1;
+    nonzero.unit_type = 10;
+    CHECK(!is_null_or_zero(nonzero));
   }
   // CBufferedStr::Set (0x18012099C) and Free (0x180120A64).
   {

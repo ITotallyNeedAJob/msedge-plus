@@ -4660,6 +4660,7 @@ void set_unit_value(UnitValueStorage* value, int v, int unit_type) {
   }
 }
 
+
 bool is_view_unit(const UnitValueStorage& value) {
   // IsViewUnit (0x1801586F8): return u >= 0x10 && u <= 0x13;
   const unsigned char u = value.unit_type;
