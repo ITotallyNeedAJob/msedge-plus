@@ -5871,6 +5871,33 @@ void test_css_parser() {
     CHECK(position == -1);
     CHECK(table.last_hash == 4u * hash_string_ci_detect(u"nope"));
   }
+  // CHtPvPvBaseT::Grow (0x180519E8C).
+  {
+    HashAtomTableModel table;
+    table.entries.resize(8);
+    table.mask = 7;
+    table.entries[4] = {4, 0};
+    hash_grow(&table);
+    // The first prime above 8 is 37.
+    CHECK(table.entries.size() == 37);
+    CHECK(table.capacity_limit == 29u);  // 8 * 37 / 10
+    CHECK(table.mask == 31u);            // the highest power of two below 37
+    CHECK(table.extra == 0u);            // 37 is the first prime
+    CHECK(table.entries[4].key == 4 && table.entries[4].list == 0);
+    // Growing from 37 picks 59 and sets +20 to 40% of 37.
+    hash_grow(&table);
+    CHECK(table.entries.size() == 59);
+    CHECK(table.capacity_limit == 47u);  // 8 * 59 / 10
+    CHECK(table.extra == 14u);           // 4 * 37 / 10
+    CHECK(table.entries[4].key == 4);
+    // A one-slot table starts from entry 0.
+    HashAtomTableModel tiny;
+    tiny.entries.resize(1);
+    tiny.entries[0] = {0xABCD, 3};
+    hash_grow(&tiny);
+    CHECK(tiny.entries.size() == 37);
+    CHECK(!(tiny.entries[0].key == 0xABCD && tiny.entries[0].list == 3));
+  }
   // CHtPvPvBaseT::Rehash (the shared template, dumped from 0x1801DE1C0).
   {
     HashAtomTableModel table;

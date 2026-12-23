@@ -96,6 +96,58 @@ bool compare_it(const char16_t* atom_name, std::uintptr_t key,
   return fold(*atom_name) == fold(*other);
 }
 
+namespace {
+
+// The prime table used by Grow, extracted from edgehtml.dll (39 ascending
+// primes starting at 37, followed by a zero word; identical copies exist per
+// template instantiation).
+constexpr unsigned int kAtomHashPrimes[] = {
+    37u,        59u,        89u,        139u,       227u,       359u,
+    577u,       929u,       1499u,      2423u,      3919u,      6337u,
+    10253u,     16573u,     26821u,     43391u,     70207u,     113591u,
+    183797u,    297377u,    481171u,    778541u,    1259701u,   2038217u,
+    3297913u,   5336129u,   8633983u,   13970093u,  22604069u,  36574151u,
+    59178199u,  95752333u,  154930511u, 250682837u, 405613333u, 656296153u,
+    1061909479u, 1718205583u, 2780115059u,
+};
+
+}  // namespace
+
+void hash_grow(HashAtomTableModel* table) {
+  // Grow (0x180519E8C):
+  //   prime = 37; p = table;
+  //   if (capacity >= 37) do prime = *++p; while (*p <= capacity);
+  //   extra = p > table ? 4 * p[-1] / 10 : 0;
+  //   if (prime >= 0xFFFFFFF) RaiseFailFastException();
+  //   else entries = HeapRealloc(entries, 16 * prime);
+  //   this[+20] = extra; this[+0] = entries; this[+16] = 8 * prime / 10;
+  //   v6 = 1; while (v6 < prime) v6 *= 2; this[+28] = (v6 >> 1) - 1;
+  //   memset(&entries[16 * old], 0, 16 * (prime - old));
+  //   if (old == 1) entries[0] = 0;
+  //   Rehash(this, prime);
+  const std::size_t old_capacity = table->entries.size();
+  unsigned int prime = kAtomHashPrimes[0];
+  std::size_t index = 0;
+  for (std::size_t i = 0; i < std::size(kAtomHashPrimes); ++i) {
+    if (kAtomHashPrimes[i] > old_capacity) {
+      prime = kAtomHashPrimes[i];
+      index = i;
+      break;
+    }
+  }
+  if (prime >= 0xFFFFFFFu) return;  // the DLL raises a fail-fast exception
+  const unsigned int extra =
+      index > 0 ? 4u * kAtomHashPrimes[index - 1] / 10u : 0u;
+  table->entries.resize(prime);
+  table->extra = extra;
+  table->capacity_limit = 8u * prime / 10u;
+  unsigned int power = 1;
+  while (power < prime) power *= 2;
+  table->mask = (power >> 1) - 1;
+  if (old_capacity == 1) table->entries[0] = HashTableEntryModel{};
+  hash_rehash(table, prime);
+}
+
 HashInsertStatus hash_insert(HashAtomTableModel* table, std::uint64_t key,
                              int list) {
   // Insert (0x180337CA0):

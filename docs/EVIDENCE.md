@@ -11864,3 +11864,24 @@ been extracted.
 Tests: a rehash from 8 to 16 slots with a marked key and a plain one, checking
 the cleared markers, the new positions, the zeroed empty slots and the reset
 collision count.
+
+## 423. The hash table's Grow
+
+Zero IDA: the prime table was extracted from `edgehtml.dll` with a plain byte
+scan (no IDA session this turn) - 39 ascending primes starting at 37, followed
+by a zero word, with identical copies per template instantiation. The Grow
+pseudocode came from saved batch20.
+
+Recovered behaviour from `0x180519E8C`: the first prime above the capacity is
+chosen, +20 becomes 40% of the previous prime (0 for 37), the entry array is
+resized to the prime, the threshold is 8/10 of it and the mask is the highest
+power of two below it minus one, the new slots are zeroed (entry 0 too when the
+old capacity was 1) and Rehash runs. A prime of 0xFFFFFFF or more is where the
+DLL raises a fail-fast exception.
+
+Ported: `HashAtomTableModel::extra` (+20) and `hash_grow` in
+`atom_table.h`/`atom_table.cpp` (the prime table as internal data with the
+extraction documented).
+
+Tests: growing 8 -> 37 (threshold 29, mask 31, extra 0, the entry kept), then
+37 -> 59 (threshold 47, extra 14), and a one-slot table whose entry 0 is reset.

@@ -72,6 +72,7 @@ struct HashAtomTableModel {
   unsigned int used = 0;           // +8
   unsigned int collisions = 0;     // +12
   unsigned int capacity_limit = 0; // +16
+  unsigned int extra = 0;          // +20
   unsigned int mask = 0;           // +28
 };
 
@@ -103,6 +104,15 @@ int get_atom_from_name(AtomTableModel* table, const char16_t* name,
 // the key gains the bit.
 HashInsertStatus hash_insert(HashAtomTableModel* table, std::uint64_t key,
                              int list);
+
+// CHtPvPvBaseT::Grow (0x180519E8C): picks the first prime above the capacity
+// from the DLL's table (37, 59, 89, ... - extracted from the binary), sets +20
+// to 40% of the previous prime (0 for 37), resizes the entry array to the
+// prime, the threshold to 8/10 of it and the mask to the highest power of two
+// below it minus one, zeroes the new slots (entry 0 too when the old capacity
+// was 1) and rehashes. A prime of 0xFFFFFFF or more is where the DLL raises a
+// fail-fast exception; the port returns unchanged.
+void hash_grow(HashAtomTableModel* table);
 
 // CHtPvPvBaseT::Rehash (the shared template; dumped from the CFormatCache
 // instantiation at 0x1801DE1C0): the collisions are reset and the capacity
