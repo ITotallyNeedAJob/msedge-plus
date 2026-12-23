@@ -844,6 +844,17 @@ int ensure_float_within_range(const UnitValueStorage& value,
 // unit; every other unit (including 0) is left alone.
 void scale_for_text_scaling(UnitValueStorage* value, unsigned factor);
 
+struct CUnitInfoFields;
+
+// CUnitValue::SetFloatValueKeepUnits (0x1808042C0): stores `a3` scaled by the
+// target unit's integer scale (0 for units 13..15) as the value, keeping the
+// given unit when it equals the current one. A target that is not a scaler
+// unit (or 0) is E_INVALIDARG unless it equals the current unit; a percent
+// current unit is then re-scaled by MulDiv(v, 10000, 100 * (a5 or 1)).
+int set_float_value_keep_units(UnitValueStorage* value,
+                               const CUnitInfoFields& info, float a3,
+                               int unit_type, int a5, int a6);
+
 // AddPseudoFromPartMap's table lookup (0x18034E950): the index of the first
 // table name that equals `name` as a whole, ASCII case-insensitively (a fold
 // by 0x20 is accepted only when the table name's code unit is a letter), or

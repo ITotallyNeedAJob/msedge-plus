@@ -10087,3 +10087,31 @@ Ported: `scale_for_text_scaling` in `css_parser.h`/`css_parser.cpp`, reusing
 Tests: unit 0 unchanged; px 50 x 200 -> 100; "zzz" 3 x 50 -> 2 (half-up
 rounding); percent and em unchanged; a float px value 0.5 (helper 50) x 200 ->
 1.0.
+
+## 344. CUnitValue::SetFloatValueKeepUnits
+
+Zero IDA (the saved `edgehtml.i64` still fails with `internal error 1228`):
+`SetFloatValueKeepUnits` (`0x1808042C0`) was decoded from `edgehtml.dll` with
+`objdump`.
+
+Recovered: the initial value is 0 for target units 13..15 (the scale lookup is
+skipped) and otherwise `(int)((float)(unsigned short)TypeNames[unit].scale *
+a3)` (cvttss2si truncation). The target unit is then resolved:
+- equal to the current unit: stored as-is;
+- 0 or not a scaler unit: E_INVALIDARG;
+- current unit 0: stored with the target;
+- current unit a scaler: `ConvertTo(v, target, current, info, a6, 1, 1,
+  false)`, stored with the current unit;
+- otherwise `ConvertToWorker(v, target, 9, a6, info, 1, 1, false)` when the
+  target is not px, then a percent current unit (10) re-scales with
+  `MulDiv(v, 10000, 100 * (a5 or 1))` and keeps unit 10.
+Finally `SetValue(this, v, unit)` and 0.
+
+Ported: `set_float_value_keep_units` in `css_parser.h`/`css_parser.cpp`,
+reusing `css_unit_by_type`, `truncate_float_to_int32`, `is_scaler_unit`,
+`convert_to`, `convert_to_worker_value`, `mul_div` and `set_unit_value`.
+
+Tests: the equal-unit scale (1.5 px -> 150); units 13..15 skipping the lookup;
+the zero/non-scaler target rejections; a current unit 0 storing the target;
+the percent path with a5 = 0 and 2 (10000 and 5000); and two scaler units
+going through `ConvertTo` and keeping the current unit.

@@ -4903,6 +4903,66 @@ void scale_for_text_scaling(UnitValueStorage* value, unsigned factor) {
   }
 }
 
+int set_float_value_keep_units(UnitValueStorage* value,
+                               const CUnitInfoFields& info, float a3,
+                               int unit_type, int a5, int a6) {
+  // SetFloatValueKeepUnits (0x1808042C0), from the assembly:
+  //   v = 0;
+  //   if ((unsigned)(unit - 13) > 2)
+  //     v = (int)((float)(unsigned short)TypeNames[unit].scale * a3);
+  //   u = this[4];
+  //   if (unit == u) goto store;
+  //   if (!unit || !IsScalerUnit(unit)) return E_INVALIDARG;
+  //   if (!u) goto store;
+  //   if (IsScalerUnit(u)) {
+  //     v = ConvertTo(v, unit, u, info, a6, 1, 1, false); unit = u; goto store;
+  //   }
+  //   if (unit != 9) v = ConvertToWorker(v, unit, 9, a6, info, 1, 1, false);
+  //   unit = 9;
+  //   if (u == 10) { t = a5 ? a5 : 1; d = 100 * t;
+  //                  r = MulDiv(v, 10000, d); v = d ? r : 0; unit = 10; }
+  // store:
+  //   SetValue(this, v, unit); return 0;
+  int v = 0;
+  if (static_cast<unsigned>(unit_type - 13) > 2u) {
+    const CssUnitInfo* unit = css_unit_by_type(unit_type);
+    const unsigned short scale =
+        unit != nullptr ? static_cast<unsigned short>(unit->scale) : 0;
+    v = truncate_float_to_int32(static_cast<float>(scale) * a3);
+  }
+  const unsigned char current = value->unit_type;
+  int target = unit_type;
+  if (target == current) {
+    set_unit_value(value, v, target);
+    return 0;
+  }
+  if (target == 0 || !is_scaler_unit(target)) {
+    return static_cast<int>(0x80070057u);
+  }
+  if (current == 0) {
+    set_unit_value(value, v, target);
+    return 0;
+  }
+  if (is_scaler_unit(current)) {
+    v = convert_to(v, target, current, info, a6, 1, 1, false);
+    set_unit_value(value, v, current);
+    return 0;
+  }
+  if (target != 9) {
+    v = convert_to_worker_value(v, target, 9, a6, info, 1, 1, false);
+  }
+  target = 9;
+  if (current == 10) {
+    const int t = a5 != 0 ? a5 : 1;
+    const int denominator = 100 * t;
+    const int r = mul_div(v, 10000, denominator);
+    v = denominator != 0 ? r : 0;
+    target = 10;
+  }
+  set_unit_value(value, v, target);
+  return 0;
+}
+
 void assignment_helper(UnitValueStorage* value,
                        const UnitValueStorage& source) {
   // AssignmentHelper (0x180508F30):

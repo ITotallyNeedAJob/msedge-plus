@@ -6409,6 +6409,53 @@ void test_css_parser() {
       CHECK(v.float_value == 1.0f);  // 100 stored back as px
     }
 
+    // SetFloatValueKeepUnits (0x1808042C0).
+    {
+      CUnitInfoFields info;
+      info.dpi = 96;
+      info.field_8 = 96;
+      UnitValueStorage v;
+      v.unit_type = 9;
+      CHECK(set_float_value_keep_units(&v, info, 1.5f, 9, 0, 0) == 0);
+      CHECK(v.unit_type == 9 && v.int_value == 150);
+      // Units 13..15 skip the scale lookup, so the value is 0.
+      v = UnitValueStorage{};
+      v.unit_type = 13;
+      CHECK(set_float_value_keep_units(&v, info, 1.5f, 13, 0, 0) == 0);
+      CHECK(v.unit_type == 13 && v.int_value == 0);
+      // A zero or non-scaler target is rejected.
+      v = UnitValueStorage{};
+      v.unit_type = 9;
+      CHECK(set_float_value_keep_units(&v, info, 1.0f, 0, 0, 0) ==
+            static_cast<int>(0x80070057u));
+      CHECK(set_float_value_keep_units(&v, info, 1.0f, 10, 0, 0) ==
+            static_cast<int>(0x80070057u));
+      CHECK(set_float_value_keep_units(&v, info, 1.0f, 13, 0, 0) ==
+            static_cast<int>(0x80070057u));
+      // A current unit of 0 stores the scaled value with the target.
+      v = UnitValueStorage{};
+      CHECK(set_float_value_keep_units(&v, info, 1.5f, 9, 0, 0) == 0);
+      CHECK(v.unit_type == 9 && v.int_value == 150);
+      // Percent current: MulDiv(v, 10000, 100 * (a5 or 1)), unit kept at 10.
+      v = UnitValueStorage{};
+      v.unit_type = 10;
+      v.int_value = 2;
+      CHECK(set_float_value_keep_units(&v, info, 1.0f, 9, 0, 0) == 0);
+      CHECK(v.unit_type == 10 && v.int_value == 10000);
+      v = UnitValueStorage{};
+      v.unit_type = 10;
+      v.int_value = 2;
+      CHECK(set_float_value_keep_units(&v, info, 1.0f, 9, 2, 0) == 0);
+      CHECK(v.unit_type == 10 && v.int_value == 5000);
+      // Two scaler units go through ConvertTo and keep the current unit.
+      v = UnitValueStorage{};
+      v.unit_type = 12;
+      const int converted = convert_to(100, 9, 12, info, 0, 1, 1, false);
+      CHECK(set_float_value_keep_units(&v, info, 1.0f, 9, 0, 0) == 0);
+      CHECK(v.int_value == converted);
+      CHECK(v.unit_type == 12);
+    }
+
     CUnitInfoFields info;
     info.dpi = 96;
     info.field_8 = 96;
