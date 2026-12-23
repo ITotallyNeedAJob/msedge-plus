@@ -300,4 +300,25 @@ u16string Uri::domain() const {
   return last_two;
 }
 
+int hex_to_word(char16_t c) {
+  // HexToWord (0x1801511FC):
+  //   if (c - '0' <= 9) return c - '0';
+  //   if (c - 'A' <= 5) return c - 55;
+  //   if (c - 'a' <= 5) return c - 87;
+  //   return 0xFFFF;
+  if (c >= u'0' && c <= u'9') return c - u'0';
+  if (c >= u'A' && c <= u'F') return c - (u'A' - 10);
+  if (c >= u'a' && c <= u'f') return c - (u'a' - 10);
+  return 0xFFFF;
+}
+
+bool is_percent_encoded_octet(u16string_view text) {
+  // IsPercentEncodedOctet (0x180151238):
+  //   if (length > 2 && text[0] == '%' && IsHex(text[1]) && IsHex(text[2]))
+  //     return true;
+  //   return false;
+  if (text.size() <= 2 || text[0] != u'%') return false;
+  return hex_to_word(text[1]) != 0xFFFF && hex_to_word(text[2]) != 0xFFFF;
+}
+
 }  // namespace edgehtml

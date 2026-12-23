@@ -4067,6 +4067,21 @@ void test_css_parser() {
     text.SetLengthNoAlloc(0);
     CHECK(text.length() == 0 && u16string(text.text()).empty());
   }
+  // HexToWord (0x1801511FC) and IsPercentEncodedOctet (0x180151238).
+  {
+    CHECK(hex_to_word(u'0') == 0);
+    CHECK(hex_to_word(u'9') == 9);
+    CHECK(hex_to_word(u'A') == 10);
+    CHECK(hex_to_word(u'F') == 15);
+    CHECK(hex_to_word(u'a') == 10);
+    CHECK(hex_to_word(u'f') == 15);
+    CHECK(hex_to_word(u'g') == 0xFFFF);
+    CHECK(is_percent_encoded_octet(u"%41"));
+    CHECK(is_percent_encoded_octet(u"%41x"));
+    CHECK(!is_percent_encoded_octet(u"%4"));
+    CHECK(!is_percent_encoded_octet(u"%4G"));
+    CHECK(!is_percent_encoded_octet(u"abc"));
+  }
   // VFormatWorker (0x180357BE0).
   {
     const auto with_nul = [](const char16_t* text) {

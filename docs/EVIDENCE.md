@@ -9502,3 +9502,24 @@ Ported: `CStrModel::Set(const char16_t*)` in `css_parser.h`/`css_parser.cpp`,
 completing the CStr API.
 
 Tests: `hello` set and measured, then a null source making it empty.
+
+## 318. HexToWord and IsPercentEncodedOctet (the URI validator's first helpers)
+
+One bounded IDA session (`nice -n 15`, saved `edgehtml.i64`) dumped
+`HexToWord` (`0x1801511FC`) and `IsPercentEncodedOctet` (`0x180151238`):
+`work/edgehtml.uricheck.pseudocode.txt`.
+
+Recovered:
+* `HexToWord`: '0'-'9' -> 0-9, 'A'-'F' -> 10-15, 'a'-'f' -> 10-15, else
+  0xFFFF.
+* `IsPercentEncodedOctet`: with at least three code units left, '%' followed
+  by two hex digits.
+
+Ported: `hex_to_word` and `is_percent_encoded_octet` in `uri.h`/`uri.cpp`.
+
+Tests: every hex class and a non-hex code unit; `%41` and `%41x` accepted,
+`%4`, `%4G` and `abc` rejected.
+
+Limits: this is the first step of `CUri::ValidateComponents` (`0x18000F7E0`,
+298 lines, saved with `CUri::Init`); its `UriComponents` layout and
+`IsWCHARAllowed` are still to be recovered.

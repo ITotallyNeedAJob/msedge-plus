@@ -92,4 +92,12 @@ class Uri {
 // Percent-decoding used by WwwFormUrlDecoder ('+' decodes to space).
 u16string www_form_decode(u16string_view input);
 
+// HexToWord (0x1801511FC): the value of a hex digit ('0'-'9', 'A'-'F',
+// 'a'-'f'), or 0xFFFF.
+int hex_to_word(char16_t c);
+
+// IsPercentEncodedOctet (0x180151238): at least three code units remain, the
+// first is '%' and the next two are hex digits.
+bool is_percent_encoded_octet(u16string_view text);
+
 }  // namespace edgehtml
