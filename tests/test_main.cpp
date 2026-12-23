@@ -5711,6 +5711,16 @@ void test_css_parser() {
     format.field_173 = 0x80;
     CHECK(is_figure(format));
   }
+  // CFancyFormat::GetVisibility (0x1802ABC00).
+  {
+    FancyFormatView format;
+    int out = -1;
+    format.field_3 = 0x0B;
+    CHECK(get_visibility(format, &out) == 0 && out == 3);
+    format.field_3 = 0xF8;
+    CHECK(get_visibility(format, &out) == 0 && out == 0);
+    CHECK(get_visibility(format, nullptr) == static_cast<int>(0x80004003u));
+  }
   // CFancyFormat::GetOpacity (0x1801C79B0).
   {
     FancyFormatView format;

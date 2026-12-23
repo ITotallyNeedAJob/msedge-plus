@@ -10796,3 +10796,20 @@ Ported: `get_internal_storage_dispid_for_transform_property_desc` in
 
 Tests: the three names, an upper-case variant, and an unrelated property
 (-1).
+
+## 378. CFancyFormat::GetVisibility
+
+Zero IDA: decoded from `edgehtml.dll` with `objdump` (the saved `edgehtml.i64`
+still fails with `internal error 1228`).
+
+Recovered from `0x1802ABC00` (cold path `0x18074A09C`): a null output returns
+E_POINTER; otherwise the low three bits of the +3 byte are written as a VT_I4
+VARIANT. With an explicit format the accessor defers to
+`GetPropertyValue` (`0x1801C7A1C`).
+
+Ported: `FancyFormatView::field_3` (+3) and `get_visibility` (the VARIANT
+modeled as an int out) in `css_parser.h`/`css_parser.cpp`.
+
+Tests: 0x0B -> 3, 0xF8 -> 0, and a null output -> E_POINTER.
+
+Limits: the override-format path is not ported.

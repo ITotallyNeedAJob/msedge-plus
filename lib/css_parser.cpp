@@ -5575,6 +5575,15 @@ int get_opacity(const FancyFormatView& format, float* out) {
   return 0;
 }
 
+int get_visibility(const FancyFormatView& format, int* out) {
+  // GetVisibility (0x1802ABC00), fast path:
+  //   if (!a3) return E_POINTER;
+  //   VARIANT(VT_I4, this[3] & 7) = ...
+  if (out == nullptr) return static_cast<int>(0x80004003u);
+  *out = format.field_3 & 7;
+  return 0;
+}
+
 bool is_preserve3d(const FancyFormatView& format) {
   // IsPreserve3D (0x18053B1F4): return this[0x16C] >> 7;
   return ((format.field_16c >> 7) & 1u) != 0;
