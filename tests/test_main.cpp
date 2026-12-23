@@ -5747,6 +5747,31 @@ void test_css_parser() {
     format.field_419 = 0x0F;
     CHECK(!is_ms_legacy_grid_container(format));
   }
+  // CRect::IsClear (0x180065458), FastIntersects (0x18006B0C0) and
+  // Contains (0x180127D3C).
+  {
+    IntRect empty;
+    CHECK(is_clear(empty));
+    IntRect r{10, 20, 30, 40};
+    CHECK(!is_clear(r));
+    r.bottom = 0;  // any non-zero edge clears it
+    CHECK(!is_clear(r));
+
+    IntRect a{0, 0, 10, 10};
+    CHECK(fast_intersects(a, IntRect{5, 5, 15, 15}));
+    CHECK(!fast_intersects(a, IntRect{10, 0, 20, 10}));  // touching edges
+    CHECK(!fast_intersects(a, IntRect{0, 10, 10, 20}));
+    CHECK(!fast_intersects(a, IntRect{11, 0, 20, 10}));
+    CHECK(!fast_intersects(a, IntRect{-20, -20, 0, 10}));  // right > left fails
+    CHECK(fast_intersects(IntRect{0, 0, 10, 10}, IntRect{-5, -5, 5, 5}));
+
+    CHECK(contains(a, IntPoint{0, 0}));    // the top-left corner is inside
+    CHECK(contains(a, IntPoint{9, 9}));
+    CHECK(!contains(a, IntPoint{10, 5}));  // right/bottom are exclusive
+    CHECK(!contains(a, IntPoint{5, 10}));
+    CHECK(!contains(a, IntPoint{-1, 5}));
+    CHECK(!contains(a, IntPoint{5, -1}));
+  }
   // CRect::SafeAddOffsets (0x180066350).
   {
     IntRect rect;
@@ -6361,6 +6386,32 @@ void test_css_parser() {
     CHECK(atomize_from_standards_tag_strings(&local_only, tag_atoms, ns_atoms) ==
           AtomizeStatus::ok);
     CHECK(local_only.namespace_atom == -1 && local_only.local_atom == 98);
+  }
+  // CBufferedStr::Set (0x18012099C) and Free (0x180120A64).
+  {
+    BufferedStrModel buffer;
+    buffered_str_set(&buffer, u"hello");
+    CHECK(buffer.length == 5 && buffer.capacity == 1024);
+    CHECK(u16string(buffer.data.c_str()) == u"hello");
+    CHECK(buffer.data.size() == 1024);
+    buffered_str_set(&buffer, nullptr);  // frees, then an empty text
+    CHECK(buffer.length == 0 && buffer.capacity == 1024);
+    CHECK(u16string(buffer.data.c_str()) == u"");
+    // A long source gets length + 1 units of capacity.
+    const std::u16string long_source(1024, u'x');
+    buffered_str_set(&buffer, long_source.c_str());
+    CHECK(buffer.length == 1024 && buffer.capacity == 1025);
+    CHECK(u16string(buffer.data.c_str()) == long_source);
+    const unsigned capacity = buffer.capacity;
+    buffered_str_free(&buffer);
+    CHECK(buffer.data.empty());        // the pointer is nulled
+    CHECK(buffer.capacity == capacity);  // capacity and length are untouched
+    CHECK(buffer.length == 1024);
+    buffered_str_free(&buffer);  // a null block is a no-op
+    CHECK(buffer.data.empty());
+    // A 1023-unit source keeps the 1024 capacity.
+    buffered_str_set(&buffer, std::u16string(1023, u'y').c_str());
+    CHECK(buffer.capacity == 1024 && buffer.length == 1023);
   }
   // CBufferedStr::QuickAppend (0x18011C4E0).
   {

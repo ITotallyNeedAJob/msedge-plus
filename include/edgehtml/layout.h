@@ -37,6 +37,23 @@ struct IntRect {
 // and bottom are zeroed.
 void safe_add_offsets(IntRect* rect, const IntRect& offsets);
 
+// A Win32 POINT.
+struct IntPoint {
+  int x = 0, y = 0;
+};
+
+// CRect::IsClear (0x180065458): true only when all four edges are zero.
+bool is_clear(const IntRect& rect);
+
+// CRect::FastIntersects (0x18006B0C0): left < other.right,
+// top < other.bottom, right > other.left and bottom > other.top (a strict
+// overlap; touching edges do not intersect).
+bool fast_intersects(const IntRect& rect, const IntRect& other);
+
+// CRect::Contains (0x180127D3C): left <= point.x < right and
+// top <= point.y < bottom.
+bool contains(const IntRect& rect, const IntPoint& point);
+
 enum class BoxType {
   Block,
   Inline,

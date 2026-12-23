@@ -1792,7 +1792,20 @@ struct BufferedStrModel {
   unsigned length = 0;    // +0xC
 };
 
-// CBufferedStr::QuickAppend (0x18011C4E0): rejects an overflow, grows the
+// CBufferedStr::Free (0x180120A64): when the block (+0) is non-null it is
+// freed and the pointer nulled; the capacity and length are untouched. The
+// model uses an empty `data` for the null pointer.
+void buffered_str_free(BufferedStrModel* buffer);
+
+// CBufferedStr::Set (0x18012099C): frees the block, then sets the length to the
+// source's (0 for null), the capacity to 1024 (or length + 1 when the length is
+// at least 0x400), allocates that many units and copies the source with
+// StringCchCopyW (an empty text for a null source). An empty `data` stands for
+// the null pointer.
+void buffered_str_set(BufferedStrModel* buffer, const char16_t* source);
+
+// CBufferedStr::QuickAppend (0x18011C4E0): a null block is first initialized
+// (Set with a null source); then it rejects an overflow, grows the
 // block (by 1024, or a3 + 1 when larger) when length + a3 does not fit,
 // copies up to a3 code units from the source stopping at a NUL or when the
 // block fills (the terminator then overwrites the last copied unit), and

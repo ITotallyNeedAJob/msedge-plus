@@ -29,6 +29,35 @@ void safe_add_offsets(IntRect* rect, const IntRect& offsets) {
   rect->right = 0;
   rect->bottom = 0;
 }
+
+bool is_clear(const IntRect& rect) {
+  // IsClear (0x180065458): the four dwords are tested as
+  // left == 0 && right == 0 && top == 0, then bottom == 0.
+  return rect.left == 0 && rect.right == 0 && rect.top == 0 &&
+         rect.bottom == 0;
+}
+
+bool fast_intersects(const IntRect& rect, const IntRect& other) {
+  // FastIntersects (0x18006B0C0):
+  //   this->left < a2->right && this->top < a2->bottom &&
+  //   this->right > a2->left && this->bottom > a2->top
+  return rect.left < other.right && rect.top < other.bottom &&
+         rect.right > other.left && rect.bottom > other.top;
+}
+
+bool contains(const IntRect& rect, const IntPoint& point) {
+  // Contains (0x180127D3C):
+  //   result = false;
+  //   if (a2->x >= this->left && a2->x < this->right) {
+  //     y = a2->y;
+  //     if (y >= this->top && y < this->bottom) return true;
+  //   }
+  //   return result;
+  if (point.x >= rect.left && point.x < rect.right) {
+    if (point.y >= rect.top && point.y < rect.bottom) return true;
+  }
+  return false;
+}
 namespace {
 
 char16_t lower_char(char16_t c) {

@@ -11106,3 +11106,37 @@ the atoms in separate members instead of overwriting the name pointers.
 Tests: both flag checks (including that 0x100 is checked first), a null and an
 empty tag name, a full atomization with three lookups, the shared-pointer reuse
 (one namespace lookup), and a null namespace that still atomizes the local name.
+
+## 396. CRect::IsClear / FastIntersects / Contains and CBufferedStr::Set / Free
+
+Hex-Rays pseudocode from the minimal database (`edgehtml_minimal.i64`, no
+symbols), one bounded session; the batch is saved as
+`source-material/ida/work/edgehtml.minimal.batch2.pseudocode.txt`. The original
+`edgehtml.i64` is still unreadable.
+
+Recovered behaviour:
+- `CRect::IsClear` (0x180065458): true only when left, right, top and bottom
+  are all zero.
+- `CRect::FastIntersects` (0x18006B0C0): `left < other.right`,
+  `top < other.bottom`, `right > other.left`, `bottom > other.top` (touching
+  edges do not intersect).
+- `CRect::Contains` (0x180127D3C): `left <= x < right` and
+  `top <= y < bottom`.
+- `CBufferedStr::Free` (0x180120A64): a non-null block is freed and the pointer
+  nulled; capacity and length are untouched.
+- `CBufferedStr::Set` (0x18012099C): frees first, sets the length to the
+  source's (0 for null), the capacity to 1024 (length + 1 when the length is at
+  least 0x400), allocates and copies the source with `StringCchCopyW` (an empty
+  text for a null source).
+
+Ported: `IntPoint`, `is_clear`, `fast_intersects` and `contains` in
+`layout.h`/`layout.cpp`; `buffered_str_free` and `buffered_str_set` in
+`css_parser.h`/`css_parser.cpp`. The buffer model represents the null pointer as
+an empty `data`, so `quick_append` now performs the DLL's initial
+`if (!block) Set(this, null)` step.
+
+Tests: every edge of IsClear; overlap, touching edges and each failing
+comparison of FastIntersects; the exclusive right/bottom bounds of Contains; Set
+with text, null, a 1024-unit and a 1023-unit source (capacity 1025 vs 1024);
+Free nulling the block while keeping capacity and length, and being a no-op on
+an already null block.

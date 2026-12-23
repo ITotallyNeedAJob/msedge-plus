@@ -5281,6 +5281,37 @@ void get_string_cstr_append(CStrModel* out, CalcSerializerState* calc) {
   out->Append(get_calc_string(calc, nullptr));
 }
 
+void buffered_str_free(BufferedStrModel* buffer) {
+  // Free (0x180120A64):
+  //   p = *this; if (p) { HeapFree(p); *this = null; }
+  if (!buffer->data.empty()) buffer->data.clear();
+}
+
+void buffered_str_set(BufferedStrModel* buffer, const char16_t* source) {
+  // Set (0x18012099C):
+  //   Free(this);
+  //   length = source ? strlen(source) : 0;   // UInt64_To_UInt32 checked
+  //   capacity = 1024; if (length >= 0x400) capacity = length + 1;
+  //   block = CheckAllocation(HeapAlloc(2 * capacity));
+  //   this->block = block; this->capacity = capacity;
+  //   if (source) StringCchCopyW(block, capacity, source); else block[0] = 0;
+  buffered_str_free(buffer);
+  const unsigned length =
+      source != nullptr
+          ? static_cast<unsigned>(std::char_traits<char16_t>::length(source))
+          : 0u;
+  unsigned capacity = 1024;
+  if (length >= 0x400u) capacity = length + 1;
+  buffer->length = length;
+  buffer->capacity = capacity;
+  buffer->data.assign(capacity, 0);
+  if (source != nullptr) {
+    // StringCchCopyW copies the text and its terminator; it always fits here.
+    std::char_traits<char16_t>::copy(buffer->data.data(), source,
+                                    static_cast<std::size_t>(length) + 1);
+  }
+}
+
 void quick_append(BufferedStrModel* buffer, const char16_t* source,
                   std::size_t length) {
   // QuickAppend (0x18011C4E0), from the recovered pseudocode:
@@ -5303,6 +5334,7 @@ void quick_append(BufferedStrModel* buffer, const char16_t* source,
   //   }
   //   *ptr = 0;
   //   this->length += length;
+  if (buffer->data.empty()) buffered_str_set(buffer, nullptr);
   if (length > 0xFFFFFFFFu ||
       buffer->length > static_cast<unsigned>(~length)) {
     return;  // the DLL abandons (ArithmeticOverflow)
