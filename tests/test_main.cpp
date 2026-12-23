@@ -5488,6 +5488,16 @@ void test_css_parser() {
     CHECK(get_compat_mode(document, nullptr) ==
           static_cast<int>(0x80004003u));  // E_POINTER
   }
+  // CFancyFormat::HasTransformList (0x1803DB970).
+  {
+    FancyFormatView format;
+    CHECK(!has_transform_list(format));  // no list
+    TransformListView list;
+    format.transform_list = &list;
+    CHECK(!has_transform_list(format));  // empty list
+    list.count = 2;
+    CHECK(has_transform_list(format));
+  }
   // Css3Calc::GetStringCStrAppend (0x18080B910).
   {
     CalcSerializerState calc;

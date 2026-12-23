@@ -1743,6 +1743,21 @@ bool has_viewport_unit(const std::vector<CalcStackElement>& elements);
 // vtable+0x18, dispatched through the CFG guard) appended to a CStr.
 void get_string_cstr_append(CStrModel* out, CalcSerializerState* calc);
 
+// The transform list object's observed field: the element count at +0x10.
+struct TransformListView {
+  int count = 0;  // +0x10
+};
+
+// CFancyFormat: only the observed fields. The transform list pointer is at
+// +0x870.
+struct FancyFormatView {
+  const TransformListView* transform_list = nullptr;  // +0x870
+};
+
+// CFancyFormat::HasTransformList (0x1803DB970): the transform list exists and
+// its count is non-zero.
+bool has_transform_list(const FancyFormatView& format);
+
 // Css3Calc::EvaluateExpression (0x1802601BC): a one-element calc assigns its
 // stored value; otherwise the opcode array is copied and evaluated as a
 // postfix stack with the binary-op callback, and a one-element result is

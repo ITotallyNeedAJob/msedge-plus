@@ -5241,6 +5241,15 @@ void get_string_cstr_append(CStrModel* out, CalcSerializerState* calc) {
   out->Append(get_calc_string(calc, nullptr));
 }
 
+bool has_transform_list(const FancyFormatView& format) {
+  // HasTransformList (0x1803DB970), from the assembly:
+  //   list = this[0x870];
+  //   if (!list) return false;
+  //   return list[0x10] != 0;
+  if (format.transform_list == nullptr) return false;
+  return format.transform_list->count != 0;
+}
+
 int evaluate_expression(const std::vector<CalcStackElement>& elements,
                         const CalcEvalContext& ctx, UnitValueStorage* result) {
   // EvaluateExpression (0x1802601BC):

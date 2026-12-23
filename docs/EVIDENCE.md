@@ -10319,3 +10319,22 @@ Not ported (documented):
   DLL hashes the element struct's raw bytes, including padding that its
   constructors do not initialize, so the value is not reproducible from the
   port's logical fields.
+
+## 352. CFancyFormat::HasTransformList
+
+Zero IDA: decoded from `edgehtml.dll` with `objdump` (the saved `edgehtml.i64`
+still fails with `internal error 1228`).
+
+Recovered from `0x1803DB970`: the transform list pointer at CFancyFormat
++0x870; false when it is null, otherwise true when the list's +0x10 dword is
+non-zero.
+
+Ported: a minimal `FancyFormatView` (+0x870 pointer) and `TransformListView`
+(+0x10 count) - only the observed fields - and `has_transform_list` in
+`css_parser.h`/`css_parser.cpp`.
+
+Tests: no list, an empty list, and a list with two elements.
+
+Limits: the rest of CFancyFormat is not modeled; the sibling predicates
+(HasScale, HasRotate, HasTranslate, HasPerspective, IsScale3D, IsRotate3D) and
+their fields remain unported.
