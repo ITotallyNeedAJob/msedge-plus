@@ -2244,6 +2244,37 @@ bool set_angle_value(CssComponentValueModel* value, std::uint64_t source);
 // the type 4. True on success.
 bool set_color_value(CssComponentValueModel* value, std::uint64_t source);
 
+// CssFontStyle: the style enum at +0 (_styleFontStyle) and the angle at +4.
+struct CssFontStyleModel {
+  int style = 0;      // +0
+  float angle = 0.0f; // +4
+};
+
+// CssFontStyle::CssFontStyle(const tagVARIANT&) (0x18025F820): only VT_LLONG
+// (20) is accepted - its eight bytes are the two fields. False otherwise (the
+// DLL abandons).
+bool font_style_from_variant(CssFontStyleModel* style,
+                             unsigned short variant_type,
+                             long long variant_value);
+
+// CssFontStyle::CssFontStyle(_styleFontStyle, float) (0x180524A40): stores
+// both. Only style 1 or 3 with a zero angle, or style 2, are valid (the DLL
+// asserts otherwise - false here).
+bool init_font_style(CssFontStyleModel* style, int font_style, float angle);
+
+// CssFontStyle::ItalicAsVariant (0x18056D380) and NormalAsVariant
+// (0x1805706D8): the eight-byte VT_LLONG payload of style 1 / 3 with a zero
+// angle.
+long long italic_as_variant();
+long long normal_as_variant();
+
+// CssFontStyle::WriteToCBuffer (0x18080BA14): appends the style's enum name
+// (the descriptor table is unported, so the name is passed in), then " %gdeg"
+// for an oblique (style 2) angle other than 20.
+void write_font_style_to_cbuffer(CBufferModel* out,
+                                 const CssFontStyleModel& style,
+                                 const char16_t* enum_name);
+
 // CFancyFormat::SetBorderSpacing (0x180552154): AssignmentHelper into the
 // +0x30C and +0x314 values.
 void set_border_spacing(FancyFormatView* format,

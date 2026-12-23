@@ -12054,3 +12054,34 @@ Tests: the atomize path (0x800 cleared, 0x100 set, the three fields stored,
 three atom lookups with the shared-pointer reuse), the color setter, the border
 spacing assignment, and the three count-checked setters both succeeding and
 refusing the wrong count.
+
+## 430. CssFontStyle
+
+Hex-Rays pseudocode from the minimal database (`edgehtml_minimal.i64`, no
+symbols), one bounded session; the batch is saved as
+`source-material/ida/work/edgehtml.minimal.batch27.pseudocode.txt`. The original
+`edgehtml.i64` is still unreadable.
+
+Recovered behaviour (the value is eight bytes: the style enum at +0 and the
+angle at +4):
+- the VARIANT constructor (0x18025F820) accepts only VT_LLONG (20) and copies
+  its eight bytes;
+- the `(_styleFontStyle, float)` constructor (0x180524A40) stores both and
+  asserts unless the style is 2, or is 1 or 3 with a zero angle;
+- `ItalicAsVariant` (0x18056D380) and `NormalAsVariant` (0x1805706D8) pack
+  style 1 / 3 with a zero angle as VT_LLONG;
+- `WriteToCBuffer` (0x18080BA14) appends the enum name and, for style 2 with
+  an angle other than 20, `" %gdeg"`.
+
+Ported: `CssFontStyleModel`, `font_style_from_variant`, `init_font_style`,
+`italic_as_variant`, `normal_as_variant` and `write_font_style_to_cbuffer` in
+`css_parser.h`/`css_parser.cpp` (invalid combinations return false instead of
+abandoning; the enum name is passed in since the descriptor table is unported,
+and the angle is formatted with the C `%g`).
+
+Also in this batch: the `Css3Calc::HasViewportUnit` overloads were already
+ported.
+
+Tests: the variant type check and byte copy, every valid/invalid style-angle
+combination, the packed italic/normal values, and the buffer text (name only,
+name plus angle, and the omitted angle 20).

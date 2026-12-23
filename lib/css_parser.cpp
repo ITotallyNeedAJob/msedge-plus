@@ -6098,6 +6098,78 @@ bool set_color_value(CssComponentValueModel* value, std::uint64_t source) {
   return true;
 }
 
+namespace {
+
+long long pack_font_style(const CssFontStyleModel& style) {
+  long long packed = 0;
+  std::memcpy(&packed, &style, sizeof packed);
+  return packed;
+}
+
+}  // namespace
+
+bool font_style_from_variant(CssFontStyleModel* style,
+                             unsigned short variant_type,
+                             long long variant_value) {
+  // CssFontStyle(const tagVARIANT&) (0x18025F820):
+  //   if (a2->vt != 20) InvalidArguments();
+  //   *(QWORD*)this = a2->llVal;
+  if (variant_type != 20) return false;
+  std::memcpy(style, &variant_value, sizeof variant_value);
+  return true;
+}
+
+bool init_font_style(CssFontStyleModel* style, int font_style, float angle) {
+  // CssFontStyle(_styleFontStyle, float) (0x180524A40):
+  //   this->angle = a3; this->style = a2;
+  //   if (((a2 - 1) & 0xFFFFFFFD) != 0) { if (a2 != 2) AssertionFailed(); }
+  //   else if (a2 != 2 && a3 != 0.0) AssertionFailed();
+  style->angle = angle;
+  style->style = font_style;
+  if (((static_cast<unsigned int>(font_style) - 1u) & 0xFFFFFFFDu) != 0) {
+    if (font_style != 2) return false;
+  } else if (font_style != 2 && angle != 0.0f) {
+    return false;
+  }
+  return true;
+}
+
+long long italic_as_variant() {
+  // ItalicAsVariant (0x18056D380): ctor(1, 0.0); vt = 20; llVal = packed.
+  CssFontStyleModel style;
+  init_font_style(&style, 1, 0.0f);
+  return pack_font_style(style);
+}
+
+long long normal_as_variant() {
+  // NormalAsVariant (0x1805706D8): ctor(3, 0.0); vt = 20; llVal = packed.
+  CssFontStyleModel style;
+  init_font_style(&style, 3, 0.0f);
+  return pack_font_style(style);
+}
+
+void write_font_style_to_cbuffer(CBufferModel* out,
+                                 const CssFontStyleModel& style,
+                                 const char16_t* enum_name) {
+  // WriteToCBuffer (0x18080BA14):
+  //   CBuffer::Append(a2, StringPtrFromEnum(desc, this->style));
+  //   if (this->style == 2 && this->angle != 20.0) {
+  //     StringCchPrintfW(buf, 0x80, L" %g%s", angle, L"deg");
+  //     CBuffer::Append(a2, buf);
+  //   }
+  out->Append(std::u16string_view(enum_name != nullptr ? enum_name : u""));
+  if (style.style == 2 && style.angle != 20.0f) {
+    char narrow[128];
+    std::snprintf(narrow, sizeof narrow, " %g%s",
+                  static_cast<double>(style.angle), "deg");
+    std::u16string text;
+    for (const char* p = narrow; *p != 0; ++p) {
+      text.push_back(static_cast<char16_t>(static_cast<unsigned char>(*p)));
+    }
+    out->Append(text);
+  }
+}
+
 void set_border_spacing(FancyFormatView* format,
                         const UnitValueStorage& horizontal,
                         const UnitValueStorage& vertical) {

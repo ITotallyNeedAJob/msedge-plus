@@ -19,6 +19,7 @@
 #include "edgehtml/browser_worker.h"
 #include "edgehtml/color_value.h"
 #include "edgehtml/atom_table.h"
+#include <cstring>
 #include "edgehtml/css_parser.h"
 #include "edgehtml/csp.h"
 #include "edgehtml/font.h"
@@ -6192,6 +6193,45 @@ void test_css_parser() {
                                   static_cast<int>((p >> 16) & 0xFFu), eh, es,
                                   el);
     CHECK(h == eh && sat == es && l == el);
+  }
+  // CssFontStyle (0x18025F820, 0x180524A40, 0x18056D380, 0x1805706D8,
+  // 0x18080BA14).
+  {
+    CssFontStyleModel style;
+    // Only VT_LLONG is accepted, and its eight bytes are {style, angle}.
+    CHECK(!font_style_from_variant(&style, 3, 0));
+    long long packed = 0;
+    const CssFontStyleModel source{2, 30.0f};
+    std::memcpy(&packed, &source, sizeof packed);
+    CHECK(font_style_from_variant(&style, 20, packed));
+    CHECK(style.style == 2 && style.angle == 30.0f);
+
+    // Valid combinations: style 1 or 3 with a zero angle, or style 2.
+    CHECK(init_font_style(&style, 1, 0.0f));
+    CHECK(!init_font_style(&style, 1, 5.0f));
+    CHECK(init_font_style(&style, 2, 5.0f));
+    CHECK(init_font_style(&style, 3, 0.0f));
+    CHECK(!init_font_style(&style, 3, 5.0f));
+    CHECK(!init_font_style(&style, 0, 0.0f));
+
+    const long long italic = italic_as_variant();
+    const long long normal = normal_as_variant();
+    CssFontStyleModel decoded;
+    std::memcpy(&decoded, &italic, sizeof italic);
+    CHECK(decoded.style == 1 && decoded.angle == 0.0f);
+    std::memcpy(&decoded, &normal, sizeof normal);
+    CHECK(decoded.style == 3 && decoded.angle == 0.0f);
+
+    CBufferModel buffer;
+    write_font_style_to_cbuffer(&buffer, CssFontStyleModel{1, 0.0f}, u"italic");
+    CHECK(u16string(buffer.text()) == u"italic");
+    CBufferModel oblique;
+    write_font_style_to_cbuffer(&oblique, CssFontStyleModel{2, 30.0f}, u"oblique");
+    CHECK(u16string(oblique.text()) == u"oblique 30deg");
+    CBufferModel default_gap;
+    write_font_style_to_cbuffer(&default_gap, CssFontStyleModel{2, 20.0f},
+                                u"oblique");
+    CHECK(u16string(default_gap.text()) == u"oblique");  // angle 20 is omitted
   }
   // CssComponentValue::SetColorValue (0x1804248C8) and the CFancyFormat
   // setters SetBorderSpacing (0x180552154), SetObjectPosition (0x1807AA0E0),
