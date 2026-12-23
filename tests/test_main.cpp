@@ -5129,6 +5129,23 @@ void test_css_parser() {
     CHECK(slow_get_prop_desc(desc, 1) == inner[1]);
     CHECK(slow_get_prop_desc(desc, 2) == nullptr);
   }
+  // IsTextAndNotHiddenInternal (0x1800897D0), IsDateTimeControl
+  // (0x180089410) and IsReadOnlyEligible (0x180087554).
+  {
+    CHECK(is_text_and_not_hidden_internal(12));   // text
+    CHECK(is_text_and_not_hidden_internal(6));
+    CHECK(is_text_and_not_hidden_internal(20));
+    CHECK(!is_text_and_not_hidden_internal(1));
+    CHECK(!is_text_and_not_hidden_internal(21));  // above 0x14
+    CHECK(is_date_time_control(0x150));
+    CHECK(is_date_time_control(0x190));
+    CHECK(is_date_time_control(0x2F150));  // other bits ignored
+    CHECK(!is_date_time_control(0x140));
+    CHECK(!is_date_time_control(0x1A0));
+    CHECK(is_read_only_eligible(12u << 4));  // a text type
+    CHECK(is_read_only_eligible(0x150));     // a date/time control
+    CHECK(!is_read_only_eligible(9u << 4));  // neither
+  }
   // VTableDescToString (0x18034A580).
   {
     const void* names[3] = {nullptr, u"second", u"third"};

@@ -1108,6 +1108,29 @@ bool is_temporary_dispid(int dispid) {
   return true;
 }
 
+bool is_text_and_not_hidden_internal(unsigned int input_type) {
+  // IsTextAndNotHiddenInternal (0x1800897D0):
+  //   if (type <= 0x14 && _bittest(&0x1F1040, type)) return true;
+  //   return false;
+  return input_type <= 0x14u && ((0x1F1040u >> input_type) & 1u) != 0;
+}
+
+bool is_date_time_control(unsigned int type_flags) {
+  // IsDateTimeControl (0x180089410):
+  //   bits = flags & 0x1F0; return bits >= 0x150 && bits <= 0x190;
+  const unsigned int bits = type_flags & 0x1F0u;
+  return bits >= 0x150u && bits <= 0x190u;
+}
+
+bool is_read_only_eligible(unsigned int type_flags) {
+  // IsReadOnlyEligible (0x180087554):
+  //   if (IsTextAndNotHiddenInternal((type_flags >> 4) & 0x1F)
+  //       || IsDateTimeControl(type_flags)) return true;
+  //   return false;
+  return is_text_and_not_hidden_internal((type_flags >> 4) & 0x1Fu) ||
+         is_date_time_control(type_flags);
+}
+
 const char16_t* vtable_desc_to_string(const VTableDescView& desc) {
   // VTableDescToString (0x18034A580):
   //   v1 = desc[0]; v2 = desc[+12] >> 26;

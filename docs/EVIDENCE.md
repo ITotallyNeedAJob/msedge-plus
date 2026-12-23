@@ -9614,3 +9614,23 @@ and a NUL accepted for kind 0.
 
 Limits: the scheme walk's percent branch decodes the octet and calls
 `IsWCHARAllowed` (inlined, still undecoded), so it is not ported.
+
+## 323. IsTextAndNotHiddenInternal, IsDateTimeControl and IsReadOnlyEligible
+
+No new IDA session: `IsDateTimeControl` and `IsTextAndNotHiddenInternal` come
+from `work/edgehtml.rwexact.pseudocode.txt`, `IsReadOnlyEligible` from
+`work/edgehtml.eligible.pseudocode.txt`.
+
+Recovered:
+* `IsTextAndNotHiddenInternal(type)`: type <= 0x14 and its bit set in
+  0x1F1040.
+* `IsDateTimeControl(flags)`: `flags & 0x1F0` in [0x150, 0x190].
+* `IsReadOnlyEligible(flags)`: a text (not hidden) type from
+  `(flags >> 4) & 0x1F`, or a date/time control.
+
+Ported: the three functions in `dom.h`/`dom.cpp` over the raw type bits (the
+DLL's `htmlInput` enum is not separately modelled).
+
+Tests: text types 12, 6 and 20 accepted and 1 and 21 rejected; the date/time
+bit range including a value with other bits; and eligibility from a text type,
+a date/time control, and neither.

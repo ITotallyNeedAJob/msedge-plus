@@ -247,6 +247,18 @@ bool is_internal_dispid(int dispid);
 // internal 0x8001xxxx DISPID space (plus a few fixed values).
 bool is_temporary_dispid(int dispid);
 
+// CInput::IsTextAndNotHiddenInternal (0x1800897D0): an input type at most 0x14
+// whose bit is set in the mask 0x1F1040.
+bool is_text_and_not_hidden_internal(unsigned int input_type);
+
+// CInput::IsDateTimeControl (0x180089410): the type bits (+364) masked with
+// 0x1F0 lie in [0x150, 0x190].
+bool is_date_time_control(unsigned int type_flags);
+
+// CInput::IsReadOnlyEligible (0x180087554): a text (not hidden) type, from
+// bits 4-8 of +364, or a date/time control.
+bool is_read_only_eligible(unsigned int type_flags);
+
 // The VTABLEDESC words VTableDescToString reads: the qword array at +0 and the
 // flags dword at +12.
 struct VTableDescView {
