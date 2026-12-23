@@ -5467,6 +5467,26 @@ bool is_ms_legacy_grid_container(const FancyFormatView& format) {
   return static_cast<unsigned char>(format.field_4f - 0x18) <= 1u;
 }
 
+int get_writing_mode(const CharFormatView& format) {
+  // GetWritingMode (0x180433EF8), with the cold path at 0x180689208:
+  //   if ((this[2] & 0x0C) == 4)
+  //     base = (((~this[0x54]) >> 6) & 1) | 2;
+  //   else
+  //     base = (this[0x54] & 0x40) ? 1 : 0;
+  //   if (this[0] & 0x200) base |= 4;
+  //   return base;
+  int base;
+  if ((format.field_2 & 0x0Cu) == 4u) {
+    base = static_cast<int>(
+               (static_cast<unsigned char>(~format.field_54) >> 6) & 1u) |
+           2;
+  } else {
+    base = (format.field_54 & 0x40u) != 0 ? 1 : 0;
+  }
+  if ((format.flags_0 & 0x200u) != 0) base |= 4;
+  return base;
+}
+
 int evaluate_expression(const std::vector<CalcStackElement>& elements,
                         const CalcEvalContext& ctx, UnitValueStorage* result) {
   // EvaluateExpression (0x1802601BC):

@@ -1833,6 +1833,19 @@ bool is_figure(const FancyFormatView& format);
 // 0x0E and the unsigned (+0x4F - 0x18) is at most 1.
 bool is_ms_legacy_grid_container(const FancyFormatView& format);
 
+// CCharFormat: only the observed fields - the flags word at +0, the byte at
+// +2 and the flags byte at +0x54.
+struct CharFormatView {
+  unsigned short flags_0 = 0;   // +0
+  unsigned char field_2 = 0;    // +2
+  unsigned char field_54 = 0;   // +0x54
+};
+
+// CCharFormat::GetWritingMode (0x180433EF8): when (+2 & 0x0C) is 4 the base is
+// `((~+0x54) >> 6 & 1) | 2`, otherwise `(+0x54 & 0x40) ? 1 : 0`; +0 bit 0x200
+// then adds 4.
+int get_writing_mode(const CharFormatView& format);
+
 // Css3Calc::EvaluateExpression (0x1802601BC): a one-element calc assigns its
 // stored value; otherwise the opcode array is copied and evaluated as a
 // postfix stack with the binary-op callback, and a one-element result is

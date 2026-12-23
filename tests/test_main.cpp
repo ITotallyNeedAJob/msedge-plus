@@ -5488,6 +5488,23 @@ void test_css_parser() {
     CHECK(get_compat_mode(document, nullptr) ==
           static_cast<int>(0x80004003u));  // E_POINTER
   }
+  // CCharFormat::GetWritingMode (0x180433EF8).
+  {
+    CharFormatView format;
+    CHECK(get_writing_mode(format) == 0);
+    format.field_54 = 0x40;
+    CHECK(get_writing_mode(format) == 1);
+    format.flags_0 = 0x200;
+    CHECK(get_writing_mode(format) == 5);
+    format.field_2 = 0x04;  // the cold path: (~0x40 >> 6) & 1 = 0, | 2
+    CHECK(get_writing_mode(format) == 6);
+    format.field_54 = 0x00;  // (~0 >> 6) & 1 = 1, | 2 = 3
+    CHECK(get_writing_mode(format) == 7);
+    format.flags_0 = 0;
+    CHECK(get_writing_mode(format) == 3);
+    format.field_2 = 0x08;  // (0x08 & 0x0C) != 4 -> the fast path
+    CHECK(get_writing_mode(format) == 0);
+  }
   // CFancyFormat::IsMsLegacyGridContainer (0x1804897A0).
   {
     FancyFormatView format;

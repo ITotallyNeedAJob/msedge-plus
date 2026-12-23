@@ -10516,3 +10516,21 @@ Ported: `FancyFormatView::field_419` (+0x419), `field_4f` (+0x4F) and
 
 Tests: display 0, +0x4F at 0x17/0x18/0x19/0x1A, and the low-5-bit mask
 (0x2E matches, 0x0F does not).
+
+## 363. CCharFormat::GetWritingMode
+
+Zero IDA: decoded from `edgehtml.dll` with `objdump` (the saved `edgehtml.i64`
+still fails with `internal error 1228`).
+
+Recovered from `0x180433EF8` with the cold path at `0x180689208`: when
+`(this[2] & 0x0C) == 4` the base is `(((~this[0x54]) >> 6) & 1) | 2`, otherwise
+`(this[0x54] & 0x40) ? 1 : 0`; bit 0x200 of the +0 word then adds 4.
+
+Ported: a minimal `CharFormatView` (flags word +0, byte +2, byte +0x54) and
+`get_writing_mode` in `css_parser.h`/`css_parser.cpp`.
+
+Tests: the default 0, +0x54 = 0x40 -> 1, +0x200 -> 5, the cold path with
++0x54 = 0x40 -> 6 and 0 -> 7 (then without +0x200 -> 3), and +2 = 0x08 back
+on the fast path -> 0.
+
+Limits: the rest of CCharFormat is not modeled.
