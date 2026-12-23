@@ -9890,3 +9890,20 @@ word; the cache lookup across two blocks (index 5 and 130) and out of range
 
 Limits: `ComputeFormatsHelper`/`GetICF` and the TLS cache are not modeled; the
 index is returned as nullopt when it must be computed.
+
+## 336. CDocument::get_compatMode
+
+No new IDA session: `get_compatMode` (`0x180573FA0`) comes from the saved
+`work/edgehtml.quirks.pseudocode.txt`; the `s_enumdeschtmlCompatMode` table at
+`0x18120C368` was read from `edgehtml.dll` (zero IDA): count 2, entries naming
+`BackCompat` and `CSS1Compat`.
+
+Recovered from the assembly: a null output returns E_POINTER; the enum index is
+`markup[+1088] == 0` (the quirks byte), so quirks mode yields `BackCompat` and
+standards mode `CSS1Compat`.
+
+Ported: `get_compat_mode(const Node& document, u16string* out)` in
+`dom.h`/`dom.cpp`, reading the document's `quirks_mode`.
+
+Tests: a standards document -> `CSS1Compat`, a quirks one -> `BackCompat`, and
+a null output -> E_POINTER.

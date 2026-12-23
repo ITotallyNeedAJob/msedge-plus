@@ -1108,6 +1108,16 @@ bool is_temporary_dispid(int dispid) {
   return true;
 }
 
+int get_compat_mode(const Node& document, u16string* out) {
+  // get_compatMode (0x180573FA0):
+  //   if (!a2) return E_POINTER;
+  //   markup = Markup(this);
+  //   return StringFromEnum(s_enumdeschtmlCompatMode, markup[+1088] == 0);
+  if (out == nullptr) return static_cast<int>(0x80004003u);
+  *out = document.quirks_mode ? u"BackCompat" : u"CSS1Compat";
+  return 0;
+}
+
 bool is_text_and_not_hidden_internal(unsigned int input_type) {
   // IsTextAndNotHiddenInternal (0x1800897D0):
   //   if (type <= 0x14 && _bittest(&0x1F1040, type)) return true;

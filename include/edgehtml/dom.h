@@ -247,6 +247,11 @@ bool is_internal_dispid(int dispid);
 // internal 0x8001xxxx DISPID space (plus a few fixed values).
 bool is_temporary_dispid(int dispid);
 
+// CDocument::get_compatMode (0x180573FA0): E_POINTER for a null output;
+// otherwise the s_enumdeschtmlCompatMode text - "BackCompat" in quirks mode
+// and "CSS1Compat" in standards mode (index = markup+1088 == 0).
+int get_compat_mode(const Node& document, u16string* out);
+
 // CInput::IsTextAndNotHiddenInternal (0x1800897D0): an input type at most 0x14
 // whose bit is set in the mask 0x1F1040.
 bool is_text_and_not_hidden_internal(unsigned int input_type);

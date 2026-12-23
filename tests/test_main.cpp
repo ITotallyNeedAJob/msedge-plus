@@ -5425,6 +5425,16 @@ void test_css_parser() {
     desc.flags = (1u << 28) | (1u << 27);
     CHECK(u16string(vtable_desc_to_string(desc)) == u"deep");
   }
+  // get_compatMode (0x180573FA0).
+  {
+    Node document(NodeType::Document);
+    u16string mode;
+    CHECK(get_compat_mode(document, &mode) == 0 && mode == u"CSS1Compat");
+    document.quirks_mode = true;
+    CHECK(get_compat_mode(document, &mode) == 0 && mode == u"BackCompat");
+    CHECK(get_compat_mode(document, nullptr) ==
+          static_cast<int>(0x80004003u));  // E_POINTER
+  }
   // IsTemporaryDISPID (0x18033A0F8): the fixed values and the 0x8001177D
   // range are temporary; ordinary DISPIDs are not.
   {
