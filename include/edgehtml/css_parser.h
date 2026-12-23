@@ -1167,6 +1167,20 @@ enum class CalcTokenAction {
 };
 CalcTokenAction calc_token_action(const CssToken& token);
 
+// CssCalcExpressionHelpers::HandleOp (0x180420524): pops every operator at
+// least as binding as `op` (never past an opening 1) from the operator stack
+// into the output as kind-only elements, then pushes `op`.
+void handle_op(int op, std::vector<int>* op_stack,
+               std::vector<CalcStackElement>* out);
+// CssCalcExpressionHelpers::HandleRParen (0x1802D4788): pops operators into
+// the output until the opening 1, then removes it.
+void handle_rparen(std::vector<int>* op_stack,
+                   std::vector<CalcStackElement>* out);
+// CssCalcExpressionHelpers::PopRemainingOps (0x1804205D8): pops the whole
+// operator stack into the output.
+void pop_remaining_ops(std::vector<int>* op_stack,
+                       std::vector<CalcStackElement>* out);
+
 // Css3Calc::ValidatePostfixExpression (0x18041F780): simplifies, requires a
 // valid postfix shape (E_FAIL otherwise), and when treatment+41 bit 0 is set
 // also requires the whole group to be a number. Returns 0, the simplify error,

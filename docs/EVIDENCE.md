@@ -8941,3 +8941,29 @@ Limits: the handlers (`HandleValue`, `HandlePossibleUnaryOp`, `HandleOp`,
 `HandleRParen`, `PopRemainingOps`) are not dumped, so the loop is not yet
 ported; `Css3Calc::Create`/`ParseFunction` (0x18080B6EC/0x18041F724, saved)
 delegate to it.
+
+## 295. HandleOp, HandleRParen and PopRemainingOps
+
+One bounded IDA session (`nice -n 15`, saved `edgehtml.i64`) dumped the five
+`ParseAndCreateExpression` handlers: `work/edgehtml.calchandlers.pseudocode.txt`.
+
+Recovered:
+* `HandleOp(op)`: while the top of the operator stack binds at least as
+  tightly as `op` (and `op` is not the opening 1) move it to the output as a
+  kind-only element; then push `op`.
+* `HandleRParen()`: move operators to the output until the opening 1, then
+  remove it.
+* `PopRemainingOps()`: move the whole operator stack to the output.
+
+Ported: `handle_op`, `handle_rparen` and `pop_remaining_ops` in
+`css_parser.h`/`css_parser.cpp` (the operator stack is a `std::vector<int>`,
+the output a `std::vector<CalcStackElement>`).
+
+Tests: pushing 1, 4 and 5 without pops, then 3 popping 5 and 4 (not 1); a
+closing ')' emitting the remaining 3 and removing the 1; and
+`PopRemainingOps` draining `{1, 4}` as 4 then 1.
+
+Limits: `HandleValue` still needs `HandleNumber` and `HandleUnit`,
+`HandlePossibleUnaryOp` calls `HandleValue`, so the parser loop is not yet
+wired. `HandleRParen` deletes index -1 in the DLL when no '(' exists; the port
+guards it.

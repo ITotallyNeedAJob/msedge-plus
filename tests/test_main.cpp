@@ -4654,6 +4654,32 @@ void test_css_parser() {
     CHECK(sanitize_email_value(&text, false) == 0);
     CHECK(text.empty());
   }
+  // HandleOp (0x180420524), HandleRParen (0x1802D4788) and PopRemainingOps
+  // (0x1804205D8).
+  {
+    std::vector<int> stack;
+    std::vector<CalcStackElement> out;
+    handle_op(1, &stack, &out);  // opening '('
+    CHECK(stack == std::vector<int>{1});
+    handle_op(4, &stack, &out);  // '*' above '('
+    handle_op(5, &stack, &out);  // '/' binds like '*'
+    CHECK((stack == std::vector<int>{1, 4, 5}));
+    CHECK(out.empty());
+    handle_op(3, &stack, &out);  // '-' pops '/' and '*', not '('
+    CHECK((stack == std::vector<int>{1, 3}));
+    CHECK(out.size() == 2 && out[0].kind == 5 && out[1].kind == 4);
+    // A ')' pops the rest of the group and removes the '('.
+    out.clear();
+    handle_rparen(&stack, &out);
+    CHECK(stack.empty());
+    CHECK(out.size() == 1 && out[0].kind == 3);  // the '(' is removed
+    // PopRemainingOps drains whatever is left.
+    stack = {1, 4};
+    out.clear();
+    pop_remaining_ops(&stack, &out);
+    CHECK(stack.empty());
+    CHECK(out.size() == 2 && out[0].kind == 4 && out[1].kind == 1);
+  }
   // ParseAndCreateExpression's token dispatch (0x1804200FC).
   {
     auto tok = [](CssTokenType type, const char16_t* text = u"") {

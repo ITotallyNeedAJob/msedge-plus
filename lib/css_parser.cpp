@@ -3557,6 +3557,72 @@ int get_calc_string_to_buffer(CalcSerializerState* calc,
   return string_cch_copy_w(buffer, 0x80, text);
 }
 
+void handle_op(int op, std::vector<int>* op_stack,
+               std::vector<CalcStackElement>* out) {
+  // HandleOp (0x180420524):
+  //   i = stack.size - 1;
+  //   if (stack.size != 0 && op <= stack[i] && op != 1)
+  //     while (i > -1) {
+  //       o = stack[i]; if (op > o) break;
+  //       out->append({kind o}); stack.delete(i); --i;
+  //     }
+  //   stack.append(op);
+  std::size_t i = op_stack->size();
+  if (i != 0) {
+    --i;
+    if (op <= (*op_stack)[i] && op != 1) {
+      for (;;) {
+        const int top = (*op_stack)[i];
+        if (op > top) break;
+        CalcStackElement element;
+        element.kind = top;
+        out->push_back(element);
+        op_stack->pop_back();
+        if (i == 0) break;
+        --i;
+      }
+    }
+  }
+  op_stack->push_back(op);
+}
+
+void handle_rparen(std::vector<int>* op_stack,
+                   std::vector<CalcStackElement>* out) {
+  // HandleRParen (0x1802D4788):
+  //   i = stack.size - 1;
+  //   if (i > -1) do {
+  //     o = stack[i]; if (o == 1) break;
+  //     out->append({kind o}); stack.delete(i); --i;
+  //   } while (i > -1);
+  //   stack.delete(i);
+  int i = static_cast<int>(op_stack->size()) - 1;
+  while (i > -1) {
+    const int op = (*op_stack)[i];
+    if (op == 1) break;
+    CalcStackElement element;
+    element.kind = op;
+    out->push_back(element);
+    op_stack->pop_back();
+    --i;
+  }
+  // The DLL deletes index i unconditionally; a missing '(' (i == -1) is
+  // guarded here.
+  if (i > -1) op_stack->erase(op_stack->begin() + i);
+}
+
+void pop_remaining_ops(std::vector<int>* op_stack,
+                       std::vector<CalcStackElement>* out) {
+  // PopRemainingOps (0x1804205D8):
+  //   for (i = stack.size - 1; i > -1; --i) { out->append({kind stack[i]});
+  //                                           stack.delete(i); }
+  while (!op_stack->empty()) {
+    CalcStackElement element;
+    element.kind = op_stack->back();
+    out->push_back(element);
+    op_stack->pop_back();
+  }
+}
+
 CalcTokenAction calc_token_action(const CssToken& token) {
   // ParseAndCreateExpression (0x1804200FC), the token dispatch:
   //   12 '*': HandleOp(4);  1 ident: "mod" ? HandleOp(6) : invalid;
