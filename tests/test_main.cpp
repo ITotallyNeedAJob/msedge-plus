@@ -5795,6 +5795,39 @@ void test_css_parser() {
     format.field_419 = 0x0F;
     CHECK(!is_ms_legacy_grid_container(format));
   }
+  // CFancyFormat::HasBackgroundImage (0x1804BF880) and
+  // HasBackgroundPropagationBlockingValues (0x1804BF850).
+  {
+    FancyFormatView format;  // the atom is -1
+    BackgroundImageListView list;
+    list.cookies = {1};
+    CHECK(!has_background_image(format, &list));  // no atom: the list is unused
+    format.field_186 = 5;
+    CHECK(!has_background_image(format, nullptr));
+    BackgroundImageListView empty;
+    CHECK(!has_background_image(format, &empty));
+    // IsEmpty is counterintuitive: cookie 1 is non-empty, 0 and 2 are empty.
+    BackgroundImageListView zero;
+    zero.cookies = {0};
+    CHECK(!has_background_image(format, &zero));
+    BackgroundImageListView two;
+    two.cookies = {0, 2};
+    CHECK(!has_background_image(format, &two));
+    BackgroundImageListView one;
+    one.cookies = {0, 1};
+    CHECK(has_background_image(format, &one));
+
+    FancyFormatView no_image;  // atom -1
+    no_image.field_7 = 0;
+    CHECK(has_background_propagation_blocking_values(no_image, nullptr));
+    no_image.field_7 = 8;
+    CHECK(!has_background_propagation_blocking_values(no_image, nullptr));
+    no_image.field_7 = 0xFF;  // -1
+    CHECK(!has_background_propagation_blocking_values(no_image, nullptr));
+    no_image.field_7 = 0;
+    no_image.field_186 = 5;
+    CHECK(has_background_propagation_blocking_values(no_image, &one));
+  }
   // CColorValue::RenderEquals (0x180043D58) and
   // CFancyFormat::CompareForBackgroundOrVisibilityChange (0x1802B5F08).
   {

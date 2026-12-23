@@ -5989,6 +5989,35 @@ void normalize_calc_width_and_height_for_table_parts(FancyFormatView* format) {
   }
 }
 
+bool has_background_image(const FancyFormatView& format,
+                          const BackgroundImageListView* list) {
+  // HasBackgroundImage (0x1804BF880):
+  //   atom = this[+0x186]; if (atom == -1) return 0;
+  //   images = Deatomize(atom); if (images->count <= 0) return 0;
+  //   for (i = 0; i < images->count; ++i)
+  //     if (!ImgCtxCookie::IsEmpty(&images->cookies[i])) return 1;
+  //   return 0;
+  if (format.field_186 == -1) return false;
+  if (list == nullptr || list->cookies.empty()) return false;
+  for (const unsigned int cookie : list->cookies) {
+    if (!is_empty(ImgCtxCookieView{cookie})) return true;
+  }
+  return false;
+}
+
+bool has_background_propagation_blocking_values(
+    const FancyFormatView& format, const BackgroundImageListView* list) {
+  // HasBackgroundPropagationBlockingValues (0x1804BF850):
+  //   if (!HasBackgroundImage(this)) {
+  //     v2 = this[7];
+  //     if (v2 == -1 || v2 == 8) return false;
+  //   }
+  //   return true;
+  if (has_background_image(format, list)) return true;
+  const signed char v2 = static_cast<signed char>(format.field_7);
+  return !(v2 == -1 || v2 == 8);
+}
+
 int compare_for_background_or_visibility_change(
     const FancyFormatView& format, const FancyFormatView& other,
     unsigned int* descriptor_flags) {

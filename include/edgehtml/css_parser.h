@@ -1910,6 +1910,7 @@ struct FancyFormatView {
   unsigned char field_52e = 0;                        // +0x52E
   unsigned char field_52a = 0;                        // +0x52A
   unsigned char field_52c = 0;                        // +0x52C
+  short field_186 = -1;                              // +0x186 (an atom, -1 for none)
   CColorValue background_color;                      // +0x668
   unsigned short field_670 = 0;                       // +0x670
   unsigned short field_672 = 0;                       // +0x672
@@ -1933,6 +1934,7 @@ struct FancyFormatView {
   UnitValueStorage field_40c;                        // +0x40C
   float opacity = 0.0f;                              // +0x414
   unsigned char field_2 = 0;                          // +2
+  unsigned char field_7 = 0;                          // +7
   unsigned char field_3 = 0;                          // +3
   float field_854 = 0.0f;                             // +0x854
   unsigned char field_169 = 0;                        // +0x169
@@ -2101,6 +2103,25 @@ int get_logical_overflow_y(const FancyFormatView& format, int a2, int a3);
 // (base + selector) & 3; the field is at +0x264 plus 8 * index.
 int logical_clip_index(const FancyFormatView& format, int base, int a3,
                        int a4);
+
+// CBackgroundImage: the deatomized background image list. The DLL has the
+// count at +0 and one image cookie dword per entry from +8; the model keeps the
+// cookies in a vector (so its size is the count).
+struct BackgroundImageListView {
+  std::vector<unsigned int> cookies;  // the entries from +8
+};
+
+// CFancyFormat::HasBackgroundImage (0x1804BF880): false when the +0x186 atom is
+// -1 (no list) or the list has no entry; otherwise true when any cookie is not
+// ImgCtxCookie::IsEmpty. The atom deatomization is unported, so the list is
+// passed in (null stands for an empty one).
+bool has_background_image(const FancyFormatView& format,
+                          const BackgroundImageListView* list);
+
+// CFancyFormat::HasBackgroundPropagationBlockingValues (0x1804BF850): true
+// when there is a background image, or the +7 byte is neither -1 nor 8.
+bool has_background_propagation_blocking_values(
+    const FancyFormatView& format, const BackgroundImageListView* list);
 
 // CFancyFormat::CompareForBackgroundOrVisibilityChange (0x1802B5F08): when the
 // +0x668 colors are not RenderEquals, any of the seven +0x670..+0x67E words

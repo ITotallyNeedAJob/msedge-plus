@@ -11529,3 +11529,26 @@ zero mismatches. The unit tests use values produced by that verified
 implementation (0 -> 0xECD739E9, 31 -> 0x842B3EC9, 32 -> 0x821AF825,
 40 -> 0x4DFB3C7C, 96 -> 0x88F41DD5, and sequence bytes 32/33/100 ->
 0x884DD2B8/0x87514A36/0x4E976211), plus every IsEmpty branch.
+
+## 410. CFancyFormat::HasBackgroundImage and HasBackgroundPropagationBlockingValues
+
+Pseudocode from the saved minimal-database batches (8 and 5) - no IDA session
+this turn. The atom deatomization is still unported, so the deatomized
+background-image list is modeled and passed in.
+
+Recovered behaviour:
+- `CFancyFormat::HasBackgroundImage` (0x1804BF880): false when the +0x186 atom
+  is -1 (no list) or the list has no entry; otherwise true when any cookie
+  entry is not `ImgCtxCookie::IsEmpty` (which, as ported in §409, is true for a
+  non-zero low byte other than 1, and for a zero low byte below 0x100).
+- `CFancyFormat::HasBackgroundPropagationBlockingValues` (0x1804BF850): true
+  when there is a background image, or the +7 byte is neither -1 nor 8.
+
+Ported: `FancyFormatView::field_7` (+7), `field_186` (+0x186, an atom, -1 for
+none), `BackgroundImageListView` (the cookies from +8), `has_background_image`
+and `has_background_propagation_blocking_values` in
+`css_parser.h`/`css_parser.cpp`.
+
+Tests: no atom (the list is unused), a null and an empty list, cookies {0},
+{0, 2} (both empty) and {0, 1} (non-empty); the blocking-values predicate for
++7 = 0, 8 and -1, and with an image.
