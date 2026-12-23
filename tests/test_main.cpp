@@ -5696,6 +5696,22 @@ void test_css_parser() {
     format.field_419 = 0x0F;
     CHECK(!is_ms_legacy_grid_container(format));
   }
+  // CFancyFormat::GetNormalizedFlexDirection (0x18042C0F0).
+  {
+    FancyFormatView format;
+    format.field_16b = 0x05;
+    CHECK(get_normalized_flex_direction(format) == 1);  // low two bits
+    format.field_52e = 0x04;
+    format.field_173 = 0x04;
+    CHECK(get_normalized_flex_direction(format) == 1);  // origin 0
+    format.field_174 = 0x08;  // bits 2-3 = 8 -> the third branch
+    CHECK(get_normalized_flex_direction(format) == 3);
+    format.field_173 = 0x00;
+    CHECK(get_normalized_flex_direction(format) == 2);
+    format.field_174 = 0x04;  // bits 2-3 = 4 -> the second branch
+    format.field_173 = 0x08;
+    CHECK(get_normalized_flex_direction(format) == 0);
+  }
   // CFancyFormat::GetPageBreakInsideAvoid (0x180534AE4).
   {
     FancyFormatView format;

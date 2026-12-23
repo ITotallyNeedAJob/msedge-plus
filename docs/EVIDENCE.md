@@ -10977,3 +10977,19 @@ Recovered from `0x180534AE4`: `this[0x173] & 1` - bit 0 of the already modeled
 Ported: `get_page_break_inside_avoid` in `css_parser.h`/`css_parser.cpp`.
 
 Tests: 0 (false), 1, 0xFE (false - only bit 0 matters) and 0xFF.
+
+## 389. CFancyFormat::GetNormalizedFlexDirection
+
+Zero IDA: decoded from `edgehtml.dll` with `objdump` (the saved `edgehtml.i64`
+still fails with `internal error 1228`).
+
+Recovered from `0x18042C0F0`: without bit 2 of +0x52E, the low two bits of
++0x16B; otherwise, when the bits 2-3 of +0x174 are 0 or 4, bit 2 of +0x173,
+else `((+0x173 & 4) | 8) >> 2` (2 or 3).
+
+Ported: `FancyFormatView::field_16b` (+0x16B), `field_174` (+0x174),
+`field_52e` (+0x52E) and `get_normalized_flex_direction` in
+`css_parser.h`/`css_parser.cpp` (reusing the modeled `field_173`).
+
+Tests: the low-bit path, the origin branch, and both third-branch results
+(3 and 2) plus a 0 from the second branch.

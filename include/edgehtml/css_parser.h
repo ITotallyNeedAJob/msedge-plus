@@ -1817,6 +1817,9 @@ struct FancyFormatView {
   unsigned char field_173 = 0;                        // +0x173
   unsigned char field_419 = 0;                        // +0x419
   unsigned char field_4f = 0;                         // +0x4F
+  unsigned char field_16b = 0;                        // +0x16B
+  unsigned char field_174 = 0;                        // +0x174
+  unsigned char field_52e = 0;                        // +0x52E
   UnitValueStorage border_spacing;                   // +0x30C
   UnitValueStorage border_spacing_v;                 // +0x314
   unsigned char field_318 = 0;                       // +0x318
@@ -1946,6 +1949,11 @@ bool is_figure(const FancyFormatView& format);
 
 // CFancyFormat::GetPageBreakInsideAvoid (0x180534AE4): bit 0 of +0x173.
 bool get_page_break_inside_avoid(const FancyFormatView& format);
+
+// CFancyFormat::GetNormalizedFlexDirection (0x18042C0F0): without bit 2 of
+// +0x52E the low two bits of +0x16B; otherwise, when the +0x174 bits 2-3 are
+// 0 or 4, bit 2 of +0x173, else ((+0x173 & 4) | 8) >> 2.
+int get_normalized_flex_direction(const FancyFormatView& format);
 
 // CFancyFormat::IsMsLegacyGridContainer (0x1804897A0): (+0x419 & 0x1F) is
 // 0x0E and the unsigned (+0x4F - 0x18) is at most 1.

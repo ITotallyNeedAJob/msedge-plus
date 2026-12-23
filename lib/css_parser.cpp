@@ -5692,6 +5692,19 @@ bool get_page_break_inside_avoid(const FancyFormatView& format) {
   return (format.field_173 & 1u) != 0;
 }
 
+int get_normalized_flex_direction(const FancyFormatView& format) {
+  // GetNormalizedFlexDirection (0x18042C0F0):
+  //   if (!(this[0x52E] & 4)) return this[0x16B] & 3;
+  //   al = this[0x174]; dl = this[0x173];
+  //   if ((al & 0x0C) == 0 || (al & 0x0C) == 4) return (dl >> 2) & 1;
+  //   return ((dl & 4) | 8) >> 2;
+  if ((format.field_52e & 4u) == 0) return format.field_16b & 3;
+  const unsigned char al = format.field_174;
+  const unsigned char dl = format.field_173;
+  if ((al & 0x0Cu) == 0 || (al & 0x0Cu) == 4u) return (dl >> 2) & 1;
+  return (static_cast<int>((dl & 4u) | 8u)) >> 2;
+}
+
 bool is_ms_legacy_grid_container(const FancyFormatView& format) {
   // IsMsLegacyGridContainer (0x1804897A0):
   //   if ((this[0x419] & 0x1F) != 0x0E) return false;
