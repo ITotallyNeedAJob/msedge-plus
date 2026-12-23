@@ -9634,3 +9634,22 @@ DLL's `htmlInput` enum is not separately modelled).
 Tests: text types 12, 6 and 20 accepted and 1 and 21 rejected; the date/time
 bit range including a value with other bits; and eligibility from a text type,
 a date/time control, and neither.
+
+## 324. CssFunctionValue::Create(text)
+
+No new IDA session: `Create(text, len, treatment, out)` (`0x18041F508`) comes
+from the saved `work/edgehtml.cssfnstr.pseudocode.txt`.
+
+Recovered: clear the output, create the calc from the text
+(`Css3Calc::Create(text)`), and store it only on success.
+
+Ported: `create_css_function_value` in `css_parser.h`/`css_parser.cpp`;
+`try_consume_css_function_value` now calls it (as the DLL does) instead of
+`create_calc_from_text` directly.
+
+Tests: `calc(2)` producing the single 2 element, and a failed `red` clearing a
+pre-set output.
+
+Note: `Css3Calc::Create(text)` (`0x18041F540`) is now covered structurally by
+`create_calc_from_text` - `calc_text_kind` (its two prefix matches) followed by
+`parse_calc_function_text` (the reader-based `ParseFunction`).

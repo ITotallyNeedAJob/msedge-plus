@@ -3986,6 +3986,20 @@ void test_css_parser() {
     CHECK(calc_text_kind(u"rgb(1)") == CalcTextKind::Invalid);
     CHECK(calc_text_kind(u"") == CalcTextKind::Invalid);
   }
+  // CssFunctionValue::Create(text) (0x18041F508).
+  {
+    CssParseTreatment treatment;
+    CalcSerializerState calc;
+    CHECK(create_css_function_value(u"calc(2)", treatment, &calc) == 0);
+    CHECK(calc.elements.size() == 1 &&
+          calc.elements[0].value.float_value == 2.0f);
+    // A failure clears the output.
+    CalcSerializerState untouched;
+    untouched.clamp = 9;
+    CHECK(create_css_function_value(u"red", treatment, &untouched) ==
+          static_cast<int>(0x80070057u));
+    CHECK(untouched.clamp == 0);
+  }
   // parse_calc_function_text (0x180420664).
   {
     CssParseTreatment treatment;

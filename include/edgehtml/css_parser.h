@@ -1410,6 +1410,12 @@ int parse_calc_function_text(CalcSerializerState* calc,
                              std::u16string_view text,
                              const CssParseTreatment& treatment);
 
+// CssFunctionValue::Create(text, len, treatment, out) (0x18041F508): clear the
+// output, then create the text calc and store it only on success.
+int create_css_function_value(std::u16string_view text,
+                              const CssParseTreatment& treatment,
+                              CalcSerializerState* out);
+
 // CssValueParsingHelpers::TryConsumeCssFunctionValue (0x180832634): collect
 // one component into an empty buffer, then create the function value from its
 // text.

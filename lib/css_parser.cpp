@@ -3620,6 +3620,18 @@ int create_calc_from_text(std::u16string_view text,
   return 0;
 }
 
+int create_css_function_value(std::u16string_view text,
+                              const CssParseTreatment& treatment,
+                              CalcSerializerState* out) {
+  // Create (0x18041F508):
+  //   *out = nullptr;
+  //   result = Css3Calc::Create(text, len, treatment, &calc);
+  //   if (result == 0) *out = calc;
+  //   return result;
+  *out = CalcSerializerState();
+  return create_calc_from_text(text, treatment, out);
+}
+
 bool try_consume_css_function_value(CssTokenStreamModel* stream,
                                     std::u16string* buffer,
                                     CalcSerializerState* out,
@@ -3635,7 +3647,7 @@ bool try_consume_css_function_value(CssTokenStreamModel* stream,
       !collect_one_component_into_buffer(stream, buffer, source)) {
     return false;
   }
-  return create_calc_from_text(*buffer, treatment, out) == 0;
+  return create_css_function_value(*buffer, treatment, out) == 0;
 }
 
 bool try_consume_reducible_function_value(CssTokenStreamModel* stream,
