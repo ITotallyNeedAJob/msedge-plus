@@ -5225,6 +5225,15 @@ void get_calc_stats(const std::vector<CalcStackElement>& elements,
   }
 }
 
+bool has_viewport_unit(const std::vector<CalcStackElement>& elements) {
+  // HasViewportUnit (0x18080B93C), from the assembly:
+  //   stats = {0}; GetStats(this, &stats);
+  //   return stats[6] != 0 || stats[5] != 0;   // vw or vh
+  CalcStats stats;
+  get_calc_stats(elements, &stats);
+  return stats.has_vh || stats.has_vw;
+}
+
 int evaluate_expression(const std::vector<CalcStackElement>& elements,
                         const CalcEvalContext& ctx, UnitValueStorage* result) {
   // EvaluateExpression (0x1802601BC):
@@ -7390,6 +7399,28 @@ const char16_t* string_ptr_from_enum(const EnumEntry* entries,
     if (entries[i].value == value) return entries[i].name;
   }
   return nullptr;
+}
+
+int string_ptr_and_length_from_enum(const EnumEntry* entries,
+                                    std::size_t count, int value,
+                                    const char16_t** out_name,
+                                    int* out_length) {
+  // StringPtrAndLengthFromEnum (0x180225CCC):
+  //   if (!count) return E_INVALIDARG;
+  //   for (i = 0; i < count; ++i)
+  //     if (entries[i].value == value) {
+  //       *out_name = entries[i].name; *out_length = entries[i].length;
+  //       return 0;
+  //     }
+  //   return E_INVALIDARG;
+  for (std::size_t i = 0; i < count; ++i) {
+    if (entries[i].value == value) {
+      *out_name = entries[i].name;
+      *out_length = entries[i].length;
+      return 0;
+    }
+  }
+  return static_cast<int>(0x80070057u);
 }
 
 bool format_buffer_enum(char16_t* buffer, std::size_t capacity,

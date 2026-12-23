@@ -546,12 +546,23 @@ class CBufferModel {
 struct EnumEntry {
   const char16_t* name = nullptr;
   int value = 0;
+  // The DLL's record also holds the name length between them (+8, value at
+  // +16); it is kept last here so existing entry lists stay valid.
+  int length = 0;
 };
 
 // ENUMDESC::StringPtrFromEnum (0x1803581F0): the name of the first entry
 // whose value matches, or null (also for an empty descriptor).
 const char16_t* string_ptr_from_enum(const EnumEntry* entries,
                                      std::size_t count, int value);
+
+// ENUMDESC::StringPtrAndLengthFromEnum (0x180225CCC): for the first entry
+// whose value matches, stores its name and length. Returns 0, or E_INVALIDARG
+// for an empty descriptor or no match (the outputs are then untouched).
+int string_ptr_and_length_from_enum(const EnumEntry* entries,
+                                    std::size_t count, int value,
+                                    const char16_t** out_name,
+                                    int* out_length);
 
 // CUnitValue::FormatBuffer (0x180357730), unit 15: the enum string for the
 // value, copied into the buffer with its capacity. Returns false when the
@@ -1723,6 +1734,10 @@ void set_on_unit_type(CalcStats* stats, int unit_type);
 // are not cleared first.
 void get_calc_stats(const std::vector<CalcStackElement>& elements,
                     CalcStats* stats);
+
+// Css3Calc::HasViewportUnit (0x18080B93C): the stats of the elements include
+// a vh or vw operand.
+bool has_viewport_unit(const std::vector<CalcStackElement>& elements);
 
 // Css3Calc::EvaluateExpression (0x1802601BC): a one-element calc assigns its
 // stored value; otherwise the opcode array is copied and evaluated as a

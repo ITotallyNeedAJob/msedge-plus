@@ -5488,6 +5488,35 @@ void test_css_parser() {
     CHECK(get_compat_mode(document, nullptr) ==
           static_cast<int>(0x80004003u));  // E_POINTER
   }
+  // ENUMDESC::StringPtrAndLengthFromEnum (0x180225CCC) and
+  // Css3Calc::HasViewportUnit (0x18080B93C).
+  {
+    const EnumEntry entries[] = {
+        {u"a", 1, 1}, {u"bb", 2, 2}, {u"ccc", 3, 3}};
+    const char16_t* name = nullptr;
+    int length = -1;
+    CHECK(string_ptr_and_length_from_enum(entries, 3, 2, &name, &length) == 0);
+    CHECK(u16string(name) == u"bb" && length == 2);
+    name = nullptr;
+    length = -1;
+    CHECK(string_ptr_and_length_from_enum(entries, 3, 4, &name, &length) ==
+          static_cast<int>(0x80070057u));
+    CHECK(name == nullptr && length == -1);  // untouched
+    CHECK(string_ptr_and_length_from_enum(entries, 0, 1, &name, &length) ==
+          static_cast<int>(0x80070057u));
+
+    CHECK(!has_viewport_unit({}));
+    CalcStackElement vh;
+    vh.value.unit_type = 16;
+    CHECK(has_viewport_unit({vh}));
+    CalcStackElement vw;
+    vw.value.unit_type = 17;
+    CHECK(has_viewport_unit({vw}));
+    CalcStackElement px;
+    px.value.unit_type = 9;
+    CHECK(!has_viewport_unit({px}));
+    CHECK(has_viewport_unit({px, vw}));
+  }
   // CStr::EqualsMemcmp (0x180085664) and CStr::CopyToWString (0x180808B04).
   {
     CStrModel text;

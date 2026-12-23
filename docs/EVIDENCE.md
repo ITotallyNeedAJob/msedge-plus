@@ -10271,3 +10271,23 @@ Not ported (documented):
   is system NLS and not recoverable from this DLL.
 - `CBufferedStr::QuickAppend` (`0x18011C4E0`): the `CBufferedStr` class is not
   modeled.
+
+## 350. ENUMDESC::StringPtrAndLengthFromEnum and Css3Calc::HasViewportUnit
+
+Zero IDA: decoded from `edgehtml.dll` with `objdump` (the saved `edgehtml.i64`
+still fails with `internal error 1228`).
+
+Recovered:
+- `StringPtrAndLengthFromEnum` (`0x180225CCC`): scans the 24-byte records
+  (value dword at +16 of each) and for the first value match stores the name
+  (+0) and the length (+8); E_INVALIDARG for an empty descriptor or no match,
+  leaving the outputs untouched.
+- `HasViewportUnit` (`0x18080B93C`): `GetStats`, then true when the vw (+6)
+  or vh (+5) flag is set (only those bytes are zeroed before the call).
+
+Ported: `string_ptr_and_length_from_enum` and `has_viewport_unit` in
+`css_parser.h`/`css_parser.cpp`, with an `EnumEntry::length` field (kept last
+so existing entry lists remain valid) and reusing `get_calc_stats`.
+
+Tests: name/length lookup, the no-match and empty cases (outputs untouched),
+and the viewport check for empty, vh, vw, px and mixed element lists.
