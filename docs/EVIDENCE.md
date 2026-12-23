@@ -9695,3 +9695,30 @@ goes to `try_consume_color_function` and is consumed when it succeeds.
 Tests: a number rejected without flags bit 0 and left in place; `rgb(0,0,0)`
 consumed and packed as `0x10000000` (black, type 16); a non-calc function and
 a delimiter both rejected.
+
+## 327. IsQuirksBodyElement and IsQuirksZeroTopBottomChildMargins
+
+No new IDA session: `IsQuirksBodyElement` (`0x180450150`) and
+`IsQuirksZeroTopBottomChildMargins` (`0x1804536F0`) come from the saved
+`work/edgehtml.quirkslayout.pseudocode.txt`. A names query in the saved
+database (one bounded session) found no symbol for `IsWCHARAllowed` or
+`UriPropertyToBasicUriProperty`, so the URI scheme percent walk stays
+undecoded.
+
+Recovered:
+* `IsQuirksBodyElement`: the dword at +120 has high word 0x12 and the markup
+  is in quirks mode.
+* `IsQuirksZeroTopBottomChildMargins`: the effective node (itself, or the +48
+  pointer when the +84 flags are not 0x4000001) with +84 bit 2 has a quirks
+  markup through +40, and the tag id (the high word of +120) is 18, 112 or 115
+  (with tag < 19 or >= 112).
+
+Ported: `ElementNodeView`, `is_quirks_body_element` and
+`is_quirks_zero_top_bottom_child_margins` in `dom.h`/`dom.cpp`.
+
+Tests: the body helper for the 0x12 tag with and without quirks, and another
+tag; the margins helper for tags 18/112/115 accepted, 113 and 19 rejected, a
+non-quirks markup, and the +48 redirection.
+
+Limits: the view models only the fields read; a null +40 is guarded where the
+DLL would dereference it.

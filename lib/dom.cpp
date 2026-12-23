@@ -1131,6 +1131,36 @@ bool is_read_only_eligible(unsigned int type_flags) {
          is_date_time_control(type_flags);
 }
 
+bool is_quirks_body_element(const ElementNodeView& node) {
+  // IsQuirksBodyElement (0x180450150):
+  //   if ((node[+120] & 0xFFFF0000) == 0x120000 && markup[+1088] != 0)
+  //     return true;
+  //   return false;
+  return (node.tag_dword120 & 0xFFFF0000u) == 0x120000u && node.quirks_mode;
+}
+
+bool is_quirks_zero_top_bottom_child_margins(const ElementNodeView& node) {
+  // IsQuirksZeroTopBottomChildMargins (0x1804536F0):
+  //   v1 = this;
+  //   if ((this[+84] & 0x4000001) != 0x4000001 && this[+48] != nullptr)
+  //     v1 = this[+48];
+  //   v2 = (v1[+84] & 4) ? v1[+40] : nullptr;
+  //   tag = (i16)this[+122];
+  //   return v2[+1088] != 0 && (tag < 19 || tag >= 112)
+  //          && (tag == 18 || tag == 112 || tag == 115);
+  const ElementNodeView* effective = &node;
+  if ((node.flags84 & 0x4000001u) != 0x4000001u && node.field48 != nullptr) {
+    effective = node.field48;
+  }
+  bool quirks = false;
+  if ((effective->flags84 & 4u) != 0 && effective->field40 != nullptr) {
+    quirks = effective->field40->quirks_mode;  // the DLL would dereference null
+  }
+  const std::int16_t tag = static_cast<std::int16_t>(node.tag_dword120 >> 16);
+  return quirks && (tag < 19 || tag >= 112) &&
+         (tag == 18 || tag == 112 || tag == 115);
+}
+
 const char16_t* vtable_desc_to_string(const VTableDescView& desc) {
   // VTableDescToString (0x18034A580):
   //   v1 = desc[0]; v2 = desc[+12] >> 26;

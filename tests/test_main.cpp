@@ -5156,6 +5156,47 @@ void test_css_parser() {
     CHECK(slow_get_prop_desc(desc, 1) == inner[1]);
     CHECK(slow_get_prop_desc(desc, 2) == nullptr);
   }
+  // IsQuirksBodyElement (0x180450150) and IsQuirksZeroTopBottomChildMargins
+  // (0x1804536F0).
+  {
+    ElementNodeView body;
+    body.tag_dword120 = 0x12u << 16;
+    body.quirks_mode = true;
+    CHECK(is_quirks_body_element(body));
+    body.quirks_mode = false;
+    CHECK(!is_quirks_body_element(body));
+    body.tag_dword120 = 0x11u << 16;
+    body.quirks_mode = true;
+    CHECK(!is_quirks_body_element(body));
+    // The margins helper: flag +84 bit 2, the +40 markup in quirks mode.
+    ElementNodeView markup;
+    markup.quirks_mode = true;
+    ElementNodeView node;
+    node.flags84 = 4;
+    node.field40 = &markup;
+    node.tag_dword120 = 18u << 16;
+    CHECK(is_quirks_zero_top_bottom_child_margins(node));
+    node.tag_dword120 = 112u << 16;
+    CHECK(is_quirks_zero_top_bottom_child_margins(node));
+    node.tag_dword120 = 115u << 16;
+    CHECK(is_quirks_zero_top_bottom_child_margins(node));
+    node.tag_dword120 = 113u << 16;  // >= 112 but not one of the three
+    CHECK(!is_quirks_zero_top_bottom_child_margins(node));
+    node.tag_dword120 = 19u << 16;
+    CHECK(!is_quirks_zero_top_bottom_child_margins(node));
+    markup.quirks_mode = false;
+    CHECK(!is_quirks_zero_top_bottom_child_margins(node));
+    // A +48 pointer is followed when the +84 flags are not the special pair.
+    markup.quirks_mode = true;
+    ElementNodeView redirect;
+    redirect.flags84 = 4;
+    redirect.field40 = &markup;
+    ElementNodeView outer;
+    outer.flags84 = 0;
+    outer.field48 = &redirect;
+    outer.tag_dword120 = 18u << 16;
+    CHECK(is_quirks_zero_top_bottom_child_margins(outer));
+  }
   // IsTextAndNotHiddenInternal (0x1800897D0), IsDateTimeControl
   // (0x180089410) and IsReadOnlyEligible (0x180087554).
   {

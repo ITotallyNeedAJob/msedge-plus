@@ -259,6 +259,27 @@ bool is_date_time_control(unsigned int type_flags);
 // bits 4-8 of +364, or a date/time control.
 bool is_read_only_eligible(unsigned int type_flags);
 
+// The Tree::ElementNode fields these quirks helpers read: the flags dword at
+// +84, the two node pointers at +40/+48, the tag id (a signed word) at +122,
+// and the markup's quirks byte at +1088 (carried on the node).
+struct ElementNodeView {
+  std::uint32_t flags84 = 0;                 // +84
+  const ElementNodeView* field40 = nullptr;  // +40
+  const ElementNodeView* field48 = nullptr;  // +48
+  std::uint32_t tag_dword120 = 0;            // +120 (the tag id in its high word)
+  bool quirks_mode = false;                  // the markup byte at +1088
+};
+
+// Tree::ElementNode::IsQuirksBodyElement (0x180450150): the tag id's high
+// word is 0x12 and the markup is in quirks mode.
+bool is_quirks_body_element(const ElementNodeView& node);
+
+// Tree::ElementNode::IsQuirksZeroTopBottomChildMargins (0x1804536F0): the
+// effective node (itself or the +48 pointer) has flag +84 bit 2 and, through
+// +40, a quirks markup, and its tag is 18, 112 or 115 (with tag < 19 or
+// >= 112).
+bool is_quirks_zero_top_bottom_child_margins(const ElementNodeView& node);
+
 // The VTABLEDESC words VTableDescToString reads: the qword array at +0 and the
 // flags dword at +12.
 struct VTableDescView {
