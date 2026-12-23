@@ -269,6 +269,9 @@ struct ElementNodeView {
   const ElementNodeView* field64 = nullptr;  // +64, next sibling
   const ElementNodeView* field144 = nullptr; // +144, first child
   std::uint32_t tag_dword120 = 0;            // +120 (the tag id in its high word)
+  std::uint16_t word124 = 0;                 // +124, a format index
+  std::uint16_t word126 = 0;                 // +126, a format index
+  std::uint16_t word130 = 0;                 // +130, a format index
   bool quirks_mode = false;                  // the markup byte at +1088
 };
 
@@ -297,6 +300,11 @@ const ElementNodeView* find_root_font_element(const ElementNodeView* root_node);
 // Tree::ElementNode::IsQuirksBodyElement (0x180450150): the tag id's high
 // word is 0x12 and the markup is in quirks mode.
 bool is_quirks_body_element(const ElementNodeView& node);
+
+// Tree::ElementNode::AreAllFormatsValid (0x180459BE0): the +120 flags have
+// 0x2000, 0x1000 and 0x4000 set and the words at +126, +124 and +130 are all
+// non-zero.
+bool are_all_formats_valid(const ElementNodeView& node);
 
 // Tree::TreeReader::GetNextPreorderNode (0x1803C0ED0): the next node in
 // preorder within `root`'s subtree - the first child when the node's +84 bit 0

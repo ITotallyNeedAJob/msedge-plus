@@ -1328,6 +1328,17 @@ const ElementNodeView* get_next_sibling(const ElementNodeView* node) {
   return sibling;
 }
 
+bool are_all_formats_valid(const ElementNodeView& node) {
+  // AreAllFormatsValid (0x180459BE0):
+  //   v = node[+120];
+  //   return (v & 0x2000) && node[+126] && (v & 0x1000) && node[+124]
+  //       && (v & 0x4000) && node[+130];
+  const std::uint32_t flags = node.tag_dword120;
+  return (flags & 0x2000u) != 0 && node.word126 != 0 &&
+         (flags & 0x1000u) != 0 && node.word124 != 0 &&
+         (flags & 0x4000u) != 0 && node.word130 != 0;
+}
+
 bool is_quirks_body_element(const ElementNodeView& node) {
   // IsQuirksBodyElement (0x180450150):
   //   if ((node[+120] & 0xFFFF0000) == 0x120000 && markup[+1088] != 0)

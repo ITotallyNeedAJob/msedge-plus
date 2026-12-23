@@ -5298,6 +5298,23 @@ void test_css_parser() {
     redirect.field40 = &markup;
     CHECK(!root_font_height_early(redirect).has_value());
   }
+  // AreAllFormatsValid (0x180459BE0).
+  {
+    ElementNodeView node;
+    node.tag_dword120 = 0x7000;
+    node.word124 = 1;
+    node.word126 = 1;
+    node.word130 = 1;
+    CHECK(are_all_formats_valid(node));
+    node.word126 = 0;
+    CHECK(!are_all_formats_valid(node));
+    node.word126 = 1;
+    node.tag_dword120 = 0x3000;  // 0x4000 missing
+    CHECK(!are_all_formats_valid(node));
+    node.tag_dword120 = 0x7000;
+    node.word130 = 0;
+    CHECK(!are_all_formats_valid(node));
+  }
   // IsQuirksBodyElement (0x180450150) and IsQuirksZeroTopBottomChildMargins
   // (0x1804536F0).
   {

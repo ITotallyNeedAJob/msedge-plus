@@ -9855,3 +9855,17 @@ EOF, a `var(--x)` setting the flag and `rgb(1)` not, and a parenthesised input.
 
 Limits: the block depth is modelled by the tokenizer's token-stack size; the
 vector growth is `std::vector`.
+
+## 334. Tree::ElementNode::AreAllFormatsValid
+
+One bounded IDA session (`nice -n 15`, saved `edgehtml.i64`) dumped
+`AreAllFormatsValid` (`0x180459BE0`): `work/edgehtml.formatsvalid.pseudocode.txt`.
+
+Recovered: the dword at +120 has 0x2000, 0x1000 and 0x4000 set and the words at
++126, +124 and +130 are all non-zero.
+
+Ported: `are_all_formats_valid` in `dom.h`/`dom.cpp`; `ElementNodeView` gained
+its +124/+126/+130 word fields.
+
+Tests: all bits and words set -> true; a zero word; a missing flag bit; and a
+zero +130.
