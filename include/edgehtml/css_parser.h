@@ -1807,6 +1807,8 @@ struct FancyFormatView {
   UnitValueStorage rotate_z;                          // +0x3E4
   unsigned char field_3d1 = 0;                        // +0x3D1
   UnitValueStorage perspective;                       // +0x334
+  UnitValueStorage field_33c;                         // +0x33C
+  UnitValueStorage field_344;                         // +0x344
   UnitValueStorage field_32c;                         // +0x32C
   UnitValueStorage field_31c;                         // +0x31C
   UnitValueStorage field_324;                         // +0x324
@@ -1871,6 +1873,12 @@ bool get_scale(const FancyFormatView& format, int count,
 // out[0..2]. Any other count abandons in the DLL; the port reports false.
 bool get_transform_origin(const FancyFormatView& format, int count,
                           UnitValueStorage* out);
+
+// CFancyFormat::GetPerspectiveOrigin worker (0x18029CD60; the exported
+// 0x18029CD20 forwards with count 2): copies +0x33C and +0x344 into out[0..1].
+// Any other count abandons in the DLL; the port reports false.
+bool get_perspective_origin(const FancyFormatView& format, int count,
+                            UnitValueStorage* out);
 
 // CFancyFormat::HasPerspective (0x180527C60): false for unit 0 or 15, false
 // when the +0x334 value is zero, true otherwise.

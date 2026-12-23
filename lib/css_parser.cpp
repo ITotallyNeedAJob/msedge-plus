@@ -5450,6 +5450,18 @@ bool get_transform_origin(const FancyFormatView& format, int count,
   return true;
 }
 
+bool get_perspective_origin(const FancyFormatView& format, int count,
+                            UnitValueStorage* out) {
+  // GetPerspectiveOrigin worker (0x18029CD60), from the assembly:
+  //   if (count != 2) Abandon();
+  //   out[0] = *(QWORD*)&this[0x33C];
+  //   out[1] = *(QWORD*)&this[0x344];
+  if (count != 2) return false;  // the DLL abandons
+  out[0] = format.field_33c;
+  out[1] = format.field_344;
+  return true;
+}
+
 bool has_perspective(const FancyFormatView& format) {
   // HasPerspective (0x180527C60), with the cold path at 0x18077CF74:
   //   u = this[0x338];

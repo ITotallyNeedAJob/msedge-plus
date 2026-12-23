@@ -10913,3 +10913,18 @@ reuses the already modeled `field_32c`).
 
 Tests: the three copied values with count 3, and count 2 reporting false with
 the output untouched.
+
+## 385. CFancyFormat::GetPerspectiveOrigin worker
+
+Zero IDA: decoded from `edgehtml.dll` with `objdump` (the saved `edgehtml.i64`
+still fails with `internal error 1228`).
+
+Recovered from `0x18029CD60` (the exported `0x18029CD20` forwards with count
+2): any count other than 2 abandons; otherwise +0x33C and +0x344 are copied
+into out[0..1].
+
+Ported: `FancyFormatView::field_33c` (+0x33C), `field_344` (+0x344) and
+`get_perspective_origin` in `css_parser.h`/`css_parser.cpp`.
+
+Tests: the two copied values with count 2, and count 3 reporting false with
+the output untouched.

@@ -6028,6 +6028,18 @@ void test_css_parser() {
     list.count = 2;
     CHECK(has_transform_list(format));
   }
+  // CFancyFormat::GetPerspectiveOrigin worker (0x18029CD60).
+  {
+    FancyFormatView format;
+    format.field_33c.int_value = 7;
+    format.field_344.int_value = 8;
+    UnitValueStorage out[2];
+    CHECK(get_perspective_origin(format, 2, out));
+    CHECK(out[0].int_value == 7 && out[1].int_value == 8);
+    out[0].unit_type = 0;
+    CHECK(!get_perspective_origin(format, 3, out));  // the DLL abandons
+    CHECK(out[0].unit_type == 0);                     // untouched
+  }
   // CFancyFormat::GetTransformOrigin worker (0x18029B750).
   {
     FancyFormatView format;
