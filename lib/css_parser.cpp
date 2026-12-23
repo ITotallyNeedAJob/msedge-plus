@@ -5422,6 +5422,20 @@ bool get_rotate(const FancyFormatView& format, int count,
   return true;
 }
 
+bool get_scale(const FancyFormatView& format, int count,
+               UnitValueStorage* out) {
+  // GetScale worker (0x18029B650), from the assembly:
+  //   if (count != 3) Abandon();
+  //   out[0] = *(QWORD*)&this[0x3EC];
+  //   out[1] = *(QWORD*)&this[0x3F4];
+  //   out[2] = *(QWORD*)&this[0x3FC];
+  if (count != 3) return false;  // the DLL abandons
+  out[0] = format.scale_x;
+  out[1] = format.scale_y;
+  out[2] = format.scale;
+  return true;
+}
+
 bool has_perspective(const FancyFormatView& format) {
   // HasPerspective (0x180527C60), with the cold path at 0x18077CF74:
   //   u = this[0x338];

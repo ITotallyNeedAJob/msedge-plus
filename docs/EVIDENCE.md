@@ -10882,3 +10882,18 @@ the raw dword bits and the float view.
 
 Tests: the four copied values, the is_float flag from +0x3D1, and count 2
 reporting false while leaving the output untouched.
+
+## 383. CFancyFormat::GetScale worker
+
+Zero IDA: decoded from `edgehtml.dll` with `objdump` (the saved `edgehtml.i64`
+still fails with `internal error 1228`).
+
+Recovered from `0x18029B650` (the exported `0x18029B610` forwards with count
+3): any count other than 3 abandons; otherwise +0x3EC, +0x3F4 and +0x3FC are
+copied into out[0..2]. No new fields were needed - all three are already
+modeled (`scale_x`, `scale_y`, `scale`).
+
+Ported: `get_scale` in `css_parser.h`/`css_parser.cpp`.
+
+Tests: the three copied values with count 3, and count 1 reporting false with
+the output untouched.

@@ -1858,6 +1858,12 @@ bool is_rotate3d(const FancyFormatView& format);
 bool get_rotate(const FancyFormatView& format, int count,
                 UnitValueStorage* out);
 
+// CFancyFormat::GetScale worker (0x18029B650; the exported 0x18029B610
+// forwards with count 3): copies +0x3EC, +0x3F4 and +0x3FC into out[0..2].
+// Any other count abandons in the DLL; the port reports false.
+bool get_scale(const FancyFormatView& format, int count,
+               UnitValueStorage* out);
+
 // CFancyFormat::HasPerspective (0x180527C60): false for unit 0 or 15, false
 // when the +0x334 value is zero, true otherwise.
 bool has_perspective(const FancyFormatView& format);
