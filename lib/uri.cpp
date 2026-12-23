@@ -395,4 +395,29 @@ bool validate_uri_component_text(u16string_view text, int kind,
   return true;
 }
 
+bool validate_uri_scheme_char(char16_t c, int kind) {
+  // ValidateComponents (0x18000F7E0), the scheme walk:
+  //   if (kind == 1) {
+  //     if ((c > 0x2E || c != '+' && c <= 0x2C)
+  //         && (c >= 0x80 || (u8)(c - 'A') > 25 && (u8)(c - 'a') > 25
+  //                            && (u8)(c - '0') > 9)) return E_INVAL;
+  //   } else if (kind == 2) { if (c == 0) return E_INVAL; }
+  //   else if (kind == 4) {
+  //     if (c == 0 || c == '"' || c == '<' || c == '>' || c < 0x20)
+  //       return E_INVAL;
+  //   }
+  if (kind == 1) {
+    const bool punctuation = c == u'+' || c == u'-' || c == u'.';
+    const bool alnum_or_high =
+        c >= 0x80 || (c >= u'0' && c <= u'9') || (c >= u'A' && c <= u'Z') ||
+        (c >= u'a' && c <= u'z');
+    return punctuation || alnum_or_high;
+  }
+  if (kind == 2) return c != 0;
+  if (kind == 4) {
+    return !(c == 0 || c == u'"' || c == u'<' || c == u'>' || c < 0x20);
+  }
+  return true;
+}
+
 }  // namespace edgehtml

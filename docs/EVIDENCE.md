@@ -9596,3 +9596,21 @@ a space, a control and '?'.
 
 Limits: the scheme component's own walk uses `IsWCHARAllowed`, which is
 inlined and still undecoded.
+
+## 322. ValidateComponents' scheme rules
+
+No new IDA session: `ValidateComponents` (`0x18000F7E0`) from the saved
+`work/iertutil.curiinit.pseudocode.txt`.
+
+Recovered: for scheme kind 1 a code unit is allowed when it is '+', '-', '.',
+an ASCII alphanumeric, or >= 0x80; kinds 2 and 4 reject NUL, kind 4 also '"',
+'<', '>', and controls below 0x20; other kinds have no plain rule.
+
+Ported: `validate_uri_scheme_char` in `uri.h`/`uri.cpp`.
+
+Tests: letters, a digit, the three punctuation marks and a high code unit
+accepted for kind 1, '%'/space/',' rejected; NUL for kind 2; the kind-4 rules;
+and a NUL accepted for kind 0.
+
+Limits: the scheme walk's percent branch decodes the octet and calls
+`IsWCHARAllowed` (inlined, still undecoded), so it is not ported.

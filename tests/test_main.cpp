@@ -4086,6 +4086,25 @@ void test_css_parser() {
     text.SetLengthNoAlloc(0);
     CHECK(text.length() == 0 && u16string(text.text()).empty());
   }
+  // ValidateComponents' scheme rules (0x18000F7E0).
+  {
+    CHECK(validate_uri_scheme_char(u'a', 1));
+    CHECK(validate_uri_scheme_char(u'Z', 1));
+    CHECK(validate_uri_scheme_char(u'0', 1));
+    CHECK(validate_uri_scheme_char(u'+', 1));
+    CHECK(validate_uri_scheme_char(u'-', 1));
+    CHECK(validate_uri_scheme_char(u'.', 1));
+    CHECK(validate_uri_scheme_char(0x80, 1));
+    CHECK(!validate_uri_scheme_char(u'%', 1));
+    CHECK(!validate_uri_scheme_char(u' ', 1));
+    CHECK(!validate_uri_scheme_char(u',', 1));
+    CHECK(!validate_uri_scheme_char(0, 2));
+    CHECK(validate_uri_scheme_char(u'a', 2));
+    CHECK(!validate_uri_scheme_char(u'"', 4));
+    CHECK(!validate_uri_scheme_char(0x1F, 4));
+    CHECK(validate_uri_scheme_char(u'a', 4));
+    CHECK(validate_uri_scheme_char(0, 0));  // no rule for other kinds
+  }
   // ValidateComponents' component walk (0x18000F7E0).
   {
     CHECK(validate_uri_component_text(u"abc", 0, true, true, true));

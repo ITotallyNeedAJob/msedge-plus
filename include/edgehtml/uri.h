@@ -129,4 +129,10 @@ bool validate_uri_component_text(u16string_view text, int kind,
                                  bool check_percent, bool check_plain,
                                  bool reject_bare_percent);
 
+// ValidateComponents' scheme walk (0x18000F7E0), the plain-character rules:
+// kind 1 allows '+', '-', '.', ASCII alphanumerics and any code unit >= 0x80;
+// kinds 2 and 4 reject NUL, kind 4 also '"', '<', '>', and controls below
+// 0x20; every other kind accepts anything.
+bool validate_uri_scheme_char(char16_t c, int kind);
+
 }  // namespace edgehtml
