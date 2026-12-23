@@ -6194,6 +6194,38 @@ void test_css_parser() {
                                   el);
     CHECK(h == eh && sat == es && l == el);
   }
+  // Tree::ANode::IsInMarkup (0x18045E170), ANode::Markup (0x18045E200) and
+  // ElementNode::Element (0x18045E1A0).
+  {
+    ElementNodeView inner;
+    inner.flags84 = 0x4000001;  // the markup pattern: no redirect
+    CHECK(!is_in_markup(inner));
+    inner.flags84 |= 4;
+    CHECK(is_in_markup(inner));
+    CHECK(markup(inner) == reinterpret_cast<const void*>(inner.field40));
+    // A non-markup node with a +48 link is redirected to +40.
+    ElementNodeView link;
+    link.flags84 = 4;
+    ElementNodeView outer;
+    outer.flags84 = 0;
+    outer.field48 = &link;
+    outer.field40 = &inner;
+    CHECK(is_in_markup(outer));  // inner has bit 2 and the pattern
+    // Without the +48 link there is no redirect.
+    outer.field48 = nullptr;
+    CHECK(!is_in_markup(outer));
+    CHECK(markup(outer) == nullptr);
+
+    ElementNodeView element_node;
+    element_node.flags84 = 2;
+    CHECK(&element(element_node) == &element_node);
+    element_node.flags84 = 0;
+    CHECK(&element(element_node) == &element_node);  // +0xD8 is 0
+    ElementNodeView selected;
+    element_node.field_216 = 0x4000;
+    element_node.field_328 = &selected;
+    CHECK(&element(element_node) == &selected);
+  }
   // CONTENT_POSITION::Compare (0x18048E1BC) and
   // CMarkupPointer::IsPositioned (0x180B989E0).
   {

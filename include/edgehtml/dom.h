@@ -286,6 +286,8 @@ struct ElementNodeView {
   std::uint16_t word130 = 0;                 // +130, a format index
   bool quirks_mode = false;                  // the markup byte at +1088
   std::uint32_t field_364 = 0;               // +364
+  std::uint32_t field_216 = 0;               // +0xD8
+  const ElementNodeView* field_328 = nullptr; // +0x148
   std::uint32_t field_172 = 0;               // +172
   std::uint8_t field_284 = 0;                // +284
   std::uint32_t field_340 = 0;               // +340
@@ -1301,5 +1303,19 @@ int compare_content_position(int field_0_a, unsigned char flag_a, int field_0_b,
 // CMarkupPointer::IsPositioned (0x180B989E0), the API wrapper: E_INVALIDARG
 // (0x80070057) for a null output, otherwise the inner result and 0.
 int is_positioned_api(bool positioned, int* out);
+
+// Tree::ANode::IsInMarkup (0x18045E170): a node whose +84 flags are not the
+// markup-node pattern and that has a +48 pointer is redirected to +40 first;
+// true when its +84 flags have bit 2.
+bool is_in_markup(const ElementNodeView& node);
+
+// Tree::ANode::Markup (0x18045E200): after the same redirect, the +40 pointer
+// when the +84 flags have bit 2, otherwise null.
+const void* markup(const ElementNodeView& node);
+
+// Tree::ElementNode::Element (0x18045E1A0): flag 2 returns the node itself;
+// otherwise (after the DLL's generated-node fail-fast check, not modeled) the
+// +0xD8 flags 0x4078 select the +0x148 node.
+const ElementNodeView& element(const ElementNodeView& node);
 
 }  // namespace edgehtml

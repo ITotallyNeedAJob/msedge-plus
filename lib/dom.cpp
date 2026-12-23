@@ -6948,4 +6948,43 @@ int is_positioned_api(bool positioned, int* out) {
   return 0;
 }
 
+namespace {
+
+// The shared ANode redirect: a non-markup node with a +48 link uses +40.
+const ElementNodeView& redirected(const ElementNodeView& node) {
+  if ((node.flags84 & 0x4000001u) != 0x4000001u && node.field48 != nullptr) {
+    return *node.field40;
+  }
+  return node;
+}
+
+}  // namespace
+
+bool is_in_markup(const ElementNodeView& node) {
+  // IsInMarkup (0x18045E170):
+  //   if ((this[84] & 0x4000001) != 0x4000001 && this[+48]) this = this[+40];
+  //   return (this[84] & 4) != 0;
+  return (redirected(node).flags84 & 4u) != 0;
+}
+
+const void* markup(const ElementNodeView& node) {
+  // Markup (0x18045E200):
+  //   if ((this[84] & 0x4000001) != 0x4000001 && this[+48]) this = this[+40];
+  //   if (this[84] & 4) return this[+40]; return 0;
+  const ElementNodeView& n = redirected(node);
+  if ((n.flags84 & 4u) == 0) return nullptr;
+  return reinterpret_cast<const void*>(n.field40);
+}
+
+const ElementNodeView& element(const ElementNodeView& node) {
+  // Element (0x18045E1A0):
+  //   if (this[84] & 2) return this;
+  //   VerifyIsGeneratedNodeOrFailFast(this);
+  //   if ((this[+0xD8] & 0x4078) == 0) return this;
+  //   return this[+0x148];
+  if ((node.flags84 & 2u) != 0) return node;
+  if ((node.field_216 & 0x4078u) == 0) return node;
+  return *node.field_328;
+}
+
 }  // namespace edgehtml

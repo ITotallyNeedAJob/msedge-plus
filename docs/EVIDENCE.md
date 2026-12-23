@@ -12180,3 +12180,34 @@ ported.
 
 Tests: the position result winning, the flag ordering both ways and the int
 difference; the positioned wrapper for true, false and a null output.
+
+## 434. Tree ANode::IsInMarkup/Markup and ElementNode::Element
+
+Hex-Rays pseudocode from the minimal database (`edgehtml_minimal.i64`, no
+symbols), one bounded session; the batch is saved as
+`source-material/ida/work/edgehtml.minimal.batch31.pseudocode.txt`. The original
+`edgehtml.i64` is still unreadable.
+
+Recovered behaviour:
+- `Tree::ANode::IsInMarkup` (0x18045E170): a node whose +84 flags are not the
+  markup pattern (0x4000001) and that has a +48 link is redirected to its +40
+  node first; true when the +84 flags have bit 2.
+- `Tree::ANode::Markup` (0x18045E200): after the same redirect, the +40 pointer
+  when bit 2 is set, otherwise null.
+- `Tree::ElementNode::Element` (0x18045E1A0): flag 2 returns the node itself;
+  otherwise the +0xD8 flags 0x4078 select the +0x148 node (the generated-node
+  fail-fast check is not modeled).
+
+Ported: `ElementNodeView::field_216` (+0xD8), `field_328` (+0x148),
+`is_in_markup`, `markup` and `element` in `dom.h`/`dom.cpp`.
+
+Also in this batch: `TreeReader::Compare` (both overloads) is the frontier - it
+needs `SubordinateDepth`, `SubordinateAncestor`, `AreInSameTree`,
+`CompareInSameTree`, `ANode::RootNode` and `SubordinateMaster`, and
+`STextPosition::SnapBeforeCharacterOrElementEdge` (the CPCompatibleCompare
+normalizer) needs `IsBeforeTextNodeEdge` and `MoveToNextPosition`. That family
+is the next coherent tree-core project.
+
+Tests: the markup pattern with and without bit 2, the redirect through +40 with
+and without a +48 link (and the null markup), and Element for flag 2, the zero
++0xD8 and a selected +0x148 node.
