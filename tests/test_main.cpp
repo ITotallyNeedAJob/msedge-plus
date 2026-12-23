@@ -4840,6 +4840,37 @@ void test_css_parser() {
     CHECK(calc_token_action(tok(CssTokenType::Function, u"rgb")) == CalcTokenAction::Invalid);
     CHECK(calc_token_action(tok(CssTokenType::Comma)) == CalcTokenAction::Invalid);
   }
+  // VerifySelector (0x18051C1E0).
+  {
+    // Without the +37 bit 7 nothing is inspected or changed.
+    StyleSelectorPart plain;
+    plain.flags38 = 0;
+    CHECK(verify_selector(&plain) == 0);
+    CHECK(plain.flags38 == 0);
+    // A clean XPath part marks the group.
+    StyleSelectorPart xpath;
+    xpath.flags37 = 0x80;
+    xpath.field32 = 0x10000;
+    xpath.flags36 = 0x10;
+    xpath.field40 = -1;
+    CHECK(verify_selector(&xpath) == 0);
+    CHECK((xpath.flags38 & 1) != 0);
+    // A dirty part (field40 not -1) does not.
+    StyleSelectorPart dirty;
+    dirty.flags37 = 0x80;
+    dirty.field32 = 0x10000;
+    dirty.flags36 = 0x10;
+    dirty.field40 = 0;
+    CHECK(verify_selector(&dirty) == 0);
+    CHECK(dirty.flags38 == 0);
+    // More than 64 parts in one group is E_FAIL.
+    std::vector<StyleSelectorPart> long_group(65);
+    long_group[0].flags37 = 0;
+    for (std::size_t i = 0; i + 1 < long_group.size(); ++i) {
+      long_group[i].next_part = &long_group[i + 1];
+    }
+    CHECK(verify_selector(&long_group[0]) == static_cast<int>(0x80004005u));
+  }
   // CssFunctionValue::Create's name check (0x180843484).
   {
     auto fn = [](CssTokenType type, const char16_t* name) {

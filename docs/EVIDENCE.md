@@ -9025,3 +9025,24 @@ number parse reject an `ok` value (E_INVALIDARG).
 
 Limits: the Css3Calc constructor body is not recovered - only the two fields
 it is observed to set are modelled; the allocation is a value.
+
+## 298. VerifySelector
+
+No new IDA session: `CssSelectorParser::VerifySelector` (`0x18051C1E0`)
+comes from the saved `work/edgehtml.pseudomap.pseudocode.txt`.
+
+Recovered: when the selector's +37 bit 7 is set, each group (the +24 chain)
+walks its part chain (+16) up to 64 parts; for parts with +36 bit 4 it records
+that an XPath part was seen and, once, whether the part is "clean" (+32 high
+word 0x10000, +36 sign bit clear, +37 bit 0 clear, +39 low 6 bits zero, +8 and
++0 null, +40 == -1). A clean group gets +38 bit 0 set on every part. More than
+64 parts in a group is E_FAIL.
+
+Ported: `StyleSelectorPart` and `verify_selector` in `css_parser.h`/
+`css_parser.cpp`.
+
+Tests: a selector without the bit inspected and unchanged; a clean XPath part
+marking its group; a dirty part (field40 0) not marking it; and a 65-part
+group returning E_FAIL.
+
+Limits: the part struct models only the fields this function reads.

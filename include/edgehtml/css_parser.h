@@ -644,6 +644,29 @@ int find_pseudo_map_index(std::u16string_view name,
                           const char16_t* const* map_names,
                           std::size_t count);
 
+// A CStyleSelector part as VerifySelector reads it: the two pointer words at
+// +0/+8, the part chain at +16, the selector chain at +24, a dword at +32 and
+// the flag bytes at +36/+37/+38/+39, plus a dword at +40.
+struct StyleSelectorPart {
+  const void* field0 = nullptr;            // +0
+  const void* field8 = nullptr;            // +8
+  StyleSelectorPart* next_part = nullptr;  // +16
+  StyleSelectorPart* next_selector = nullptr;  // +24
+  std::uint32_t field32 = 0;               // +32
+  unsigned char flags36 = 0;               // +36
+  unsigned char flags37 = 0;               // +37
+  unsigned char flags38 = 0;               // +38
+  unsigned char flags39 = 0;               // +39
+  int field40 = -1;                        // +40
+};
+
+// CssSelectorParser::VerifySelector (0x18051C1E0): when the selector's +37 bit
+// 7 is set, walks each group's part chain (at most 64 parts) and, for parts
+// with +36 bit 4, checks that the part is a "clean" XPath part; marks the whole
+// group (+38 bit 0) when it is. Returns 0 or E_FAIL when a group has more than
+// 64 parts.
+int verify_selector(StyleSelectorPart* selector);
+
 // NumberFromString's buffer preparation (0x18036C520), after
 // ParseValueAndType: the unit's decimal count is adjusted by a positive
 // remaining exponent that fits, the truncation index and its digit count are

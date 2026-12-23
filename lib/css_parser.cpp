@@ -2984,6 +2984,65 @@ int find_pseudo_map_index(std::u16string_view name,
   return -1;
 }
 
+int verify_selector(StyleSelectorPart* selector) {
+  // VerifySelector (0x18051C1E0):
+  //   flag = selector[+37];
+  //   for (group = selector; group; group = group->next_selector) {
+  //     saw = false; bad = false; i = 0; part = group;
+  //     while (i < 0x40) {
+  //       if (flag < 0) {
+  //         f = part[+36];
+  //         if (f & 0x10) { saw = true;
+  //           if (!bad) bad = (part[+32] & 0xFFFF0000) != 0x10000
+  //                           || (signed)f < 0 || part[+37] & 1
+  //                           || part[+39] & 0x3F || part[+8] || part[+0]
+  //                           || part[+40] != -1; }
+  //       }
+  //       part = part[+16]; ++i; if (!part) break;
+  //     }
+  //     if (i == 0x40 && part) return E_FAIL;
+  //     if (flag < 0 && saw && !bad)
+  //       for (p = group; p; p = p[+16]) p[+38] |= 1;
+  //   }
+  //   return 0;
+  if (selector == nullptr) return 0;
+  const signed char flag = static_cast<signed char>(selector->flags37);
+  for (StyleSelectorPart* group = selector; group != nullptr;
+       group = group->next_selector) {
+    bool saw = false;
+    bool bad = false;
+    std::size_t index = 0;
+    StyleSelectorPart* part = group;
+    while (index < 0x40) {
+      if (flag < 0) {
+        const unsigned char f36 = part->flags36;
+        if ((f36 & 0x10) != 0) {
+          saw = true;
+          if (!bad) {
+            bad = (part->field32 & 0xFFFF0000u) != 0x10000u ||
+                  static_cast<signed char>(f36) < 0 ||
+                  (part->flags37 & 1) != 0 || (part->flags39 & 0x3F) != 0 ||
+                  part->field8 != nullptr || part->field0 != nullptr ||
+                  part->field40 != -1;
+          }
+        }
+      }
+      part = part->next_part;
+      ++index;
+      if (part == nullptr) break;
+    }
+    if (index >= 0x40 && part != nullptr) {
+      return static_cast<int>(0x80004005u);
+    }
+    if (flag < 0 && saw && !bad) {
+      for (StyleSelectorPart* p = group; p != nullptr; p = p->next_part) {
+        p->flags38 |= 1u;
+      }
+    }
+  }
+  return 0;
+}
+
 bool is_equal_helper(const UnitValueStorage& value,
                      const UnitValueStorage& other) {
   // IsEqualHelper (0x1804FB4B0):
