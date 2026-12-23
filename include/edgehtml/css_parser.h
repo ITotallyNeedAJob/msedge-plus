@@ -1804,6 +1804,8 @@ struct FancyFormatView {
   unsigned char rotate_unit = 0;                      // +0x3D0
   UnitValueStorage rotate_x;                          // +0x3D4
   UnitValueStorage rotate_y;                          // +0x3DC
+  UnitValueStorage rotate_z;                          // +0x3E4
+  unsigned char field_3d1 = 0;                        // +0x3D1
   UnitValueStorage perspective;                       // +0x334
   UnitValueStorage field_32c;                         // +0x32C
   unsigned char field_330 = 0;                        // +0x330
@@ -1848,6 +1850,13 @@ bool has_translate(const FancyFormatView& format);
 // CFancyFormat::IsRotate3D (0x18024FDE4): true unless both the +0x3D4 and
 // +0x3DC values equal a 0.0 float value of unit 12.
 bool is_rotate3d(const FancyFormatView& format);
+
+// CFancyFormat::GetRotate worker (0x18029A1D0; the exported 0x18029A190
+// forwards to it with count 1): copies the 8-byte values at +0x3CC, +0x3D4,
+// +0x3DC and +0x3E4 into out[0..3]. Any count other than 1 abandons in the DLL;
+// the port reports false and writes nothing.
+bool get_rotate(const FancyFormatView& format, int count,
+                UnitValueStorage* out);
 
 // CFancyFormat::HasPerspective (0x180527C60): false for unit 0 or 15, false
 // when the +0x334 value is zero, true otherwise.

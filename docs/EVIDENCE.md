@@ -10865,3 +10865,20 @@ kept, -1.0 clamped to 0, and NaN stored with the bit set.
 
 Note: the setter writes +0x854 while the getter (§374) reads +0x414 - the two
 accessors reach different objects, so both offsets are kept as observed.
+
+## 382. CFancyFormat::GetRotate worker
+
+Zero IDA: decoded from `edgehtml.dll` with `objdump` (the saved `edgehtml.i64`
+still fails with `internal error 1228`).
+
+Recovered from `0x18029A1D0` (the exported `0x18029A190` forwards to it with
+count 1): any count other than 1 abandons; otherwise four 8-byte values are
+copied out - +0x3CC (the rotate angle, its unit at +0x3D0 and is_float at
++0x3D1), +0x3D4, +0x3DC and +0x3E4.
+
+Ported: `FancyFormatView::rotate_z` (+0x3E4), `field_3d1` (+0x3D1) and
+`get_rotate` in `css_parser.h`/`css_parser.cpp`; the first output carries both
+the raw dword bits and the float view.
+
+Tests: the four copied values, the is_float flag from +0x3D1, and count 2
+reporting false while leaving the output untouched.

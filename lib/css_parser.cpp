@@ -5403,6 +5403,25 @@ bool is_rotate3d(const FancyFormatView& format) {
            is_equal_helper(format.rotate_y, zero));
 }
 
+bool get_rotate(const FancyFormatView& format, int count,
+                UnitValueStorage* out) {
+  // GetRotate worker (0x18029A1D0), from the assembly:
+  //   if (count != 1) Abandon();
+  //   out[0] = *(QWORD*)&this[0x3CC];
+  //   out[1] = *(QWORD*)&this[0x3D4];
+  //   out[2] = *(QWORD*)&this[0x3DC];
+  //   out[3] = *(QWORD*)&this[0x3E4];
+  if (count != 1) return false;  // the DLL abandons
+  out[0].int_value = static_cast<int>(float_bits(format.rotate_angle));
+  out[0].float_value = format.rotate_angle;
+  out[0].unit_type = format.rotate_unit;
+  out[0].is_float = format.field_3d1 != 0;
+  out[1] = format.rotate_x;
+  out[2] = format.rotate_y;
+  out[3] = format.rotate_z;
+  return true;
+}
+
 bool has_perspective(const FancyFormatView& format) {
   // HasPerspective (0x180527C60), with the cold path at 0x18077CF74:
   //   u = this[0x338];

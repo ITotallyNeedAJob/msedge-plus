@@ -6028,6 +6028,26 @@ void test_css_parser() {
     list.count = 2;
     CHECK(has_transform_list(format));
   }
+  // CFancyFormat::GetRotate worker (0x18029A1D0).
+  {
+    FancyFormatView format;
+    format.rotate_angle = 45.0f;
+    format.rotate_unit = 25;
+    format.rotate_x.unit_type = 12;
+    format.rotate_y.unit_type = 13;
+    format.rotate_z.unit_type = 14;
+    UnitValueStorage out[4];
+    CHECK(get_rotate(format, 1, out));
+    CHECK(out[0].float_value == 45.0f && out[0].unit_type == 25);
+    CHECK(out[1].unit_type == 12 && out[2].unit_type == 13 &&
+          out[3].unit_type == 14);
+    format.field_3d1 = 1;
+    CHECK(get_rotate(format, 1, out));
+    CHECK(out[0].is_float);
+    out[0].unit_type = 0;
+    CHECK(!get_rotate(format, 2, out));  // the DLL abandons
+    CHECK(out[0].unit_type == 0);        // untouched
+  }
   // CTransitionDescriptor::GetPrecisionType (0x1801551F8).
   {
     TransitionDescriptorView descriptor;
