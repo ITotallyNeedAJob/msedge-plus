@@ -6559,6 +6559,75 @@ void CStrModel::SetLengthNoAlloc(std::size_t length) {
   storage_.resize(length);
 }
 
+void CStrModel::Free() {
+  // _Free (0x180389460):
+  //   if (text != 0) { HeapFree(text - 8); text = 0; }
+  storage_.clear();
+}
+
+void CStrModel::Set(const CStrModel& other) {
+  // Set(const CStr&) (0x180334C10):
+  //   if (other.text == this.text && other.length == this.length) return;
+  //   _Alloc(other.length); memcpy; terminate;
+  if (this == &other) return;
+  storage_ = other.storage_;
+}
+
+void CStrModel::SetBSTR(std::u16string_view source) {
+  // SetBSTR (0x18035F700):
+  //   len = Source ? SysStringLen(Source) : 0;
+  //   if (Source != text || len != length) {
+  //     _Alloc(len); if (Source) { memcpy; terminate; } }
+  storage_.assign(source.data(), source.size());
+}
+
+void CStrModel::Append(const char16_t* source, std::size_t length) {
+  // Append(text, length) (0x180368C10):
+  //   if (!length) return;
+  //   old = length(); realloc to old + length; memcpy; header = 2*(old+length);
+  if (length == 0) return;
+  if (source == nullptr) return;
+  storage_.append(source, length);
+}
+
+void CStrModel::ReAlloc(std::size_t size) {
+  // ReAlloc(size) (0x180368A10): reallocates the block (2 * size + 10 bytes)
+  // and terminates at `size`; the text is unchanged.
+  if (size == 0) return;
+  storage_.reserve(size);
+}
+
+void CStrModel::TakeOwnership(CStrModel* other) {
+  // TakeOwnership (0x1802D8174):
+  //   _Free(this); this.text = other.text; other.text = 0;
+  Free();
+  storage_ = std::move(other->storage_);
+  other->storage_.clear();
+}
+
+void CStrModel::TrimTrailingWhitespace() {
+  // TrimTrailingWhitespace (0x1803331BC):
+  //   if (!text) return;
+  //   for (i = length; i != 0; text[--i] = 0)
+  //     if (!IsCharSpaceW(text[i - 1])) break;
+  //   header = 2 * i;
+  while (!storage_.empty() && css_is_space_w(storage_.back())) {
+    storage_.pop_back();
+  }
+}
+
+void CStrModel::ToLower(std::size_t start, std::size_t count) {
+  // _7ToLower (0x180048AE0):
+  //   if (start + count > length) InvalidArguments();
+  //   _7ToLower(text, start, start + count);   // ASCII A-Z only
+  if (start + count > storage_.size()) return;  // the DLL abandons
+  for (std::size_t i = start; i < start + count; ++i) {
+    if (storage_[i] >= u'A' && storage_[i] <= u'Z') {
+      storage_[i] = static_cast<char16_t>(storage_[i] + 0x20);
+    }
+  }
+}
+
 void CBufferModel::GrowBuffer(std::size_t minimum) {
   // GrowBuffer (0x18038A830):
   //   v4 = max(capacity >> 1, minimum);

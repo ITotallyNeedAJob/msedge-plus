@@ -4019,6 +4019,37 @@ void test_css_parser() {
     CHECK(create_calc_from_text(u"calc(2 +)", treatment, &untouched) ==
           static_cast<int>(0x80070057u));
   }
+  // The rest of the CStr methods.
+  {
+    CStrModel text;
+    text.Set(u"abcdef", 6);
+    text.Append(u"XY", 2);
+    CHECK(u16string(text.text()) == u"abcdefXY");
+    text.Append(u"ignored", 0);  // a zero length appends nothing
+    CHECK(u16string(text.text()) == u"abcdefXY");
+    text.Set(u"ab  ", 4);
+    text.TrimTrailingWhitespace();
+    CHECK(u16string(text.text()) == u"ab" && text.length() == 2);
+    text.Set(u"AB", 2);
+    text.ToLower(0, 2);
+    CHECK(u16string(text.text()) == u"ab");
+    text.ToLower(0, 3);  // beyond the length: unchanged
+    CHECK(u16string(text.text()) == u"ab");
+    text.SetBSTR(u"hello");
+    CHECK(u16string(text.text()) == u"hello");
+    text.ReAlloc(8);
+    CHECK(u16string(text.text()) == u"hello");
+    CStrModel copy;
+    copy.Set(text);
+    CHECK(u16string(copy.text()) == u"hello");
+    CStrModel taken;
+    taken.Set(u"yz", 2);
+    copy.TakeOwnership(&taken);
+    CHECK(u16string(copy.text()) == u"yz");
+    CHECK(taken.length() == 0);
+    copy.Free();
+    CHECK(copy.length() == 0 && u16string(copy.text()).empty());
+  }
   // CStr::SetLengthNoAlloc (0x18040CC28).
   {
     CStrModel text;

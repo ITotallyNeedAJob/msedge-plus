@@ -461,6 +461,25 @@ class CStrModel {
   // grows where the DLL would write past the allocation).
   void SetLengthNoAlloc(std::size_t length);
 
+  // CStr::_Free (0x180389460): releases the text.
+  void Free();
+  // CStr::Set(const CStr&) (0x180334C10): copies the other's text.
+  void Set(const CStrModel& other);
+  // CStr::SetBSTR (0x18035F700): takes the BSTR's content.
+  void SetBSTR(std::u16string_view source);
+  // CStr::Append(text, length) (0x180368C10): appends exactly `length` units.
+  void Append(const char16_t* source, std::size_t length);
+  // CStr::ReAlloc(size) (0x180368A10): reserves room; the text is unchanged.
+  void ReAlloc(std::size_t size);
+  // CStr::TakeOwnership(other) (0x1802D8174): frees this text and takes the
+  // other's, leaving the other empty.
+  void TakeOwnership(CStrModel* other);
+  // CStr::TrimTrailingWhitespace (0x1803331BC): drops trailing IsCharSpaceW.
+  void TrimTrailingWhitespace();
+  // CStr::_7ToLower (0x180048AE0): ASCII A-Z become a-z in [start, start+count)
+  // when it lies within the text.
+  void ToLower(std::size_t start, std::size_t count);
+
  private:
   std::u16string storage_;
 };

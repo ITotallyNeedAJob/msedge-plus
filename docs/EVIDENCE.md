@@ -9369,3 +9369,32 @@ Limits: on the treatment/`ok` conflict, this turn's re-checks only confirmed
 that the static loaded before the alpha setup is `NumberStylesheet`; the
 `treatment+41 bit 0` versus `ok == 1` conflict in `NumberFromString` remains
 open.
+
+## 312. The rest of the CStr methods
+
+One bounded IDA session (`nice -n 15`, saved `edgehtml.i64`) dumped
+`_7ToLower`, `TakeOwnership`, `TrimTrailingWhitespace`, `Set(const CStr&)`,
+`SetBSTR`, `ReAlloc`, `Append(text, length)`, `_Free` and `Set(text)`:
+`work/edgehtml.cstr2.pseudocode.txt`.
+
+Recovered and ported into `CStrModel` (`css_parser.h`/`css_parser.cpp`):
+* `Free`: release the text.
+* `Set(const CStrModel&)`: copy (no-op for the same text and length).
+* `SetBSTR`: take the BSTR's content.
+* `Append(text, length)`: append exactly `length` units (nothing for zero).
+* `ReAlloc`: reserve room; the text is unchanged.
+* `TakeOwnership`: free this text, take the other's, leave the other empty.
+* `TrimTrailingWhitespace`: drop trailing `IsCharSpaceW`.
+* `ToLower`: ASCII A-Z to a-z within [start, start+count) when in range.
+
+Tests: append, a zero-length append, trimming, lowercasing with its bounds
+check, `SetBSTR`, `ReAlloc` leaving the text, the copy `Set`, `TakeOwnership`
+emptying the other, and `Free`.
+
+Limits: the model's storage is a `u16string`, so the header/length tricks and
+the allocation are represented by its size and capacity.
+
+The `NumberFromString` treatment+41 bit 0 versus `ok == 1` conflict was
+re-checked this turn: the ctx store at `0x18036CE0C` writes `ecx`, set to 1 on
+success, so the conflict is real in the software and cannot be settled by
+static reading alone; it stays documented and unresolved.
