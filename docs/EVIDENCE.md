@@ -11987,3 +11987,35 @@ Ported: `atom_table_free` and `hash_atom_table_free` in
 `atom_table.h`/`atom_table.cpp` (the model equivalents of the frees).
 
 Tests: a populated atom table and hash table freed to their empty state.
+
+## 428. CColorValue::SetFromOleColor and CssComponentValue setters
+
+Hex-Rays pseudocode from the minimal database (`edgehtml_minimal.i64`, no
+symbols), one bounded session; the batch is saved as
+`source-material/ida/work/edgehtml.minimal.batch25.pseudocode.txt`. The original
+`edgehtml.i64` is still unreadable. The candidate filter now matches the ported
+code case-insensitively and through snake_case, so already-ported functions
+are skipped before a session.
+
+Recovered behaviour:
+- `CColorValue::SetFromOleColor` (0x1807F5170): a non-negative OLE color
+  becomes its low 24 bits with type 0; a negative one (a system color index)
+  keeps byte 1, sets byte 0 to the index, byte 2 to 0xFF and the type to 13.
+  Alpha is untouched. Returns the type byte.
+- `CssComponentValue::SetFontStyleValue` (0x18031B4A4) and `SetAngleValue`
+  (0x180810404): the type must be 0 (the DLL abandons otherwise); it becomes 5
+  or 3, the word at +8 becomes 20 and the payload at +16 is the source's first
+  eight bytes.
+
+Ported: `CColorValue::set_from_ole_color` in `color_value.h`/`color_value.cpp`;
+`CssComponentValueModel`, `set_font_style_value` and `set_angle_value` in
+`css_parser.h`/`css_parser.cpp` (the setters return false instead of
+abandoning).
+
+Also in this batch: `GetFontStyleValue` needs the unported `CssFontStyle`, and
+the CMarkup/CDocument getters are pointer chains or virtual calls over
+unmodeled objects.
+
+Tests: OLE colors (positive clearing the type, negative producing the system
+index with the kept byte 1 and unchanged alpha) and both component setters
+(success and the wrong-type refusal).

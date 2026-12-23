@@ -2226,6 +2226,21 @@ bool should_swap_selection_colors(const CColorValue& color,
                                   unsigned char device_family_byte,
                                   int high_contrast_mode);
 
+// CssComponentValue: the type at +0, a word at +8 and an eight-byte payload
+// at +16 (the DLL reads the payload as a VARIANT from +8).
+struct CssComponentValueModel {
+  int type = 0;               // +0
+  unsigned short field_8 = 0;  // +8
+  std::uint64_t payload = 0;   // +16
+};
+
+// CssComponentValue::SetFontStyleValue (0x18031B4A4) and SetAngleValue
+// (0x180810404): the type must be 0 (the DLL abandons otherwise - the port
+// returns false); it becomes 5 (font style) or 3 (angle), the word +8 becomes
+// 20 and the payload is the source's first eight bytes. True on success.
+bool set_font_style_value(CssComponentValueModel* value, std::uint64_t source);
+bool set_angle_value(CssComponentValueModel* value, std::uint64_t source);
+
 // CCharFormat::NormalizeEditability (0x18052CAC0): for tag 61 (an input) the
 // element's +464 dword and for tag 113 (a textarea) its +340 dword receive
 // the low two bits of the format's +0x9F byte, and those bits become 1

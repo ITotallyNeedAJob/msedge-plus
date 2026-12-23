@@ -898,4 +898,25 @@ std::uint32_t CColorValue::get_into_pargb() const {
   return (a255 << 24) | (r << 16) | (g << 8) | b;
 }
 
+unsigned char CColorValue::set_from_ole_color(int ole_color) {
+  // SetFromOleColor (0x1807F5170):
+  //   if (a2 >= 0) *(DWORD*)this = a2 & 0xFFFFFF;
+  //   else { this[3] = 13; this[2] = 0xFF; *(WORD*)this = (u8)a2; }
+  //   this[3] = result;
+  std::uint32_t data = data_;
+  unsigned char type = 0;
+  if (ole_color >= 0) {
+    data = static_cast<std::uint32_t>(ole_color) & 0xFFFFFFu;
+  } else {
+    type = 13;
+    data = (data & 0x0000FF00u) |
+           static_cast<std::uint32_t>(
+               static_cast<unsigned char>(ole_color)) |
+           0x00FF0000u;  // byte 2 = 0xFF, byte 1 kept
+  }
+  data = (data & 0x00FFFFFFu) | (static_cast<std::uint32_t>(type) << 24);
+  data_ = data;
+  return type;
+}
+
 }  // namespace edgehtml

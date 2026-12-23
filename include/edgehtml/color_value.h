@@ -143,6 +143,11 @@ class CColorValue {
   // the clamped alpha in the top byte (times 255) and each pure-ref channel
   // (0x00BBGGRR) multiplied by it. No Transparent special case.
   std::uint32_t get_into_pargb() const;
+  // CColorValue::SetFromOleColor (0x1807F5170): a non-negative OLE color
+  // becomes its low 24 bits with type 0; a negative one (a system color index)
+  // keeps byte 1, sets byte 0 to the index, byte 2 to 0xFF and the type to 13.
+  // Returns the type byte.
+  unsigned char set_from_ole_color(int ole_color);
   // CColorValue::GetHSL (0x1807F4FFC): the pure color ref's channels (zeros
   // for Transparent) through GetHSLFromRGB.
   void get_hsl(int& h, int& s, int& l) const;

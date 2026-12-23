@@ -6064,6 +6064,29 @@ bool should_swap_selection_colors(const CColorValue& color,
   return d2_window < d2_highlight;
 }
 
+bool set_font_style_value(CssComponentValueModel* value,
+                          std::uint64_t source) {
+  // SetFontStyleValue (0x18031B4A4):
+  //   if (this[0] != 0) InvalidArguments();
+  //   this[0] = 5; this[+8 word] = 20; this[+16] = *(QWORD*)a2;
+  if (value->type != 0) return false;
+  value->type = 5;
+  value->field_8 = 20;
+  value->payload = source;
+  return true;
+}
+
+bool set_angle_value(CssComponentValueModel* value, std::uint64_t source) {
+  // SetAngleValue (0x180810404):
+  //   if (this[0] != 0) InvalidArguments();
+  //   this[0] = 3; this[+8 word] = 20; this[+16] = *(QWORD*)a2;
+  if (value->type != 0) return false;
+  value->type = 3;
+  value->field_8 = 20;
+  value->payload = source;
+  return true;
+}
+
 char normalize_editability(CharFormatView* format, ElementNodeView* element) {
   // NormalizeEditability (0x18052CAC0):
   //   tag = a2[+122];

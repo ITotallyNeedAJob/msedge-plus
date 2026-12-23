@@ -6073,6 +6073,19 @@ void test_css_parser() {
     CHECK(u16string(out) == u"span");
     CHECK(get_name_from_atom(table, 2, &out) == static_cast<int>(0x80020003u));
   }
+  // CColorValue::SetFromOleColor (0x1807F5170).
+  {
+    CColorValue color(0xAB123456u, 0.5f);
+    CHECK(color.set_from_ole_color(0x00123456) == 0);
+    CHECK(color.raw_data() == 0x00123456u);  // the type byte is cleared
+    CHECK(color.alpha() == 0.5f);            // alpha is untouched
+    // A negative value is a system color index: byte 1 kept, byte 2 = 0xFF,
+    // the type 13.
+    CColorValue system(0xAB123456u, 1.0f);
+    CHECK(system.set_from_ole_color(-1) == 13);
+    CHECK(system.raw_data() == 0x0DFF34FFu);
+    CHECK(system.type() == ColorType::SystemIndex);
+  }
   // CColorValue::GetIntoPARGB (0x1807F50B4).
   {
     const CColorValue opaque(0x00010203u, 1.0f);  // pure ref B=1, G=2, R=3
@@ -6155,6 +6168,19 @@ void test_css_parser() {
                                   static_cast<int>((p >> 16) & 0xFFu), eh, es,
                                   el);
     CHECK(h == eh && sat == es && l == el);
+  }
+  // CssComponentValue::SetFontStyleValue (0x18031B4A4) and
+  // SetAngleValue (0x180810404).
+  {
+    CssComponentValueModel value;
+    CHECK(set_font_style_value(&value, 0x1122334455667788ull));
+    CHECK(value.type == 5 && value.field_8 == 20);
+    CHECK(value.payload == 0x1122334455667788ull);
+    CHECK(!set_font_style_value(&value, 0));  // the type is not 0 any more
+    CssComponentValueModel angle;
+    CHECK(set_angle_value(&angle, 0x99));
+    CHECK(angle.type == 3 && angle.field_8 == 20 && angle.payload == 0x99);
+    CHECK(!set_angle_value(&angle, 0));
   }
   // CMarkup::GetSandboxFlags (0x1804947A8).
   {
