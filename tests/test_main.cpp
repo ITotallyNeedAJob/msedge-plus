@@ -4264,8 +4264,8 @@ void test_css_parser() {
               &pct_stream, &pct_buffer, treatment, 0, &pct_value, u"") ==
           UnitValueConsumeResult::Consumed);
     CHECK(pct_value.unit_type == 15 && pct_value.int_value == 7);
-    // A numeric text is reported (NumberFromString's front is not ported),
-    // and treatment+40 bit 3 sets the float flag first.
+    // A numeric text goes through NumberFromString, and treatment+40 bit 3
+    // sets the float flag first.
     CssToken number;
     number.type = CssTokenType::Number;
     number.number_text = u"12";
@@ -4275,9 +4275,21 @@ void test_css_parser() {
     treatment.flags40 = 8;
     CHECK(try_consume_unit_value_or_reducible_function(
               &num_stream, &num_buffer, treatment, 0, &num_value, u"") ==
-          UnitValueConsumeResult::NumberUnsupported);
+          UnitValueConsumeResult::Consumed);
     CHECK(num_value.is_float);
+    CHECK(num_value.float_value == 12.0f);
     treatment.flags40 = 0;
+    // An int value is scaled by the unit: 12 with the legacy default px.
+    CssToken number2;
+    number2.type = CssTokenType::Number;
+    number2.number_text = u"12";
+    CssTokenStreamModel num_stream2({number2});
+    u16string num_buffer2;
+    UnitValueStorage num_value2;
+    CHECK(try_consume_unit_value_or_reducible_function(
+              &num_stream2, &num_buffer2, treatment, 0, &num_value2, u"") ==
+          UnitValueConsumeResult::Consumed);
+    CHECK(num_value2.unit_type == 9 && num_value2.int_value == 1200);
     // A function is reported.
     CssToken fn;
     fn.type = CssTokenType::Function;

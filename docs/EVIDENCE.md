@@ -9100,3 +9100,26 @@ trailing-whitespace trimming, ASCII lowercasing and its bounds check,
 
 Limits: the heap block is a `u16string` of capacity code units; allocation
 failures and the uninitialized bytes after `SetInitialSize` are not modelled.
+
+## 301. TryConsumeUnitValueOrReducibleFunction's numeric path
+
+No new IDA session: the source is the saved
+`work/edgehtml.consumeuv.pseudocode.txt`, completed with the now-ported
+`NumberFromString`.
+
+Recovered: for a number or percentage token whose text starts with a digit,
+sign or '*', the DLL calls `NumberFromString` and, on success, consumes the
+token; on failure it returns false (unlike the enum fallback, it does not try
+the descriptor).
+
+Ported: `try_consume_unit_value_or_reducible_function` now calls
+`number_from_string` for that path instead of reporting it, and
+`UnitValueConsumeResult` lost its `NumberUnsupported` member.
+
+Tests: the float flag from treatment+40 bit 3 (`12` -> float 12.0), and an int
+`12` scaling to px 1200 through the legacy default.
+
+Limits: the reducible-function path still needs `TryConsumeReducibleFunctionValue`.
+`TryConsumeColorFunction` itself is not ported: it builds treatments from
+statics at `0x181702678`-`0x1817026E8`, which sit in the zero-filled tail of
+`.data`, so their runtime values are not recoverable from the file.

@@ -7290,8 +7290,11 @@ UnitValueConsumeResult try_consume_unit_value_or_reducible_function(
     if (!text.empty()) {
       const unsigned int c = static_cast<unsigned int>(text[0]);
       if (c - 48u <= 9u || c - 45u <= 1u || c - 42u <= 1u) {
-        // NumberFromString's front half is not ported yet.
-        return UnitValueConsumeResult::NumberUnsupported;
+        if (number_from_string(value, text, treatment) == 0) {
+          stream->advance();
+          return UnitValueConsumeResult::Consumed;
+        }
+        return UnitValueConsumeResult::Rejected;
       }
     }
     int parsed = 0;

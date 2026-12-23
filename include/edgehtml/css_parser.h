@@ -755,12 +755,10 @@ bool try_consume_typed_unit_value(CssTokenStreamModel* stream,
                                   u16string_view source);
 
 // CssValueParsingHelpers::TryConsumeUnitValueOrReducibleFunction
-// (0x18036A8B0) result. The number path needs the full NumberFromString and
-// the reducible-function path is not modeled.
+// (0x18036A8B0) result. The reducible-function path is not modeled.
 enum class UnitValueConsumeResult {
   Consumed,
   Rejected,
-  NumberUnsupported,
   ReducibleUnsupported,
 };
 // CssValueParsingHelpers::TryConsumeUnitValueOrReducibleFunction
