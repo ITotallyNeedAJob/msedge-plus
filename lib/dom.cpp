@@ -7044,4 +7044,95 @@ bool are_in_same_tree(const ElementNodeView& a, const ElementNodeView& b) {
   return ra == rb;
 }
 
+int compare_in_same_tree(ElementNodeView* a, ElementNodeView* b) {
+  // CompareInSameTree (0x18048D590):
+  //   if (a1 == a2) return 0;
+  //   v6 = (a1 pattern) ? 0 : a1[+48]; v7 = (a2 pattern) ? 0 : a2[+48];
+  //   if (v6 == v7) { v5 = a1; v4 = a2; }
+  //   else {
+  //     depth1 = do { ++depth1; if (pattern(v9)) break; v9 = v9[+48]; } while (v9);
+  //     depth2 = do { ++depth2; if (pattern(a2)) break; a2 = a2[+48]; } while (a2);
+  //     if (depth2 < depth1) walk v11 up (depth1 - depth2); else walk v12 up;
+  //     while (v11 != v12) { v5 = v11; v4 = v12; v11 = next(v11); v12 = next(v12); }
+  //     if (v11 == a1) return 3; if (v11 == a2_original) return 4;
+  //   }
+  //   v14 = v5[+80];
+  //   if (v14 == 0 || v4[+80] == 0) {
+  //     for (child = Parent(v5)[+0x90], i = 0x7FFFFFFF; child;
+  //          child = child[+0x40], i += 256) child[+80] = i;
+  //     v14 = v5[+80];
+  //   }
+  //   return 2 - (v14 < v4[+80]);
+  ElementNodeView* const a_original = a;
+  ElementNodeView* const b_original = b;
+  if (a == b) return 0;
+  const ElementNodeView* v5 = nullptr;
+  const ElementNodeView* v4 = nullptr;
+  const auto next = [](const ElementNodeView* node) -> const ElementNodeView* {
+    return (node->flags84 & 0x4000001u) == 0x4000001u ? nullptr
+                                                      : node->field48;
+  };
+  const ElementNodeView* v6 = next(a);
+  const ElementNodeView* v7 = next(b);
+  if (v6 == v7) {
+    v5 = a;
+    v4 = b;
+  } else {
+    int depth1 = 0;
+    const ElementNodeView* v9 = a;
+    do {
+      ++depth1;
+      if ((v9->flags84 & 0x4000001u) == 0x4000001u) break;
+      v9 = v9->field48;
+    } while (v9 != nullptr);
+    int depth2 = 0;
+    do {
+      ++depth2;
+      if ((b->flags84 & 0x4000001u) == 0x4000001u) break;
+      b = const_cast<ElementNodeView*>(b->field48);
+    } while (b != nullptr);
+    const ElementNodeView* v11 = a;
+    const ElementNodeView* v12 = b_original;
+    if (depth2 < depth1) {
+      int steps = depth1 - depth2;
+      depth1 = depth2;
+      do {
+        v11 = next(v11);
+        --steps;
+      } while (steps != 0);
+    }
+    if (depth2 > depth1) {
+      int steps = depth2 - depth1;
+      do {
+        v12 = next(v12);
+        --steps;
+      } while (steps != 0);
+    }
+    while (v11 != v12) {
+      v5 = v11;
+      v4 = v12;
+      v11 = next(v11);
+      v12 = next(v12);
+    }
+    if (v11 == a_original) return 3;
+    if (v11 == b_original) return 4;
+  }
+  int v14 = static_cast<int>(v5->field_80);
+  if (v14 == 0 || v4->field_80 == 0) {
+    const ElementNodeView* const p5 = parent(*v5);
+    const ElementNodeView* child = p5 != nullptr ? p5->field144 : nullptr;
+    if (child != nullptr) {
+      unsigned int index = 0x7FFFFFFFu;  // the DLL adds as dwords
+      do {
+        const_cast<ElementNodeView*>(child)->field_80 = index;
+        index += 256u;
+        child = child->field64;
+      } while (child != nullptr);
+      v14 = static_cast<int>(v5->field_80);
+    }
+  }
+  // The DLL compares the two dwords as unsigned (cmp + sbb).
+  return 2 - (static_cast<unsigned int>(v14) < v4->field_80 ? 1 : 0);
+}
+
 }  // namespace edgehtml

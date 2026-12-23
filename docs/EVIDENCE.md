@@ -12263,3 +12263,26 @@ index and the parent walk), and the STextPosition normalizer family.
 Tests: depth 2 through a master chain and 1 without one, ancestor walks of 0,
 1 and past the end, and same-tree comparisons through the +40 representation
 and for two parentless roots.
+
+## 437. TreeReader::CompareInSameTree
+
+Pseudocode from the saved minimal-database batch (32); the index loop's start
+value was verified zero-IDA with objdump (0x7FFFFFFF, step 256, compared as
+unsigned dwords). No IDA session this turn.
+
+Recovered behaviour from `0x18048D590`: equal nodes give 0. Otherwise the nodes
+are leveled by their +48 parent chains (counting until a markup-pattern node)
+and walked together: when a common ancestor is reached it returns 3 if the
+first node was the ancestor, 4 if the second was, and otherwise the two siblings
+are compared by their +80 order index - which is assigned over the parent's
+children (from +0x90's first child through +0x40 next) starting at 0x7FFFFFFF
+with a step of 256 whenever either index is zero. The sibling result is 1 when
+the first index is smaller and 2 otherwise (`2 - (a < b)` with an unsigned
+comparison).
+
+Ported: `ElementNodeView::field_80` (+80) and `compare_in_same_tree` in
+`dom.h`/`dom.cpp`. A signed-int overflow in the index arithmetic (the DLL adds
+as dwords) was found through a failing test and fixed to unsigned.
+
+Tests: the same node (0), two children with zero indices (the assignment from
+0x7FFFFFFF and +256, results 1 and 2) and directly compared non-zero indices.

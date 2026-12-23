@@ -286,6 +286,7 @@ struct ElementNodeView {
   std::uint16_t word130 = 0;                 // +130, a format index
   bool quirks_mode = false;                  // the markup byte at +1088
   std::uint32_t field_364 = 0;               // +364
+  std::uint32_t field_80 = 0;                // +80 (the sibling order index)
   std::uint32_t field_216 = 0;               // +0xD8
   const ElementNodeView* field_328 = nullptr; // +0x148
   std::uint32_t field_172 = 0;               // +172
@@ -1339,5 +1340,15 @@ const ElementNodeView* subordinate_ancestor(const ElementNodeView& node,
 // TreeReader::AreInSameTree (0x18048D36C): a node with a parent is
 // represented by its +40 link, otherwise by itself; the two are compared.
 bool are_in_same_tree(const ElementNodeView& a, const ElementNodeView& b);
+
+// TreeReader::CompareInSameTree (0x18048D590): 0 for equal nodes. Otherwise the
+// nodes are leveled by their +48 parent chains and walked together: a common
+// ancestor gives 3 when the first node is the ancestor, 4 when the second is,
+// else the two siblings are compared by their +80 order index - which is
+// assigned (from 0x7FFFFFFF, step 256) over the parent's children when either
+// index is zero. Returns the ComparisonResult (1 or 2 for siblings), or 3/4.
+// The parent chain is followed through +48 and the sibling list through
+// +0x90 (first child) and +0x40 (next).
+int compare_in_same_tree(ElementNodeView* a, ElementNodeView* b);
 
 }  // namespace edgehtml

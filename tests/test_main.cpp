@@ -6194,6 +6194,29 @@ void test_css_parser() {
                                   el);
     CHECK(h == eh && sat == es && l == el);
   }
+  // TreeReader::CompareInSameTree (0x18048D590).
+  {
+    ElementNodeView node_a;
+    ElementNodeView node_b;
+    CHECK(compare_in_same_tree(&node_a, &node_a) == 0);  // the same node
+    ElementNodeView root;
+    root.flags84 = 0x4000001;
+    node_a.field48 = &root;
+    node_b.field48 = &root;
+    // The same parent and both order indices zero: the children are numbered
+    // from 0x7FFFFFFF in +0x40 steps, so the first is "before" the second.
+    root.field144 = &node_a;
+    node_a.field64 = &node_b;
+    CHECK(compare_in_same_tree(&node_a, &node_b) == 1);
+    CHECK(node_a.field_80 == 0x7FFFFFFFu);
+    CHECK(node_b.field_80 == 0x7FFFFFFFu + 256);
+    CHECK(compare_in_same_tree(&node_b, &node_a) == 2);
+    // Non-zero indices are compared directly.
+    node_a.field_80 = 10;
+    node_b.field_80 = 20;
+    CHECK(compare_in_same_tree(&node_a, &node_b) == 1);
+    CHECK(compare_in_same_tree(&node_b, &node_a) == 2);
+  }
   // Tree::ANode::Parent (0x1803A4C30), TreeReader::SubordinateDepth
   // (0x18027ACB4), SubordinateAncestor (0x180289114) and AreInSameTree
   // (0x18048D36C).
