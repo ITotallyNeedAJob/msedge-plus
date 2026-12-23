@@ -7181,6 +7181,24 @@ void CStrModel::ReAlloc(std::size_t size) {
   storage_.reserve(size);
 }
 
+bool CStrModel::EqualsMemcmp(const char16_t* other, std::size_t length) const {
+  // EqualsMemcmp (0x180085664), from the assembly:
+  //   if (Length() != a2) return false;
+  //   return memcmp(*(this), a2, 2 * a2_len) == 0;
+  if (this->length() != length) return false;
+  if (length == 0) return true;
+  return std::memcmp(storage_.c_str(), other, 2 * length) == 0;
+}
+
+std::u16string CStrModel::CopyToWString() const {
+  // CopyToWString (0x180808B04): the hidden return buffer is constructed with
+  // std::wstring(this->text) when the text is non-null, otherwise as an empty
+  // wstring (SSO capacity 7, length 0, first unit 0). The port keeps the text;
+  // the SSO fields are a library detail of the wstring model.
+  if (storage_.empty()) return std::u16string();
+  return storage_;
+}
+
 void CStrModel::TakeOwnership(CStrModel* other) {
   // TakeOwnership (0x1802D8174):
   //   _Free(this); this.text = other.text; other.text = 0;

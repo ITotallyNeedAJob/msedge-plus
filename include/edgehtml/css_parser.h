@@ -475,6 +475,12 @@ class CStrModel {
   void Append(const char16_t* source, std::size_t length);
   // CStr::ReAlloc(size) (0x180368A10): reserves room; the text is unchanged.
   void ReAlloc(std::size_t size);
+  // CStr::EqualsMemcmp(other, length) (0x180085664): true when the length
+  // matches and the code units equal `other` (a memcmp over 2 * length bytes).
+  bool EqualsMemcmp(const char16_t* other, std::size_t length) const;
+  // CStr::CopyToWString (0x180808B04): the text as a std::wstring (an empty
+  // default-constructed one when the text is null), modeled as u16string.
+  std::u16string CopyToWString() const;
   // CStr::TakeOwnership(other) (0x1802D8174): frees this text and takes the
   // other's, leaving the other empty.
   void TakeOwnership(CStrModel* other);

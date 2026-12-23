@@ -10243,3 +10243,31 @@ two-operand `+` expression -> 40000.
 Limits: `GetCalcCtxFromNode` (`0x1801555E8`, the element/font/format context)
 is not ported, so an element node is reported as `UnsupportedContext`; the
 fancy/char format arguments are therefore unused.
+
+## 349. CStr::EqualsMemcmp and CStr::CopyToWString
+
+Zero IDA: decoded from `edgehtml.dll` with `objdump` (the saved `edgehtml.i64`
+still fails with `internal error 1228`).
+
+Recovered:
+- `EqualsMemcmp` (`0x180085664`): false unless `Length()` equals the given
+  length, then `memcmp(text, other, 2 * length) == 0`.
+- `CopyToWString` (`0x180808B04`): constructs the hidden return
+  `std::wstring` from the text when it is non-null, otherwise an empty
+  wstring (SSO capacity 7, length 0, first unit 0). The wstring constructor
+  at `0x1803899B0` is `basic_string<wchar_t>::basic_string(const wchar_t*)`.
+
+Ported: the `CStrModel` methods `EqualsMemcmp` and `CopyToWString` (the latter
+as a `std::u16string`, since the port models UTF-16 strings as u16string).
+
+Tests: equal and differing text, length mismatches both ways, the copy, and
+an empty CStr comparing equal to a null pointer over zero length and copying
+to an empty string.
+
+Not ported (documented):
+- `CStr::ComputeCrc` (`0x18023E7C4`) folds each code unit through
+  `WINHTTP.dll!CharUpperW` (the import at 0x18147FB08) into a 16-bit
+  `crc = (crc << 7) ^ (crc >> 9) ^ upper(c)`; CharUpperW's non-ASCII behavior
+  is system NLS and not recoverable from this DLL.
+- `CBufferedStr::QuickAppend` (`0x18011C4E0`): the `CBufferedStr` class is not
+  modeled.

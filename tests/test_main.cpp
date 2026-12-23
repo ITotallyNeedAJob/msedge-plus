@@ -5488,6 +5488,19 @@ void test_css_parser() {
     CHECK(get_compat_mode(document, nullptr) ==
           static_cast<int>(0x80004003u));  // E_POINTER
   }
+  // CStr::EqualsMemcmp (0x180085664) and CStr::CopyToWString (0x180808B04).
+  {
+    CStrModel text;
+    text.Set(u"abc");
+    CHECK(text.EqualsMemcmp(u"abc", 3));
+    CHECK(!text.EqualsMemcmp(u"abd", 3));
+    CHECK(!text.EqualsMemcmp(u"ab", 2));  // length mismatch
+    CHECK(!text.EqualsMemcmp(u"abcd", 4));
+    CHECK(text.CopyToWString() == u"abc");
+    CStrModel empty;
+    CHECK(empty.EqualsMemcmp(nullptr, 0));
+    CHECK(empty.CopyToWString().empty());
+  }
   // IsTemporaryDISPID (0x18033A0F8): the fixed values and the 0x8001177D
   // range are temporary; ordinary DISPIDs are not.
   {
