@@ -11655,3 +11655,33 @@ the batch is saved for reference.
 
 Tests: no atom, a null and an empty list, cookies {0, 2} (both empty) and
 {0, 1} (non-empty).
+
+## 415. CColorValue HasAlpha/IsVisible/IsOpaque/GetIntoRGB/GetIntoABGR/GetHSL
+
+Hex-Rays pseudocode from the minimal database (`edgehtml_minimal.i64`, no
+symbols), one bounded session; the batch is saved as
+`source-material/ida/work/edgehtml.minimal.batch17.pseudocode.txt`. The original
+`edgehtml.i64` is still unreadable.
+
+Recovered behaviour:
+- `HasAlpha` (0x180068E50): true only for the type byte 1, 17 and 19.
+- `IsVisible` (0x180429E50): false for Invalid (255), for types 8/14/20 (`_bittest`
+  mask 0x104100) and for the alpha-bearing types (1, 17, 19) whose alpha is
+  below 0.003; everything else is visible.
+- `IsOpaque` (0x18042868C): not CurrentColor, visible, alpha exactly 1.
+- `GetIntoRGB` (0x18005FFC4): 0 for Transparent, otherwise
+  `(p & 0xFF00) | ((u8)p << 16) | BYTE2(p)` (0x00RRGGBB from the pure ref).
+- `GetIntoABGR` (0x1807F5060): 0 for Transparent, otherwise the pure ref plus
+  `(int)(clamp(alpha) * 255) << 24`.
+- `GetHSL` (0x1807F4FFC): the pure ref's channels (zeros for Transparent)
+  through `GetHSLFromRGB`.
+
+Ported: `has_alpha`, `is_visible`, `is_opaque`, `get_into_rgb`, `get_into_abgr`
+and `get_hsl` in `color_value.h`/`color_value.cpp` (`get_color_channels` was
+already ported). `GetIntoPARGB` was not ported: its byte mapping is lost in the
+untyped pseudocode (premultiplied channels from uninitialized locals), so it
+stays for a later pass rather than being guessed.
+
+Tests: every HasAlpha type, the IsVisible exclusions and alpha threshold, the
+IsOpaque conditions, GetIntoRGB/ABGR against the pure ref (and 0 for
+Transparent) and GetHSL against GetHSLFromRGB.

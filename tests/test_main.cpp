@@ -5812,6 +5812,71 @@ void test_css_parser() {
     one.cookies = {0, 1};
     CHECK(has_mask_image(format, &one));
   }
+  // CColorValue::HasAlpha (0x180068E50), IsVisible (0x180429E50),
+  // IsOpaque (0x18042868C), GetIntoRGB (0x18005FFC4), GetIntoABGR (0x1807F5060)
+  // and GetHSL (0x1807F4FFC).
+  {
+    const auto make = [](unsigned int type_byte, float alpha) {
+      return CColorValue(type_byte << 24, alpha);
+    };
+    // HasAlpha: only types 1, 17 and 19.
+    CHECK(!make(0, 1.0f).has_alpha());
+    CHECK(!make(4, 1.0f).has_alpha());
+    CHECK(make(1, 1.0f).has_alpha());
+    CHECK(!make(11, 1.0f).has_alpha());
+    CHECK(!make(18, 1.0f).has_alpha());
+    CHECK(make(17, 1.0f).has_alpha());
+    CHECK(make(19, 1.0f).has_alpha());
+    CHECK(!make(20, 1.0f).has_alpha());
+    // IsVisible: Invalid and 8/14/20 are hidden; alpha-bearing types need
+    // alpha >= 0.003 unless they have no alpha.
+    CHECK(!make(255, 1.0f).is_visible());
+    CHECK(!make(8, 1.0f).is_visible());
+    CHECK(!make(14, 1.0f).is_visible());
+    CHECK(!make(20, 1.0f).is_visible());
+    CHECK(make(0, 0.0f).is_visible());
+    CHECK(make(7, 0.0f).is_visible());
+    CHECK(!make(1, 0.001f).is_visible());
+    CHECK(make(1, 0.5f).is_visible());
+    CHECK(!make(17, 0.001f).is_visible());
+    CHECK(make(17, 0.5f).is_visible());
+    CHECK(!make(19, 0.001f).is_visible());
+    // IsOpaque: not CurrentColor, visible and alpha exactly 1.
+    CHECK(!make(10, 1.0f).is_opaque());
+    CHECK(!make(8, 1.0f).is_opaque());
+    CHECK(make(0, 1.0f).is_opaque());
+    CHECK(!make(0, 0.5f).is_opaque());
+    // GetIntoRGB: 0 for Transparent, otherwise the rearranged pure ref.
+    CHECK(make(8, 1.0f).get_into_rgb() == 0u);
+    for (const unsigned int type_byte : {0u, 1u, 16u, 19u}) {
+      const CColorValue color = make(type_byte, 1.0f);
+      const std::uint32_t p = color.get_pure_color_ref();
+      CHECK(color.get_into_rgb() ==
+            ((p & 0xFF00u) | ((p & 0xFFu) << 16) | ((p >> 16) & 0xFFu)));
+    }
+    // GetIntoABGR: 0 for Transparent, otherwise the pure ref plus alpha 255.
+    CHECK(make(8, 1.0f).get_into_abgr() == 0u);
+    {
+      const CColorValue color = make(0, 0.5f);
+      CHECK(color.get_into_abgr() ==
+            color.get_pure_color_ref() +
+                (static_cast<std::uint32_t>(127) << 24));
+    }
+    // GetHSL: Transparent is HSL of black; otherwise of the pure ref.
+    int h = -1, sat = -1, l = -1;
+    make(8, 1.0f).get_hsl(h, sat, l);
+    int eh = -1, es = -1, el = -1;
+    CColorValue::get_hsl_from_rgb(0, 0, 0, eh, es, el);
+    CHECK(h == eh && sat == es && l == el);
+    const CColorValue color = make(16, 1.0f);
+    color.get_hsl(h, sat, l);
+    const std::uint32_t p = color.get_pure_color_ref();
+    CColorValue::get_hsl_from_rgb(static_cast<int>(p & 0xFFu),
+                                  static_cast<int>((p >> 8) & 0xFFu),
+                                  static_cast<int>((p >> 16) & 0xFFu), eh, es,
+                                  el);
+    CHECK(h == eh && sat == es && l == el);
+  }
   // CCharFormat::NormalizeEditability (0x18052CAC0).
   {
     CharFormatView format;

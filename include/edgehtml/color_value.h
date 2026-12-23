@@ -125,6 +125,23 @@ class CColorValue {
   // CColorValue::RenderEquals (0x180043D58): equal pure color refs and equal
   // alpha (an exact float comparison).
   bool render_equals(const CColorValue& other) const;
+  // CColorValue::HasAlpha (0x180068E50): true only for types 1, 17 and 19.
+  bool has_alpha() const;
+  // CColorValue::IsVisible (0x180429E50): false for Invalid (255), for types
+  // 8/14/20 and for the alpha-bearing types whose alpha is below 0.003.
+  bool is_visible() const;
+  // CColorValue::IsOpaque (0x18042868C): not CurrentColor, visible and alpha
+  // exactly 1.
+  bool is_opaque() const;
+  // CColorValue::GetIntoRGB (0x18005FFC4): 0 for Transparent, otherwise the
+  // pure color ref rearranged to 0x00RRGGBB.
+  std::uint32_t get_into_rgb() const;
+  // CColorValue::GetIntoABGR (0x1807F5060): 0 for Transparent, otherwise the
+  // pure color ref plus the clamped alpha (times 255) in the top byte.
+  std::uint32_t get_into_abgr() const;
+  // CColorValue::GetHSL (0x1807F4FFC): the pure color ref's channels (zeros
+  // for Transparent) through GetHSLFromRGB.
+  void get_hsl(int& h, int& s, int& l) const;
   std::uint32_t get_color_ref() const;       // 0x1804289a4
   float get_alpha() const;                   // 0x18042a4a0
   void get_color_channels(float& r, float& g, float& b,

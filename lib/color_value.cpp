@@ -788,4 +788,92 @@ bool CColorValue::render_equals(const CColorValue& other) const {
   return alpha_ == other.alpha_;
 }
 
+bool CColorValue::has_alpha() const {
+  // HasAlpha (0x180068E50):
+  //   t = this[3];
+  //   switch (t) { case 4: case 11: return false; case 1: return true; }
+  //   if (t <= 0x12) return t != 18 && t > 0x10;
+  //   if (t - 19 == 0) return true;
+  //   return false;
+  const unsigned int t = static_cast<unsigned int>(type());
+  if (t == 4u || t == 11u) return false;
+  if (t == 1u) return true;
+  if (t <= 0x12u) return t != 18u && t > 0x10u;
+  return t == 19u;
+}
+
+bool CColorValue::is_visible() const {
+  // IsVisible (0x180429E50):
+  //   t = this[3];
+  //   if (t == 0xFF) return false;
+  //   if (t <= 0x14 && _bittest(&0x104100, t)) return false;
+  //   if (t == 7 || t == 4) return true;
+  //   if (t == 17) return alpha >= 0.003f;
+  //   if (t == 11) return true;
+  //   switch (t) { case 0: case 18: return true;
+  //                case 1: case 19: return alpha >= 0.003f;
+  //                default: return true; }
+  const unsigned int t = static_cast<unsigned int>(type());
+  if (t == 0xFFu) return false;
+  if (t <= 0x14u && ((0x104100u >> t) & 1u) != 0) return false;
+  if (t == 7u || t == 4u) return true;
+  if (t == 17u) return alpha_ >= 0.003f;
+  if (t == 11u) return true;
+  switch (t) {
+    case 0u:
+    case 18u:
+      return true;
+    case 1u:
+    case 19u:
+      return alpha_ >= 0.003f;
+    default:
+      return true;
+  }
+}
+
+bool CColorValue::is_opaque() const {
+  // IsOpaque (0x18042868C):
+  //   return this[3] != 10 && IsVisible(this) && GetAlpha(this) == 1.0;
+  return static_cast<unsigned int>(type()) != 10u && is_visible() &&
+         alpha_ == 1.0f;
+}
+
+std::uint32_t CColorValue::get_into_rgb() const {
+  // GetIntoRGB (0x18005FFC4):
+  //   if (this[3] == 8) return 0;
+  //   p = GetPureColorRef(this);
+  //   return (p & 0xFF00) | ((u8)p << 16) | BYTE2(p);
+  if (type() == ColorType::Transparent) return 0;
+  const std::uint32_t p = get_pure_color_ref();
+  return (p & 0xFF00u) | ((p & 0xFFu) << 16) | ((p >> 16) & 0xFFu);
+}
+
+std::uint32_t CColorValue::get_into_abgr() const {
+  // GetIntoABGR (0x1807F5060):
+  //   if (this[3] == 8) return 0;
+  //   p = GetPureColorRef(this); a = GetAlpha(this);
+  //   return p + ((int)(fminf(1, fmaxf(0, a)) * 255.0f) << 24);
+  if (type() == ColorType::Transparent) return 0;
+  const std::uint32_t p = get_pure_color_ref();
+  const float a = std::min(1.0f, std::max(0.0f, alpha_));
+  return p + (static_cast<std::uint32_t>(static_cast<int>(a * 255.0f)) << 24);
+}
+
+void CColorValue::get_hsl(int& h, int& s, int& l) const {
+  // GetHSL (0x1807F4FFC):
+  //   if (this[3] == 8) { r = g = b = 0; }
+  //   else { p = GetPureColorRef(this); r = (u8)p; g = BYTE1(p); b = BYTE2(p); }
+  //   GetHSLFromRGB(r, g, b, a2, a3, a4);
+  int r = 0;
+  int g = 0;
+  int b = 0;
+  if (type() != ColorType::Transparent) {
+    const std::uint32_t p = get_pure_color_ref();
+    r = static_cast<int>(p & 0xFFu);
+    g = static_cast<int>((p >> 8) & 0xFFu);
+    b = static_cast<int>((p >> 16) & 0xFFu);
+  }
+  get_hsl_from_rgb(r, g, b, h, s, l);
+}
+
 }  // namespace edgehtml
