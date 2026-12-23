@@ -306,6 +306,24 @@ bool is_quirks_body_element(const ElementNodeView& node);
 // non-zero.
 bool are_all_formats_valid(const ElementNodeView& node);
 
+// The CCharFormat cache GetCharFormatDirect reads: the count at +64 and the
+// block-pointer array at +56 (each block holds 128 entries of 24 bytes, the
+// entry's first qword being the CCharFormat pointer).
+struct CharFormatCacheView {
+  std::uint32_t count = 0;              // +64
+  const void* const* blocks = nullptr;  // +56
+};
+
+// GetCharFormatDirect (0x180377670), the index: +126 when +120 bit 0x2000 is
+// set and the word is non-zero; otherwise the formats must be computed first
+// (ComputeFormatsHelper then GetICF, not modeled).
+std::optional<std::uint16_t> char_format_index(const ElementNodeView& node);
+
+// GetCharFormatDirect's cache lookup: the block at index / 128, the entry at
+// 24 * (index % 128), dereferenced as the format pointer. An out-of-range
+// index is null (the DLL debug-breaks).
+const void* char_format_at(const CharFormatCacheView& cache, int index);
+
 // Tree::TreeReader::GetNextPreorderNode (0x1803C0ED0): the next node in
 // preorder within `root`'s subtree - the first child when the node's +84 bit 0
 // is set and it has one, otherwise the next sibling, climbing parents

@@ -5298,6 +5298,32 @@ void test_css_parser() {
     redirect.field40 = &markup;
     CHECK(!root_font_height_early(redirect).has_value());
   }
+  // GetCharFormatDirect's index and cache lookup (0x180377670).
+  {
+    ElementNodeView node;
+    CHECK(!char_format_index(node).has_value());  // nothing computed yet
+    node.tag_dword120 = 0x2000;
+    CHECK(!char_format_index(node).has_value());  // the word is zero
+    node.word126 = 7;
+    CHECK(char_format_index(node).value() == 7);
+    node.tag_dword120 = 0;
+    CHECK(!char_format_index(node).has_value());
+    // The cache: 200 entries over two 128-entry blocks of 24-byte records.
+    std::vector<unsigned char> block0(128 * 24, 0);
+    std::vector<unsigned char> block1(128 * 24, 0);
+    const void* sentinel0 = u"format0";
+    const void* sentinel1 = u"format1";
+    *reinterpret_cast<const void**>(&block0[24 * 5]) = sentinel0;
+    *reinterpret_cast<const void**>(&block1[24 * 2]) = sentinel1;
+    const void* blocks[2] = {block0.data(), block1.data()};
+    CharFormatCacheView cache;
+    cache.count = 200;
+    cache.blocks = blocks;
+    CHECK(char_format_at(cache, 5) == sentinel0);
+    CHECK(char_format_at(cache, 130) == sentinel1);  // block 1, entry 2
+    CHECK(char_format_at(cache, 200) == nullptr);    // out of range
+    CHECK(char_format_at(cache, -1) == nullptr);
+  }
   // AreAllFormatsValid (0x180459BE0).
   {
     ElementNodeView node;

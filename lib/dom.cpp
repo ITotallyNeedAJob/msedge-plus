@@ -1339,6 +1339,32 @@ bool are_all_formats_valid(const ElementNodeView& node) {
          (flags & 0x4000u) != 0 && node.word130 != 0;
 }
 
+std::optional<std::uint16_t> char_format_index(const ElementNodeView& node) {
+  // GetCharFormatDirect (0x180377670):
+  //   v2 = (node[+120] & 0x2000) ? node[+126] : 0;
+  //   if (v2 == 0) { ComputeFormatsHelper(this); v2 = *GetICF(this, &v5); }
+  if ((node.tag_dword120 & 0x2000u) != 0 && node.word126 != 0) {
+    return node.word126;
+  }
+  return std::nullopt;
+}
+
+const void* char_format_at(const CharFormatCacheView& cache, int index) {
+  // GetCharFormatDirect (0x180377670):
+  //   if (index < 0 || index >= cache[+64]) __debugbreak();
+  //   return cache[+56][index / 128][24 * (index % 128)] as CCharFormat*;
+  if (index < 0 || static_cast<std::uint32_t>(index) >= cache.count) {
+    return nullptr;  // the DLL debug-breaks
+  }
+  if (cache.blocks == nullptr) return nullptr;
+  const unsigned char* const block =
+      static_cast<const unsigned char*>(cache.blocks[index / 128]);
+  if (block == nullptr) return nullptr;
+  const void* const* const entry =
+      reinterpret_cast<const void* const*>(block + 24 * (index % 128));
+  return *entry;
+}
+
 bool is_quirks_body_element(const ElementNodeView& node) {
   // IsQuirksBodyElement (0x180450150):
   //   if ((node[+120] & 0xFFFF0000) == 0x120000 && markup[+1088] != 0)

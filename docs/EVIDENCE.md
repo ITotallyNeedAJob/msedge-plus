@@ -9869,3 +9869,24 @@ its +124/+126/+130 word fields.
 
 Tests: all bits and words set -> true; a zero word; a missing flag bit; and a
 zero +130.
+
+## 335. GetCharFormatDirect's index and cache lookup
+
+One bounded IDA session (`nice -n 15`, saved `edgehtml.i64`) dumped
+`GetCharFormatDirect` (`0x180377670`): `work/edgehtml.charformat.pseudocode.txt`.
+
+Recovered: the format index is the word at +126 when +120 bit 0x2000 is set
+(it is zero otherwise, and the DLL then computes the formats with
+`ComputeFormatsHelper` and `GetICF`); the cache holds a count at +64 and block
+pointers at +56, each block 128 entries of 24 bytes whose first qword is the
+CCharFormat pointer, read as `blocks[index / 128] + 24 * (index % 128)`.
+
+Ported: `CharFormatCacheView`, `char_format_index` and `char_format_at` in
+`dom.h`/`dom.cpp`.
+
+Tests: the index for an unset node, a set flag with a zero word, and a set
+word; the cache lookup across two blocks (index 5 and 130) and out of range
+(200, -1).
+
+Limits: `ComputeFormatsHelper`/`GetICF` and the TLS cache are not modeled; the
+index is returned as nullopt when it must be computed.
