@@ -5969,6 +5969,26 @@ int logical_clip_index(const FancyFormatView& format, int base, int a3,
   return (base + selector) & 3;
 }
 
+void normalize_calc_width_and_height_for_table_parts(FancyFormatView* format) {
+  // NormalizeCalcWidthAndHeightForTableParts (0x180298E1C):
+  //   v2 = this[0x419] & 0x1F;
+  //   if (!((v2 > 1 && v2 != 5 && v2 < 8) ||
+  //         (((this[0x418] & 0x1F) - 9) & 0xF7) == 0)) return;
+  //   for (field in {+0x534, +0x53C, +0x554, +0x544, +0x55C, +0x54C})
+  //     if (field.unit == 23) SetValue(&field, 0, 0);
+  const unsigned char display = format->field_419 & 0x1Fu;
+  if (!((display > 1 && display != 5 && display < 8) ||
+        (((format->field_418 & 0x1Fu) - 9u) & 0xF7u) == 0)) {
+    return;
+  }
+  UnitValueStorage* fields[] = {&format->field_534, &format->field_53c,
+                                &format->field_554, &format->field_544,
+                                &format->field_55c, &format->field_54c};
+  for (UnitValueStorage* field : fields) {
+    if (field->unit_type == 23) set_unit_value(field, 0, 0);
+  }
+}
+
 void get_border_spacing_pair(const FancyFormatView& format,
                              UnitValueStorage* out) {
   // GetBorderSpacingPair (0x180299AE0; the exported 0x180299AA0 forwards to

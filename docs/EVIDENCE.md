@@ -11343,3 +11343,37 @@ touches dozens of unmodeled fields, so they were not ported.
 
 Tests: the height complement, the inverse overflow nibble and the modulo-4
 clip index for selected and unselected arguments.
+
+## 403. CRect range helpers and CFancyFormat::NormalizeCalcWidthAndHeightForTableParts
+
+Hex-Rays pseudocode from the minimal database (`edgehtml_minimal.i64`, no
+symbols), one bounded session; the batch is saved as
+`source-material/ida/work/edgehtml.minimal.batch9.pseudocode.txt`. The original
+`edgehtml.i64` is still unreadable.
+
+Recovered behaviour:
+- `CRect::RestrictRange` (0x18004EF68): every edge clamped to [-0x40000000,
+  0x3FFFFFFF].
+- `CRect::InflateRectRestrictRange` (0x180CCB7AC): left -= dx, top -= dy,
+  right += dx, bottom += dy, each 64-bit sum clamped to the same range.
+- `CRect::OffsetRectRestrictRange` (0x180CCBEEC): left/right += dx, top/bottom
+  += dy, clamped the same way.
+- `CFancyFormat::NormalizeCalcWidthAndHeightForTableParts` (0x180298E1C):
+  when the +0x419 low 5 bits are 2..4, 6 or 7, or the +0x418 low 5 bits are 9
+  or 17, every calc unit (23) at +0x534, +0x53C, +0x554, +0x544, +0x55C and
+  +0x54C is reset to unit 0 value 0.
+
+Ported: `restrict_range`, `inflate_rect_restrict_range`,
+`offset_rect_restrict_range` in `layout.h`/`layout.cpp`;
+`FancyFormatView::field_534/53c/544/54c/554/55c` and
+`normalize_calc_width_and_height_for_table_parts` in
+`css_parser.h`/`css_parser.cpp`.
+
+Also in this batch: `CRect::IntersectRect` and `CRect::Union` are pure SSE
+shuffles whose exact lane semantics were not established, and
+`NormalizeColumnGap/RowGap/ColumnCount` and `NormalizeButtonMinHeight` need the
+normalization context and line-height machinery (unported).
+
+Tests: RestrictRange in range and on all four extremes; inflate/offset with
+small and overflowing deltas (clamping each edge); the table-parts reset for
+both display conditions, an untouched format and a non-calc unit.

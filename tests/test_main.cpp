@@ -5795,6 +5795,36 @@ void test_css_parser() {
     format.field_419 = 0x0F;
     CHECK(!is_ms_legacy_grid_container(format));
   }
+  // CFancyFormat::NormalizeCalcWidthAndHeightForTableParts (0x180298E1C).
+  {
+    FancyFormatView format;
+    format.field_534.unit_type = 23;
+    format.field_544.unit_type = 23;
+    format.field_419 = 2;  // a table display
+    normalize_calc_width_and_height_for_table_parts(&format);
+    CHECK(format.field_534.unit_type == 0 && format.field_544.unit_type == 0);
+
+    FancyFormatView untouched;
+    untouched.field_534.int_value = 7;
+    untouched.field_534.unit_type = 23;
+    untouched.field_419 = 0;  // no table display
+    untouched.field_418 = 0;
+    normalize_calc_width_and_height_for_table_parts(&untouched);
+    CHECK(untouched.field_534.unit_type == 23);
+    CHECK(untouched.field_534.int_value == 7);
+
+    // The second condition: +0x418 low 5 bits 9 or 17.
+    FancyFormatView second;
+    second.field_534.unit_type = 23;
+    second.field_418 = 17;
+    normalize_calc_width_and_height_for_table_parts(&second);
+    CHECK(second.field_534.unit_type == 0);
+    FancyFormatView not_calc;
+    not_calc.field_534.unit_type = 9;  // only calc units are reset
+    not_calc.field_419 = 3;
+    normalize_calc_width_and_height_for_table_parts(&not_calc);
+    CHECK(not_calc.field_534.unit_type == 9);
+  }
   // CFancyFormat::GetLogicalWidth (0x180A45E64) and
   // GetLogicalOverflowX (0x180B83704).
   {
@@ -5876,6 +5906,38 @@ void test_css_parser() {
     calc.unit_type = 23;
     CHECK(!get_float_value_in_doc_pixels(calc, lengths, info, 10.0f, &out));
     CHECK(out == 0.0f);  // cleared before the switch
+  }
+  // CRect::RestrictRange (0x18004EF68), InflateRectRestrictRange (0x180CCB7AC)
+  // and OffsetRectRestrictRange (0x180CCBEEC).
+  {
+    IntRect r{0, 1, 2, 3};
+    restrict_range(&r);
+    CHECK(r.left == 0 && r.top == 1 && r.right == 2 && r.bottom == 3);
+    IntRect extreme{-0x7FFFFFFF, 0x7FFFFFFF, -1073741825, 1073741825};
+    restrict_range(&extreme);
+    CHECK(extreme.left == -1073741824);
+    CHECK(extreme.top == 0x3FFFFFFF);
+    CHECK(extreme.right == -1073741824);
+    CHECK(extreme.bottom == 0x3FFFFFFF);
+
+    IntRect inflated{100, 200, 300, 400};
+    inflate_rect_restrict_range(&inflated, 10, 20);
+    CHECK(inflated.left == 90 && inflated.top == 180);
+    CHECK(inflated.right == 310 && inflated.bottom == 420);
+    IntRect clipped{0x3FFFFFF0, -0x3FFFFFF0, 0x3FFFFFF0, -0x3FFFFFF0};
+    inflate_rect_restrict_range(&clipped, 100, 100);
+    CHECK(clipped.left == 0x3FFFFFF0 - 100);        // left -= 100 stays under max
+    CHECK(clipped.right == 0x3FFFFFFF);             // right += 100 clamps
+    CHECK(clipped.top == -1073741824);              // top -= 100 clamps
+    CHECK(clipped.bottom == -0x3FFFFFF0 + 100);
+
+    IntRect moved{0, 0, 10, 10};
+    offset_rect_restrict_range(&moved, 5, -7);
+    CHECK(moved.left == 5 && moved.right == 15);
+    CHECK(moved.top == -7 && moved.bottom == 3);
+    IntRect over{0x3FFFFFF0, 0x3FFFFFF0, 0x3FFFFFF0, 0x3FFFFFF0};
+    offset_rect_restrict_range(&over, 1000, 1000);
+    CHECK(over.left == 0x3FFFFFFF && over.bottom == 0x3FFFFFFF);
   }
   // CRect::StraightenRect (0x18052A140).
   {

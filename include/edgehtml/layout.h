@@ -105,6 +105,19 @@ bool can_contain(const IntRect& rect, const IntRect& other);
 // top/bottom when top > bottom.
 void straighten_rect(IntRect* rect);
 
+// CRect::RestrictRange (0x18004EF68): clamps every edge to [-0x40000000,
+// 0x3FFFFFFF].
+void restrict_range(IntRect* rect);
+
+// CRect::InflateRectRestrictRange (0x180CCB7AC): left -= dx, top -= dy,
+// right += dx, bottom += dy, every edge clamped like RestrictRange (the
+// 64-bit sums are clamped).
+void inflate_rect_restrict_range(IntRect* rect, int dx, int dy);
+
+// CRect::OffsetRectRestrictRange (0x180CCBEEC): every edge moved by dx (x
+// edges) or dy (y edges) and clamped like RestrictRange.
+void offset_rect_restrict_range(IntRect* rect, int dx, int dy);
+
 enum class BoxType {
   Block,
   Inline,

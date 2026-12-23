@@ -1904,6 +1904,12 @@ struct FancyFormatView {
   unsigned char field_318 = 0;                       // +0x318
   unsigned char field_57 = 0;                        // +0x57
   UnitValueStorage field_404;                        // +0x404
+  UnitValueStorage field_534;                        // +0x534
+  UnitValueStorage field_53c;                        // +0x53C
+  UnitValueStorage field_544;                        // +0x544
+  UnitValueStorage field_54c;                        // +0x54C
+  UnitValueStorage field_554;                        // +0x554
+  UnitValueStorage field_55c;                        // +0x55C
   UnitValueStorage field_40c;                        // +0x40C
   float opacity = 0.0f;                              // +0x414
   unsigned char field_2 = 0;                          // +2
@@ -2075,6 +2081,13 @@ int get_logical_overflow_y(const FancyFormatView& format, int a2, int a3);
 // (base + selector) & 3; the field is at +0x264 plus 8 * index.
 int logical_clip_index(const FancyFormatView& format, int base, int a3,
                        int a4);
+
+// CFancyFormat::NormalizeCalcWidthAndHeightForTableParts (0x180298E1C): when
+// the display (+0x419 low 5 bits) is 2..4, 6 or 7, or the +0x418 low 5 bits
+// are one of the table displays that give 9 or 17 after subtracting 9 and
+// masking 0xF7, every calc unit (23) at +0x534, +0x53C, +0x554, +0x544,
+// +0x55C and +0x54C is reset to unit 0 value 0.
+void normalize_calc_width_and_height_for_table_parts(FancyFormatView* format);
 
 // CFancyFormat::GetBorderSpacingPair worker (0x180299AE0): out[0] is the value
 // at +0x30C; out[1] is the value at +0x314 when the +0x318 byte is non-zero,

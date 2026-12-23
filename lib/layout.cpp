@@ -206,6 +206,45 @@ void straighten_rect(IntRect* rect) {
     rect->top = bottom;
   }
 }
+
+namespace {
+
+// The edge clamp shared by RestrictRange and the inflate/offset variants.
+int restrict_edge(std::int64_t value) {
+  if (value < -1073741824LL) return -1073741824;
+  if (value > 0x3FFFFFFFLL) return 0x3FFFFFFF;
+  return static_cast<int>(value);
+}
+
+}  // namespace
+
+void restrict_range(IntRect* rect) {
+  // RestrictRange (0x18004EF68): every edge is clamped to [-0x40000000,
+  // 0x3FFFFFFF] (the bottom edge through a result variable, same bounds).
+  rect->left = restrict_edge(rect->left);
+  rect->top = restrict_edge(rect->top);
+  rect->right = restrict_edge(rect->right);
+  rect->bottom = restrict_edge(rect->bottom);
+}
+
+void inflate_rect_restrict_range(IntRect* rect, int dx, int dy) {
+  // InflateRectRestrictRange (0x180CCB7AC): left -= dx; top -= dy;
+  // right += dx; bottom += dy; each 64-bit sum clamped to [-0x40000000,
+  // 0x3FFFFFFF] and stored back as int.
+  rect->left = restrict_edge(static_cast<std::int64_t>(rect->left) - dx);
+  rect->top = restrict_edge(static_cast<std::int64_t>(rect->top) - dy);
+  rect->right = restrict_edge(static_cast<std::int64_t>(rect->right) + dx);
+  rect->bottom = restrict_edge(static_cast<std::int64_t>(rect->bottom) + dy);
+}
+
+void offset_rect_restrict_range(IntRect* rect, int dx, int dy) {
+  // OffsetRectRestrictRange (0x180CCBEEC): left/right += dx; top/bottom += dy;
+  // each 64-bit sum clamped to [-0x40000000, 0x3FFFFFFF].
+  rect->left = restrict_edge(static_cast<std::int64_t>(rect->left) + dx);
+  rect->top = restrict_edge(static_cast<std::int64_t>(rect->top) + dy);
+  rect->right = restrict_edge(static_cast<std::int64_t>(rect->right) + dx);
+  rect->bottom = restrict_edge(static_cast<std::int64_t>(rect->bottom) + dy);
+}
 namespace {
 
 char16_t lower_char(char16_t c) {
