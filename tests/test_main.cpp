@@ -5907,6 +5907,43 @@ void test_css_parser() {
     CHECK(!get_float_value_in_doc_pixels(calc, lengths, info, 10.0f, &out));
     CHECK(out == 0.0f);  // cleared before the switch
   }
+  // CRect::CalculateSubtractionRectangles (0x180516060).
+  {
+    IntRect out[4];
+    const IntRect rect{0, 0, 10, 10};
+    // An intersection strictly inside: four strips.
+    CHECK(calculate_subtraction_rectangles(rect, IntRect{2, 2, 8, 8}, out) ==
+          4);
+    CHECK(out[0].left == 0 && out[0].top == 0 && out[0].right == 10 &&
+          out[0].bottom == 2);
+    CHECK(out[1].left == 0 && out[1].top == 2 && out[1].right == 2 &&
+          out[1].bottom == 8);
+    CHECK(out[2].left == 8 && out[2].top == 2 && out[2].right == 10 &&
+          out[2].bottom == 8);
+    CHECK(out[3].left == 0 && out[3].top == 8 && out[3].right == 10 &&
+          out[3].bottom == 10);
+    // No intersection: the whole rect.
+    CHECK(calculate_subtraction_rectangles(rect, IntRect{20, 20, 30, 30},
+                                          out) == 1);
+    CHECK(out[0].left == 0 && out[0].right == 10 && out[0].bottom == 10);
+    // The other rect covers this one: nothing.
+    CHECK(calculate_subtraction_rectangles(rect, IntRect{-5, -5, 15, 15},
+                                          out) == 0);
+    // A partial overlap from the top-left: only the right and bottom strips.
+    CHECK(calculate_subtraction_rectangles(rect, IntRect{0, 0, 5, 5}, out) ==
+          2);
+    CHECK(out[0].left == 5 && out[0].top == 0 && out[0].right == 10 &&
+          out[0].bottom == 5);
+    CHECK(out[1].left == 0 && out[1].top == 5 && out[1].right == 10 &&
+          out[1].bottom == 10);
+    // A partial overlap at the bottom-right corner: the top and left strips.
+    CHECK(calculate_subtraction_rectangles(rect, IntRect{5, 5, 15, 15}, out) ==
+          2);
+    CHECK(out[0].left == 0 && out[0].top == 0 && out[0].right == 10 &&
+          out[0].bottom == 5);
+    CHECK(out[1].left == 0 && out[1].top == 5 && out[1].right == 5 &&
+          out[1].bottom == 10);
+  }
   // CRect::IntersectRect (0x1803B5560) and Union (0x180A5D89C).
   {
     IntRect r{2, 3, 20, 30};

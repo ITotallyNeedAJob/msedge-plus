@@ -129,6 +129,15 @@ bool intersect_rect(IntRect* rect, const IntRect& other);
 // (left/top lowered, right/bottom raised).
 void union_rect(IntRect* rect, const IntRect& other);
 
+// CRect::CalculateSubtractionRectangles (0x180516060): writes to `out` (room
+// for four) the parts of `rect` not covered by its intersection with `other`
+// - the top strip, the left strip, the right strip and the bottom strip, each
+// only when the intersection is strictly inside that edge - and returns the
+// count. With no intersection the whole rect is written once (count 1); when
+// the intersection covers the rect nothing is written (count 0).
+int calculate_subtraction_rectangles(const IntRect& rect,
+                                     const IntRect& other, IntRect* out);
+
 enum class BoxType {
   Block,
   Inline,

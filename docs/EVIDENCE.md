@@ -11424,3 +11424,24 @@ Ported: `intersect_rect` and `union_rect` in `layout.h`/`layout.cpp`.
 Tests: a partial overlap, touching edges (zeroed), a contained rect (unchanged
 intersection), a disjoint pair, and unions with an overlapping rect, a
 negative-origin rect and a contained rect.
+
+## 406. CRect::CalculateSubtractionRectangles
+
+Pseudocode from the minimal database (batch10), ported zero-IDA now that the
+IntersectRect semantics are established (§405): the intersection is
+left/top = max, right/bottom = min, and it is non-empty when right > left and
+bottom > top.
+
+Recovered behaviour from `0x180516060`: with a non-empty intersection, up to
+four strips of `rect` are written - the top strip when the intersection's top
+is below the rect's, the left strip when its left is right of the rect's, the
+right strip when the rect's right is beyond it, and the bottom strip
+likewise; the count is returned. With no intersection the whole rect is
+written once; when the intersection covers the rect nothing is written.
+
+Ported: `calculate_subtraction_rectangles` in `layout.h`/`layout.cpp`
+(reusing `intersect_rect`).
+
+Tests: a strictly-inside intersection (four strips, each edge checked), no
+intersection (the whole rect), full coverage (none), and the two partial
+corner overlaps (right + bottom, top + left).

@@ -272,6 +272,41 @@ void union_rect(IntRect* rect, const IntRect& other) {
   if (other.right > rect->right) rect->right = other.right;
   if (other.bottom > rect->bottom) rect->bottom = other.bottom;
 }
+
+int calculate_subtraction_rectangles(const IntRect& rect,
+                                     const IntRect& other, IntRect* out) {
+  // CalculateSubtractionRectangles (0x180516060): v13 is the IntersectRect
+  // result and v10 != 0 is its non-empty flag. Then:
+  //   if (inter.top > this.top)
+  //     out[0] = {this.left, this.top, this.right, inter.top};
+  //   if (inter.left > this.left)
+  //     out[n] = {this.left, inter.top, inter.left, inter.bottom};
+  //   if (this.right > inter.right)
+  //     out[n] = {inter.right, inter.top, this.right, inter.bottom};
+  //   if (this.bottom > inter.bottom)
+  //     out[n] = {this.left, inter.bottom, this.right, this.bottom};
+  //   count = n;
+  // else: out[0] = this; count = 1;
+  IntRect inter = rect;
+  int count = 0;
+  if (intersect_rect(&inter, other)) {
+    if (inter.top > rect.top) {
+      out[count++] = IntRect{rect.left, rect.top, rect.right, inter.top};
+    }
+    if (inter.left > rect.left) {
+      out[count++] = IntRect{rect.left, inter.top, inter.left, inter.bottom};
+    }
+    if (rect.right > inter.right) {
+      out[count++] = IntRect{inter.right, inter.top, rect.right, inter.bottom};
+    }
+    if (rect.bottom > inter.bottom) {
+      out[count++] = IntRect{rect.left, inter.bottom, rect.right, rect.bottom};
+    }
+  } else {
+    out[count++] = rect;
+  }
+  return count;
+}
 namespace {
 
 char16_t lower_char(char16_t c) {
