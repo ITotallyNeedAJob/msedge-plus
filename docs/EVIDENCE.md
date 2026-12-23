@@ -9268,3 +9268,28 @@ Limits: `%g` (FormatGuid) is reported because the argument's shape (a pointer
 or an inline GUID) is not pinned, and `%i` (FormatRsrc) because the MUI
 resources are absent; the argument array is taken directly (the DLL's ten-qword
 varargs copy is the caller's).
+
+## 308. The %g path and the Format entry
+
+No new IDA session: `FormatGuid` comes from the saved
+`work/edgehtml.format4.pseudocode.txt`, `Format` (`0x180357B80`) from
+`work/edgehtml.format.pseudocode.txt`, and `OutputStream::Clear`
+(`0x1807F19EC`) was decoded from the assembly with `objdump` (zero IDA).
+
+Recovered:
+* `FormatGuid` takes the qword argument as a `const GUID *` and writes
+  `StringFromGUID2(*a3)`, so `vformat_worker`'s `%g` case is now enabled with
+  `format_guid`.
+* `Format` sets a non-growable stream over the caller's buffer (remaining =
+  capacity), terminates the last slot, runs `VFormatWorker`, and on error
+  calls `OutputStream::Clear`, which for a non-growable stream only writes a
+  terminator at the write position.
+
+Ported: the `%g` case of `vformat_worker` and `format_text` in
+`css_parser.h`/`css_parser.cpp`.
+
+Tests: the `%g` routing (compared with a direct `format_guid`), `<0s>` into a
+32-slot buffer, and an overlong plain text failing with the partial `abc`
+kept.
+
+Limits: `%i` (FormatRsrc) still needs MUI resources; the buffer copy is bounded by the capacity where the DLL can write one past it.

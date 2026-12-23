@@ -6266,7 +6266,9 @@ int vformat_worker(unsigned flags, OutputBuffer* out,
       case u'x':
         rc = format_hex(out, static_cast<unsigned int>(argument));
         break;
-      case u'g':  // FormatGuid: the argument's shape is not pinned
+      case u'g':  // FormatGuid: the argument is a const GUID*
+        rc = format_guid(out, *reinterpret_cast<const Guid*>(argument));
+        break;
       case u'i':  // FormatRsrc: MUI resources are absent from the machine
         return static_cast<int>(0x80004001u);  // E_NOTIMPL
       default:
@@ -6281,6 +6283,31 @@ int vformat_worker(unsigned flags, OutputBuffer* out,
     if (rc != 0) return rc;
   }
   return 0;
+}
+
+int format_text(unsigned flags, char16_t* buffer, int capacity,
+                std::u16string_view format, const std::uintptr_t* args) {
+  // Format (0x180357B80):
+  //   stream = {remaining = capacity, growable = 0, write = buffer};
+  //   buffer[capacity - 1] = 0;
+  //   rc = VFormatWorker(flags, &stream, format, args);
+  //   if (rc) OutputStream::Clear(&stream);
+  //   return rc;
+  // OutputStream::Clear (0x1807F19EC), from the assembly: for a non-growable
+  // stream it only writes a terminator at the write position.
+  OutputBuffer out;
+  out.remaining = capacity;
+  out.capacity = capacity;
+  out.growable = false;
+  if (buffer != nullptr && capacity > 0) buffer[capacity - 1] = 0;
+  const int rc = vformat_worker(flags, &out, format, args);
+  if (buffer != nullptr && capacity > 0) {
+    const std::size_t limit = static_cast<std::size_t>(capacity - 1);
+    const std::size_t n = out.text.size() < limit ? out.text.size() : limit;
+    for (std::size_t i = 0; i < n; ++i) buffer[i] = out.text[i];
+    buffer[n] = 0;
+  }
+  return rc;
 }
 
 int load_string_from_block(const char16_t* block, unsigned int id,

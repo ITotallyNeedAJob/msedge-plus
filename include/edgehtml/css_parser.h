@@ -1646,6 +1646,14 @@ int format_guid(OutputBuffer* out, const Guid& guid);
 int vformat_worker(unsigned flags, OutputBuffer* out,
                    std::u16string_view format, const std::uintptr_t* args);
 
+// Format (0x180357B80): sets up a non-growable OutputStream over the caller's
+// buffer (remaining = capacity), terminates the last slot, runs VFormatWorker
+// and, on error, clears the stream (which only terminates it at the write
+// position). The written text is copied back into the buffer, bounded by the
+// capacity. Returns the worker's result.
+int format_text(unsigned flags, char16_t* buffer, int capacity,
+                std::u16string_view format, const std::uintptr_t* args);
+
 // The LoadStringW helper (0x1804A01BC): selects the (id & 0xF)-th
 // length-prefixed string of the RT_STRING block ((id >> 4) + 1 - the block is
 // fetched by GetResource, which is not modeled and is passed in). Returns the

@@ -4050,15 +4050,36 @@ void test_css_parser() {
     CHECK(vformat_worker(0, &out, u"<0q>", args) == static_cast<int>(0x80004005u));
     out = fresh();
     CHECK(vformat_worker(0, &out, u"<0s", args) == static_cast<int>(0x80004005u));
-    // The guid and resource specifiers are reported.
+    // The guid argument is a pointer to the GUID.
+    Guid guid;
+    guid.data1 = 0x1234;
+    guid.data2 = 0x5678;
+    const std::uintptr_t guid_args[1] = {
+        reinterpret_cast<std::uintptr_t>(&guid)};
     out = fresh();
-    CHECK(vformat_worker(0, &out, u"<0g>", args) == static_cast<int>(0x80004001u));
+    CHECK(vformat_worker(0, &out, u"<0g>", guid_args) == 0);
+    OutputBuffer direct = fresh();
+    CHECK(format_guid(&direct, guid) == 0);
+    CHECK(out.text == direct.text + char16_t(0));
+    // The resource specifier is still reported.
     out = fresh();
     CHECK(vformat_worker(0, &out, u"<0i>", args) == static_cast<int>(0x80004001u));
     // A two-digit index selects that argument.
     const std::uintptr_t many[13] = {};
     out = fresh();
     CHECK(vformat_worker(0, &out, u"<12s>", many) == 0);
+  }
+  // Format (0x180357B80).
+  {
+    const std::uintptr_t args[1] = {reinterpret_cast<std::uintptr_t>(u"hi")};
+    char16_t buffer[32] = {};
+    CHECK(format_text(0, buffer, 32, u"<0s>", args) == 0);
+    CHECK(u16string(buffer) == u"hi");
+    // A plain overlong text fails once the capacity is used up; the partial
+    // text is kept and terminated.
+    char16_t small[4] = {};
+    CHECK(format_text(0, small, 4, u"abcdef", args) != 0);
+    CHECK(u16string(small) == u"abc");
   }
   // CBuffer (0x180368AD0 and friends).
   {
