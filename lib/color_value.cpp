@@ -780,4 +780,12 @@ std::int32_t get_color_value_from_string(const char16_t* text,
   return hr;
 }
 
+bool CColorValue::render_equals(const CColorValue& other) const {
+  // RenderEquals (0x180043D58):
+  //   if (GetPureColorRef(this) != GetPureColorRef(a2)) return false;
+  //   return GetAlpha(this) == GetAlpha(a2);
+  if (get_pure_color_ref() != other.get_pure_color_ref()) return false;
+  return alpha_ == other.alpha_;
+}
+
 }  // namespace edgehtml

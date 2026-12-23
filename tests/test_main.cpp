@@ -5795,6 +5795,44 @@ void test_css_parser() {
     format.field_419 = 0x0F;
     CHECK(!is_ms_legacy_grid_container(format));
   }
+  // CColorValue::RenderEquals (0x180043D58) and
+  // CFancyFormat::CompareForBackgroundOrVisibilityChange (0x1802B5F08).
+  {
+    const CColorValue a(0x00FF0000u, 1.0f);
+    const CColorValue b(0x00FF0000u, 1.0f);
+    const CColorValue other_alpha(0x00FF0000u, 0.5f);
+    const CColorValue other_color(0x0000FF00u, 1.0f);
+    CHECK(a.render_equals(b));
+    CHECK(!a.render_equals(other_alpha));
+    CHECK(!a.render_equals(other_color));
+
+    FancyFormatView format;
+    FancyFormatView same;
+    unsigned int flags = 0;
+    CHECK(compare_for_background_or_visibility_change(format, same, &flags) ==
+          0);
+    CHECK(flags == 0);
+    format.background_color = a;
+    same.background_color = other_alpha;
+    CHECK(compare_for_background_or_visibility_change(format, same, &flags) ==
+          0);
+    CHECK(flags == 0x13u);  // the colors differ
+    same.background_color = a;
+    format.field_676 = 0x1234;
+    compare_for_background_or_visibility_change(format, same, &flags);
+    CHECK(flags == 0x13u);  // a differing word sets the flag
+    same.field_676 = 0x1234;
+    format.field_3 = 0x09;
+    same.field_3 = 0x0E;
+    CHECK(compare_for_background_or_visibility_change(format, same, &flags) ==
+          0x07);
+    CHECK(flags == 0x13u);  // the low 3 bits differ (9 ^ 14 == 7)
+    flags = 0;
+    same.field_3 = 0x19;  // 9 ^ 0x19 == 0x10: the low 3 bits agree
+    CHECK(compare_for_background_or_visibility_change(format, same, &flags) ==
+          0x10);
+    CHECK(flags == 0);
+  }
   // CFancyFormat::ComputeShouldUseContentEdgeForContentClipping (0x180527660).
   {
     FancyFormatView format;

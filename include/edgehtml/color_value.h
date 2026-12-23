@@ -122,6 +122,9 @@ class CColorValue {
   bool is_unset_color() const;        // 0x1807a8588
   bool has_direct_color_ref() const;  // 0x180429b88
   std::uint32_t get_pure_color_ref() const;  // 0x180428f20
+  // CColorValue::RenderEquals (0x180043D58): equal pure color refs and equal
+  // alpha (an exact float comparison).
+  bool render_equals(const CColorValue& other) const;
   std::uint32_t get_color_ref() const;       // 0x1804289a4
   float get_alpha() const;                   // 0x18042a4a0
   void get_color_channels(float& r, float& g, float& b,

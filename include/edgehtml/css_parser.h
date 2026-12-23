@@ -1910,6 +1910,14 @@ struct FancyFormatView {
   unsigned char field_52e = 0;                        // +0x52E
   unsigned char field_52a = 0;                        // +0x52A
   unsigned char field_52c = 0;                        // +0x52C
+  CColorValue background_color;                      // +0x668
+  unsigned short field_670 = 0;                       // +0x670
+  unsigned short field_672 = 0;                       // +0x672
+  unsigned short field_676 = 0;                       // +0x676
+  unsigned short field_678 = 0;                       // +0x678
+  unsigned short field_67a = 0;                       // +0x67A
+  unsigned short field_67c = 0;                       // +0x67C
+  unsigned short field_67e = 0;                       // +0x67E
   unsigned char field_418 = 0;                        // +0x418
   UnitValueStorage border_spacing;                   // +0x30C
   UnitValueStorage border_spacing_v;                 // +0x314
@@ -2093,6 +2101,15 @@ int get_logical_overflow_y(const FancyFormatView& format, int a2, int a3);
 // (base + selector) & 3; the field is at +0x264 plus 8 * index.
 int logical_clip_index(const FancyFormatView& format, int base, int a3,
                        int a4);
+
+// CFancyFormat::CompareForBackgroundOrVisibilityChange (0x1802B5F08): when the
+// +0x668 colors are not RenderEquals, any of the seven +0x670..+0x67E words
+// differ, or the +3 bytes differ in their low 3 bits, the descriptor flags
+// gain 0x13. Returns the last compared value (the DLL's char result mixes a
+// stale upper byte into the final xor; the port returns only the xor).
+int compare_for_background_or_visibility_change(
+    const FancyFormatView& format, const FancyFormatView& other,
+    unsigned int* descriptor_flags);
 
 // CFancyFormat::ComputeShouldUseContentEdgeForContentClipping (0x180527660):
 // clears the +0x52C flag 0x80, then sets it and returns 0x80 when the display

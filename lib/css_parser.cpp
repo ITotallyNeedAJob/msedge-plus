@@ -5989,6 +5989,40 @@ void normalize_calc_width_and_height_for_table_parts(FancyFormatView* format) {
   }
 }
 
+int compare_for_background_or_visibility_change(
+    const FancyFormatView& format, const FancyFormatView& other,
+    unsigned int* descriptor_flags) {
+  // CompareForBackgroundOrVisibilityChange (0x1802B5F08):
+  //   v4 = CColorValue::operator==(a2+0x668, this+0x668);
+  //   if (!v4) goto set;
+  //   if (this[0x670] != a2[0x670] || ... || this[0x67E] != a2[0x67E] ||
+  //       ((this[3] ^ a2[3]) & 7) != 0) goto set;
+  //   return v4;
+  // set: *a3 |= 0x13; return v4;
+  int result = format.background_color.render_equals(other.background_color) ? 1 : 0;
+  if (result == 0) {
+    *descriptor_flags |= 0x13u;
+    return result;
+  }
+  const unsigned short words_this[] = {
+      format.field_670, format.field_672, format.field_676, format.field_678,
+      format.field_67a, format.field_67c, format.field_67e};
+  const unsigned short words_other[] = {
+      other.field_670, other.field_672, other.field_676, other.field_678,
+      other.field_67a, other.field_67c, other.field_67e};
+  for (int i = 0; i < 7; ++i) {
+    result = words_other[i];
+    if (words_this[i] != words_other[i]) {
+      *descriptor_flags |= 0x13u;
+      return result;
+    }
+  }
+  result = static_cast<unsigned char>(format.field_3) ^
+           static_cast<unsigned char>(other.field_3);
+  if ((result & 7) != 0) *descriptor_flags |= 0x13u;
+  return result;
+}
+
 unsigned char compute_should_use_content_edge_for_content_clipping(
     FancyFormatView* format, const ElementNodeView& element, int tag) {
   // ComputeShouldUseContentEdgeForContentClipping (0x180527660):

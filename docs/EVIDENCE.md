@@ -11472,3 +11472,30 @@ operator== unported), the transition value handlers and the
 
 Tests: display 11 vs 5 for an ordinary tag, tag 61 with +364 0 and 0x50,
 tags 101/113, and tag 216 with display 3.
+
+## 408. CColorValue::RenderEquals and CFancyFormat::CompareForBackgroundOrVisibilityChange
+
+Hex-Rays pseudocode from the minimal database (`edgehtml_minimal.i64`, no
+symbols), one bounded session; the batch is saved as
+`source-material/ida/work/edgehtml.minimal.batch12.pseudocode.txt`. The original
+`edgehtml.i64` is still unreadable. (Two other targets in that session were
+mistyped addresses and produced nothing.)
+
+Recovered behaviour:
+- `CColorValue::RenderEquals` (0x180043D58): equal pure color refs and equal
+  alpha (an exact float comparison).
+- `CFancyFormat::CompareForBackgroundOrVisibilityChange` (0x1802B5F08): when
+  the +0x668 colors are not RenderEquals, any of the seven +0x670..+0x67E
+  words differ, or the +3 bytes differ in their low 3 bits, the descriptor
+  flags gain 0x13. The char return is the last compared value; the DLL mixes a
+  stale upper byte into the final xor, so the port returns only the xor.
+
+Ported: `CColorValue::render_equals` in `color_value.h`/`color_value.cpp`;
+`FancyFormatView::background_color` (+0x668), `field_670/672/676/678/67a/67c/67e`
+and `compare_for_background_or_visibility_change` in
+`css_parser.h`/`css_parser.cpp`.
+
+Tests: RenderEquals for equal colors, a differing alpha and a differing color;
+the comparison for equal formats, differing colors, a differing word (the flag
+only - the return is not meaningful) and +3 bytes differing only in the low
+three bits (flag set, xor returned) or only above them (no flag).
