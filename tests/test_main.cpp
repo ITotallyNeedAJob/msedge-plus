@@ -5508,6 +5508,29 @@ void test_css_parser() {
     desc.flags = (1u << 28) | (1u << 27);
     CHECK(u16string(vtable_desc_to_string(desc)) == u"deep");
   }
+  // CWebGLRenderingContextBase::IsUniformInCurrentProgram (0x1800E45F0).
+  {
+    WebGLRenderingContextView context;
+    WebGLUniformLocationView location;
+    CHECK(is_uniform_in_current_program(context, location) ==
+          static_cast<int>(0x80046027u));  // no current program
+    WebGLProgramView program;
+    context.current_program = &program;
+    CHECK(is_uniform_in_current_program(context, location) == 0);  // all zero
+    location.field_58 = 1;
+    CHECK(is_uniform_in_current_program(context, location) ==
+          static_cast<int>(0x8004602Bu));
+    location.field_58 = 0;
+    location.field_5c = 1;
+    CHECK(is_uniform_in_current_program(context, location) ==
+          static_cast<int>(0x8004602Bu));
+    location.field_5c = 0;
+    program.field_30 = 7;
+    program.field_58 = 8;
+    location.field_58 = 7;
+    location.field_5c = 8;
+    CHECK(is_uniform_in_current_program(context, location) == 0);
+  }
   // GetInternalStorageDispidForTransformPropertyDesc (0x180152D00).
   {
     CHECK(get_internal_storage_dispid_for_transform_property_desc(u"transform") ==

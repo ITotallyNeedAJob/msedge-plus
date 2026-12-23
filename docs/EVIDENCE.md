@@ -11010,3 +11010,19 @@ model, a different type.
 
 Tests: a kept rectangle, `left == right` zeroing both, and `top == bottom`
 zeroing both.
+
+## 391. CWebGLRenderingContextBase::IsUniformInCurrentProgram
+
+Zero IDA: decoded from `edgehtml.dll` with `objdump` (the saved `edgehtml.i64`
+still fails with `internal error 1228`).
+
+Recovered from `0x1800E45F0`: without a current program (+0x1A0) the result is
+0x80046027; a location whose +0x58 differs from the program's +0x30, or whose
++0x5C differs from the program's +0x58, gives 0x8004602B; otherwise 0.
+
+Ported: `WebGLProgramView` (+0x30/+0x58), `WebGLUniformLocationView`
+(+0x58/+0x5C), `WebGLRenderingContextView` (+0x1A0) and
+`is_uniform_in_current_program` in `dom.h`/`dom.cpp`.
+
+Tests: no program, the all-zero match, each mismatch, and a matching pair of
+non-zero fields.

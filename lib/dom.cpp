@@ -1506,6 +1506,25 @@ int get_internal_storage_dispid_for_transform_property_desc(
   return -1;
 }
 
+int is_uniform_in_current_program(const WebGLRenderingContextView& context,
+                                  const WebGLUniformLocationView& location) {
+  // IsUniformInCurrentProgram (0x1800E45F0):
+  //   program = this[0x1A0];
+  //   if (!program) return 0x80046027;
+  //   if (program[0x30] != location[0x58]) return 0x8004602B;
+  //   if (program[0x58] != location[0x5C]) return 0x8004602B;
+  //   return 0;
+  const WebGLProgramView* program = context.current_program;
+  if (program == nullptr) return static_cast<int>(0x80046027u);
+  if (program->field_30 != location.field_58) {
+    return static_cast<int>(0x8004602Bu);
+  }
+  if (program->field_58 != location.field_5c) {
+    return static_cast<int>(0x8004602Bu);
+  }
+  return 0;
+}
+
 const VTableDescView* assoc_from_string(const AssocArrayVTableModel& table,
                                         std::u16string_view text,
                                         unsigned hash, bool case_insensitive) {

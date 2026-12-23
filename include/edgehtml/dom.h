@@ -398,6 +398,26 @@ bool names_equal_ci(std::u16string_view text, std::u16string_view candidate);
 int get_internal_storage_dispid_for_transform_property_desc(
     std::u16string_view name);
 
+// WebGL objects: only the fields this check reads.
+struct WebGLProgramView {
+  int field_30 = 0;  // +0x30
+  int field_58 = 0;  // +0x58
+};
+struct WebGLUniformLocationView {
+  int field_58 = 0;  // +0x58
+  int field_5c = 0;  // +0x5C
+};
+struct WebGLRenderingContextView {
+  const WebGLProgramView* current_program = nullptr;  // +0x1A0
+};
+
+// CWebGLRenderingContextBase::IsUniformInCurrentProgram (0x1800E45F0): the
+// error code for a uniform location - 0 when the current program exists and
+// both location fields match it, 0x80046027 without a program, 0x8004602B on a
+// mismatch.
+int is_uniform_in_current_program(const WebGLRenderingContextView& context,
+                                  const WebGLUniformLocationView& location);
+
 // CAssocArrayVTable: the bucket array at +0, the bucket count at +10 and the
 // probe mask at +12.
 struct AssocArrayVTableModel {
