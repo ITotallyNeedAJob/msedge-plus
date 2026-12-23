@@ -4100,6 +4100,18 @@ void test_css_parser() {
     text.SetLengthNoAlloc(0);
     CHECK(text.length() == 0 && u16string(text.text()).empty());
   }
+  // UriPropertyToBasicUriProperty (iertutil 0x18000C054).
+  {
+    CHECK(uri_property_to_basic_uri_property(5) == 6);
+    CHECK(uri_property_to_basic_uri_property(6) == 3);
+    CHECK(uri_property_to_basic_uri_property(7) == 2);
+    CHECK(uri_property_to_basic_uri_property(8) == 4);
+    CHECK(uri_property_to_basic_uri_property(10) == 5);
+    CHECK(uri_property_to_basic_uri_property(12) == 0);
+    CHECK(uri_property_to_basic_uri_property(14) == 1);
+    CHECK(uri_property_to_basic_uri_property(9) == 0);
+    CHECK(uri_property_to_basic_uri_property(0) == 0);
+  }
   // ValidateComponents' scheme walk (0x18000F7E0).
   {
     CHECK(validate_uri_scheme_text(u"abc", 1, true, true, true));

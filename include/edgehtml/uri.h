@@ -149,4 +149,8 @@ bool validate_uri_scheme_text(u16string_view text, int kind,
                               bool check_percent, bool check_plain,
                               bool reject_bare_percent);
 
+// UriPropertyToBasicUriProperty (iertutil 0x18000C054): maps a URI property to
+// its basic property - 5->6, 6->3, 7->2, 8->4, 10->5, 14->1, otherwise 0.
+int uri_property_to_basic_uri_property(int property);
+
 }  // namespace edgehtml

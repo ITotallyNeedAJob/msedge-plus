@@ -9932,3 +9932,18 @@ Tests: `abc` and `%41` accepted for kind 1, `%00`, `%20` and `%zz` rejected
 
 Limits: the earlier `IsWCHARAllowed` reference for other properties and
 kinds is out of scope.
+
+## 338. UriPropertyToBasicUriProperty
+
+No new IDA session: `UriPropertyToBasicUriProperty` (`0x18000C054` in
+`iertutil.dll`) was decoded with `objdump` from
+`source-material/Dll-dependencies/iertutil.dll` (zero IDA).
+
+Recovered: a subtraction chain mapping 5->6, 6->3, 7->2, 8->4, 10->5, 12->0,
+14->1, and every other property to 0.
+
+Ported: `uri_property_to_basic_uri_property` in `uri.h`/`uri.cpp`.
+
+Tests: the seven mapped properties and two unmapped ones (9 and 0).
+
+Limits: none for this function.

@@ -462,4 +462,23 @@ bool validate_uri_scheme_text(u16string_view text, int kind,
   return true;
 }
 
+int uri_property_to_basic_uri_property(int property) {
+  // UriPropertyToBasicUriProperty (0x18000C054), decoded from the assembly:
+  //   p = property - 5;
+  //   if (p == 0) return 6;  if (--p == 0) return 3;
+  //   if (--p == 0) return 2; if (--p == 0) return 4;
+  //   p -= 2; if (p == 0) return 5;
+  //   p -= 2; if (p == 0) return 0;
+  //   return p == 2 ? 1 : 0;
+  switch (property) {
+    case 5: return 6;
+    case 6: return 3;
+    case 7: return 2;
+    case 8: return 4;
+    case 10: return 5;
+    case 14: return 1;
+    default: return 0;
+  }
+}
+
 }  // namespace edgehtml
