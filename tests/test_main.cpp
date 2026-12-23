@@ -5488,6 +5488,30 @@ void test_css_parser() {
     CHECK(get_compat_mode(document, nullptr) ==
           static_cast<int>(0x80004003u));  // E_POINTER
   }
+  // Css3Calc::GetStringCStrAppend (0x18080B910).
+  {
+    CalcSerializerState calc;
+    CalcStackElement e;
+    e.value.unit_type = 9;
+    e.value.int_value = 250;
+    calc.elements = {e};
+    CStrModel text;
+    get_string_cstr_append(&text, &calc);
+    CHECK(u16string(text.text()) == u"calc(2.5px)");
+    get_string_cstr_append(&text, &calc);
+    CHECK(u16string(text.text()) == u"calc(2.5px)calc(2.5px)");  // appended
+    // A unit-8 operand has no CUnitInfo here; the DLL would dereference null,
+    // the port's GetString returns null and Append ignores it.
+    CalcSerializerState zzz;
+    CalcStackElement z;
+    z.value.unit_type = 8;
+    z.value.is_float = true;
+    z.value.float_value = 1.0f;
+    zzz.elements = {z};
+    CStrModel text2;
+    get_string_cstr_append(&text2, &zzz);
+    CHECK(u16string(text2.text()).empty());
+  }
   // ENUMDESC::StringPtrAndLengthFromEnum (0x180225CCC) and
   // Css3Calc::HasViewportUnit (0x18080B93C).
   {

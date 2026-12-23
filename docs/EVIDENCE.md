@@ -10291,3 +10291,31 @@ so existing entry lists remain valid) and reusing `get_calc_stats`.
 
 Tests: name/length lookup, the no-match and empty cases (outputs untouched),
 and the viewport check for empty, vh, vw, px and mixed element lists.
+
+## 351. Css3Calc::GetStringCStrAppend
+
+Zero IDA: decoded from `edgehtml.dll` with `objdump` (the saved `edgehtml.i64`
+still fails with `internal error 1228`).
+
+Recovered from `0x18080B910`: the virtual call at vtable+0x18 (dispatched
+through the CFG guard `__guard_dispatch_icall_fptr`) is
+`Css3Calc::GetString` (`0x18080B8F0`), whose text is appended with
+`CStr::Append` (`0x18041D440`) as a tail call.
+
+Ported: `get_string_cstr_append` in `css_parser.h`/`css_parser.cpp`,
+composing `get_calc_string` and `CStrModel::Append`.
+
+Tests: `calc(2.5px)` from a single px operand, a second call appending, and a
+unit-8 operand without a CUnitInfo leaving the CStr empty (the port's GetString
+returns null where the DLL would dereference null).
+
+Not ported (documented):
+- `Css3Calc::AreEqual` (`0x180217DF8`): pointer equality, otherwise both
+  non-null and `Css3Calc::Compare` (`0x1802A1610`) non-zero - Compare is not
+  ported.
+- `Css3Calc::CalculateHash` (`0x18054387C`): a 16-bit fold over
+  `16 * (+0x2C)` raw bytes of the element array plus the 4 bytes at +0x10,
+  with the seed's low byte added to +0x2C and the high byte folded first. The
+  DLL hashes the element struct's raw bytes, including padding that its
+  constructors do not initialize, so the value is not reproducible from the
+  port's logical fields.

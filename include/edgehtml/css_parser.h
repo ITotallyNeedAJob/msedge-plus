@@ -1739,6 +1739,10 @@ void get_calc_stats(const std::vector<CalcStackElement>& elements,
 // a vh or vw operand.
 bool has_viewport_unit(const std::vector<CalcStackElement>& elements);
 
+// Css3Calc::GetStringCStrAppend (0x18080B910): GetString() (the virtual at
+// vtable+0x18, dispatched through the CFG guard) appended to a CStr.
+void get_string_cstr_append(CStrModel* out, CalcSerializerState* calc);
+
 // Css3Calc::EvaluateExpression (0x1802601BC): a one-element calc assigns its
 // stored value; otherwise the opcode array is copied and evaluated as a
 // postfix stack with the binary-op callback, and a one-element result is

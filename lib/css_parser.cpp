@@ -5234,6 +5234,13 @@ bool has_viewport_unit(const std::vector<CalcStackElement>& elements) {
   return stats.has_vh || stats.has_vw;
 }
 
+void get_string_cstr_append(CStrModel* out, CalcSerializerState* calc) {
+  // GetStringCStrAppend (0x18080B910), from the assembly:
+  //   text = this->vtable[0x18]();   // Css3Calc::GetString (0x18080B8F0)
+  //   return CStr::Append(a2, text);
+  out->Append(get_calc_string(calc, nullptr));
+}
+
 int evaluate_expression(const std::vector<CalcStackElement>& elements,
                         const CalcEvalContext& ctx, UnitValueStorage* result) {
   // EvaluateExpression (0x1802601BC):
