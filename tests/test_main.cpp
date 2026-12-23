@@ -4019,6 +4019,15 @@ void test_css_parser() {
     CHECK(create_calc_from_text(u"calc(2 +)", treatment, &untouched) ==
           static_cast<int>(0x80070057u));
   }
+  // CStr::SetLengthNoAlloc (0x18040CC28).
+  {
+    CStrModel text;
+    text.Set(u"abcdef", 6);
+    text.SetLengthNoAlloc(3);
+    CHECK(text.length() == 3 && u16string(text.text()) == u"abc");
+    text.SetLengthNoAlloc(0);
+    CHECK(text.length() == 0 && u16string(text.text()).empty());
+  }
   // VFormatWorker (0x180357BE0).
   {
     const auto with_nul = [](const char16_t* text) {

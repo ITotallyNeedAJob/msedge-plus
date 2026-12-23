@@ -456,6 +456,11 @@ class CStrModel {
   // it is non-null and non-empty.
   void Append(const char16_t* source);
 
+  // CStr::SetLengthNoAlloc(length) (0x18040CC28): sets the header to twice the
+  // length and terminates, without reallocating. The model resizes (it also
+  // grows where the DLL would write past the allocation).
+  void SetLengthNoAlloc(std::size_t length);
+
  private:
   std::u16string storage_;
 };

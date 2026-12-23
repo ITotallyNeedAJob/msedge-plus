@@ -6553,6 +6553,12 @@ void CStrModel::Append(const char16_t* source) {
   storage_.append(source, n);
 }
 
+void CStrModel::SetLengthNoAlloc(std::size_t length) {
+  // SetLengthNoAlloc (0x18040CC28), from the assembly:
+  //   if (text) { *(QWORD*)(text - 8) = 2 * length; text[length] = 0; }
+  storage_.resize(length);
+}
+
 void CBufferModel::GrowBuffer(std::size_t minimum) {
   // GrowBuffer (0x18038A830):
   //   v4 = max(capacity >> 1, minimum);

@@ -9324,3 +9324,26 @@ Limits: under the ported `NumberFromString` those treatments' +41 bit 0
 rejects a successful parse (`ok == 1`), which a working browser could not do;
 the reconciliation is unresolved, so the function is exercised with a zero
 treatment and the decoded values are kept for that follow-up.
+
+## 310. CStr::SetLengthNoAlloc
+
+No new IDA session: `SetLengthNoAlloc` (`0x18040CC28`) was decoded from the
+DLL's assembly with `objdump` (zero IDA).
+
+Recovered: when the text pointer is non-null it writes `2 * length` into the
+header before the text and a terminator at `text[length]`, without
+reallocating.
+
+Ported: `CStrModel::SetLengthNoAlloc` in `css_parser.h`/`css_parser.cpp`.
+
+Tests: `abcdef` truncated to `abc` (length 3), then to the empty text.
+
+Limits: the model's `u16string` grows when the length exceeds its size, where
+the DLL would write past its allocation; `sanitize_email_value`'s `resize`
+models the same call.
+
+Also noted for the treatment follow-up: the call site that sets `is_float`
+before loading the static at `0x181702698` is the rgba/hsla alpha path, so
+that static is `NumberStylesheet`; the hsl sat/light treatment is the one at
+`0x1817026C8`. The `treatment+41 bit 0` versus `ok == 1` conflict in
+`NumberFromString` remains open.
