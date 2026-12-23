@@ -10965,3 +10965,15 @@ almost all either empty virtual stubs, VARIANT/COM plumbing, or depend on
 unported subsystems (markup/tree/format context, atom caches, the calc cache
 tree, scripting). A restored `edgehtml.i64` is now the main unblock for
 substantial further porting.
+
+## 388. CFancyFormat::GetPageBreakInsideAvoid
+
+Zero IDA: decoded from `edgehtml.dll` with `objdump` (the saved `edgehtml.i64`
+still fails with `internal error 1228`).
+
+Recovered from `0x180534AE4`: `this[0x173] & 1` - bit 0 of the already modeled
+`field_173` (also read by IsFigure, §361).
+
+Ported: `get_page_break_inside_avoid` in `css_parser.h`/`css_parser.cpp`.
+
+Tests: 0 (false), 1, 0xFE (false - only bit 0 matters) and 0xFF.

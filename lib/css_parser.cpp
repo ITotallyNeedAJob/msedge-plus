@@ -5687,6 +5687,11 @@ bool is_figure(const FancyFormatView& format) {
   return true;
 }
 
+bool get_page_break_inside_avoid(const FancyFormatView& format) {
+  // GetPageBreakInsideAvoid (0x180534AE4): return this[0x173] & 1;
+  return (format.field_173 & 1u) != 0;
+}
+
 bool is_ms_legacy_grid_container(const FancyFormatView& format) {
   // IsMsLegacyGridContainer (0x1804897A0):
   //   if ((this[0x419] & 0x1F) != 0x0E) return false;

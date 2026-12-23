@@ -5696,6 +5696,17 @@ void test_css_parser() {
     format.field_419 = 0x0F;
     CHECK(!is_ms_legacy_grid_container(format));
   }
+  // CFancyFormat::GetPageBreakInsideAvoid (0x180534AE4).
+  {
+    FancyFormatView format;
+    CHECK(!get_page_break_inside_avoid(format));
+    format.field_173 = 0x01;
+    CHECK(get_page_break_inside_avoid(format));
+    format.field_173 = 0xFE;  // only bit 0 matters
+    CHECK(!get_page_break_inside_avoid(format));
+    format.field_173 = 0xFF;
+    CHECK(get_page_break_inside_avoid(format));
+  }
   // CFancyFormat::IsPreserve3D (0x18053B1F4) and IsFigure (0x180524860).
   {
     FancyFormatView format;

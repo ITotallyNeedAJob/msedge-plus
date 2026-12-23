@@ -1944,6 +1944,9 @@ bool is_preserve3d(const FancyFormatView& format);
 // byte is below 0x20, true otherwise.
 bool is_figure(const FancyFormatView& format);
 
+// CFancyFormat::GetPageBreakInsideAvoid (0x180534AE4): bit 0 of +0x173.
+bool get_page_break_inside_avoid(const FancyFormatView& format);
+
 // CFancyFormat::IsMsLegacyGridContainer (0x1804897A0): (+0x419 & 0x1F) is
 // 0x0E and the unsigned (+0x4F - 0x18) is at most 1.
 bool is_ms_legacy_grid_container(const FancyFormatView& format);
