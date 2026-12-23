@@ -1752,11 +1752,16 @@ struct TransformListView {
 // +0x870.
 struct FancyFormatView {
   const TransformListView* transform_list = nullptr;  // +0x870
+  UnitValueStorage scale;                             // +0x3FC
 };
 
 // CFancyFormat::HasTransformList (0x1803DB970): the transform list exists and
 // its count is non-zero.
 bool has_transform_list(const FancyFormatView& format);
+
+// CFancyFormat::IsScale3D (0x18024FD9C): true when the +0x3FC value is not
+// equal to a 1.0 float value of unit 12.
+bool is_scale3d(const FancyFormatView& format);
 
 // Css3Calc::EvaluateExpression (0x1802601BC): a one-element calc assigns its
 // stored value; otherwise the opcode array is copied and evaluated as a

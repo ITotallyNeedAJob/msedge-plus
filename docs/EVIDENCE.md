@@ -10338,3 +10338,19 @@ Tests: no list, an empty list, and a list with two elements.
 Limits: the rest of CFancyFormat is not modeled; the sibling predicates
 (HasScale, HasRotate, HasTranslate, HasPerspective, IsScale3D, IsRotate3D) and
 their fields remain unported.
+
+## 353. CFancyFormat::IsScale3D
+
+Zero IDA: decoded from `edgehtml.dll` with `objdump` (the saved `edgehtml.i64`
+still fails with `internal error 1228`).
+
+Recovered from `0x18024FD9C`: a zeroed CUnitValue is given the constant 1.0
+with unit 12 and float storage (SetFloatValueHelper), then the result is
+`!IsEqualHelper(this + 0x3FC, &one)`.
+
+Ported: `FancyFormatView::scale` (+0x3FC) and `is_scale3d` in
+`css_parser.h`/`css_parser.cpp`, reusing `set_float_value_helper` and
+`is_equal_helper`.
+
+Tests: a 1.0 unit-12 float scale is not 3D, 2.0 is, and 1.0 with another unit
+is (different units are never equal).

@@ -5488,6 +5488,19 @@ void test_css_parser() {
     CHECK(get_compat_mode(document, nullptr) ==
           static_cast<int>(0x80004003u));  // E_POINTER
   }
+  // CFancyFormat::IsScale3D (0x18024FD9C).
+  {
+    FancyFormatView format;
+    format.scale.is_float = true;
+    format.scale.unit_type = 12;
+    format.scale.float_value = 1.0f;
+    CHECK(!is_scale3d(format));  // exactly one
+    format.scale.float_value = 2.0f;
+    CHECK(is_scale3d(format));
+    format.scale.float_value = 1.0f;
+    format.scale.unit_type = 8;
+    CHECK(is_scale3d(format));  // a different unit is never equal
+  }
   // CFancyFormat::HasTransformList (0x1803DB970).
   {
     FancyFormatView format;

@@ -5250,6 +5250,18 @@ bool has_transform_list(const FancyFormatView& format) {
   return format.transform_list->count != 0;
 }
 
+bool is_scale3d(const FancyFormatView& format) {
+  // IsScale3D (0x18024FD9C), from the assembly:
+  //   CUnitValue one;  // zeroed, float 1.0, unit 12, is_float
+  //   SetFloatValueHelper(&one, 1.0f);
+  //   return !IsEqualHelper(&this[0x3FC], &one);
+  UnitValueStorage one;
+  one.is_float = true;
+  one.unit_type = 12;
+  set_float_value_helper(&one, 1.0f);
+  return !is_equal_helper(format.scale, one);
+}
+
 int evaluate_expression(const std::vector<CalcStackElement>& elements,
                         const CalcEvalContext& ctx, UnitValueStorage* result) {
   // EvaluateExpression (0x1802601BC):
