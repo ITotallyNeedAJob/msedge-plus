@@ -4081,6 +4081,56 @@ void test_css_parser() {
     CHECK(format_text(0, small, 4, u"abcdef", args) != 0);
     CHECK(u16string(small) == u"abc");
   }
+  // TryConsumeColorFunction (0x18036A3F0).
+  {
+    auto tok = [](CssTokenType type, const char16_t* number = u"",
+                  const char16_t* text = u"") {
+      CssToken t;
+      t.type = type;
+      t.number_text = number;
+      t.string = text;
+      return t;
+    };
+    const CssToken fn = tok(CssTokenType::Function, u"", u"hsl");
+    const CssToken zero;
+    CssToken zero_number = tok(CssTokenType::Number, u"0");
+    CssToken hundred = tok(CssTokenType::Percentage, u"100");
+    CssToken fifty = tok(CssTokenType::Percentage, u"50");
+    CssToken comma = tok(CssTokenType::Comma);
+    CssToken close = tok(CssTokenType::RParen);
+    CColorValue color;
+    CssTokenStreamModel hsl({fn, zero_number, comma, hundred, comma, fifty,
+                             close});
+    CHECK(try_consume_color_function(&hsl, 0, &color));
+    CHECK(color.type() == ColorType::Hsl);
+    CHECK(((color.raw_data() >> 0) & 0xFF) == 255);   // red
+    CHECK(((color.raw_data() >> 8) & 0xFF) == 0);     // green
+    CHECK(((color.raw_data() >> 16) & 0xFF) == 0);    // blue
+    // A 120-degree hue is green.
+    CssToken hue120 = tok(CssTokenType::Number, u"120");
+    CssTokenStreamModel green({fn, hue120, comma, hundred, comma, fifty,
+                               close});
+    CHECK(try_consume_color_function(&green, 0, &color));
+    CHECK(((color.raw_data() >> 0) & 0xFF) == 0);
+    CHECK(((color.raw_data() >> 8) & 0xFF) == 255);
+    // hsla takes a clamped alpha.
+    const CssToken hsla_fn = tok(CssTokenType::Function, u"", u"hsla");
+    CssToken half;
+    half.type = CssTokenType::Number;
+    half.number_text = u"0.5";
+    CssTokenStreamModel hsla({hsla_fn, zero_number, comma, hundred, comma,
+                              fifty, comma, half, close});
+    CHECK(try_consume_color_function(&hsla, 0, &color));
+    CHECK(color.type() == ColorType::Hsla);
+    CHECK(color.alpha() == 0.5f);
+    // A non-color function, and a missing ')', are rejected.
+    const CssToken other = tok(CssTokenType::Function, u"", u"foo");
+    CssTokenStreamModel bad_fn({other, close});
+    CHECK(!try_consume_color_function(&bad_fn, 0, &color));
+    CssTokenStreamModel unclosed({fn, zero_number, comma, hundred, comma,
+                                  fifty});
+    CHECK(!try_consume_color_function(&unclosed, 0, &color));
+  }
   // CBuffer (0x180368AD0 and friends).
   {
     CBufferModel buffer;

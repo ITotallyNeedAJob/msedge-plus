@@ -9293,3 +9293,34 @@ Tests: the `%g` routing (compared with a direct `format_guid`), `<0s>` into a
 kept.
 
 Limits: `%i` (FormatRsrc) still needs MUI resources; the buffer copy is bounded by the capacity where the DLL can write one past it.
+
+## 309. TryConsumeColorFunction
+
+No new IDA session: `TryConsumeColorFunction` (`0x18036A3F0`) comes from the
+saved `work/edgehtml.colortext.pseudocode.txt`.
+
+Recovered: for an rgb/rgba/hsl/hsla function it skips the name token, consumes
+three channels, and for rgba/hsla a comma-separated alpha, then requires the
+closing ')'. Channels are packed as `r | g << 8 | b << 16 | type << 24`
+(0x00BBGGRR with the COLORTYPE byte), the alpha is
+`GetFloatValueInternal` clamped to [0, 1] (NaN stays NaN), hsl channels go
+through `UnitValueToHslPercent` and `GetRGBFromHSL`, and a hue is normalized to
+[0, 360).
+
+Ported: `try_consume_color_function` in `css_parser.h`/`css_parser.cpp`,
+composing `try_consume_unit_value_or_reducible_function`,
+`try_consume_comma_separator`, `get_unscaled_unit_value`,
+`unit_value_to_hsl_percent`, `get_rgb_from_hsl` and `unit_value_to_rgb`.
+
+Tests: `hsl(0, 100%, 50%)` -> pure red, `hsl(120, ...)` -> green, and
+`hsla(..., 0.5)` -> alpha 0.5; a non-color function and a missing ')' are
+rejected.
+
+The SParseAndFormatTreatment statics at `0x181702668`/`98`/`C8` were decoded
+from their startup initializers as {+8 = INT_MAX, +16 = INT_MIN, +24/+32 = 0,
++40/+41/+42 = 3/0x0E/0}, {..., 3/0x0D/0} and {..., 0/0x06/0}.
+
+Limits: under the ported `NumberFromString` those treatments' +41 bit 0
+rejects a successful parse (`ok == 1`), which a working browser could not do;
+the reconciliation is unresolved, so the function is exercised with a zero
+treatment and the decoded values are kept for that follow-up.

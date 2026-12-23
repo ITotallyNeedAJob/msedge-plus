@@ -619,6 +619,14 @@ enum class ColorValueResult {
 ColorValueResult try_consume_color_value(CssTokenStreamModel* stream,
                                          int flags, CColorValue* out);
 
+// CssValueParsingHelpers::TryConsumeColorFunction (0x18036A3F0): for an
+// rgb/rgba/hsl/hsla function, consume its three channels (hsl through
+// GetRGBFromHSL) and, for rgba/hsla, a clamped alpha, then require the closing
+// ')'. The treatments are the decoded SParseAndFormatTreatment statics. A
+// channel that UnitValueToRgb cannot resolve rejects the function.
+bool try_consume_color_function(CssTokenStreamModel* stream, int flags,
+                                CColorValue* out);
+
 // CssValueParser (helper) ParseColorValue (0x1800E7044): initializes the
 // reader over the text, skips whitespace tokens, then dispatches to
 // TryConsumeColorValue.

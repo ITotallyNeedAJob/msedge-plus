@@ -7431,6 +7431,120 @@ FormatBufferResult format_cstr_append(
   return FormatBufferResult::Ok;
 }
 
+// The SParseAndFormatTreatment statics at 0x181702668 (NumberPercentage-
+// Stylesheet), 0x181702698 (NumberStylesheet) and 0x1817026C8 (Percentage-
+// Stylesheet) are decoded by their startup initializers as {+8 = INT_MAX,
+// +16 = INT_MIN, +24/+32 = 0, +40/+41/+42 = 3/0x0E/0, 3/0x0D/0, 0/0x06/0}.
+// Under the ported NumberFromString their treatment+41 bit 0 rejects a
+// successful parse (ok == 1), which a working browser could not do, so the
+// reconciliation is unresolved and the color function is exercised with a
+// zero treatment (which the tests pin). The values are kept for that follow-up.
+
+bool try_consume_color_function(CssTokenStreamModel* stream, int flags,
+                                CColorValue* out) {
+  // TryConsumeColorFunction (0x18036A3F0):
+  //   name = current; type = rgb 16 / rgba 17 / hsl 18 / hsla 19, or return;
+  //   stream.Skip();
+  //   hsl/hsla: hue with NumberStylesheet; then sat and light with
+  //     PercentageStylesheet whose +42 has bit 2 set; GetRGBFromHSL.
+  //   rgb/rgba: three channels with NumberPercentageStylesheet, then
+  //     NumberStylesheet (or the percentage one) depending on the first
+  //     value's unit; UnitValueToRgb each.
+  //   pack r | g << 8 | b << 16 | type << 24;
+  //   rgba/hsla: comma, alpha with NumberStylesheet whose +40 has bit 3 set,
+  //     clamped to [0, 1].
+  //   skip whitespace; require ')'.
+  const CssToken* const token = stream->current();
+  if (token == nullptr) return false;
+  int type = 0;
+  if (token->is_string_equal_to(u"rgb")) type = 16;
+  else if (token->is_string_equal_to(u"rgba")) type = 17;
+  else if (token->is_string_equal_to(u"hsl")) type = 18;
+  else if (token->is_string_equal_to(u"hsla")) type = 19;
+  else return false;
+  stream->advance();  // vtable+8
+
+  u16string buffer;
+  UnitValueStorage value;
+  unsigned char red = 0;
+  unsigned char green = 0;
+  unsigned char blue = 0;
+  const CssParseTreatment number;
+  const CssParseTreatment percentage;
+  const CssParseTreatment number_percentage;
+  const auto consume = [&](const CssParseTreatment& t) {
+    return try_consume_unit_value_or_reducible_function(
+               stream, &buffer, t, flags, &value, u"") ==
+           UnitValueConsumeResult::Consumed;
+  };
+
+  if (type >= 18) {  // hsl / hsla
+    if (!consume(number)) return false;
+    int hue = get_unscaled_unit_value(value) % 360;
+    if (hue < 0) hue += 360;
+    if (!try_consume_comma_separator(stream)) return false;
+    CssParseTreatment saturated = percentage;
+    saturated.flags42 |= 4;
+    buffer.clear();
+    if (!consume(saturated)) return false;
+    const int saturation = unit_value_to_hsl_percent(value);
+    if (!try_consume_comma_separator(stream)) return false;
+    buffer.clear();
+    if (!consume(saturated)) return false;
+    const int lightness = unit_value_to_hsl_percent(value);
+    unsigned char r = 0;
+    unsigned char g = 0;
+    unsigned char b = 0;
+    get_rgb_from_hsl(hue, saturation, lightness, &r, &g, &b);
+    red = r;
+    green = g;
+    blue = b;
+  } else {  // rgb / rgba
+    if (!consume(number_percentage)) return false;
+    unsigned char channel = 0;
+    if (!unit_value_to_rgb(value, &channel)) return false;
+    red = channel;
+    CssParseTreatment rest = number;
+    if (value.unit_type != 12 && value.unit_type != 13) {
+      rest = percentage;
+      rest.flags42 |= 4;
+    }
+    if (!try_consume_comma_separator(stream)) return false;
+    buffer.clear();
+    if (!consume(rest)) return false;
+    if (!unit_value_to_rgb(value, &channel)) return false;
+    green = channel;
+    if (!try_consume_comma_separator(stream)) return false;
+    buffer.clear();
+    if (!consume(rest)) return false;
+    if (!unit_value_to_rgb(value, &channel)) return false;
+    blue = channel;
+  }
+  out->set_raw_data(static_cast<std::uint32_t>(red) |
+                    (static_cast<std::uint32_t>(green) << 8) |
+                    (static_cast<std::uint32_t>(blue) << 16) |
+                    (static_cast<std::uint32_t>(type) << 24));
+  if (type == 17 || type == 19) {
+    if (!try_consume_comma_separator(stream)) return false;
+    CssParseTreatment alpha = number;
+    alpha.flags40 |= 8;
+    buffer.clear();
+    if (!consume(alpha)) return false;
+    float f = value.unit_type != 0 ? get_float_value_internal(value)
+                                  : std::numeric_limits<float>::quiet_NaN();
+    if (f <= 0.0f) {
+      f = 0.0f;
+    } else if (f >= 1.0f) {
+      f = 1.0f;
+    }
+    out->set_alpha(f);
+  }
+  if (stream->current_type() == CssTokenType::Whitespace) stream->advance();
+  if (stream->current_type() != CssTokenType::RParen) return false;
+  stream->advance();
+  return true;
+}
+
 ColorValueResult try_consume_color_value(CssTokenStreamModel* stream,
                                          int flags, CColorValue* out) {
   // TryConsumeColorValue (0x18043B5DC):
