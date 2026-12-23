@@ -6547,6 +6547,56 @@ void test_css_parser() {
       CHECK(out == -1);  // untouched
     }
 
+    // GetCalcPixelValue (0x18025FFD0).
+    {
+      CUnitInfoFields info;
+      info.dpi = 100;
+      info.field_8 = 1;
+      int out = -1;
+      UnitValueStorage v;
+      v.unit_type = 9;
+      CalcSerializerState calc;
+      CHECK(get_calc_pixel_value(v, calc, nullptr, &info, 0, &out) ==
+            CalcPixelValueResult::Ok);
+      CHECK(out == 0);  // not a calc -> 0
+      v.unit_type = 23;
+      // An empty calc is an invalid expression.
+      CHECK(get_calc_pixel_value(v, calc, nullptr, &info, 0, &out) ==
+            CalcPixelValueResult::InvalidExpression);
+      // A one-element calc goes through GetPixelsFromUnitValue; px without a
+      // CUnitInfo is one of its unresolved branches.
+      CalcStackElement single;
+      single.value.unit_type = 9;
+      single.value.int_value = 100;
+      calc.elements = {single};
+      CHECK(get_calc_pixel_value(v, calc, nullptr, nullptr, 0, &out) ==
+            CalcPixelValueResult::UnsupportedContext);
+      CHECK(get_calc_pixel_value(v, calc, nullptr, &info, 0, &out) ==
+            CalcPixelValueResult::Ok);
+      CHECK(out == 100);
+      // The calc's +16 limit raises a smaller result.
+      calc.clamp = 200 << 4;
+      CHECK(get_calc_pixel_value(v, calc, nullptr, &info, 0, &out) ==
+            CalcPixelValueResult::Ok);
+      CHECK(out == 200);
+      // A multi-element calc is evaluated as a postfix stack.
+      CalcStackElement a;
+      a.value.is_float = true;
+      a.value.unit_type = 12;
+      a.value.float_value = 2.5f;
+      CalcStackElement b;
+      b.value.is_float = true;
+      b.value.unit_type = 12;
+      b.value.float_value = 1.5f;
+      CalcStackElement add;
+      add.kind = 2;
+      calc.elements = {a, b, add};
+      calc.clamp = 0;
+      CHECK(get_calc_pixel_value(v, calc, nullptr, &info, 0, &out) ==
+            CalcPixelValueResult::Ok);
+      CHECK(out == 40000);
+    }
+
     CUnitInfoFields info;
     info.dpi = 96;
     info.field_8 = 96;

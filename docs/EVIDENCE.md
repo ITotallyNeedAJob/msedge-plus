@@ -10207,3 +10207,39 @@ chain through `0x180260040` (uses the ported `CalcFromIndex`, then
 `0x180260104`) into `Css3Calc::EvaluateExpression` (ported as
 `evaluate_expression`) plus a clamp on the calc's +16 field; the context
 construction and its cold paths are not yet decoded.
+
+## 348. CUnitValue::GetCalcPixelValue
+
+Zero IDA: decoded from `edgehtml.dll` with `objdump` (the saved `edgehtml.i64`
+still fails with `internal error 1228`).
+
+Recovered across the three functions `GetCalcPixelValue` (0x18025FFD0),
+`0x180260040` and `0x180260104`:
+- a non-calc unit returns 0; otherwise the calc is `CalcFromIndex(
+  GetValueHelper(this))` (the holder lookup is the port's model, so the port
+  takes the calc directly);
+- a 0x30-byte context is zeroed, its +24 float is `(float)a4` and its +32
+  field is the CUnitInfo pointer;
+- when an element node is present, `GetStats` runs and
+  `GetCalcCtxFromNode(element, a6, a7, &ctx, &stats)` fills the lengths;
+- a one-value calc (`+0x2C == 1`, the port's one-element array) does
+  `GetPixelsFromUnitValue(&ctx, &elements[0].value)` and stores the truncated
+  float as unit 8, otherwise `EvaluateExpression` runs;
+- finally `ClampToRange(calc+0x10, &result)` (inlined: the float branch is
+  ClampFloatToRange, the int branch raises to `limit >> 4`) and the result
+  goes through `GetValueHelper`.
+
+Ported: `get_calc_pixel_value` with `CalcPixelValueResult` (`Ok`,
+`UnsupportedContext`, `InvalidExpression`) in `css_parser.h`/
+`css_parser.cpp`, reusing `get_pixels_from_unit_value`,
+`evaluate_expression`, `set_unit_value`, `clamp_to_range` and
+`get_value_helper`.
+
+Tests: a non-calc unit -> 0; an empty calc -> `InvalidExpression`; a
+one-element px calc without a CUnitInfo -> `UnsupportedContext`; px 100 with
+the px-shortcut info -> 100; the +16 limit raising 100 to 200; and a
+two-operand `+` expression -> 40000.
+
+Limits: `GetCalcCtxFromNode` (`0x1801555E8`, the element/font/format context)
+is not ported, so an element node is reported as `UnsupportedContext`; the
+fancy/char format arguments are therefore unused.

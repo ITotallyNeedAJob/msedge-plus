@@ -889,6 +889,7 @@ int from_value_and_unit(UnitValueStorage* value, float a1,
                         u16string_view text);
 
 struct ElementNodeView;
+struct CalcSerializerState;
 
 // CUnitValue::PixelValueHelper (0x180804270) result. The calc branch (unit
 // 23) calls GetCalcPixelValue, which is not recovered yet.
@@ -902,6 +903,26 @@ PixelValueHelperResult pixel_value_helper(const UnitValueStorage& value,
                                           const CUnitInfoFields& info,
                                           const ElementNodeView* element,
                                           int a4, int a5, bool a6, int* out);
+
+// CUnitValue::GetCalcPixelValue (0x18025FFD0) result.
+enum class CalcPixelValueResult {
+  Ok,
+  UnsupportedContext,  // the element context (GetCalcCtxFromNode) is needed
+  InvalidExpression,   // EvaluateExpression failed
+};
+
+// CUnitValue::GetCalcPixelValue (0x18025FFD0), through 0x180260040 and
+// 0x180260104: a non-calc unit gives 0. Otherwise the calc is evaluated with
+// a context whose lengths are zero, whose percentage is `a4` and whose
+// CUnitInfo is `info` (when non-null); a one-element calc takes
+// GetPixelsFromUnitValue of its value as unit 8 instead, and the result is
+// clamped to the calc's +16 limit and returned through GetValueHelper. An
+// element node would need GetCalcCtxFromNode and is reported instead.
+CalcPixelValueResult get_calc_pixel_value(const UnitValueStorage& value,
+                                          const CalcSerializerState& calc,
+                                          const ElementNodeView* element,
+                                          const CUnitInfoFields* info, int a4,
+                                          int* out);
 
 // AddPseudoFromPartMap's table lookup (0x18034E950): the index of the first
 // table name that equals `name` as a whole, ASCII case-insensitively (a fold

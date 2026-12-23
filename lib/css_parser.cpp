@@ -5108,6 +5108,51 @@ PixelValueHelperResult pixel_value_helper(const UnitValueStorage& value,
              : PixelValueHelperResult::UnsupportedCalc;
 }
 
+CalcPixelValueResult get_calc_pixel_value(const UnitValueStorage& value,
+                                          const CalcSerializerState& calc,
+                                          const ElementNodeView* element,
+                                          const CUnitInfoFields* info, int a4,
+                                          int* out) {
+  // GetCalcPixelValue (0x18025FFD0) -> 0x180260040 -> 0x180260104, decoded
+  // from the assembly:
+  //   if (this[4] != 23) return 0;
+  //   calc = CalcFromIndex(GetValueHelper(this));
+  //   result = 0; result.is_float = 0;
+  //   ctx = { 0 }; ctx.percentage = (float)a4; ctx.info = a2;
+  //   if (element) { GetStats(calc, &stats);
+  //                  GetCalcCtxFromNode(element, a6, a7, &ctx, &stats); }
+  //   if (calc[0x2C] == 1) {
+  //     px = GetPixelsFromUnitValue(&ctx, &calc->elements[0].value);
+  //     SetValue(&result, (int)px, 8);
+  //   } else if (EvaluateExpression(calc, &ctx, &result) != 0) return error;
+  //   ClampToRange(calc[0x10], &result);
+  //   return GetValueHelper(&result);
+  if (value.unit_type != 23) {
+    *out = 0;
+    return CalcPixelValueResult::Ok;
+  }
+  if (element != nullptr) return CalcPixelValueResult::UnsupportedContext;
+  CalcEvalContext ctx;
+  ctx.percentage = static_cast<float>(a4);
+  if (info != nullptr) {
+    ctx.info = *info;
+    ctx.has_unit_info = true;
+  }
+  UnitValueStorage result;
+  if (calc.elements.size() == 1) {
+    float px = 0.0f;
+    if (!get_pixels_from_unit_value(calc.elements[0].value, ctx, &px)) {
+      return CalcPixelValueResult::UnsupportedContext;
+    }
+    set_unit_value(&result, truncate_float_to_int32(px), 8);
+  } else if (evaluate_expression(calc.elements, ctx, &result) != 0) {
+    return CalcPixelValueResult::InvalidExpression;
+  }
+  clamp_to_range(calc.clamp, &result);
+  *out = get_value_helper(result);
+  return CalcPixelValueResult::Ok;
+}
+
 void assignment_helper(UnitValueStorage* value,
                        const UnitValueStorage& source) {
   // AssignmentHelper (0x180508F30):
