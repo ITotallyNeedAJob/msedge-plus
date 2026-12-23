@@ -5777,6 +5777,15 @@ bool is_editable(const CharFormatView& format) {
   return (format.field_9f & 3u) != 0;
 }
 
+int get_font_weight(const CharFormatView& format, float* out) {
+  // GetFontWeight (0x1802AF570), fast path:
+  //   if (!a3) return E_POINTER;
+  //   VARIANT(VT_R4, this->format[0x18]) = ...
+  if (out == nullptr) return static_cast<int>(0x80004003u);
+  *out = format.field_18;
+  return 0;
+}
+
 bool has_visited_color(const FormatInfoView& format) {
   // HasVisitedColor (0x180523BB0), from the assembly:
   //   a = this[0x2A8]; if (a[0x9D] & 4) return true;

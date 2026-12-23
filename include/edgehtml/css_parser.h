@@ -1995,6 +1995,7 @@ struct CharFormatView {
   unsigned char field_2 = 0;    // +2
   unsigned char field_54 = 0;   // +0x54
   unsigned char field_9f = 0;   // +0x9F
+  float field_18 = 0.0f;        // +0x18 (reached through the +8 pointer)
 };
 
 // CCharFormat::GetWritingMode (0x180433EF8): when (+2 & 0x0C) is 4 the base is
@@ -2004,6 +2005,10 @@ int get_writing_mode(const CharFormatView& format);
 
 // CCharFormat::IsEditable (0x1802AF978): the low two bits of +0x9F are set.
 bool is_editable(const CharFormatView& format);
+
+// CCharFormat::GetFontWeight (0x1802AF570): the float at (+8)+0x18, written as
+// a VT_R4 VARIANT; modeled as a float out with E_POINTER for a null output.
+int get_font_weight(const CharFormatView& format, float* out);
 
 // CFormatInfo: only the observed fields - three format blocks reached at
 // +0x2A8, +0x2B8 and +0x2C0 (the DLL dereferences them without a null check).

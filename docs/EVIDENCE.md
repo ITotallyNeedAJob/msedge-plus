@@ -10943,3 +10943,25 @@ Ported: `FancyFormatView::field_404` (+0x404), `field_40c` (+0x40C) and
 
 Tests: the two copied values with count 2, and count 1 reporting false with
 the output untouched.
+
+## 387. CCharFormat::GetFontWeight
+
+Zero IDA: decoded from `edgehtml.dll` with `objdump` (the saved `edgehtml.i64`
+still fails with `internal error 1228`).
+
+Recovered from `0x1802AF570`: the fast path writes the float at `(+8)+0x18` as
+a VT_R4 VARIANT (E_POINTER for a null output). The +8 pointer indirection is
+flattened into the view, as in §374.
+
+Ported: `CharFormatView::field_18` (+0x18) and `get_font_weight` in
+`css_parser.h`/`css_parser.cpp`.
+
+Tests: the value is copied, and a null output gives E_POINTER.
+
+Limits: the VARIANT marshaling and the explicit-format path are not modeled.
+
+State of the zero-IDA vein: the remaining unported edgehtml.dll functions are
+almost all either empty virtual stubs, VARIANT/COM plumbing, or depend on
+unported subsystems (markup/tree/format context, atom caches, the calc cache
+tree, scripting). A restored `edgehtml.i64` is now the main unblock for
+substantial further porting.

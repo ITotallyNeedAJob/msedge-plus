@@ -5575,6 +5575,14 @@ void test_css_parser() {
     block_c[0xB2] = 0x1F;
     CHECK(!has_visited_color(format));
   }
+  // CCharFormat::GetFontWeight (0x1802AF570).
+  {
+    CharFormatView format;
+    format.field_18 = 700.0f;
+    float out = -1.0f;
+    CHECK(get_font_weight(format, &out) == 0 && out == 700.0f);
+    CHECK(get_font_weight(format, nullptr) == static_cast<int>(0x80004003u));
+  }
   // CCharFormat::IsEditable (0x1802AF978).
   {
     CharFormatView format;
