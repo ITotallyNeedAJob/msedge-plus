@@ -9439,3 +9439,28 @@ its logic. Its existing tests still pass, and new tests cover the shared
 routine directly: px zero-padding, truncated digits (`125967` -> `1259`), the
 exponent write-back, and an all-zero buffer (the zero-skip stops on the last
 '0', so it is still non-empty).
+
+## 315. CssToken::CopyFrom and EnsureStringBuffered
+
+One bounded IDA session (`nice -n 15`, saved `edgehtml.i64`) dumped
+`EnsureStringBuffered` (`0x1802C4914`) and `CopyFrom` (`0x180370500`):
+`work/edgehtml.tokenmethods.pseudocode.txt`.
+
+Recovered:
+* `EnsureStringBuffered`: with flag bit 0 set and bit 3 clear, when the string
+  length (+48) is positive the text at +40 is appended to a buffer (allocated
+  or reused at +56, sized length+1), the length is cleared, and bit 3 is set.
+* `CopyFrom`: copies the type, the spans and length, deep-copies the source
+  buffer when it has content, and sets flag bits 0, 1, 2 and 3 from the source
+  while keeping the rest.
+
+Ported: `CssToken::ensure_string_buffered` and `CssToken::copy_from` in
+`css_tokenizer.h`/`css_tokenizer.cpp`. The port's token already holds its
+decoded string, so `EnsureStringBuffered` only updates the flag.
+
+Tests: `CopyFrom` merging 0x0B into a target's 0x10 (0x1B) with the fields
+copied, and `EnsureStringBuffered` leaving a clear bit 0 alone, setting bit 3
+once, and not twice.
+
+Limits: the shared CBuffer at token+56 is not modeled; the port's value
+semantics stand for the deep copy.

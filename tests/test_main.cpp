@@ -4853,6 +4853,32 @@ void test_css_parser() {
     // The lookup is case-sensitive.
     CHECK(get_cs(aggregate, u"FOO", 5, 0, 1, &index) == nullptr);
   }
+  // CssToken::CopyFrom (0x180370500) and EnsureStringBuffered (0x1802C4914).
+  {
+    CssToken source;
+    source.type = CssTokenType::Ident;
+    source.string = u"abc";
+    source.number_text = u"12";
+    source.raw_start = 2;
+    source.raw_length = 3;
+    source.flags = 0x0B;  // bits 0, 1 and 3
+    CssToken target;
+    target.flags = 0x10;  // a bit that must be kept
+    target.copy_from(source);
+    CHECK(target.type == CssTokenType::Ident);
+    CHECK(target.string == u"abc" && target.number_text == u"12");
+    CHECK(target.raw_start == 2 && target.raw_length == 3);
+    CHECK(target.flags == 0x1B);  // 0x10 kept, 0x0B merged
+    // EnsureStringBuffered only changes the flag in the port.
+    CssToken token;
+    token.ensure_string_buffered();  // bit 0 clear: nothing
+    CHECK(token.flags == 0);
+    token.flags = 1u;
+    token.ensure_string_buffered();
+    CHECK(token.flags == 9u);
+    token.ensure_string_buffered();
+    CHECK(token.flags == 9u);
+  }
   // _wcsnzequal (0x18034A6E0), _7csnziequal (0x18034B2A0) and
   // CAssocArrayVTable::AssocFromString (0x18034E218).
   {

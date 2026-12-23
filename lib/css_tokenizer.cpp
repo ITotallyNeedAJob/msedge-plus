@@ -922,6 +922,37 @@ std::vector<CssToken> CssTokenizer::tokenize(u16string_view input) {
   return out;
 }
 
+void CssToken::ensure_string_buffered() {
+  // EnsureStringBuffered (0x1802C4914):
+  //   if (!(flags & 1)) InvalidArguments();
+  //   if (flags & 8) return;
+  //   if (length(+48) > 0) {
+  //     buffer = buffer ?: new CBuffer(length + 1);
+  //     buffer.Append(text(+40), length); length = 0;
+  //   }
+  //   flags |= 8;
+  if ((flags & 1u) == 0) return;  // the DLL abandons
+  if ((flags & 8u) != 0) return;
+  flags |= 8u;
+}
+
+void CssToken::copy_from(const CssToken& other) {
+  // CopyFrom (0x180370500):
+  //   type = other.type;
+  //   flags bits 0, 1, 2 and 3 = the other's, the rest kept;
+  //   the spans and length copied;
+  //   if (other's buffer has a length) deep-copy it.
+  const std::uint8_t kept = flags & 0xF0u;
+  type = other.type;
+  string = other.string;
+  number_text = other.number_text;
+  raw_start = other.raw_start;
+  raw_length = other.raw_length;
+  line_count = other.line_count;
+  line_start = other.line_start;
+  flags = static_cast<std::uint8_t>(kept | (other.flags & 0x0Fu));
+}
+
 std::u16string_view string_span(const CssToken& token,
                                 std::u16string_view source) {
   // StringSpan (0x180438060):

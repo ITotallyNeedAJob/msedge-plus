@@ -102,6 +102,13 @@ struct CssToken {
   std::uint32_t line_start = 0;
 
   bool is_escaped() const { return (flags & 1u) != 0; }
+  // EnsureStringBuffered (0x1802C4914): with bit 0 set and bit 3 clear, the
+  // string content is moved into a buffer and bit 3 is set. The port's token
+  // already holds its decoded string, so only the flag changes.
+  void ensure_string_buffered();
+  // CopyFrom (0x180370500): copies the token; flag bits 0, 1, 2 and 3 come
+  // from the source, the remaining bits stay.
+  void copy_from(const CssToken& other);
   bool is_keyword(u16string_view literal) const;
   bool is_function(u16string_view name) const;
   bool is_string_equal_to(u16string_view literal) const;
