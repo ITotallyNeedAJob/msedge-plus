@@ -11812,3 +11812,28 @@ NeedsGrow).
 Tests: an empty table, a first insert, a colliding insert (the step-4 probe to
 slot 0 with the marked slot), the threshold, a lookup through the probe, a
 wrong name, a zero key and an empty slot.
+
+## 421. CAtomTable::GetAtomFromName (array form)
+
+Pseudocode from the saved minimal-database batch (19) - no IDA session this
+turn.
+
+Recovered behaviour from `0x18036B450` (the `this->hash_table == 0` branch):
+the search starts at 0, or at `*position + 1` (clamped at 0) when the
+case-sensitive flag is false. With six or more entries the cached hash (+32)
+is recomputed first and entries are skipped by it; each candidate is compared
+with the query for at most the entry's name length (`wcsncmp`/`_tcsnicmp`, so
+a shorter entry name can match a longer query prefix when the hashes collide).
+Below six entries the name length must match first, and a found entry caches
+its hash. A match stores its index in `*position` and returns 0; otherwise
+0x80020003 is returned (caching the query hash when below six entries and the
+a6 flag is set).
+
+Ported: `get_atom_from_name` in `atom_table.h`/`atom_table.cpp` (the hash-form
+`GetAtomFromName` is still unported).
+
+Tests: exact and case-insensitive matches below six entries, no wraparound
+from a later position, the case-sensitive miss, the length requirement, the
+hash cached on a miss with a6, the six-entry fast path (hash cached, exact
+comparison despite a case-folding hash), a case-insensitive hit and a miss
+that leaves the position untouched.

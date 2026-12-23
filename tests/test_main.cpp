@@ -5813,6 +5813,64 @@ void test_css_parser() {
     one.cookies = {0, 1};
     CHECK(has_mask_image(format, &one));
   }
+  // CAtomTable::GetAtomFromName (0x18036B450), array form.
+  {
+    AtomTableModel table;
+    table.names = {u"div", u"span", u"P"};
+    const auto add = [&table](const char16_t* name) {
+      const std::size_t length = std::char_traits<char16_t>::length(name);
+      table.entries.push_back(
+          {static_cast<unsigned>(table.entries.size()),
+           4u * hash_string_ci_detect(u16string_view(name, length)),
+           static_cast<unsigned>(length), name});
+    };
+    add(u"div");
+    add(u"span");
+    add(u"P");
+    int position = -1;
+    // Below six entries: exact and case-insensitive matching.
+    CHECK(get_atom_from_name(&table, u"div", 3, &position, true, false) == 0);
+    CHECK(position == 0);
+    CHECK(get_atom_from_name(&table, u"SPAN", 4, &position, false, false) == 0);
+    CHECK(position == 1);
+    // The case-insensitive search starts after *position - and does not wrap.
+    position = 1;
+    CHECK(get_atom_from_name(&table, u"div", 3, &position, false, false) ==
+          static_cast<int>(0x80020003u));
+    CHECK(position == 1);  // untouched on a miss
+    position = -1;
+    CHECK(get_atom_from_name(&table, u"SPAN", 4, &position, true, false) ==
+          static_cast<int>(0x80020003u));  // case-sensitive: no match
+    CHECK(get_atom_from_name(&table, u"divx", 4, &position, true, false) ==
+          static_cast<int>(0x80020003u));  // the length must match
+    // A miss with the a6 flag still caches the hash.
+    table.last_hash = 0;
+    CHECK(get_atom_from_name(&table, u"x", 1, &position, true, true) ==
+          static_cast<int>(0x80020003u));
+    CHECK(table.last_hash == 4u * hash_string_ci_detect(u"x"));
+    // Six or more entries: the hash fast path.
+    add(u"e0");
+    add(u"e1");
+    add(u"e2");
+    CHECK(table.count() == 6);
+    position = -1;
+    table.last_hash = 0;
+    CHECK(get_atom_from_name(&table, u"div", 3, &position, true, false) == 0);
+    CHECK(position == 0);
+    CHECK(table.last_hash == table.entries[0].hash);
+    // The hash folds case but the comparison is exact.
+    position = -1;
+    CHECK(get_atom_from_name(&table, u"DIV", 3, &position, true, false) ==
+          static_cast<int>(0x80020003u));
+    position = -1;
+    CHECK(get_atom_from_name(&table, u"DIV", 3, &position, false, false) == 0);
+    CHECK(position == 0);
+    position = -1;
+    CHECK(get_atom_from_name(&table, u"nope", 4, &position, true, false) ==
+          static_cast<int>(0x80020003u));
+    CHECK(position == -1);
+    CHECK(table.last_hash == 4u * hash_string_ci_detect(u"nope"));
+  }
   // CHtPvPvBaseT::Insert (0x180337CA0) and FindEntrySlow (0x180337260).
   {
     HashAtomTableModel table;

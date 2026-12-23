@@ -184,4 +184,85 @@ const HashTableEntryModel* find_entry_slow(const HashAtomTableModel& table,
   return nullptr;
 }
 
+namespace {
+
+// wcsncmp(text, other, count) == 0, stopping at a NUL like the CRT.
+bool z_prefix_equal(const char16_t* a, const char16_t* b, unsigned int count) {
+  for (unsigned int i = 0; i < count; ++i) {
+    if (a[i] != b[i]) return false;
+    if (a[i] == 0) return true;
+  }
+  return true;
+}
+
+// _tcsnicmp with ASCII folding.
+bool z_prefix_ci_equal(const char16_t* a, const char16_t* b,
+                       unsigned int count) {
+  const auto fold = [](char16_t c) -> char16_t {
+    return (c >= u'A' && c <= u'Z') ? static_cast<char16_t>(c + 32) : c;
+  };
+  for (unsigned int i = 0; i < count; ++i) {
+    if (fold(a[i]) != fold(b[i])) return false;
+    if (a[i] == 0) return true;
+  }
+  return true;
+}
+
+}  // namespace
+
+int get_atom_from_name(AtomTableModel* table, const char16_t* name,
+                       unsigned int length, int* position,
+                       bool case_sensitive, bool store_hash_on_miss) {
+  // GetAtomFromName (0x18036B450), array form (this->hash_table == 0):
+  //   index = a5 ? 0 : max(*a4 + 1, 0);
+  //   if (count >= 6) {
+  //     hash = 4 * HashStringCiDetectW(name, length, 0); this[+32] = hash;
+  //     for (i = index; i < count; ++i)
+  //       if (entry[i].hash == hash &&
+  //           (a5 ? !wcsncmp(name, entry[i].name, entry[i].len)
+  //               : !_tcsnicmp(name, entry[i].name, entry[i].len))) goto found;
+  //   } else if (index < count) {
+  //     for (i = index; i < count; ++i)
+  //       if (length == entry[i].len &&
+  //           (a5 ? !wcsncmp(...) : !_tcsnicmp(...))) {
+  //         this[+32] = entry[i].hash; goto found;
+  //       }
+  //   }
+  //   if (index >= count) { if (count < 6 && a6) this[+32] = 4 * hash(...);
+  //                        return 0x80020003; }
+  // found: *a4 = index; return 0;
+  const unsigned int count = table->count();
+  int index = 0;
+  if (!case_sensitive) {
+    index = *position + 1;
+    if (index < 0) index = 0;
+  }
+  if (count >= 6) {
+    // The hash is computed and cached before the start index is checked.
+    table->last_hash =
+        4u * hash_string_ci_detect(u16string_view(name, length), 0);
+  }
+  for (unsigned int i = static_cast<unsigned int>(index); i < count; ++i) {
+    const AtomEntryView& entry = table->entries[i];
+    if (count >= 6) {
+      if (entry.hash != table->last_hash) continue;
+    } else if (entry.name_length != length) {
+      continue;
+    }
+    const bool equal =
+        case_sensitive
+            ? z_prefix_equal(name, entry.name, entry.name_length)
+            : z_prefix_ci_equal(name, entry.name, entry.name_length);
+    if (!equal) continue;
+    if (count < 6) table->last_hash = entry.hash;  // LABEL_88
+    *position = static_cast<int>(i);
+    return 0;
+  }
+  if (count < 6 && store_hash_on_miss) {
+    table->last_hash =
+        4u * hash_string_ci_detect(u16string_view(name, length), 0);
+  }
+  return static_cast<int>(0x80020003u);
+}
+
 }  // namespace edgehtml

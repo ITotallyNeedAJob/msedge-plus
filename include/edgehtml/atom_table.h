@@ -82,6 +82,19 @@ enum class HashInsertStatus {
   NeedsGrow,
 };
 
+// CAtomTable::GetAtomFromName (0x18036B450), array form: the search starts at
+// 0, or at `*position + 1` (clamped at 0) when `case_sensitive` is false. With
+// six or more entries the cached hash (+32) is recomputed and entries are
+// skipped by it; each candidate is compared with the query for at most the
+// entry's name length (`wcsncmp`/`_tcsnicmp` - so a shorter entry name can
+// match a longer query prefix). A match stores its index in `*position` and
+// returns 0; otherwise 0x80020003 is returned and, below six entries with
+// `store_hash_on_miss`, the hash is still cached. Returns 0x80020003 exactly
+// like the DLL.
+int get_atom_from_name(AtomTableModel* table, const char16_t* name,
+                       unsigned int length, int* position,
+                       bool case_sensitive, bool store_hash_on_miss);
+
 // CHtPvPvBaseT::Insert (0x180337CA0): when collisions + used reaches the
 // threshold the table must grow (NeedsGrow here); otherwise the key probes
 // from key % capacity with step (mask & (key >> 2)) + 1, marking every occupied
