@@ -5813,6 +5813,23 @@ void test_css_parser() {
     one.cookies = {0, 1};
     CHECK(has_mask_image(format, &one));
   }
+  // CHashAtomTable::CompareIt (0x180369FF0).
+  {
+    const char16_t* stored = u"div";
+    const auto key = [](const char16_t* text, bool exact) {
+      return reinterpret_cast<std::uintptr_t>(text) | (exact ? 1u : 0u);
+    };
+    // The exact comparison with a single entry.
+    CHECK(compare_it(stored, key(u"div", true), 1));
+    CHECK(!compare_it(stored, key(u"DIV", true), 1));
+    CHECK(!compare_it(stored, key(u"di", true), 1));
+    // The exact flag needs a single entry; otherwise the case-insensitive
+    // comparison is used.
+    CHECK(compare_it(stored, key(u"DIV", true), 2));
+    CHECK(compare_it(stored, key(u"Div", false), 1));
+    CHECK(!compare_it(stored, key(u"span", false), 1));
+    CHECK(!compare_it(stored, key(u"di", false), 1));
+  }
   // HashStringCiDetectW (0x180420FD8) and the array-form
   // CAtomTable::AddNameToAtomTableSlow/Fast (0x180336E88/0x180337878).
   {

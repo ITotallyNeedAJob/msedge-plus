@@ -66,4 +66,34 @@ AtomAddStatus add_name_to_atom_table(AtomTableModel* table,
   return AtomAddStatus::Ok;
 }
 
+bool compare_it(const char16_t* atom_name, std::uintptr_t key,
+                int entry_count) {
+  // CompareIt (0x180369FF0):
+  //   name = **a3;                       // the first atom's name at +12
+  //   if ((a2 & 1) && a3[3] == 1) {       // exact comparison
+  //     p = a2 & ~1;
+  //     do { d = *p - *q; if (d) break; ++q; ++p; } while (*p_prev);
+  //     return d == 0;
+  //   }
+  //   return _tcsicmp(name, a2 & ~1) == 0;
+  const char16_t* other = reinterpret_cast<const char16_t*>(
+      key & ~static_cast<std::uintptr_t>(1));
+  if ((key & 1u) != 0 && entry_count == 1) {
+    while (*atom_name != 0 && *atom_name == *other) {
+      ++atom_name;
+      ++other;
+    }
+    return *atom_name == *other;
+  }
+  // _tcsicmp, ASCII folding only (the CRT is locale-aware).
+  const auto fold = [](char16_t c) -> char16_t {
+    return (c >= u'A' && c <= u'Z') ? static_cast<char16_t>(c + 32) : c;
+  };
+  while (fold(*atom_name) == fold(*other) && *atom_name != 0) {
+    ++atom_name;
+    ++other;
+  }
+  return fold(*atom_name) == fold(*other);
+}
+
 }  // namespace edgehtml

@@ -11760,3 +11760,27 @@ the hash, a seed, a non-ASCII restart; and the add path - id 0 first, the same
 name reusing index 0, a case variant becoming a new entry (the comparison is
 case-sensitive), the stored name visible through GetNameFromAtom, and the hash
 conversion at 20 entries.
+
+## 419. CHashAtomTable::CompareIt
+
+Pseudocode from the saved minimal-database batch (19) - no IDA session this
+turn.
+
+Recovered behaviour from `0x180369FF0`: the entry's atom name (at +12) is
+compared with the key: when the key's low bit is set and the entry holds
+exactly one atom the comparison is exact (character by character, both
+NUL-terminated), otherwise `_tcsicmp(name, key & ~1) == 0`.
+
+Ported: `compare_it` in `atom_table.h`/`atom_table.cpp` (the CRT compare is
+modeled with ASCII folding only).
+
+Also in this batch: the full `CAtomTable::GetAtomFromName` and
+`CHashAtomTable::GetAtomFromName` (a hash lookup over the entry array with an
+open-addressed table at +56, an entry list at +8 whose count is at +12 and the
+atom's hash at +4; not-found sets 0x80020003 and the cached hash at +32),
+`FindEntrySlow` and `Insert`. They are the next targets for this module - the
+hash form needs a structured port of the table and the SAtom entry lists.
+
+Tests: the exact comparison (equal, case-differing and a prefix), the exact
+flag ignored with more than one entry, and the case-insensitive path (equal,
+different, prefix).

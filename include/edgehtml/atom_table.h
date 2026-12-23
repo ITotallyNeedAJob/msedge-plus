@@ -47,6 +47,13 @@ enum class AtomAddStatus {
 AtomAddStatus add_name_to_atom_table(AtomTableModel* table,
                                      const char16_t* name, unsigned int* out);
 
+// CHashAtomTable::CompareIt (0x180369FF0): compares a hash key with an entry's
+// atom name (at +12). The key's low bit is a flag: when it is set and the entry
+// holds exactly one atom, the names are compared exactly; otherwise
+// case-insensitively (_tcsicmp, modeled with ASCII folding only).
+bool compare_it(const char16_t* atom_name, std::uintptr_t key,
+                int entry_count);
+
 // CAtomTable::GetNameFromAtom (0x180437F40): the name of the atom at index
 // `atom` (0 and the pointer in `out`), or 0x80020003 when it is out of range
 // (`out` is then untouched). Only the array form is modeled; the DLL reads the
