@@ -7516,4 +7516,15 @@ bool collect_one_component_into_buffer(CssTokenStreamModel* stream,
   return true;
 }
 
+bool try_consume_comma_separator(CssTokenStreamModel* stream) {
+  // TryConsumeCommaSeparator (0x180369070):
+  //   if (current->type == 41) advance();
+  //   if (current->type != 7) return false;
+  //   advance(); return true;
+  if (stream->current_type() == CssTokenType::Whitespace) stream->advance();
+  if (stream->current_type() != CssTokenType::Comma) return false;
+  stream->advance();
+  return true;
+}
+
 }  // namespace edgehtml

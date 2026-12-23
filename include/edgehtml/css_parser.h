@@ -583,6 +583,11 @@ bool collect_one_component_into_buffer(CssTokenStreamModel* stream,
                                        u16string* buffer,
                                        u16string_view source);
 
+// CssValueParsingHelpers::TryConsumeCommaSeparator (0x180369070), decoded
+// from the DLL's assembly: skip the current token when it is whitespace, then
+// consume and accept a comma.
+bool try_consume_comma_separator(CssTokenStreamModel* stream);
+
 // CssValueParsingHelpers::TryConsumeColorValue (0x18043B5DC) result. The
 // function-token path (TryConsumeColorFunction) and the numeric text mapping
 // are not modeled yet and are reported.

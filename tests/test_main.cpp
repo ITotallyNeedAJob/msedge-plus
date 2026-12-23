@@ -4399,6 +4399,28 @@ void test_css_parser() {
     CHECK(parse_color_value(&delim_stream, 0, &color) ==
           ColorValueResult::Rejected);
   }
+  // TryConsumeCommaSeparator (0x180369070).
+  {
+    auto tok = [](CssTokenType type) {
+      CssToken t;
+      t.type = type;
+      return t;
+    };
+    CssTokenStreamModel direct({tok(CssTokenType::Comma),
+                                tok(CssTokenType::Number)});
+    CHECK(try_consume_comma_separator(&direct));
+    CHECK(direct.current_type() == CssTokenType::Number);
+    CssTokenStreamModel spaced({tok(CssTokenType::Whitespace),
+                                tok(CssTokenType::Comma)});
+    CHECK(try_consume_comma_separator(&spaced));
+    CssTokenStreamModel none({tok(CssTokenType::Number)});
+    CHECK(!try_consume_comma_separator(&none));
+    CssTokenStreamModel space_then_number({tok(CssTokenType::Whitespace),
+                                           tok(CssTokenType::Number)});
+    CHECK(!try_consume_comma_separator(&space_then_number));
+    CssTokenStreamModel empty({});
+    CHECK(!try_consume_comma_separator(&empty));
+  }
   // CollectOneComponentIntoBuffer (0x180369470).
   {
     auto tok = [](CssTokenType type) {

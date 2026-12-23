@@ -9176,3 +9176,17 @@ too-short `calc`, `rgb(1)` and the empty text.
 
 Limits: the text-based `ParseFunction` and the stream's +36 field are not
 modeled; `create_calc_from_text` remains the tokenizer-based reconstruction.
+
+## 304. TryConsumeCommaSeparator
+
+No new IDA session: `TryConsumeCommaSeparator` (`0x180369070`) was decoded
+from the DLL's assembly with `objdump` (zero IDA), including its whitespace
+thunk at `0x18063BF3E`.
+
+Recovered: if the current token is whitespace (41) skip it once; then if the
+current token is a comma (7) consume it and return true, otherwise false.
+
+Ported: `try_consume_comma_separator` in `css_parser.h`/`css_parser.cpp`.
+
+Tests: a direct comma, a whitespace then comma, no comma, whitespace then a
+number, and an empty stream.
