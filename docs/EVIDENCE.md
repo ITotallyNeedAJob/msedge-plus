@@ -9190,3 +9190,27 @@ Ported: `try_consume_comma_separator` in `css_parser.h`/`css_parser.cpp`.
 
 Tests: a direct comma, a whitespace then comma, no comma, whitespace then a
 number, and an empty stream.
+
+## 305. CssValueTokenStream::NextToken's +36 state
+
+One bounded IDA session (`nice -n 15`, saved `edgehtml.i64`) dumped the stream
+class's constructor, `Init`, `NextToken`, `BufferValueTokens` and
+`CssValueStringReader::Initialize`: `work/edgehtml.valuestream.pseudocode.txt`.
+
+Recovered: the dword at stream+36 is NextToken's iteration state. State 0
+returns the first token without advancing (or enters state 2 when there is at
+most one); state 1 advances and enters state 2 at the last token; state 2 keeps
+returning the last token; a negative state abandons. `Init` zeroes the pointer
+at +32, the byte at +40, the byte at +64, and sets +68/+72 from the tokenizer
+before buffering the value tokens (which end with an EndOfFile token).
+
+Ported: `CssTokenStreamModel::next_token` and `next_token_state` in
+`css_parser.h`; `create_calc_from_text` now uses them for its two whitespace
+skips and its final state check (state 2 required), matching the text
+`ParseFunction` (`0x180420664`).
+
+Tests: `calc(2)` and `calc(2 + 3)` still parse; `calc(2) red` is rejected with
+the output untouched; `calc(2)  ` parses.
+
+Limits: the model's `advance` remains the raw cursor move used by the earlier
+ports; the state machine is used where the DLL relies on it.

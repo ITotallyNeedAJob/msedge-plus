@@ -565,10 +565,25 @@ class CssTokenStreamModel {
   void advance() {
     if (!at_end()) ++index_;
   }
+  // CssValueTokenStream::NextToken (0x18036D200): a state machine over the
+  // tokens. State 0 (+36) returns the first token without advancing (or enters
+  // state 2 when there is at most one); state 1 advances and enters state 2 at
+  // the last token; state 2 keeps returning the last token.
+  CssTokenType next_token() {
+    if (state_ == 0) {
+      state_ = tokens_.size() <= 1 ? 2 : 1;
+    } else if (state_ == 1) {
+      if (index_ + 1 < tokens_.size()) ++index_;
+      if (index_ + 1 >= tokens_.size()) state_ = 2;
+    }
+    return current_type();
+  }
+  int next_token_state() const { return state_; }
 
  private:
   std::vector<CssToken> tokens_;
   std::size_t index_ = 0;
+  int state_ = 0;  // +36
 };
 
 // CssValueParsingHelpers::CollectOneComponentIntoBuffer (0x180369470): reads

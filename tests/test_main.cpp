@@ -4006,6 +4006,14 @@ void test_css_parser() {
     // The tokenizer closes an unclosed function at end of input, so
     // "calc(2" parses; a dangling operator does not.
     CHECK(create_calc_from_text(u"calc(2", treatment, &untouched) == 0);
+    // Trailing tokens (after the function) are rejected; trailing whitespace
+    // is skipped.
+    untouched = CalcSerializerState();
+    untouched.clamp = 7;
+    CHECK(create_calc_from_text(u"calc(2) red", treatment, &untouched) ==
+          static_cast<int>(0x80070057u));
+    CHECK(untouched.clamp == 7);
+    CHECK(create_calc_from_text(u"calc(2)  ", treatment, &untouched) == 0);
     untouched = CalcSerializerState();
     untouched.clamp = 7;
     CHECK(create_calc_from_text(u"calc(2 +)", treatment, &untouched) ==
