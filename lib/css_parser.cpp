@@ -3573,40 +3573,49 @@ CalcTextKind calc_text_kind(std::u16string_view text) {
   return CalcTextKind::Invalid;
 }
 
+int parse_calc_function_text(CalcSerializerState* calc,
+                             std::u16string_view text,
+                             const CssParseTreatment& treatment) {
+  // ParseFunction(text) (0x180420664):
+  //   reader.Initialize(text) or return E_INVALIDARG;
+  //   while (NextToken() == 41) ;
+  //   rc = ParseFunction(this, stream, treatment);
+  //   if (rc == 0) {
+  //     while (NextToken() == 41) ;
+  //     if (stream[+36] != 2) rc = E_INVALIDARG;
+  //   }
+  //   return rc;
+  CssTokenStreamModel stream({});
+  if (!initialize_string_reader(&stream, text)) {
+    return static_cast<int>(0x80070057u);
+  }
+  while (stream.next_token() == CssTokenType::Whitespace) {
+  }
+  const int rc = parse_calc_function(calc, &stream, treatment);
+  if (rc != 0) return rc;
+  while (stream.next_token() == CssTokenType::Whitespace) {
+  }
+  if (stream.next_token_state() != 2) return static_cast<int>(0x80070057u);
+  return 0;
+}
+
 int create_calc_from_text(std::u16string_view text,
                           const CssParseTreatment& treatment,
                           CalcSerializerState* out) {
   // CssFunctionValue::Create(text, len, treatment, out) (0x18041F508):
   //   *out = nullptr; result = Css3Calc::Create(text, len, treatment, &calc);
   //   if (result == 0) *out = calc; return result;
-  // Css3Calc::Create(text) (0x18041F540) scans the text itself; the port
-  // tokenizes it and reuses the stream parser.
-  // The text-based ParseFunction (0x180420664):
-  //   reader.Initialize(text) or return E_INVALIDARG;
-  //   while (stream.NextToken() == 41) ;
-  //   rc = ParseFunction(this, stream, treatment);
-  //   if (rc == 0) {
-  //     while (stream.NextToken() == 41) ;
-  //     if (stream[+36] != 2) rc = E_INVALIDARG;   // +36 == 2: at the last token
-  //   }
-  //   return rc;
+  // Css3Calc::Create(text) (0x18041F540): the name check, then a calc
+  // (webkit flag, treatment+16) parsed by ParseFunction(text).
   const CalcTextKind kind = calc_text_kind(text);
   if (kind == CalcTextKind::Invalid) {
     return static_cast<int>(0x80070057u);
   }
-  CssTokenizer tokenizer;
-  CssTokenStreamModel stream(tokenizer.tokenize(text));
-  while (stream.next_token() == CssTokenType::Whitespace) {
-  }
   CalcSerializerState calc;
   calc.clamp = treatment.field16;
   calc.is_webkit = kind == CalcTextKind::WebkitCalc;
-  const int rc = parse_calc_function(&calc, &stream, treatment);
+  const int rc = parse_calc_function_text(&calc, text, treatment);
   if (rc != 0) return rc;
-  while (stream.next_token() == CssTokenType::Whitespace) {
-  }
-  // NextToken's state 2 means the reader is at its last token.
-  if (stream.next_token_state() != 2) return static_cast<int>(0x80070057u);
   *out = std::move(calc);
   return 0;
 }

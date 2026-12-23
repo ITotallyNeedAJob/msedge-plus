@@ -9523,3 +9523,28 @@ Tests: every hex class and a non-hex code unit; `%41` and `%41x` accepted,
 Limits: this is the first step of `CUri::ValidateComponents` (`0x18000F7E0`,
 298 lines, saved with `CUri::Init`); its `UriComponents` layout and
 `IsWCHARAllowed` are still to be recovered.
+
+## 319. Css3Calc::ParseFunction(text)
+
+No new IDA session: `ParseFunction(text)` (`0x180420664`) comes from the
+saved `work/edgehtml.calc2.pseudocode.txt`, now portable because the stream's
++36 state is modelled (§305).
+
+Recovered: initialize the string reader (E_INVALIDARG when it fails), skip
+whitespace tokens, parse the function, then skip whitespace and require
+`NextToken`'s state to be 2 (the reader at its last token).
+
+Ported: `parse_calc_function_text` in `css_parser.h`/`css_parser.cpp`;
+`create_calc_from_text` is now `calc_text_kind` plus a calc (clamp and webkit
+flag) parsed by it, so the text entry point composes recovered pieces rather
+than re-implementing the scan.
+
+Tests: `calc(2)` and `calc(2 + 3)` (folding to 5), a trailing `red` rejected,
+and leading whitespace skipped.
+
+Limits: `Css3Calc::Create(text)`'s own scanner is still not transliterated (the
+name check and the reader-based parse are its recovered parts).
+
+For the URI validator: `IsWCHARAllowed` and `CUri::InitEx` are not symbols
+(they are inlined), so the `UriComponents` layout has to be read out of the
+whole `CUri::Init` body - the first two helpers (§318) remain the ported part.

@@ -3986,6 +3986,25 @@ void test_css_parser() {
     CHECK(calc_text_kind(u"rgb(1)") == CalcTextKind::Invalid);
     CHECK(calc_text_kind(u"") == CalcTextKind::Invalid);
   }
+  // parse_calc_function_text (0x180420664).
+  {
+    CssParseTreatment treatment;
+    CalcSerializerState calc;
+    CHECK(parse_calc_function_text(&calc, u"calc(2)", treatment) == 0);
+    CHECK(calc.elements.size() == 1 &&
+          calc.elements[0].value.float_value == 2.0f);
+    CalcSerializerState folded;
+    CHECK(parse_calc_function_text(&folded, u"calc(2 + 3)", treatment) == 0);
+    CHECK(folded.elements.size() == 1 &&
+          folded.elements[0].value.float_value == 5.0f);
+    // A trailing token leaves the stream short of its last token.
+    CalcSerializerState trailing;
+    CHECK(parse_calc_function_text(&trailing, u"calc(2) red", treatment) ==
+          static_cast<int>(0x80070057u));
+    // Leading whitespace is skipped by the reader loop.
+    CalcSerializerState spaced;
+    CHECK(parse_calc_function_text(&spaced, u"  calc(2)", treatment) == 0);
+  }
   // create_calc_from_text (the text form of CssFunctionValue::Create).
   {
     CssParseTreatment treatment;

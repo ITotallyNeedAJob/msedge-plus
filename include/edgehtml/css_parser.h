@@ -1403,6 +1403,13 @@ int create_calc_from_text(std::u16string_view text,
                           const CssParseTreatment& treatment,
                           CalcSerializerState* out);
 
+// Css3Calc::ParseFunction(text) (0x180420664): initialize the string reader,
+// skip whitespace tokens, parse the function, then skip whitespace and require
+// the stream's NextToken state to be 2 (at its last token).
+int parse_calc_function_text(CalcSerializerState* calc,
+                             std::u16string_view text,
+                             const CssParseTreatment& treatment);
+
 // CssValueParsingHelpers::TryConsumeCssFunctionValue (0x180832634): collect
 // one component into an empty buffer, then create the function value from its
 // text.
