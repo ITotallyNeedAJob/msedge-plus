@@ -10846,3 +10846,22 @@ Ported: `TransitionPropertyView` (+0x2C), `TransitionValueHolderView` (+8),
 `css_parser.h`/`css_parser.cpp`.
 
 Tests: no holder, no property, bit 5 set, bit 5 clear (0xDF), and -1.
+
+## 381. CFancyFormat::SetOpacity
+
+Zero IDA: decoded from `edgehtml.dll` with `objdump` (the saved `edgehtml.i64`
+still fails with `internal error 1228`).
+
+Recovered from `0x180259E30`: the input float is clamped with the SSE
+`maxss`/`minss` semantics (`a = (0 > v) ? 0 : v`, `f = (1 < a) ? 1 : a`, so
+NaN propagates), stored at +0x854, and bit 6 of +0x169 is cleared only when
+the result is exactly 1.0.
+
+Ported: `FancyFormatView::field_854` (+0x854), `field_169` (+0x169) and
+`set_opacity` in `css_parser.h`/`css_parser.cpp`.
+
+Tests: 0.5 (bit set), 1.0 (cleared), 2.0 clamped with the other +0x169 bits
+kept, -1.0 clamped to 0, and NaN stored with the bit set.
+
+Note: the setter writes +0x854 while the getter (§374) reads +0x414 - the two
+accessors reach different objects, so both offsets are kept as observed.

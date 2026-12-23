@@ -1817,6 +1817,8 @@ struct FancyFormatView {
   unsigned char field_57 = 0;                        // +0x57
   float opacity = 0.0f;                              // +0x414
   unsigned char field_3 = 0;                          // +3
+  float field_854 = 0.0f;                             // +0x854
+  unsigned char field_169 = 0;                        // +0x169
 };
 
 // CFancyFormat::HasTransformList (0x1803DB970): the transform list exists and
@@ -1890,6 +1892,11 @@ int get_opacity(const FancyFormatView& format, float* out);
 // otherwise (+3 & 7). The VARIANT is modeled as an int out; the override
 // format path (0x1801C7A1C) is not ported.
 int get_visibility(const FancyFormatView& format, int* out);
+
+// CFancyFormat::SetOpacity (0x180259E30): clamps the float to [0, 1] with the
+// SSE maxss/minss semantics (NaN propagates), stores it at +0x854, and sets bit
+// 6 of +0x169 unless the result is exactly 1.0.
+void set_opacity(FancyFormatView* format, const float* opacity);
 
 // CFancyFormat::IsPreserve3D (0x18053B1F4): bit 7 of the +0x16C byte.
 bool is_preserve3d(const FancyFormatView& format);

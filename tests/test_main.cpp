@@ -5711,6 +5711,26 @@ void test_css_parser() {
     format.field_173 = 0x80;
     CHECK(is_figure(format));
   }
+  // CFancyFormat::SetOpacity (0x180259E30).
+  {
+    FancyFormatView format;
+    float in = 0.5f;
+    set_opacity(&format, &in);
+    CHECK(format.field_854 == 0.5f && (format.field_169 & 0x40));
+    in = 1.0f;
+    set_opacity(&format, &in);
+    CHECK(format.field_854 == 1.0f && !(format.field_169 & 0x40));
+    format.field_169 = 0xC0;  // other bits are kept
+    in = 2.0f;
+    set_opacity(&format, &in);
+    CHECK(format.field_854 == 1.0f && format.field_169 == 0x80);
+    in = -1.0f;
+    set_opacity(&format, &in);
+    CHECK(format.field_854 == 0.0f && (format.field_169 & 0x40));
+    in = std::nanf("");
+    set_opacity(&format, &in);
+    CHECK(std::isnan(format.field_854) && (format.field_169 & 0x40));
+  }
   // CFancyFormat::GetVisibility (0x1802ABC00).
   {
     FancyFormatView format;

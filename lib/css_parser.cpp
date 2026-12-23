@@ -5584,6 +5584,21 @@ int get_visibility(const FancyFormatView& format, int* out) {
   return 0;
 }
 
+void set_opacity(FancyFormatView* format, const float* opacity) {
+  // SetOpacity (0x180259E30), from the assembly:
+  //   v = *a2;
+  //   a = maxss(0.0f, v);          // (0 > v) ? 0 : v, NaN -> v
+  //   f = minss(1.0f, a);          // (1 < a) ? 1 : a, NaN -> a
+  //   this[0x854] = f;
+  //   this[0x169] = (this[0x169] & ~0x40) | (f == 1.0f ? 0 : 0x40);
+  const float v = *opacity;
+  const float a = (0.0f > v) ? 0.0f : v;
+  const float f = (1.0f < a) ? 1.0f : a;
+  format->field_854 = f;
+  format->field_169 = static_cast<unsigned char>(
+      (format->field_169 & 0xBFu) | (f == 1.0f ? 0u : 0x40u));
+}
+
 bool is_preserve3d(const FancyFormatView& format) {
   // IsPreserve3D (0x18053B1F4): return this[0x16C] >> 7;
   return ((format.field_16c >> 7) & 1u) != 0;
