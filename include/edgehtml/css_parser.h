@@ -10,6 +10,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <set>
 #include <memory>
 #include <string>
 #include <vector>
@@ -842,6 +843,23 @@ UnitValueConsumeResult try_consume_unit_value_or_reducible_function(
 
 struct CalcSerializerState;
 
+// CCssCalcHolder: the per-thread calc cache (an indexable element store) and
+// the set of live indices at +8.
+struct CssCalcHolderModel {
+  std::vector<std::optional<CalcSerializerState>> elements;
+  std::set<long> live;  // +8
+};
+
+// CCssCalcHolder::CalcFromIndex (0x180260298): the cached calc at `index`, or
+// null (the DLL abandons).
+const CalcSerializerState* calc_from_index(const CssCalcHolderModel& holder,
+                                           int index);
+
+// CCssCalcHolder::GetCalcFromIndex (0x18025FF8C): the index must be live (the
+// DLL asserts), then the cache is consulted.
+const CalcSerializerState* get_calc_from_index(const CssCalcHolderModel& holder,
+                                               int index);
+
 // CUnitValue::FormatBuffer (0x180357730) result. The DLL returns an HRESULT
 // and abandons on failures; the port reports them instead.
 enum class FormatBufferResult {
@@ -862,8 +880,7 @@ FormatBufferResult format_buffer(char16_t* buffer, std::size_t capacity,
                                  const CssParseTreatment& treatment,
                                  const EnumEntry* enum_entries,
                                  std::size_t enum_count, bool keep_unit,
-                                 const CalcSerializerState* calc_holder = nullptr,
-                                 std::size_t calc_holder_count = 0);
+                                 const CssCalcHolderModel* calc_holder = nullptr);
 
 // CUnitValue::FormatCStrAppend (0x18005E29C): FormatBuffer into a
 // 128-code-unit buffer and append the text to `out` with CStr::Append. The
@@ -872,8 +889,7 @@ FormatBufferResult format_cstr_append(
     CStrModel* out, const UnitValueStorage& value,
     const CssParseTreatment& treatment, const EnumEntry* enum_entries,
     std::size_t enum_count, bool keep_unit,
-    const CalcSerializerState* calc_holder = nullptr,
-    std::size_t calc_holder_count = 0);
+    const CssCalcHolderModel* calc_holder = nullptr);
 // NumberFromString's tail (0x18036C520), composing the ported pieces: the
 // mantissa is rounded by css_round_truncated (the sign from `has_sign` and
 // the first digit character), a zero '%' value becomes 100, the remaining

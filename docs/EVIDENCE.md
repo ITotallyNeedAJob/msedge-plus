@@ -9464,3 +9464,27 @@ once, and not twice.
 
 Limits: the shared CBuffer at token+56 is not modeled; the port's value
 semantics stand for the deep copy.
+
+## 316. The calc holder model and the unit-23 path
+
+No new IDA session: `CalcFromIndex` (`0x180260298`) and `GetCalcFromIndex`
+(`0x18025FF8C`) come from the saved
+`work/edgehtml.calcholder.pseudocode.txt`.
+
+Recovered: the holder is an element cache plus a `std::set<long>` of live
+indices at +8. `CalcFromIndex(index)` returns the cached calc or abandons when
+it is absent; `GetCalcFromIndex(index)` first asserts the index is live (a
+`std::set` lookup) and then consults the cache.
+
+Ported: `CssCalcHolderModel`, `calc_from_index` and `get_calc_from_index` in
+`css_parser.h`/`css_parser.cpp`. `format_buffer`/`format_cstr_append` now take
+the holder model, and unit 23 copies the text from `calc_from_index` (the
+call the DLL makes) rather than from a bare array.
+
+Tests: the unit-23 copy from a cached element, an out-of-range index and a
+cached null element both reported, the no-holder case still unsupported,
+`format_cstr_append` forwarding the holder, and `GetCalcFromIndex` requiring a
+live index while `CalcFromIndex` still reads the cache.
+
+Limits: the cache's TLS storage is modelled by a vector; the set is only used
+by `GetCalcFromIndex` (which `FormatBuffer` does not call).

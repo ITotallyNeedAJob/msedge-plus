@@ -4227,16 +4227,28 @@ void test_css_parser() {
     v.unit_type = 23;
     v.int_value = 1;  // holder index
     CssParseTreatment tr;
-    CalcSerializerState holder[2];
-    holder[0].text.Set(u"calc(1px)", 9);
-    holder[1].text.Set(u"calc(2px)", 9);
-    CHECK(format_buffer(buf, 32, v, tr, nullptr, 0, false, holder, 2) ==
+    CssCalcHolderModel holder;
+    holder.elements.resize(2);
+    holder.elements[0] = CalcSerializerState();
+    holder.elements[0]->text.Set(u"calc(1px)", 9);
+    holder.elements[1] = CalcSerializerState();
+    holder.elements[1]->text.Set(u"calc(2px)", 9);
+    holder.live.insert(0);
+    holder.live.insert(1);
+    CHECK(format_buffer(buf, 32, v, tr, nullptr, 0, false, &holder) ==
           FormatBufferResult::Ok);
     CHECK(u16string(buf) == u"calc(2px)");
     // An index out of range is reported.
     v.int_value = 2;
-    CHECK(format_buffer(buf, 32, v, tr, nullptr, 0, false, holder, 2) ==
+    CHECK(format_buffer(buf, 32, v, tr, nullptr, 0, false, &holder) ==
           FormatBufferResult::UnsupportedCalc);
+    // A cached null element is also reported.
+    holder.elements[1].reset();
+    v.int_value = 1;
+    CHECK(format_buffer(buf, 32, v, tr, nullptr, 0, false, &holder) ==
+          FormatBufferResult::UnsupportedCalc);
+    holder.elements[1] = CalcSerializerState();
+    holder.elements[1]->text.Set(u"calc(2px)", 9);
     // Without a holder it stays unsupported.
     v.int_value = 0;
     CHECK(format_buffer(buf, 32, v, tr, nullptr, 0, false) ==
@@ -4244,9 +4256,14 @@ void test_css_parser() {
     // FormatCStrAppend forwards the holder.
     CStrModel out;
     v.int_value = 1;
-    CHECK(format_cstr_append(&out, v, tr, nullptr, 0, false, holder, 2) ==
+    CHECK(format_cstr_append(&out, v, tr, nullptr, 0, false, &holder) ==
           FormatBufferResult::Ok);
     CHECK(u16string(out.text()) == u"calc(2px)");
+    // GetCalcFromIndex requires a live index.
+    CHECK(get_calc_from_index(holder, 1) != nullptr);
+    holder.live.erase(1);
+    CHECK(get_calc_from_index(holder, 1) == nullptr);
+    CHECK(calc_from_index(holder, 1) != nullptr);  // the cache still has it
   }
   // Css3Calc::GetString (0x18080B8F0 and 0x18080B8B4).
   {

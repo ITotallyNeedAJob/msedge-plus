@@ -7381,13 +7381,34 @@ std::size_t decimal_text(int number, char16_t* out) {
 }
 }  // namespace
 
+const CalcSerializerState* calc_from_index(const CssCalcHolderModel& holder,
+                                           int index) {
+  // CalcFromIndex (0x180260298):
+  //   result = Elem(cache, index); if (!result) Fail(); return result;
+  if (index < 0 || static_cast<std::size_t>(index) >= holder.elements.size()) {
+    return nullptr;  // the DLL abandons
+  }
+  const std::optional<CalcSerializerState>& element = holder.elements[index];
+  return element.has_value() ? &*element : nullptr;
+}
+
+const CalcSerializerState* get_calc_from_index(const CssCalcHolderModel& holder,
+                                               int index) {
+  // GetCalcFromIndex (0x18025FF8C):
+  //   if (set.find(index) == set.end()) AssertionFailed();
+  //   return CalcFromIndex(index);
+  if (holder.live.find(static_cast<long>(index)) == holder.live.end()) {
+    return nullptr;  // the DLL asserts
+  }
+  return calc_from_index(holder, index);
+}
+
 FormatBufferResult format_buffer(char16_t* buffer, std::size_t capacity,
                                  const UnitValueStorage& value,
                                  const CssParseTreatment& treatment,
                                  const EnumEntry* enum_entries,
                                  std::size_t enum_count, bool keep_unit,
-                                 const CalcSerializerState* calc_holder,
-                                 std::size_t calc_holder_count) {
+                                 const CssCalcHolderModel* calc_holder) {
   // FormatBuffer (0x180357730):
   //   v13 = is_float
   //           ? (int)(float_scale * f) + (fmod(float_scale * f, 1) >= .5)
@@ -7436,12 +7457,11 @@ FormatBufferResult format_buffer(char16_t* buffer, std::size_t capacity,
       // CalcFromIndex(GetValueHelper(this)); StringCchCopyW(buffer, cap,
       // calc->text). A missing holder or index abandons in the DLL.
       const int index = get_value_helper(value);
-      if (calc_holder == nullptr || index < 0 ||
-          static_cast<std::size_t>(index) >= calc_holder_count) {
-        return FormatBufferResult::UnsupportedCalc;
-      }
-      return string_cch_copy_w(buffer, capacity,
-                               calc_holder[index].text.text()) == 0
+      if (calc_holder == nullptr) return FormatBufferResult::UnsupportedCalc;
+      const CalcSerializerState* const calc =
+          calc_from_index(*calc_holder, index);
+      if (calc == nullptr) return FormatBufferResult::UnsupportedCalc;
+      return string_cch_copy_w(buffer, capacity, calc->text.text()) == 0
                  ? FormatBufferResult::Ok
                  : FormatBufferResult::CopyFailed;
     }
@@ -7487,8 +7507,7 @@ FormatBufferResult format_cstr_append(
     CStrModel* out, const UnitValueStorage& value,
     const CssParseTreatment& treatment, const EnumEntry* enum_entries,
     std::size_t enum_count, bool keep_unit,
-    const CalcSerializerState* calc_holder,
-    std::size_t calc_holder_count) {
+    const CssCalcHolderModel* calc_holder) {
   // FormatCStrAppend (0x18005E29C):
   //   hr = FormatBuffer(buf, 0x80, treatment, a4);
   //   if (hr < 0) InduceHRESULTAbandonment(hr);
@@ -7496,7 +7515,7 @@ FormatBufferResult format_cstr_append(
   char16_t buffer[128] = {};
   const FormatBufferResult result =
       format_buffer(buffer, 128, value, treatment, enum_entries, enum_count,
-                    keep_unit, calc_holder, calc_holder_count);
+                    keep_unit, calc_holder);
   if (result != FormatBufferResult::Ok) return result;
   out->Append(buffer);
   return FormatBufferResult::Ok;
