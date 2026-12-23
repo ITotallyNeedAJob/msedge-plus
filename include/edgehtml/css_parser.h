@@ -1317,6 +1317,13 @@ int create_calc_from_text(std::u16string_view text,
                           const CssParseTreatment& treatment,
                           CalcSerializerState* out);
 
+// Css3Calc::Create(text) name check (0x18041F540): the text starts with
+// L"calc(" (Calc) or L"-webkit-calc(" (WebkitCalc), compared ASCII
+// case-insensitively - a differing pair is folded on the literal side first,
+// then on the text side. Invalid otherwise.
+enum class CalcTextKind { Calc, WebkitCalc, Invalid };
+CalcTextKind calc_text_kind(std::u16string_view text);
+
 // Css3Calc::EnsureSimplifiedAndSerialized (0x18005E16C): once, simplifies the
 // element array, then builds "calc(" + operands joined by " + " + ")" in the
 // text. Each operand is assigned from its element as a float value, a unit-8

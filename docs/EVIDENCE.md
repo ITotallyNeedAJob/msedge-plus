@@ -9149,3 +9149,30 @@ Ported: `create_calc_from_text` in `css_parser.h`/`css_parser.cpp`.
 Tests: `calc(2)` -> one float 2 element; `calc(2 + 3)` -> 5; `red` -> E_INVALIDARG with the output untouched; `calc(2` parsing (the tokenizer closes the unclosed function at end of input); `calc(2 +)` -> E_INVALIDARG.
 
 Limits: the source text is tokenized, so the reconstruction inherits the tokenizer's behaviour (such as closing unclosed functions); the PROPERTYDESC overload needs the descriptor model.
+
+## 303. Css3Calc::Create(text) name check
+
+One bounded IDA session (`nice -n 15`, saved `edgehtml.i64`) dumped
+`Css3Calc::Create(text, len, treatment, out)` (`0x18041F540`):
+`work/edgehtml.calcfromtext.pseudocode.txt`.
+
+Recovered: it clears the output; normalizes a length of -1 to `wcslen` (with
+an INT_MAX check that abandons); matches the text's prefix against L"calc("
+(5 code units) or L"-webkit-calc(" (13); and when either matches, allocates a
+calc (webkit flag, treatment+16), calls the text-based `ParseFunction`
+(`0x180420664`) and keeps the calc only on success. The pair comparison folds
+the literal's code unit when it is A-Z, otherwise the text's.
+
+`ParseFunction(text)` was also read (saved): it initializes a string reader,
+skips whitespace tokens, calls the stream `ParseFunction` (ported), then skips
+whitespace again and requires the stream's +36 dword to be 2 - a stream field
+the port does not model.
+
+Ported: `CalcTextKind` and `calc_text_kind` in `css_parser.h`/
+`css_parser.cpp` (the exact prefix matching, first literal folded).
+
+Tests: `calc(2)` and `CALC(2)`, `-webkit-calc(2)` and `-WEBKIT-CALC(2)`, a
+too-short `calc`, `rgb(1)` and the empty text.
+
+Limits: the text-based `ParseFunction` and the stream's +36 field are not
+modeled; `create_calc_from_text` remains the tokenizer-based reconstruction.

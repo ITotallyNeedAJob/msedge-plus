@@ -3547,6 +3547,32 @@ int create_calc(CssTokenStreamModel* stream,
   return 0;
 }
 
+CalcTextKind calc_text_kind(std::u16string_view text) {
+  // Create(text) (0x18041F540):
+  //   len = wcslen / a2;
+  //   if (len >= 5)  match L"calc("        -> calc;
+  //   if (len >= 13) match L"-webkit-calc(" -> webkit;
+  //   (each pair: fold the literal char if A-Z, else the text char)
+  const auto matches = [](std::u16string_view t, std::u16string_view literal) {
+    if (t.size() < literal.size()) return false;
+    for (std::size_t i = 0; i < literal.size(); ++i) {
+      char16_t a = literal[i];
+      char16_t b = t[i];
+      if (a == b) continue;
+      if (a >= u'A' && a <= u'Z') {
+        a = static_cast<char16_t>(a + 32);
+      } else if (b >= u'A' && b <= u'Z') {
+        b = static_cast<char16_t>(b + 32);
+      }
+      if (a != b) return false;
+    }
+    return true;
+  };
+  if (matches(text, u"calc(")) return CalcTextKind::Calc;
+  if (matches(text, u"-webkit-calc(")) return CalcTextKind::WebkitCalc;
+  return CalcTextKind::Invalid;
+}
+
 int create_calc_from_text(std::u16string_view text,
                           const CssParseTreatment& treatment,
                           CalcSerializerState* out) {

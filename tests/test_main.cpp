@@ -3976,6 +3976,16 @@ void test_css_parser() {
     ensure_simplified_and_serialized(&pair, info);
     CHECK(u16string(pair.text.text()) == u"calc(2em + 1px)");
   }
+  // The text Create's name check (0x18041F540).
+  {
+    CHECK(calc_text_kind(u"calc(2)") == CalcTextKind::Calc);
+    CHECK(calc_text_kind(u"CALC(2)") == CalcTextKind::Calc);
+    CHECK(calc_text_kind(u"-webkit-calc(2)") == CalcTextKind::WebkitCalc);
+    CHECK(calc_text_kind(u"-WEBKIT-CALC(2)") == CalcTextKind::WebkitCalc);
+    CHECK(calc_text_kind(u"calc") == CalcTextKind::Invalid);  // too short
+    CHECK(calc_text_kind(u"rgb(1)") == CalcTextKind::Invalid);
+    CHECK(calc_text_kind(u"") == CalcTextKind::Invalid);
+  }
   // create_calc_from_text (the text form of CssFunctionValue::Create).
   {
     CssParseTreatment treatment;
