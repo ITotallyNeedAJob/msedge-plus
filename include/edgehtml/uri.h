@@ -100,4 +100,23 @@ int hex_to_word(char16_t c);
 // first is '%' and the next two are hex digits.
 bool is_percent_encoded_octet(u16string_view text);
 
+// The UriComponents fields CUri::ValidateComponents (0x18000F7E0) reads: the
+// scheme-info dword at +56 (its low 3 bits select the scheme rules), the flags
+// dword at +64, and the component text at +112 with its length at +120.
+struct UriComponentView {
+  std::uint32_t scheme_info = 0;   // +56
+  std::uint32_t flags = 0;         // +64
+  const char16_t* text = nullptr;  // +112
+  std::uint32_t length = 0;        // +120
+};
+
+// The booleans derived at the start of ValidateComponents.
+struct UriValidationFlags {
+  bool check_percent = true;       // validate '%' escapes
+  bool check_plain = true;         // validate non-'%' code units
+  bool reject_bare_percent = true; // a malformed '%' is an error
+  bool enter_loop = true;          // the component text is walked
+};
+UriValidationFlags uri_validation_flags(const UriComponentView& component);
+
 }  // namespace edgehtml

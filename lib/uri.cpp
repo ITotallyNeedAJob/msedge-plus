@@ -321,4 +321,34 @@ bool is_percent_encoded_octet(u16string_view text) {
   return hex_to_word(text[1]) != 0xFFFF && hex_to_word(text[2]) != 0xFFFF;
 }
 
+UriValidationFlags uri_validation_flags(const UriComponentView& component) {
+  // ValidateComponents (0x18000F7E0):
+  //   kind = scheme_info & 7;
+  //   check = 1; other = 1; plain = 1;
+  //   if (kind == 2 || kind == 4) check = 0;
+  //   reject = check;
+  //   if (flags & 2) check = 0;
+  //   if (flags & 1) { other = 0; plain = 0; }
+  //   if (flags & 4) reject = 0;
+  //   if (check || other) <walk the text>;
+  const unsigned int kind = component.scheme_info & 7u;
+  bool check = true;
+  bool other = true;
+  bool plain = true;
+  if (kind == 2u || kind == 4u) check = false;
+  bool reject = check;
+  if ((component.flags & 2u) != 0) check = false;
+  if ((component.flags & 1u) != 0) {
+    other = false;
+    plain = false;
+  }
+  if ((component.flags & 4u) != 0) reject = false;
+  UriValidationFlags result;
+  result.check_percent = check;
+  result.check_plain = plain;
+  result.reject_bare_percent = reject;
+  result.enter_loop = check || other;
+  return result;
+}
+
 }  // namespace edgehtml

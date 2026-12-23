@@ -4086,6 +4086,27 @@ void test_css_parser() {
     text.SetLengthNoAlloc(0);
     CHECK(text.length() == 0 && u16string(text.text()).empty());
   }
+  // ValidateComponents' first stage (0x18000F7E0).
+  {
+    UriComponentView component;  // scheme kind 0, flags 0
+    UriValidationFlags f = uri_validation_flags(component);
+    CHECK(f.check_percent && f.check_plain && f.reject_bare_percent &&
+          f.enter_loop);
+    component.scheme_info = 2;  // a kind without percent checking
+    f = uri_validation_flags(component);
+    CHECK(!f.check_percent && !f.reject_bare_percent);
+    CHECK(f.enter_loop);  // the other flag still enters the loop
+    component.scheme_info = 0;
+    component.flags = 2;  // clears the percent check only
+    f = uri_validation_flags(component);
+    CHECK(!f.check_percent && f.reject_bare_percent);
+    component.flags = 1;  // clears the plain check and the other flag
+    f = uri_validation_flags(component);
+    CHECK(f.check_percent && !f.check_plain && f.enter_loop);
+    component.flags = 4;  // a malformed '%' is tolerated
+    f = uri_validation_flags(component);
+    CHECK(!f.reject_bare_percent);
+  }
   // HexToWord (0x1801511FC) and IsPercentEncodedOctet (0x180151238).
   {
     CHECK(hex_to_word(u'0') == 0);

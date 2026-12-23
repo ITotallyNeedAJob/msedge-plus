@@ -9548,3 +9548,28 @@ name check and the reader-based parse are its recovered parts).
 For the URI validator: `IsWCHARAllowed` and `CUri::InitEx` are not symbols
 (they are inlined), so the `UriComponents` layout has to be read out of the
 whole `CUri::Init` body - the first two helpers (§318) remain the ported part.
+
+## 320. ValidateComponents' first stage and the UriComponents view
+
+No new IDA session: `ValidateComponents` (`0x18000F7E0`) and `CUri::Init`
+(`0x180011390`) come from the saved `work/iertutil.curiinit.pseudocode.txt`.
+
+Recovered: `UriComponents`' fields used by the validator are the
+scheme-info dword at +56, the flags at +64, and the component text at +112
+with its length at +120. (The layout is filled by `GetUriInfo` and an indirect
+call inside `CUri::Init`, so only these observed offsets are modelled.)
+The first stage derives four booleans: `check = !(kind in {2,4})`;
+`reject = check`; `flags & 2` clears `check`; `flags & 1` clears the "other"
+and plain checks; `flags & 4` clears `reject`; the text is walked when
+`check || other`.
+
+Ported: `UriComponentView`, `UriValidationFlags` and
+`uri_validation_flags` in `uri.h`/`uri.cpp`.
+
+Tests: the default all-true case; scheme kind 2 clearing the percent check and
+the reject flag while still entering the loop; flags 2 clearing only the
+percent check (the reject flag stays, as in the DLL); flags 1 clearing the
+plain check; flags 4 tolerating a malformed '%'.
+
+Limits: the text walk itself (percent decoding plus `IsWCHARAllowed`, which is
+inlined) is not yet ported.
