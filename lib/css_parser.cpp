@@ -6018,6 +6018,22 @@ bool has_background_propagation_blocking_values(
   return !(v2 == -1 || v2 == 8);
 }
 
+bool has_mask_image(const FancyFormatView& format,
+                    const BackgroundImageListView* list) {
+  // HasMaskImage (0x18004C328):
+  //   atom = this[+0x192]; if (atom == -1) return 0;
+  //   images = Deatomize(atom); if (images->count <= 0) return 0;
+  //   for (i = 0; i < images->count; ++i)
+  //     if (!ImgCtxCookie::IsEmpty(&images->cookies[i])) return 1;
+  //   return 0;
+  if (format.field_192 == -1) return false;
+  if (list == nullptr || list->cookies.empty()) return false;
+  for (const unsigned int cookie : list->cookies) {
+    if (!is_empty(ImgCtxCookieView{cookie})) return true;
+  }
+  return false;
+}
+
 char normalize_editability(CharFormatView* format, ElementNodeView* element) {
   // NormalizeEditability (0x18052CAC0):
   //   tag = a2[+122];

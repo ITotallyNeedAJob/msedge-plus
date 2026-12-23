@@ -11633,3 +11633,25 @@ Tests: an editable input (returns 9, the element gets the old low bits and the
 flag), a non-editable one (+368 bit 2; returns 8, flag removed), the format's
 own 0x20 flag, a textarea with +284 clear and set, and another tag returned
 unchanged.
+
+## 414. CFancyFormat::HasMaskImage
+
+Pseudocode from the saved minimal-database batch (4), ported without a new
+decompilation now that `ImgCtxCookie::IsEmpty` (§409) and the background-image
+list model (§410) exist.
+
+Recovered behaviour from `0x18004C328`: the same scan as HasBackgroundImage
+over the +0x192 atom's list - false for no atom (-1) or no entry, otherwise
+true when any cookie is not IsEmpty.
+
+Ported: `FancyFormatView::field_192` (+0x192, an atom, -1 for none) and
+`has_mask_image` in `css_parser.h`/`css_parser.cpp`.
+
+This turn's session targeted the HTML tokenizer's state handlers, which all
+turned out to be already ported under their snake_case names in
+`html_tokenizer.cpp` (e.g. `after_doctype_name_state`,
+`self_closing_start_tag_state`, `accumulate_char`), so it produced no new port;
+the batch is saved for reference.
+
+Tests: no atom, a null and an empty list, cookies {0, 2} (both empty) and
+{0, 1} (non-empty).

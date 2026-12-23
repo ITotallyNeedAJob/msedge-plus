@@ -1926,6 +1926,7 @@ struct FancyFormatView {
   unsigned char field_52a = 0;                        // +0x52A
   unsigned char field_52c = 0;                        // +0x52C
   short field_186 = -1;                              // +0x186 (an atom, -1 for none)
+  short field_192 = -1;                              // +0x192 (an atom, -1 for none)
   CColorValue background_color;                      // +0x668
   unsigned short field_670 = 0;                       // +0x670
   unsigned short field_672 = 0;                       // +0x672
@@ -2137,6 +2138,12 @@ bool has_background_image(const FancyFormatView& format,
 // when there is a background image, or the +7 byte is neither -1 nor 8.
 bool has_background_propagation_blocking_values(
     const FancyFormatView& format, const BackgroundImageListView* list);
+
+// CFancyFormat::HasMaskImage (0x18004C328): the same scan as
+// HasBackgroundImage over the +0x192 atom's list: false for no atom or no
+// entry, otherwise true when any cookie is not IsEmpty.
+bool has_mask_image(const FancyFormatView& format,
+                    const BackgroundImageListView* list);
 
 // CFancyFormat::CompareForBackgroundOrVisibilityChange (0x1802B5F08): when the
 // +0x668 colors are not RenderEquals, any of the seven +0x670..+0x67E words

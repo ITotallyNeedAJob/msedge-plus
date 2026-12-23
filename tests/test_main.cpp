@@ -5795,6 +5795,23 @@ void test_css_parser() {
     format.field_419 = 0x0F;
     CHECK(!is_ms_legacy_grid_container(format));
   }
+  // CFancyFormat::HasMaskImage (0x18004C328).
+  {
+    FancyFormatView format;  // the atom is -1
+    BackgroundImageListView list;
+    list.cookies = {1};
+    CHECK(!has_mask_image(format, &list));
+    format.field_192 = 5;
+    CHECK(!has_mask_image(format, nullptr));
+    BackgroundImageListView empty;
+    CHECK(!has_mask_image(format, &empty));
+    BackgroundImageListView only_empty;
+    only_empty.cookies = {0, 2};
+    CHECK(!has_mask_image(format, &only_empty));
+    BackgroundImageListView one;
+    one.cookies = {0, 1};
+    CHECK(has_mask_image(format, &one));
+  }
   // CCharFormat::NormalizeEditability (0x18052CAC0).
   {
     CharFormatView format;
