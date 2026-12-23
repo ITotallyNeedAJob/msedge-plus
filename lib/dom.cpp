@@ -7005,4 +7005,43 @@ const ElementNodeView* subordinate_master(const ElementNodeView& node) {
   return nullptr;
 }
 
+int subordinate_depth(const ElementNodeView& node) {
+  // SubordinateDepth (0x18027ACB4), verified from the assembly:
+  //   edx = 0; rax = node;
+  //   do { ++edx; rax = RootNode(rax); rax = SubordinateMaster(rax); }
+  //   while (rax);
+  //   return edx;
+  const ElementNodeView* current = &node;
+  int depth = 0;
+  do {
+    ++depth;
+    current = subordinate_master(root_node(*current));
+  } while (current != nullptr);
+  return depth;
+}
+
+const ElementNodeView* subordinate_ancestor(const ElementNodeView& node,
+                                            int count) {
+  // SubordinateAncestor (0x180289114), verified from the assembly:
+  //   while (count > 0) { node = SubordinateMaster(RootNode(node)); --count; }
+  //   return node;
+  const ElementNodeView* current = &node;
+  while (count > 0) {
+    current = subordinate_master(root_node(*current));
+    if (current == nullptr) return nullptr;
+    --count;
+  }
+  return current;
+}
+
+bool are_in_same_tree(const ElementNodeView& a, const ElementNodeView& b) {
+  // AreInSameTree (0x18048D36C), from the assembly:
+  //   r8 = a; if (Parent(a)) r8 = a[+40];
+  //   rdx = b; if (Parent(b)) rdx = b[+40];
+  //   return r8 == rdx;
+  const ElementNodeView* ra = parent(a) != nullptr ? a.field40 : &a;
+  const ElementNodeView* rb = parent(b) != nullptr ? b.field40 : &b;
+  return ra == rb;
+}
+
 }  // namespace edgehtml

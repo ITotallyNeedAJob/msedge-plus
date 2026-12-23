@@ -6194,6 +6194,49 @@ void test_css_parser() {
                                   el);
     CHECK(h == eh && sat == es && l == el);
   }
+  // Tree::ANode::Parent (0x1803A4C30), TreeReader::SubordinateDepth
+  // (0x18027ACB4), SubordinateAncestor (0x180289114) and AreInSameTree
+  // (0x18048D36C).
+  {
+    ElementNodeView grand;
+    grand.flags84 = 0x4000001;  // markup root: no parent
+    ElementNodeView master;
+    master.flags84 = 0x4000001 | 0x4000000;  // a root that has a master
+    master.field48 = &grand;
+    master.field40 = &grand;
+    ElementNodeView mid;
+    mid.field48 = &master;
+    mid.field40 = &master;
+    ElementNodeView leaf;
+    leaf.field48 = &mid;
+    leaf.field40 = &mid;
+    CHECK(parent(grand) == nullptr);
+    CHECK(parent(leaf) == &mid);
+    // Depth counts the node plus each master step taken from its root:
+    // mid -> root master -> master -> grand, and grand has no master.
+    CHECK(subordinate_depth(mid) == 2);
+    CHECK(subordinate_depth(leaf) == 1);  // its root is mid, with no bit
+    CHECK(subordinate_ancestor(mid, 0) == &mid);
+    CHECK(subordinate_ancestor(mid, 1) == &grand);
+    CHECK(subordinate_ancestor(mid, 3) == nullptr);  // the chain ends
+    // Same tree: with a parent, the +40 link represents the node.
+    ElementNodeView root_a;
+    root_a.flags84 = 0x4000001;
+    ElementNodeView root_b;
+    root_b.flags84 = 0x4000001;
+    ElementNodeView child_a1;
+    child_a1.field48 = &root_a;
+    child_a1.field40 = &root_a;
+    ElementNodeView child_a2;
+    child_a2.field48 = &root_a;
+    child_a2.field40 = &root_a;
+    ElementNodeView child_b;
+    child_b.field48 = &root_b;
+    child_b.field40 = &root_b;
+    CHECK(are_in_same_tree(child_a1, child_a2));  // the same +40
+    CHECK(!are_in_same_tree(child_a1, child_b));
+    CHECK(!are_in_same_tree(root_a, root_b));  // no parent: the nodes differ
+  }
   // Tree::ANode::RootNode (0x180355820) and SubordinateMaster (0x1803D6C60).
   {
     ElementNodeView master;

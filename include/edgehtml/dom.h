@@ -1326,4 +1326,18 @@ const ElementNodeView& root_node(const ElementNodeView& node);
 // flags have bit 0x4000000, otherwise null.
 const ElementNodeView* subordinate_master(const ElementNodeView& node);
 
+// TreeReader::SubordinateDepth (0x18027ACB4): 1 plus one per
+// SubordinateMaster step from the root until there is none.
+int subordinate_depth(const ElementNodeView& node);
+
+// TreeReader::SubordinateAncestor (0x180289114): walks
+// SubordinateMaster(RootNode(node)) `count` times (nothing for count <= 0).
+// Null when the chain ends early (the DLL would then fail).
+const ElementNodeView* subordinate_ancestor(const ElementNodeView& node,
+                                            int count);
+
+// TreeReader::AreInSameTree (0x18048D36C): a node with a parent is
+// represented by its +40 link, otherwise by itself; the two are compared.
+bool are_in_same_tree(const ElementNodeView& a, const ElementNodeView& b);
+
 }  // namespace edgehtml

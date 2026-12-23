@@ -12234,3 +12234,32 @@ assembly pass; `AreInSameTree` and `CompareInSameTree` need `ANode::Parent`
 and the +80 sibling ordering index.
 
 Tests: the markup pattern, the missing +48 link, the +40 redirect and the SubordinateMaster bit gate.
+
+## 436. TreeReader SubordinateDepth/SubordinateAncestor and AreInSameTree
+
+The two walkers' lost counters were verified with a zero-IDA objdump pass of
+`0x18027ACB4`/`0x180289114`; `ANode::Parent` came from one bounded session
+(batch33, saved as
+`source-material/ida/work/edgehtml.minimal.batch33.pseudocode.txt`), and
+AreInSameTree was decoded exactly from its assembly.
+
+Recovered behaviour:
+- `ANode::Parent` (0x1803A4C30): null for a markup-pattern node, otherwise the
+  +48 link (it was already ported).
+- `SubordinateDepth` (0x18027ACB4): `depth = 0; do { ++depth; node =
+  SubordinateMaster(RootNode(node)); } while (node); return depth;` - 1 plus
+  one per master step.
+- `SubordinateAncestor` (0x180289114): walks
+  `SubordinateMaster(RootNode(node))` `count` times (nothing for count <= 0).
+- `AreInSameTree` (0x18048D36C): a node with a parent is represented by its
+  +40 link, otherwise by itself; the two representations are compared.
+
+Ported: `subordinate_depth`, `subordinate_ancestor` and `are_in_same_tree` in
+`dom.h`/`dom.cpp`.
+
+Still ahead for the tree core: `CompareInSameTree` (the +80 sibling ordering
+index and the parent walk), and the STextPosition normalizer family.
+
+Tests: depth 2 through a master chain and 1 without one, ancestor walks of 0,
+1 and past the end, and same-tree comparisons through the +40 representation
+and for two parentless roots.
