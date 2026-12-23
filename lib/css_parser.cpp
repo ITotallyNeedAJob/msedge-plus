@@ -3557,6 +3557,44 @@ int get_calc_string_to_buffer(CalcSerializerState* calc,
   return string_cch_copy_w(buffer, 0x80, text);
 }
 
+CalcTokenAction calc_token_action(const CssToken& token) {
+  // ParseAndCreateExpression (0x1804200FC), the token dispatch:
+  //   12 '*': HandleOp(4);  1 ident: "mod" ? HandleOp(6) : invalid;
+  //   2/37/38: HandleValue;  4 '-': append '-', HandlePossibleUnaryOp(3);
+  //   5 '+': HandlePossibleUnaryOp(2);  6 '/': HandleOp(5);
+  //   17 '(': depth + 1, HandleOp(1);  18 ')': depth - 1, HandleRParen;
+  //   41 whitespace: ignored;  42 function: "calc" ? depth + 1, HandleOp(1)
+  //   : invalid;  anything else: invalid.
+  switch (token.type) {
+    case CssTokenType::Star:
+      return CalcTokenAction::MulOp;
+    case CssTokenType::Ident:
+      return token.is_keyword(u"mod") ? CalcTokenAction::ModOp
+                                     : CalcTokenAction::Invalid;
+    case CssTokenType::Number:
+    case CssTokenType::Percentage:
+    case CssTokenType::Dimension:
+      return CalcTokenAction::Value;
+    case CssTokenType::Minus:
+      return CalcTokenAction::MinusOp;
+    case CssTokenType::Plus:
+      return CalcTokenAction::PlusOp;
+    case CssTokenType::Slash:
+      return CalcTokenAction::DivOp;
+    case CssTokenType::LParen:
+      return CalcTokenAction::OpenGroup;
+    case CssTokenType::RParen:
+      return CalcTokenAction::CloseGroup;
+    case CssTokenType::Whitespace:
+      return CalcTokenAction::Ignore;
+    case CssTokenType::Function:
+      return token.is_string_equal_to(u"calc") ? CalcTokenAction::OpenGroup
+                                              : CalcTokenAction::Invalid;
+    default:
+      return CalcTokenAction::Invalid;
+  }
+}
+
 CalcFunctionKind calc_function_kind(const CssTokenStreamModel& stream) {
   // CssFunctionValue::Create (0x180843484):
   //   v7 = current;

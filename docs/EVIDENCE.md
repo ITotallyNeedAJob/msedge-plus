@@ -8915,3 +8915,29 @@ text `calc`, and an empty stream.
 
 Limits: the calc expression parser behind `Css3Calc::Create` and the string
 `CssFunctionValue::Create` remain unported.
+
+## 294. ParseAndCreateExpression's token dispatch
+
+One bounded IDA session (`nice -n 15`, saved `edgehtml.i64`) dumped
+`CssCalcExpressionHelpers::ParseAndCreateExpression` (`0x1804200FC`):
+`work/edgehtml.parseexpr.pseudocode.txt` (kept in source-material).
+
+Recovered: the parser is an infix-to-postfix loop over the token stream with
+an operator stack and a value buffer. Per token: '*' pushes op 4; ident `mod`
+pushes op 6; number/percentage/dimension go to `HandleValue`; '-' appends a
+'-' and calls `HandlePossibleUnaryOp(3)`; '+' calls it with 2; '/' pushes 5;
+'(' and `calc(` increase the depth and push op 1; ')' decreases it and calls
+`HandleRParen` (the loop ends at depth 0); whitespace is ignored; anything
+else is E_INVALIDARG. At the end the remaining operators are popped when the
+closing token was ')'.
+
+Ported: `CalcTokenAction` and `calc_token_action` in `css_parser.h`/
+`css_parser.cpp`.
+
+Tests: the value tokens, the four operators, `mod` vs another ident, the
+parentheses, whitespace, `calc(` vs another function, and a comma.
+
+Limits: the handlers (`HandleValue`, `HandlePossibleUnaryOp`, `HandleOp`,
+`HandleRParen`, `PopRemainingOps`) are not dumped, so the loop is not yet
+ported; `Css3Calc::Create`/`ParseFunction` (0x18080B6EC/0x18041F724, saved)
+delegate to it.

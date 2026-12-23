@@ -1151,6 +1151,22 @@ int simplify_postfix_expression(std::vector<CalcStackElement>* elements,
 enum class CalcFunctionKind { Calc, WebkitCalc, Invalid };
 CalcFunctionKind calc_function_kind(const CssTokenStreamModel& stream);
 
+// The per-token decision of CssCalcExpressionHelpers::ParseAndCreateExpression
+// (0x1804200FC).
+enum class CalcTokenAction {
+  Value,       // number, percentage, dimension (HandleValue)
+  OpenGroup,   // '(' or calc( (depth + 1, HandleOp(1))
+  CloseGroup,  // ')' (depth - 1, HandleRParen)
+  MulOp,       // '*' (HandleOp(4))
+  DivOp,       // '/' (HandleOp(5))
+  ModOp,       // ident "mod" (HandleOp(6))
+  PlusOp,      // '+' (HandlePossibleUnaryOp(2))
+  MinusOp,     // '-' (a '-' is appended, HandlePossibleUnaryOp(3))
+  Ignore,      // whitespace
+  Invalid,     // E_INVALIDARG
+};
+CalcTokenAction calc_token_action(const CssToken& token);
+
 // Css3Calc::ValidatePostfixExpression (0x18041F780): simplifies, requires a
 // valid postfix shape (E_FAIL otherwise), and when treatment+41 bit 0 is set
 // also requires the whole group to be a number. Returns 0, the simplify error,

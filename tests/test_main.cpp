@@ -4654,6 +4654,30 @@ void test_css_parser() {
     CHECK(sanitize_email_value(&text, false) == 0);
     CHECK(text.empty());
   }
+  // ParseAndCreateExpression's token dispatch (0x1804200FC).
+  {
+    auto tok = [](CssTokenType type, const char16_t* text = u"") {
+      CssToken t;
+      t.type = type;
+      t.string = text;
+      return t;
+    };
+    CHECK(calc_token_action(tok(CssTokenType::Number)) == CalcTokenAction::Value);
+    CHECK(calc_token_action(tok(CssTokenType::Percentage)) == CalcTokenAction::Value);
+    CHECK(calc_token_action(tok(CssTokenType::Dimension)) == CalcTokenAction::Value);
+    CHECK(calc_token_action(tok(CssTokenType::Star)) == CalcTokenAction::MulOp);
+    CHECK(calc_token_action(tok(CssTokenType::Slash)) == CalcTokenAction::DivOp);
+    CHECK(calc_token_action(tok(CssTokenType::Plus)) == CalcTokenAction::PlusOp);
+    CHECK(calc_token_action(tok(CssTokenType::Minus)) == CalcTokenAction::MinusOp);
+    CHECK(calc_token_action(tok(CssTokenType::Ident, u"mod")) == CalcTokenAction::ModOp);
+    CHECK(calc_token_action(tok(CssTokenType::Ident, u"add")) == CalcTokenAction::Invalid);
+    CHECK(calc_token_action(tok(CssTokenType::LParen)) == CalcTokenAction::OpenGroup);
+    CHECK(calc_token_action(tok(CssTokenType::RParen)) == CalcTokenAction::CloseGroup);
+    CHECK(calc_token_action(tok(CssTokenType::Whitespace)) == CalcTokenAction::Ignore);
+    CHECK(calc_token_action(tok(CssTokenType::Function, u"calc")) == CalcTokenAction::OpenGroup);
+    CHECK(calc_token_action(tok(CssTokenType::Function, u"rgb")) == CalcTokenAction::Invalid);
+    CHECK(calc_token_action(tok(CssTokenType::Comma)) == CalcTokenAction::Invalid);
+  }
   // CssFunctionValue::Create's name check (0x180843484).
   {
     auto fn = [](CssTokenType type, const char16_t* name) {
