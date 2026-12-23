@@ -2496,4 +2496,10 @@ bool media_query_matches(const std::vector<CssToken>& prelude,
 // reconstructed style engine.
 bool supports_query_matches(const std::vector<CssToken>& prelude);
 
+// EHash_SSE2 (0x1804FA980): a 32/64-bit-lane hash of the bytes. For 32 or
+// more bytes the SSE2 loop is emulated exactly (64-bit lane adds, shifts and
+// XORs, byte interleaves); shorter inputs use the scalar multiply-xor loop.
+// The two 128-bit seed constants are read from the DLL's .rdata.
+unsigned int ehash_sse2(const unsigned char* data, std::size_t length);
+
 }  // namespace edgehtml

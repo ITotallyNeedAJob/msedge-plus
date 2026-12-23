@@ -9623,4 +9623,123 @@ bool initialize_string_reader(CssTokenStreamModel* stream,
   return stream->last_type() == CssTokenType::EndOfFile;
 }
 
+namespace {
+
+// A 128-bit value: two 64-bit lanes, lane 0 low (the SSE2 register order).
+using Vec128 = std::array<std::uint64_t, 2>;
+
+// The seeds at 0x1814F9540 and 0x1814F9550 (read from .rdata).
+constexpr Vec128 kEHashSeedA = {0x9E3779B97F4A7C15ull, 0xF39CC0605CEDC834ull};
+constexpr Vec128 kEHashSeedB = {0x1082276BF3A27251ull, 0xF86C6A11D0C18E95ull};
+
+Vec128 v_load(const unsigned char* data) {
+  Vec128 value{};
+  std::memcpy(&value[0], data, 8);
+  std::memcpy(&value[1], data + 8, 8);
+  return value;
+}
+
+Vec128 v_add64(Vec128 a, Vec128 b) { return {a[0] + b[0], a[1] + b[1]}; }
+Vec128 v_xor(Vec128 a, Vec128 b) { return {a[0] ^ b[0], a[1] ^ b[1]}; }
+Vec128 v_slli64(Vec128 a, int shift) {
+  return {a[0] << shift, a[1] << shift};
+}
+Vec128 v_srli64(Vec128 a, int shift) {
+  return {a[0] >> shift, a[1] >> shift};
+}
+
+unsigned char v_byte(Vec128 a, int index) {
+  return static_cast<unsigned char>((a[index / 8] >> (8 * (index % 8))) & 0xFFu);
+}
+
+Vec128 v_from_bytes(const std::array<unsigned char, 16>& bytes) {
+  Vec128 value{};
+  for (int i = 0; i < 16; ++i) {
+    value[i / 8] |= static_cast<std::uint64_t>(bytes[i]) << (8 * (i % 8));
+  }
+  return value;
+}
+
+// _mm_unpacklo_epi8(a, b): byte 2k from a, byte 2k+1 from b, k = 0..7.
+Vec128 v_unpacklo_epi8(Vec128 a, Vec128 b) {
+  std::array<unsigned char, 16> bytes{};
+  for (int k = 0; k < 8; ++k) {
+    bytes[2 * k] = v_byte(a, k);
+    bytes[2 * k + 1] = v_byte(b, k);
+  }
+  return v_from_bytes(bytes);
+}
+
+// _mm_unpackhi_epi8(a, b): the same with the high eight bytes of each.
+Vec128 v_unpackhi_epi8(Vec128 a, Vec128 b) {
+  std::array<unsigned char, 16> bytes{};
+  for (int k = 0; k < 8; ++k) {
+    bytes[2 * k] = v_byte(a, 8 + k);
+    bytes[2 * k + 1] = v_byte(b, 8 + k);
+  }
+  return v_from_bytes(bytes);
+}
+
+// _mm_unpackhi_epi64(a, b): lane 0 = a lane 1, lane 1 = b lane 1.
+Vec128 v_unpackhi_epi64(Vec128 a, Vec128 b) { return {a[1], b[1]}; }
+
+// _mm_srli_si128(a, 4): bytes shifted toward index 0, zero filled.
+Vec128 v_srli_si128(Vec128 a, int bytes) {
+  std::array<unsigned char, 16> out{};
+  for (int i = 0; i + bytes < 16; ++i) out[i] = v_byte(a, i + bytes);
+  return v_from_bytes(out);
+}
+
+}  // namespace
+
+unsigned int ehash_sse2(const unsigned char* data, std::size_t length) {
+  // EHash_SSE2 (0x1804FA980): the SSE2 loop for 32+ bytes (each 32-byte block
+  // updates two 128-bit accumulators), then a final avalanche; otherwise the
+  // scalar loop h = ((1025 * (h + byte)) >> 6) ^ (1025 * (h + byte)).
+  if (length >= 0x20) {
+    Vec128 v9 = kEHashSeedA;
+    Vec128 v10 = kEHashSeedB;
+    std::size_t offset = 0;
+    while (true) {
+      do {
+        const std::size_t v11 = offset;
+        const std::size_t v12 = offset + 16;
+        offset += 32;
+        const Vec128 v13 = v_add64(v_load(data + v11), v9);
+        const Vec128 v14 = v_add64(v_load(data + v12), v10);
+        const Vec128 v15 = v_unpacklo_epi8(v13, v14);
+        const Vec128 v16 = v_unpackhi_epi8(v14, v13);
+        const Vec128 v17 = v_add64(v_slli64(v15, 0x13), v15);
+        const Vec128 v18 = v_add64(v_slli64(v16, 0x14), v16);
+        const Vec128 v19 = v_unpacklo_epi8(v17, v18);
+        const Vec128 v20 = v_unpackhi_epi8(v18, v17);
+        v9 = v_xor(v_srli64(v19, 0x0B), v20);
+        v10 = v_xor(v_srli64(v20, 0x0C), v19);
+      } while (offset + 32 <= length);
+      if (offset == length) break;
+      offset = length - 32;  // the overlapping final window
+    }
+    const Vec128 v21 = v_xor(v10, v9);
+    const Vec128 v22 = v_xor(v_slli64(v21, 3), v21);
+    const Vec128 v23 = v_add64(v_srli64(v22, 5), v22);
+    const Vec128 v24 = v_xor(v_slli64(v23, 4), v23);
+    const Vec128 v25 = v_add64(v_srli64(v24, 0x11), v24);
+    const Vec128 v26 = v_xor(v_slli64(v25, 0x19), v25);
+    const Vec128 v27 = v_add64(v_srli64(v26, 6), v26);
+    const Vec128 v28 = v_add64(v_srli64(v27, 0x21), v27);
+    const Vec128 v29 = v_xor(v_slli64(v28, 0x2D), v28);
+    const Vec128 v30 = v_add64(v_srli64(v29, 0x0A), v29);
+    const Vec128 v31 = v_xor(v_unpackhi_epi64(v30, v30), v30);
+    const Vec128 result = v_xor(v_srli_si128(v31, 4), v31);
+    return static_cast<unsigned int>(result[0] & 0xFFFFFFFFu);
+  }
+  unsigned int v5 = 0x9E3779B9u;  // -1640531527
+  for (std::size_t i = 0; i < length; ++i) {
+    const unsigned int v7 = 1025u * (v5 + data[i]);
+    v5 = (v7 >> 6) ^ v7;
+  }
+  const unsigned int nine = 9u * v5;
+  return 32769u * (nine ^ (nine >> 11));
+}
+
 }  // namespace edgehtml

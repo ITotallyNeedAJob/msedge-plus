@@ -5833,6 +5833,41 @@ void test_css_parser() {
           0x10);
     CHECK(flags == 0);
   }
+  // EHash_SSE2 (0x1804FA980): the 128-bit lane emulation was cross-checked
+  // against the real SSE2 intrinsics for every length 0..200; these values
+  // come from that verified implementation.
+  {
+    const unsigned char zeros[100] = {};
+    CHECK(ehash_sse2(zeros, 0) == 0xECD739E9u);
+    CHECK(ehash_sse2(zeros, 5) == 0x8AADDDD6u);
+    CHECK(ehash_sse2(zeros, 31) == 0x842B3EC9u);
+    CHECK(ehash_sse2(zeros, 32) == 0x821AF825u);
+    CHECK(ehash_sse2(zeros, 40) == 0x4DFB3C7Cu);
+    CHECK(ehash_sse2(zeros, 96) == 0x88F41DD5u);
+    unsigned char seq[100];
+    for (int i = 0; i < 100; ++i) seq[i] = static_cast<unsigned char>(i);
+    CHECK(ehash_sse2(seq, 32) == 0x884DD2B8u);
+    CHECK(ehash_sse2(seq, 33) == 0x87514A36u);
+    CHECK(ehash_sse2(seq, 100) == 0x4E976211u);
+  }
+  // ImgCtxCookie::IsEmpty (0x18042A8E0).
+  {
+    ImgCtxCookieView cookie;
+    CHECK(is_empty(cookie));  // 0
+    // Following the branches exactly (the name is counterintuitive): a
+    // non-zero low byte is empty unless it is 1, and a zero low byte is empty
+    // only below 0x100.
+    cookie.field_0 = 1;
+    CHECK(!is_empty(cookie));
+    cookie.field_0 = 2;
+    CHECK(is_empty(cookie));
+    cookie.field_0 = 0xFF;
+    CHECK(is_empty(cookie));
+    cookie.field_0 = 0x100;
+    CHECK(!is_empty(cookie));
+    cookie.field_0 = 0x1FF;
+    CHECK(is_empty(cookie));
+  }
   // CFancyFormat::ComputeShouldUseContentEdgeForContentClipping (0x180527660).
   {
     FancyFormatView format;

@@ -6870,4 +6870,15 @@ void forget_mutation_node(Node* node) {
   }
 }
 
+bool is_empty(const ImgCtxCookieView& cookie) {
+  // IsEmpty (0x18042A8E0):
+  //   v1 = *this;
+  //   if ((unsigned char)v1) return (unsigned char)v1 != 1;
+  //   return v1 < 0x100;
+  const unsigned int v1 = cookie.field_0;
+  const unsigned char low = static_cast<unsigned char>(v1);
+  if (low != 0) return low != 1;
+  return v1 < 0x100u;
+}
+
 }  // namespace edgehtml

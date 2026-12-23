@@ -11499,3 +11499,33 @@ Tests: RenderEquals for equal colors, a differing alpha and a differing color;
 the comparison for equal formats, differing colors, a differing word (the flag
 only - the return is not meaningful) and +3 bytes differing only in the low
 three bits (flag set, xor returned) or only above them (no flag).
+
+## 409. ImgCtxCookie::IsEmpty and EHash_SSE2
+
+Hex-Rays pseudocode from the minimal database (`edgehtml_minimal.i64`, no
+symbols), one bounded session (the retry of the two mistyped targets); the
+batch is saved as `source-material/ida/work/edgehtml.minimal.batch13.pseudocode.txt`.
+The original `edgehtml.i64` is still unreadable.
+
+Recovered behaviour:
+- `ImgCtxCookie::IsEmpty` (0x18042A8E0): with a non-zero low byte it returns
+  `low != 1`; with a zero low byte it returns `dword < 0x100`. The name is
+  counterintuitive: 2 and 0xFF are "empty", 1 and 0x100 are not.
+- `EHash_SSE2` (0x1804FA980): for 32+ bytes two 128-bit accumulators (seeded
+  from .rdata 0x1814F9540/0x1814F9550) are updated per 32-byte block with
+  64-bit lane adds, shifts, XORs and byte interleaves, the final window
+  overlapping when the length is not a multiple of 32, then an avalanche; for
+  shorter input a scalar loop `h = ((1025 * (h + byte)) >> 6) ^ (1025 * (h + byte))`
+  starting at 0x9E3779B9 and a final `32769 * ((9h) ^ ((9h) >> 11))`.
+
+Ported: `ImgCtxCookieView` and `is_empty` in `dom.h`/`dom.cpp`;
+`ehash_sse2` in `css_parser.h`/`css_parser.cpp`, with the 128-bit lane
+operations emulated (no platform intrinsics) and the seeds as constants read
+from .rdata.
+
+Verification: a scratch program replayed the identical SSE2 intrinsics and
+compared them with the emulation for every length 0..200 on random data -
+zero mismatches. The unit tests use values produced by that verified
+implementation (0 -> 0xECD739E9, 31 -> 0x842B3EC9, 32 -> 0x821AF825,
+40 -> 0x4DFB3C7C, 96 -> 0x88F41DD5, and sequence bytes 32/33/100 ->
+0x884DD2B8/0x87514A36/0x4E976211), plus every IsEmpty branch.

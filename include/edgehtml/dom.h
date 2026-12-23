@@ -1260,4 +1260,13 @@ bool queue_mutation_record(Node* target, MutationRecord record);
 void deliver_mutation_records();
 void forget_mutation_node(Node* node);
 
+// ImgCtxCookie: only the observed dword at +0.
+struct ImgCtxCookieView {
+  unsigned int field_0 = 0;  // +0
+};
+
+// ImgCtxCookie::IsEmpty (0x18042A8E0): with a zero low byte the whole dword
+// must be below 0x100; low byte 1 is never empty; anything else is not empty.
+bool is_empty(const ImgCtxCookieView& cookie);
+
 }  // namespace edgehtml
