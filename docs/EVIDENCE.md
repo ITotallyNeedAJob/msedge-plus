@@ -11576,3 +11576,31 @@ recovered, so the pins are plain ints.
 Tests: a range to the right and below, identical rects, a range inside the
 rect (early-out), the 0x100 pins with both extents 1000+ (false), pin 5, and
 pin 4 raising a small positive delta to 30 and a small negative one to -30.
+
+## 412. CFancyFormat::ComputeCrc, CTransformList::ComputeCrc and CStr::ComputeCrc
+
+`CFancyFormat::ComputeCrc` from saved batch10 (no session needed); the two
+callees from one bounded session, saved as
+`source-material/ida/work/edgehtml.minimal.batch14.pseudocode.txt`. The original
+`edgehtml.i64` is still unreadable.
+
+Recovered behaviour:
+- `CFancyFormat::ComputeCrc` (0x180439840): EHash_SSE2 of the first 0x6A0
+  bytes XOR the digest of the 0x128 bytes at +0x748, then XOR the folded
+  +0x6A0 string (all units), the transform-list CRC, and the folded
+  CharUpperW-uppercased +0x738/+0x740 strings; masked to 0x3FFFFFFF.
+- `CTransformList::ComputeCrc` (0x180157D28): the XOR of EHash_SSE2 over every
+  entry's bytes.
+- `CStr::ComputeCrc` (0x18023E7C4): the 16-bit fold
+  `(v << 7) ^ (v >> 9) ^ CharUpperW(c)` over every unit (the +0x740 variant is
+  the same fold with the terms reordered).
+
+Ported: `compute_crc` in `css_parser.h`/`css_parser.cpp` (the object bytes,
+resolved strings, transform CRC and uppercase function are inputs because the
+full object layout, the transform-list CRC source and the Win32 CharUpperW are
+not modeled); `TransformListEntryView`, `TransformListView::entries` and
+`transform_list_compute_crc`; `CStrModel::ComputeCrc`.
+
+Tests: the composition with no optional parts, each part alone and all
+together (against the EHash_SSE2 values), the mask bound, the transform CRC for
+no entries and two, and the CStr fold for "aB" (0x20C2) and an empty string.

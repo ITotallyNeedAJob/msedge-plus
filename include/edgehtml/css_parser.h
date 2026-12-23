@@ -484,6 +484,11 @@ class CStrModel {
   // CStr::StringSpan (0x18041B61C): the text pointer and its length, which the
   // DLL reads from the 64-bit header word before the text (header >> 1).
   std::u16string_view StringSpan() const;
+  // CStr::ComputeCrc (0x18023E7C4): the fold
+  // (v << 7) ^ (v >> 9) ^ CharUpperW(c) over every unit. CharUpperW is a Win32
+  // import, passed in.
+  unsigned short ComputeCrc(
+      const std::function<char16_t(char16_t)>& char_upper_w) const;
   // CStr::CopyToWString (0x180808B04): the text as a std::wstring (an empty
   // default-constructed one when the text is null), modeled as u16string.
   std::u16string CopyToWString() const;
@@ -1873,10 +1878,20 @@ FormatBufferResult format_cbuffered_str_append(
     const CssCalcHolderModel* calc_holder = nullptr);
 
 // The transform list object's observed field: the element count at +0x10.
+struct TransformListEntryView {
+  const unsigned char* data = nullptr;
+  std::size_t size = 0;  // CTransformListEntry::Size (unported)
+};
 struct TransformListView {
+  std::vector<TransformListEntryView> entries;  // +8 (entry pointers)
   int count = 0;              // +0x10
   unsigned char field18 = 0;  // +0x18
 };
+
+// CTransformList::ComputeCrc (0x180157D28): the XOR of EHash_SSE2 over every
+// entry's bytes (the sizes come from the unported CTransformListEntry::Size,
+// so they are part of the views).
+unsigned int transform_list_compute_crc(const TransformListView& list);
 
 // CFancyFormat: only the observed fields. The transform list pointer is at
 // +0x870.
@@ -2516,6 +2531,20 @@ bool media_query_matches(const std::vector<CssToken>& prelude,
 // Evaluates @supports conditions for the properties understood by the
 // reconstructed style engine.
 bool supports_query_matches(const std::vector<CssToken>& prelude);
+
+// CFancyFormat::ComputeCrc (0x180439840): the EHash_SSE2 digest of the first
+// 0x6A0 bytes XOR the digest of the 0x128 bytes at +0x748, then XOR the folded
+// (+0x6A0) string (all units), the transform list CRC and the folded,
+// CharUpperW-uppercased +0x738 and +0x740 strings; masked to 0x3FFFFFFF.
+// The object layout is only partly modeled, so the caller passes its bytes
+// (at least 0x870), the resolved strings (null for an absent one), the
+// transform CRC (null when the +0x870 pointer is null) and the uppercase
+// function (CharUpperW is a Win32 import).
+unsigned int compute_crc(
+    const unsigned char* object, std::size_t size,
+    const char16_t* background_string, const unsigned int* transform_crc,
+    const char16_t* string_738, const char16_t* string_740,
+    const std::function<char16_t(char16_t)>& char_upper_w);
 
 // EHash_SSE2 (0x1804FA980): a 32/64-bit-lane hash of the bytes. For 32 or
 // more bytes the SSE2 loop is emulated exactly (64-bit lane adds, shifts and

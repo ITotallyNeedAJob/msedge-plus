@@ -8171,6 +8171,23 @@ std::u16string_view CStrModel::StringSpan() const {
   return std::u16string_view(text(), length());
 }
 
+unsigned short CStrModel::ComputeCrc(
+    const std::function<char16_t(char16_t)>& char_upper_w) const {
+  // ComputeCrc (0x18023E7C4):
+  //   v = 0;
+  //   for (i = Length(this); i; --i) {
+  //     c = (u16)CharUpperW(*p++);
+  //     v = (v << 7) ^ (v >> 9) ^ c;
+  //   }
+  unsigned short v = 0;
+  for (const char16_t c : storage_) {
+    if (c == 0) break;
+    v = static_cast<unsigned short>((v << 7) ^ (v >> 9) ^
+                                    static_cast<unsigned short>(char_upper_w(c)));
+  }
+  return v;
+}
+
 std::u16string CStrModel::CopyToWString() const {
   // CopyToWString (0x180808B04): the hidden return buffer is constructed with
   // std::wstring(this->text) when the text is non-null, otherwise as an empty
@@ -9769,6 +9786,61 @@ unsigned int ehash_sse2(const unsigned char* data, std::size_t length) {
   }
   const unsigned int nine = 9u * v5;
   return 32769u * (nine ^ (nine >> 11));
+}
+
+unsigned int compute_crc(
+    const unsigned char* object, std::size_t size,
+    const char16_t* background_string, const unsigned int* transform_crc,
+    const char16_t* string_738, const char16_t* string_740,
+    const std::function<char16_t(char16_t)>& char_upper_w) {
+  // ComputeCrc (0x180439840):
+  //   v3 = EHash(this, 0x6A0) ^ EHash(this + 0x748, 0x128);
+  //   if (this[+0x6A0]) v3 ^= (u16)fold ^ HIWORD(fold);   // XOR of the units
+  //   if (this[+0x870]) v3 ^= CTransformList::ComputeCrc(...);
+  //   if (this[+0x738]) v3 ^= h7((v << 7) ^ (v >> 9) ^ CharUpperW(c));
+  //   if (this[+0x740]) v3 ^= h7((v >> 9) ^ CharUpperW(c) ^ (v << 7));
+  //   return v3 & 0x3FFFFFFF;
+  (void)size;  // the span is part of the caller's contract
+  unsigned int v3 = ehash_sse2(object, 0x6A0u);
+  v3 ^= ehash_sse2(object + 0x748, 0x128u);
+  if (background_string != nullptr) {
+    unsigned int v19 = 0;
+    for (const char16_t* p = background_string; *p != 0; ++p) v19 ^= *p;
+    v3 ^= static_cast<unsigned short>(v19) ^
+          static_cast<unsigned short>(v19 >> 16);
+  }
+  if (transform_crc != nullptr) v3 ^= *transform_crc;
+  if (string_738 != nullptr) {
+    unsigned short v14 = 0;
+    for (const char16_t* p = string_738; *p != 0; ++p) {
+      const unsigned short v17 =
+          static_cast<unsigned short>(char_upper_w(*p));
+      v14 = static_cast<unsigned short>((v14 << 7) ^ (v14 >> 9) ^ v17);
+    }
+    v3 ^= v14;
+  }
+  if (string_740 != nullptr) {
+    unsigned short v4 = 0;
+    for (const char16_t* p = string_740; *p != 0; ++p) {
+      const unsigned short v12 =
+          static_cast<unsigned short>(char_upper_w(*p));
+      v4 = static_cast<unsigned short>((v4 >> 9) ^ v12 ^ (v4 << 7));
+    }
+    v3 ^= v4;
+  }
+  return v3 & 0x3FFFFFFFu;
+}
+
+unsigned int transform_list_compute_crc(const TransformListView& list) {
+  // ComputeCrc (0x180157D28):
+  //   v = 0;
+  //   for (i = 0; i < this[+0x10]; ++i)
+  //     v ^= EHash_SSE2(entry[i]->bytes, entry[i]->Size());
+  unsigned int v = 0;
+  for (const TransformListEntryView& entry : list.entries) {
+    v ^= ehash_sse2(entry.data, entry.size);
+  }
+  return v;
 }
 
 }  // namespace edgehtml

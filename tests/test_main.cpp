@@ -5866,6 +5866,64 @@ void test_css_parser() {
           0x10);
     CHECK(flags == 0);
   }
+  // CTransformList::ComputeCrc (0x180157D28) and CStr::ComputeCrc (0x18023E7C4).
+  {
+    TransformListView list;
+    CHECK(transform_list_compute_crc(list) == 0u);  // no entries
+    const unsigned char a[] = {1, 2, 3};
+    const unsigned char b[] = {4, 5, 6, 7};
+    list.entries = {{a, sizeof a}, {b, sizeof b}};
+    CHECK(transform_list_compute_crc(list) ==
+          (ehash_sse2(a, sizeof a) ^ ehash_sse2(b, sizeof b)));
+
+    const auto ascii_upper = [](char16_t c) -> char16_t {
+      return (c >= u'a' && c <= u'z') ? static_cast<char16_t>(c - 32) : c;
+    };
+    CStrModel text;
+    text.Set(u"aB");
+    CHECK(text.ComputeCrc(ascii_upper) ==
+          ((((0u << 7) ^ (0u >> 9) ^ u'A') << 7) ^
+           ((((0u << 7) ^ (0u >> 9) ^ u'A')) >> 9) ^ u'B'));
+    CHECK(text.ComputeCrc(ascii_upper) == 0x20C2);
+    CStrModel empty;
+    CHECK(empty.ComputeCrc(ascii_upper) == 0);
+  }
+  // CFancyFormat::ComputeCrc (0x180439840): the composition over EHash_SSE2.
+  {
+    std::vector<unsigned char> object(0x870);
+    for (std::size_t i = 0; i < object.size(); ++i) {
+      object[i] = static_cast<unsigned char>(i * 7 + 1);
+    }
+    const unsigned int h1 = ehash_sse2(object.data(), 0x6A0);
+    const unsigned int h2 = ehash_sse2(object.data() + 0x748, 0x128);
+    const auto ascii_upper = [](char16_t c) -> char16_t {
+      return (c >= u'a' && c <= u'z') ? static_cast<char16_t>(c - 32) : c;
+    };
+    // No optional components: just the two digests, masked.
+    CHECK(compute_crc(object.data(), object.size(), nullptr, nullptr, nullptr,
+                      nullptr, ascii_upper) ==
+          ((h1 ^ h2) & 0x3FFFFFFFu));
+    // The +0x6A0 string is folded with a plain XOR of its units.
+    CHECK(compute_crc(object.data(), object.size(), u"AB", nullptr, nullptr,
+                      nullptr, ascii_upper) ==
+          ((h1 ^ h2 ^ (u'A' ^ u'B')) & 0x3FFFFFFFu));
+    // The transform CRC is XORed directly.
+    const unsigned int transform = 0x1234;
+    CHECK(compute_crc(object.data(), object.size(), nullptr, &transform,
+                      nullptr, nullptr, ascii_upper) ==
+          ((h1 ^ h2 ^ transform) & 0x3FFFFFFFu));
+    // The +0x738/+0x740 strings are uppercased and folded.
+    CHECK(compute_crc(object.data(), object.size(), nullptr, nullptr, u"a",
+                      u"b", ascii_upper) ==
+          ((h1 ^ h2 ^ u'A' ^ u'B') & 0x3FFFFFFFu));
+    // Everything together.
+    CHECK(compute_crc(object.data(), object.size(), u"AB", &transform, u"a",
+                      u"b", ascii_upper) ==
+          ((h1 ^ h2 ^ (u'A' ^ u'B') ^ transform ^ u'A' ^ u'B') &
+           0x3FFFFFFFu));
+    CHECK(compute_crc(object.data(), object.size(), u"AB", &transform, u"a",
+                      u"b", ascii_upper) <= 0x3FFFFFFFu);
+  }
   // EHash_SSE2 (0x1804FA980): the 128-bit lane emulation was cross-checked
   // against the real SSE2 intrinsics for every length 0..200; these values
   // come from that verified implementation.
