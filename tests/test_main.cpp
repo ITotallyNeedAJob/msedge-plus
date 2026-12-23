@@ -5508,6 +5508,23 @@ void test_css_parser() {
     desc.flags = (1u << 28) | (1u << 27);
     CHECK(u16string(vtable_desc_to_string(desc)) == u"deep");
   }
+  // CHtmTag::AttrFromNameHelper (0x180365AB0).
+  {
+    HtmTagView tag;
+    CHECK(attr_from_name_helper(tag, u"href") == nullptr);  // no attributes
+    tag.count = 2;
+    tag.entries = {{u"id", 2}, {u"href", 4}};
+    CHECK(attr_from_name_helper(tag, nullptr) == nullptr);
+    const HtmTagAttributeEntry* found =
+        attr_from_name_helper(tag, u"HREF");  // case-insensitive
+    CHECK(found != nullptr && u16string(found->name) == u"href");
+    found = attr_from_name_helper(tag, u"id");
+    CHECK(found != nullptr && u16string(found->name) == u"id");
+    CHECK(attr_from_name_helper(tag, u"hre") == nullptr);  // length differs
+    CHECK(attr_from_name_helper(tag, u"class") == nullptr);
+    tag.entries[1].name = nullptr;  // a null name is skipped
+    CHECK(attr_from_name_helper(tag, u"href") == nullptr);
+  }
   // CWebGLRenderingContextBase::IsUniformInCurrentProgram (0x1800E45F0).
   {
     WebGLRenderingContextView context;

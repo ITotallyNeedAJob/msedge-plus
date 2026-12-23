@@ -11026,3 +11026,20 @@ Ported: `WebGLProgramView` (+0x30/+0x58), `WebGLUniformLocationView`
 
 Tests: no program, the all-zero match, each mismatch, and a matching pair of
 non-zero fields.
+
+## 392. CHtmTag::AttrFromNameHelper
+
+Zero IDA: decoded from `edgehtml.dll` with `objdump` (the saved `edgehtml.i64`
+still fails with `internal error 1228`).
+
+Recovered from `0x180365AB0`: null when the tag has no attributes (+8 count)
+or the name is null; otherwise the first 0x38-byte record at +0x40 whose name
+pointer (+0) is non-null, whose length (+8) equals the name's and whose text
+matches the name case-insensitively (`_7csnipre`); null when none matches.
+
+Ported: `HtmTagAttributeEntry`, `HtmTagView` (count + entries) and
+`attr_from_name_helper` in `html_tokenizer.h`/`html_tokenizer.cpp`, reusing
+`cs_ni_prefix_equal` (the vector stands in for the 0x38-byte stride).
+
+Tests: no attributes, a null name, case-insensitive matches for two entries, a
+length mismatch, an unknown name and a null entry name.

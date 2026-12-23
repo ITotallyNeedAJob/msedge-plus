@@ -3,6 +3,7 @@
 // Portable reconstruction of CHtml5Tokenizer from edgehtml.dll
 // 11.00.17763.9623. See docs/EVIDENCE.md for function addresses.
 #include "edgehtml/html_tokenizer.h"
+#include "edgehtml/css_parser.h"
 
 #include <algorithm>
 #include <array>
@@ -12,6 +13,33 @@
 #include <utility>
 
 namespace edgehtml {
+
+const HtmTagAttributeEntry* attr_from_name_helper(const HtmTagView& tag,
+                                                 const char16_t* name) {
+  // AttrFromNameHelper (0x180365AB0):
+  //   count = this[8]; if (!count) return null;
+  //   if (!name) return null;
+  //   len = wcslen(name);
+  //   for (entry = this + 0x40; count--; entry += 0x38) {
+  //     p = entry[0];
+  //     if (!p || entry[8] != len) continue;
+  //     if (_7csnipre(p, len, name, len)) return entry;
+  //   }
+  //   return null;
+  if (tag.count == 0) return nullptr;
+  if (name == nullptr) return nullptr;
+  const std::size_t length = std::char_traits<char16_t>::length(name);
+  for (std::size_t i = 0; i < tag.count && i < tag.entries.size(); ++i) {
+    const HtmTagAttributeEntry& entry = tag.entries[i];
+    if (entry.name == nullptr) continue;
+    if (entry.length != static_cast<int>(length)) continue;
+    if (cs_ni_prefix_equal(entry.name, entry.length, name,
+                           static_cast<int>(length))) {
+      return &entry;
+    }
+  }
+  return nullptr;
+}
 namespace {
 
 #include "html_tokenizer_tables.inc"

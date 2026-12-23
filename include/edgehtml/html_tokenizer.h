@@ -111,6 +111,24 @@ struct HtmlAttribute {
   bool qualified_name = false;
 };
 
+// CHtmTag: only the fields AttrFromNameHelper reads - the attribute count at
+// +8 and the attribute records at +0x40 (0x38 bytes each; the name pointer at
+// +0 and its length at +8).
+struct HtmTagAttributeEntry {
+  const char16_t* name = nullptr;  // +0
+  int length = 0;                 // +8
+};
+struct HtmTagView {
+  unsigned short count = 0;                   // +8
+  std::vector<HtmTagAttributeEntry> entries;  // +0x40
+};
+
+// CHtmTag::AttrFromNameHelper (0x180365AB0): the first attribute whose length
+// equals the name's and whose text matches it case-insensitively, or null
+// (also for no attributes or a null name).
+const HtmTagAttributeEntry* attr_from_name_helper(const HtmTagView& tag,
+                                                 const char16_t* name);
+
 struct HtmlToken {
   HtmlTokenType type = HtmlTokenType::Character;
 
