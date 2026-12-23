@@ -5178,6 +5178,31 @@ void test_css_parser() {
     CHECK(get_font_height_in_twips(21, 0, 100, nullptr) == 1);
     CHECK(get_font_height_in_twips(14, 0, 100, nullptr) == 1);
   }
+  // find_root_font_element (0x180158A60) and element_table_flag.
+  {
+    CHECK(element_table_flag(35));   // asserted special
+    CHECK(element_table_flag(91));
+    CHECK(element_table_flag(237));
+    CHECK(!element_table_flag(18));
+    ElementNodeView root;
+    ElementNodeView n1;
+    ElementNodeView n2;
+    ElementNodeView n3;
+    root.field144 = &n1;
+    n1.field64 = &n2;
+    n2.flags84 = 2;  // the first loop stops here (bit 1)
+    n2.field64 = &n3;
+    n3.flags84 = 1;  // has children: the second loop stops here
+    n2.tag_dword120 = 35u << 16;  // a special tag: skip to the next sibling
+    n3.tag_dword120 = 18u << 16;  // not special
+    CHECK(find_root_font_element(&root) == &n3);
+    // If every sibling is special the root is returned.
+    n3.tag_dword120 = 35u << 16;
+    CHECK(find_root_font_element(&root) == &root);
+    // No first child: the root.
+    ElementNodeView empty_root;
+    CHECK(find_root_font_element(&empty_root) == &empty_root);
+  }
   // GetNextSibling (0x18045B810) and element_node_parent.
   {
     ElementNodeView a;

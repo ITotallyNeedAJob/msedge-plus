@@ -9811,3 +9811,26 @@ parent helper for the root flags, an ordinary node and null.
 
 Limits: the DLL's null dereferences on the scope/ancestor pointers are
 guarded.
+
+## 332. GetRootFontHeightInTwips' element walk
+
+No new IDA session: `GetRootFontHeightInTwips` (`0x180158A60`) from the saved
+`work/edgehtml.rootfont.pseudocode.txt`; the element table flags were read
+from `edgehtml.dll` at `0x181167680` (56-byte records, bit 0 of the first
+dword) with `objdump`-style file reads (zero IDA).
+
+Recovered: from the root node's first child (+144), advance in preorder while
++84 bit 1 is clear; then by siblings while +84 bit 0 is clear; then, while the
+tag (the high word of +120) is marked special in the element table, move to the
+next sibling with +84 bit 0. The root is the result when a loop runs out.
+
+Ported: `element_table_flag` and `find_root_font_element` in `dom.h`/
+`dom.cpp`. The marked tags read from the DLL are 0, 29, 35, 91, 237 and
+239-246; the walk asserts the flag for 35, 91 and 237.
+
+Tests: the flag for 35, 91 and 237 and not 18; a tree ending at a non-special
+sibling; all siblings special returning the root; and no first child
+returning the root.
+
+Limits: the format-resolution half after the walk (char/paragraph format
+caches, `AreAllFormatsValid`) is not modeled.

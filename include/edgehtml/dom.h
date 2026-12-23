@@ -282,6 +282,18 @@ const ElementNodeView& effective_element_node(const ElementNodeView& node);
 // +40; otherwise the tree walk continues (nullopt).
 std::optional<int> root_font_height_early(const ElementNodeView& node);
 
+// The element table's low flag bit (0x181167680, 56-byte records), read from
+// the DLL: the tags 0, 29, 35, 91, 237 and 239-246 are marked. The walk asserts
+// the flag for tags 35, 91 and 237.
+bool element_table_flag(int tag);
+
+// GetRootFontHeightInTwips' element walk (0x180158A60): from the root node's
+// first child, advance in preorder while +84 bit 1 is clear, then by siblings
+// while +84 bit 0 is clear, then past special tags (advancing to siblings with
+// +84 bit 0) until a non-special tag. The root is returned when the walk runs
+// out.
+const ElementNodeView* find_root_font_element(const ElementNodeView* root_node);
+
 // Tree::ElementNode::IsQuirksBodyElement (0x180450150): the tag id's high
 // word is 0x12 and the markup is in quirks mode.
 bool is_quirks_body_element(const ElementNodeView& node);

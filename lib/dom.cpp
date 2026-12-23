@@ -1153,6 +1153,62 @@ std::optional<int> root_font_height_early(const ElementNodeView& node) {
   return std::nullopt;
 }
 
+bool element_table_flag(int tag) {
+  // The 56-byte element table records at 0x181167680: bit 0 of the first
+  // dword, extracted from the DLL.
+  static constexpr int kSpecial[] = {0,  29, 35, 91, 237, 239,
+                                     240, 241, 242, 243, 244, 245, 246};
+  for (const int special : kSpecial) {
+    if (special == tag) return true;
+  }
+  return false;
+}
+
+const ElementNodeView* find_root_font_element(
+    const ElementNodeView* root_node) {
+  // GetRootFontHeightInTwips (0x180158A60):
+  //   node = root[+144];
+  //   if (!node) goto none;
+  //   do { if (node[+84] & 2) break; node = GetNextPreorderNode(root, node); }
+  //   while (node);
+  //   if (!node) goto none;
+  //   do { if (node[+84] & 1) break; node = GetNextSibling(node); }
+  //   while (node);
+  //   if (node) {
+  //     while (1) {
+  //       tag = node[+120] >> 16;
+  //       if ((table[tag] & 1) == 0) break;
+  //       for (node = GetNextSibling(node); node;
+  //            node = GetNextSibling(node))
+  //         if (node[+84] & 1) break;
+  //       if (!node) goto none;
+  //     }
+  //   }
+  // none: node = root;
+  if (root_node == nullptr) return nullptr;
+  const ElementNodeView* node = root_node->field144;
+  if (node == nullptr) return root_node;
+  while (node != nullptr && (node->flags84 & 2u) == 0) {
+    node = get_next_preorder_node(root_node, node);
+  }
+  if (node == nullptr) return root_node;
+  while (node != nullptr && (node->flags84 & 1u) == 0) {
+    node = get_next_sibling(node);
+  }
+  if (node == nullptr) return root_node;
+  for (;;) {
+    const int tag = static_cast<std::int16_t>(node->tag_dword120 >> 16);
+    if (!element_table_flag(tag)) break;
+    node = get_next_sibling(node);
+    while (node != nullptr) {
+      if ((node->flags84 & 1u) != 0) break;
+      node = get_next_sibling(node);
+    }
+    if (node == nullptr) return root_node;
+  }
+  return node;
+}
+
 const ElementNodeView* get_next_preorder_node(const ElementNodeView* root,
                                               const ElementNodeView* node) {
   // GetNextPreorderNode (0x1803C0ED0):
