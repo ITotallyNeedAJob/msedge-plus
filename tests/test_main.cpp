@@ -5579,6 +5579,19 @@ void test_css_parser() {
     format.field_2 = 0x08;  // (0x08 & 0x0C) != 4 -> the fast path
     CHECK(get_writing_mode(format) == 0);
   }
+  // CWorldTransform::GetInverseScaleX/Y (0x18015D6F8/0x18015D718).
+  {
+    WorldTransformView transform;
+    transform.field_0 = 4.0f;
+    transform.field_4 = 2.0f;
+    CHECK(get_inverse_scale_x(transform) == 1.0f);  // flag clear
+    CHECK(get_inverse_scale_y(transform) == 1.0f);
+    transform.field_8 = 0x40000000;
+    CHECK(get_inverse_scale_x(transform) == 0.5f);
+    CHECK(get_inverse_scale_y(transform) == 0.25f);
+    transform.field_8 = 0x80000000;  // another bit
+    CHECK(get_inverse_scale_x(transform) == 1.0f);
+  }
   // CSvgFormat::HasMarker (0x18004B57C).
   {
     SvgFormatView format;

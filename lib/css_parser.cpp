@@ -5508,6 +5508,22 @@ bool has_marker(const SvgFormatView& format) {
   return false;
 }
 
+float get_inverse_scale_x(const WorldTransformView& transform) {
+  // GetInverseScaleX (0x18015D6F8):
+  //   if (!(this[8] & 0x40000000)) return 1.0f;
+  //   return 1.0f / this[4];
+  if ((transform.field_8 & 0x40000000u) == 0) return 1.0f;
+  return 1.0f / transform.field_4;
+}
+
+float get_inverse_scale_y(const WorldTransformView& transform) {
+  // GetInverseScaleY (0x18015D718):
+  //   if (!(this[8] & 0x40000000)) return 1.0f;
+  //   return 1.0f / this[0];
+  if ((transform.field_8 & 0x40000000u) == 0) return 1.0f;
+  return 1.0f / transform.field_0;
+}
+
 int get_writing_mode(const CharFormatView& format) {
   // GetWritingMode (0x180433EF8), with the cold path at 0x180689208:
   //   if ((this[2] & 0x0C) == 4)

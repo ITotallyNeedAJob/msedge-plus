@@ -10666,3 +10666,19 @@ Tests: all -1 (false), a zero in the middle slot, a value in the third, and a
 value in the first.
 
 Limits: the rest of CSvgFormat is not modeled.
+
+## 371. CWorldTransform::GetInverseScaleX / GetInverseScaleY
+
+Zero IDA: decoded from `edgehtml.dll` with `objdump` (the saved `edgehtml.i64`
+still fails with `internal error 1228`).
+
+Recovered from `0x18015D6F8` and `0x18015D718`: when bit 30 of the +8 dword is
+clear both return 1.0; otherwise the inverse of the +4 float (X) or the +0
+float (Y).
+
+Ported: a minimal `WorldTransformView` (+0 float, +4 float, +8 dword) and
+`get_inverse_scale_x` / `get_inverse_scale_y` in
+`css_parser.h`/`css_parser.cpp`.
+
+Tests: the flag clear (both 1.0), the flag set (0.5 and 0.25), and another bit
+set (still 1.0).

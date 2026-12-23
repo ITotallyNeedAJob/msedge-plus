@@ -1862,6 +1862,21 @@ struct SvgFormatView {
 // CSvgFormat::HasMarker (0x18004B57C): false only when all three are -1.
 bool has_marker(const SvgFormatView& format);
 
+// CWorldTransform: only the observed fields - the two floats and the flags
+// dword.
+struct WorldTransformView {
+  float field_0 = 0.0f;     // +0
+  float field_4 = 0.0f;     // +4
+  unsigned int field_8 = 0; // +8
+};
+
+// CWorldTransform::GetInverseScaleX (0x18015D6F8): 1.0 / (+4) when bit 30 of
+// +8 is set, otherwise 1.0.
+float get_inverse_scale_x(const WorldTransformView& transform);
+
+// CWorldTransform::GetInverseScaleY (0x18015D718): the same with +0.
+float get_inverse_scale_y(const WorldTransformView& transform);
+
 // CCharFormat: only the observed fields - the flags word at +0, the byte at
 // +2 and the flags byte at +0x54.
 struct CharFormatView {
