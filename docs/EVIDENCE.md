@@ -11725,3 +11725,38 @@ they are the next targets for this module.
 
 Tests: an empty table and an out-of-range atom both return 0x80020003 with the
 output untouched; two in-range atoms return their names.
+
+## 418. HashStringCiDetectW and the array-form CAtomTable add path
+
+Hex-Rays pseudocode from the minimal database (`edgehtml_minimal.i64`, no
+symbols), one bounded session; the batch is saved as
+`source-material/ida/work/edgehtml.minimal.batch19.pseudocode.txt`. The original
+`edgehtml.i64` is still unreadable.
+
+Recovered behaviour:
+- `HashStringCiDetectW` (0x180420FD8): while every unit is ASCII,
+  `seed = (c & ~0x20) + ror(seed, 7)`; the first unit at or above 0x80 restarts
+  with `HashStringCiW` on the whole text and the original seed (modeled by the
+  ported `hash_string_ci`, whose formula is the same fold); a zero result
+  becomes 1.
+- `CAtomTable::AddNameToAtomTableSlow/Fast` (0x180336E88/0x180337878), array
+  form: `hash = 4 * HashStringCiDetectW(name, length, 0)` is stored at +32; an
+  entry with that hash and the same case-sensitive name gives its index,
+  otherwise a new entry (id = count, the stored hash, the name) is appended and
+  its id returned. At 20 entries the DLL converts to the hash form
+  (`ConvertToHash`).
+
+Ported: `hash_string_ci_detect` in `dom.h`/`dom.cpp`; `AtomTableModel::names`
+(owning storage), `AtomAddStatus` and `add_name_to_atom_table` in
+`atom_table.h`/`atom_table.cpp`.
+
+Still unported in this subsystem: `CHashAtomTable` (its `CompareIt`,
+`GetAtomFromName`, `FindEntrySlow`, `Insert` were dumped in this batch),
+`ConvertToHash`, and `CAtomTable::GetAtomFromName` (0x660 bytes - only the first
+0x400 were analyzed).
+
+Tests: the empty text (1), ASCII equality with HashStringCi, case folding of
+the hash, a seed, a non-ASCII restart; and the add path - id 0 first, the same
+name reusing index 0, a case variant becoming a new entry (the comparison is
+case-sensitive), the stored name visible through GetNameFromAtom, and the hash
+conversion at 20 entries.

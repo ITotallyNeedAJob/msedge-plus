@@ -5813,6 +5813,42 @@ void test_css_parser() {
     one.cookies = {0, 1};
     CHECK(has_mask_image(format, &one));
   }
+  // HashStringCiDetectW (0x180420FD8) and the array-form
+  // CAtomTable::AddNameToAtomTableSlow/Fast (0x180336E88/0x180337878).
+  {
+    CHECK(hash_string_ci_detect(u"") == 1u);  // a zero result becomes 1
+    CHECK(hash_string_ci_detect(u"aB") == hash_string_ci(u"aB"));
+    CHECK(hash_string_ci_detect(u"aB") == hash_string_ci_detect(u"Ab"));
+    CHECK(hash_string_ci_detect(u"abc", 7) == hash_string_ci(u"abc", 7));
+    // The first non-ASCII unit restarts with the whole text and the seed.
+    CHECK(hash_string_ci_detect(u"a\u00e9b", 5) == hash_string_ci(u"a\u00e9b", 5));
+
+    AtomTableModel table;
+    unsigned int out = 99;
+    CHECK(add_name_to_atom_table(&table, u"div", &out) == AtomAddStatus::Ok);
+    CHECK(out == 0 && table.count() == 1);
+    CHECK(table.entries[0].hash == 4u * hash_string_ci_detect(u"div"));
+    CHECK(table.last_hash == table.entries[0].hash);
+    // The same name returns the existing index.
+    CHECK(add_name_to_atom_table(&table, u"div", &out) == AtomAddStatus::Ok);
+    CHECK(out == 0 && table.count() == 1);
+    // The name comparison is case-sensitive even though the hash folds case.
+    CHECK(add_name_to_atom_table(&table, u"DIV", &out) == AtomAddStatus::Ok);
+    CHECK(out == 1 && table.count() == 2);
+    // The ported lookup sees the stored names.
+    const char16_t* name = nullptr;
+    CHECK(get_name_from_atom(table, 1, &name) == 0);
+    CHECK(u16string(name) == u"DIV");
+    // At 20 entries the DLL converts to the hash form.
+    for (int i = 0; i < 18; ++i) {
+      const std::u16string unique = u"t" + std::u16string(1, static_cast<char16_t>(u'0' + i));
+      CHECK(add_name_to_atom_table(&table, unique.c_str(), &out) ==
+            AtomAddStatus::Ok);
+    }
+    CHECK(table.count() == 20);
+    CHECK(add_name_to_atom_table(&table, u"new", &out) ==
+          AtomAddStatus::ConvertedToHash);
+  }
   // CAtomTable::GetNameFromAtom (0x180437F40).
   {
     AtomTableModel table;

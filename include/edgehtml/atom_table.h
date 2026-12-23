@@ -5,6 +5,8 @@
 #pragma once
 
 #include <cstdint>
+#include <deque>
+#include <string>
 #include <vector>
 
 namespace edgehtml {
@@ -22,11 +24,28 @@ struct AtomEntryView {
 
 struct AtomTableModel {
   std::vector<AtomEntryView> entries; // the block at +0
+  std::deque<std::u16string> names;    // owns what the entry name pointers point at
   unsigned int last_hash = 0;         // +32, set by the add path
   unsigned int count() const {
     return static_cast<unsigned int>(entries.size()); // +12
   }
 };
+
+// CAtomTable::AddNameToAtomTableSlow (0x180336E88) result. At 20 entries the
+// DLL converts the table to its hash form, which is not modeled yet.
+enum class AtomAddStatus {
+  Ok,
+  ConvertedToHash,
+};
+
+// CAtomTable::AddNameToAtomTableSlow/Fast (0x180336E88/0x180337878), array
+// form: hash = 4 * HashStringCiDetectW(name, length, 0) is stored at +32, and
+// an existing entry with that hash and the same (case-sensitive) name gives its
+// index. Otherwise a new entry (id = count, the stored hash, the name) is
+// appended and its id returned - unless the table already has 20 entries, when
+// the DLL converts to the hash form (ConvertedToHash here).
+AtomAddStatus add_name_to_atom_table(AtomTableModel* table,
+                                     const char16_t* name, unsigned int* out);
 
 // CAtomTable::GetNameFromAtom (0x180437F40): the name of the atom at index
 // `atom` (0 and the pointer in `out`), or 0x80020003 when it is out of range

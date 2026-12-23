@@ -1062,6 +1062,26 @@ std::uint32_t hash_string_ci(u16string_view text, std::uint32_t seed) {
   return seed;
 }
 
+std::uint32_t hash_string_ci_detect(u16string_view text,
+                                   std::uint32_t seed) {
+  // HashStringCiDetectW (0x180420FD8):
+  //   while (length && *text <= 0x7F) {
+  //     c = *text++; seed = (c & 0xFFFFFFDF) + __ROR4__(seed, 7); --length;
+  //   }
+  //   if (length) return HashStringCiW(original_text, original_length,
+  //                                    original_seed);
+  //   return seed == 0 ? 1 : seed;
+  std::uint32_t v3 = seed;
+  std::size_t i = 0;
+  for (; i < text.size(); ++i) {
+    const char16_t c = text[i];
+    if (c > 0x7Fu) return hash_string_ci(text, seed);
+    v3 = (static_cast<std::uint32_t>(c) & 0xFFFFFFDFu) +
+         ((v3 >> 7) | (v3 << 25));  // __ROR4__(v3, 7)
+  }
+  return v3 == 0 ? 1 : v3;
+}
+
 u16string property_lookup_name(u16string_view node_name) {
   const std::size_t colon = node_name.find(u':');
   if (colon == u16string_view::npos) return u16string(node_name);

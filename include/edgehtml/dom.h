@@ -230,6 +230,13 @@ struct PropertyDescriptor {
 // HashStringCi (0x1803501C0): per code unit, (c & 0xDF) + rotate-right 7.
 std::uint32_t hash_string_ci(u16string_view text, std::uint32_t seed = 0);
 
+// HashStringCiDetectW (0x180420FD8): while every unit is ASCII the same fold
+// is applied; the first unit at or above 0x80 restarts with HashStringCiW on
+// the whole text and the original seed (modeled by the ported
+// hash_string_ci). A zero result becomes 1.
+std::uint32_t hash_string_ci_detect(u16string_view text,
+                                    std::uint32_t seed = 0);
+
 // The name used for the lookup: GetPropDescAndDispIDFromNodeNameNS splits a
 // qualified name at the first ':' and looks up the part after it.
 u16string property_lookup_name(u16string_view node_name);
