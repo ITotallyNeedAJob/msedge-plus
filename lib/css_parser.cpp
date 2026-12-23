@@ -5475,6 +5475,21 @@ bool is_webkit_compatible_fieldset(const FancyFormatView& format, int tag) {
   return (format.field_419 & 0x1Fu) == 1u;
 }
 
+void get_border_spacing_pair(const FancyFormatView& format,
+                             UnitValueStorage* out) {
+  // GetBorderSpacingPair (0x180299AE0; the exported 0x180299AA0 forwards to
+  // it with count 2):
+  //   AssignmentHelper(&out[0], &this[0x30C]);
+  //   AssignmentHelper(&out[1],
+  //                    this[0x318] ? &this[0x314] : &this[0x30C]);
+  assignment_helper(&out[0], format.border_spacing);
+  if (format.field_318 != 0) {
+    assignment_helper(&out[1], format.border_spacing_v);
+  } else {
+    assignment_helper(&out[1], format.border_spacing);
+  }
+}
+
 int get_writing_mode(const CharFormatView& format) {
   // GetWritingMode (0x180433EF8), with the cold path at 0x180689208:
   //   if ((this[2] & 0x0C) == 4)

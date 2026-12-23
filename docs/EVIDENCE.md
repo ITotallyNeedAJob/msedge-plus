@@ -10586,3 +10586,23 @@ Tests: field 0 (false), field 1 with tag 0x27 (true), tag 0x26 (false), field
 Not ported this iteration: `ShouldApplyColorValue` (0x1807A8B68) is a thunk
 into `0x180525330`, and `ShouldBackupBackgroundsAndColors` (0x18052D4C0)
 depends on a global feature flag and a cold path.
+
+## 367. CFancyFormat::GetBorderSpacingPair
+
+Zero IDA: decoded from `edgehtml.dll` with `objdump` (the saved `edgehtml.i64`
+still fails with `internal error 1228`).
+
+Recovered from the worker `0x180299AE0` (the exported `0x180299AA0` only
+forwards to it with count 2): `out[0] = AssignmentHelper(&this[0x30C])`;
+`out[1] = AssignmentHelper(this[0x318] ? &this[0x314] : &this[0x30C])`.
+
+Ported: `FancyFormatView::border_spacing` (+0x30C), `border_spacing_v`
+(+0x314), `field_318` (+0x318) and `get_border_spacing_pair` in
+`css_parser.h`/`css_parser.cpp`, reusing `assignment_helper`.
+
+Tests: the horizontal value copied to both slots when +0x318 is clear, and the
+vertical value in the second slot when it is set.
+
+Also surveyed this iteration: `CAngleValue::GetConvertedValue` (0x180377F10)
+turned out to be the same unit conversion already factored as
+`convert_rotate_to_degrees`, so it was not duplicated.

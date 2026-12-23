@@ -1770,6 +1770,9 @@ struct FancyFormatView {
   unsigned char field_173 = 0;                        // +0x173
   unsigned char field_419 = 0;                        // +0x419
   unsigned char field_4f = 0;                         // +0x4F
+  UnitValueStorage border_spacing;                   // +0x30C
+  UnitValueStorage border_spacing_v;                 // +0x314
+  unsigned char field_318 = 0;                       // +0x318
 };
 
 // CFancyFormat::HasTransformList (0x1803DB970): the transform list exists and
@@ -1836,6 +1839,12 @@ bool is_ms_legacy_grid_container(const FancyFormatView& format);
 // CFancyFormat::IsWebkitCompatibleFieldset (0x18031AA08): the tag is 0x27
 // (fieldset) and (+0x419 & 0x1F) is 1.
 bool is_webkit_compatible_fieldset(const FancyFormatView& format, int tag);
+
+// CFancyFormat::GetBorderSpacingPair worker (0x180299AE0): out[0] is the value
+// at +0x30C; out[1] is the value at +0x314 when the +0x318 byte is non-zero,
+// otherwise the +0x30C value again. Both are stored with AssignmentHelper.
+void get_border_spacing_pair(const FancyFormatView& format,
+                             UnitValueStorage* out);
 
 // CCharFormat: only the observed fields - the flags word at +0, the byte at
 // +2 and the flags byte at +0x54.

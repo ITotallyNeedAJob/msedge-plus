@@ -5549,6 +5549,20 @@ void test_css_parser() {
     format.field_2 = 0x08;  // (0x08 & 0x0C) != 4 -> the fast path
     CHECK(get_writing_mode(format) == 0);
   }
+  // CFancyFormat::GetBorderSpacingPair worker (0x180299AE0).
+  {
+    FancyFormatView format;
+    format.border_spacing.unit_type = 9;
+    format.border_spacing.int_value = 50;
+    format.border_spacing_v.unit_type = 9;
+    format.border_spacing_v.int_value = 70;
+    UnitValueStorage pair[2];
+    get_border_spacing_pair(format, pair);
+    CHECK(pair[0].int_value == 50 && pair[1].int_value == 50);
+    format.field_318 = 1;
+    get_border_spacing_pair(format, pair);
+    CHECK(pair[0].int_value == 50 && pair[1].int_value == 70);
+  }
   // CFancyFormat::IsWebkitCompatibleFieldset (0x18031AA08).
   {
     FancyFormatView format;
