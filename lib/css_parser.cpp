@@ -5467,6 +5467,14 @@ bool is_ms_legacy_grid_container(const FancyFormatView& format) {
   return static_cast<unsigned char>(format.field_4f - 0x18) <= 1u;
 }
 
+bool is_webkit_compatible_fieldset(const FancyFormatView& format, int tag) {
+  // IsWebkitCompatibleFieldset (0x18031AA08):
+  //   if (tag != 0x27) return false;
+  //   return (this[0x419] & 0x1F) == 1;
+  if (tag != 0x27) return false;
+  return (format.field_419 & 0x1Fu) == 1u;
+}
+
 int get_writing_mode(const CharFormatView& format) {
   // GetWritingMode (0x180433EF8), with the cold path at 0x180689208:
   //   if ((this[2] & 0x0C) == 4)

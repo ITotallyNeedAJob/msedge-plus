@@ -5549,6 +5549,18 @@ void test_css_parser() {
     format.field_2 = 0x08;  // (0x08 & 0x0C) != 4 -> the fast path
     CHECK(get_writing_mode(format) == 0);
   }
+  // CFancyFormat::IsWebkitCompatibleFieldset (0x18031AA08).
+  {
+    FancyFormatView format;
+    CHECK(!is_webkit_compatible_fieldset(format, 0x27));  // field 0
+    format.field_419 = 0x01;
+    CHECK(is_webkit_compatible_fieldset(format, 0x27));
+    CHECK(!is_webkit_compatible_fieldset(format, 0x26));  // not fieldset
+    format.field_419 = 0x21;  // the low 5 bits are 1
+    CHECK(is_webkit_compatible_fieldset(format, 0x27));
+    format.field_419 = 0x0E;
+    CHECK(!is_webkit_compatible_fieldset(format, 0x27));
+  }
   // CFancyFormat::IsMsLegacyGridContainer (0x1804897A0).
   {
     FancyFormatView format;

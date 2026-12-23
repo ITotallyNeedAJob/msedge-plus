@@ -10568,3 +10568,21 @@ Ported: `FormatInfoView` (the three block pointers) and `has_visited_color` in
 
 Tests: the all-zero blocks, each triggering bit/byte in turn, the 0x0F
 non-trigger nibble, and the sign-bit cases.
+
+## 366. CFancyFormat::IsWebkitCompatibleFieldset
+
+Zero IDA: decoded from `edgehtml.dll` with `objdump` (the saved `edgehtml.i64`
+still fails with `internal error 1228`).
+
+Recovered from `0x18031AA08`: false unless the tag argument is 0x27
+(fieldset), then `(this[0x419] & 0x1F) == 1`.
+
+Ported: `is_webkit_compatible_fieldset` in `css_parser.h`/`css_parser.cpp`,
+reusing the already modeled `field_419`.
+
+Tests: field 0 (false), field 1 with tag 0x27 (true), tag 0x26 (false), field
+0x21 (true - the low five bits), field 0x0E (false).
+
+Not ported this iteration: `ShouldApplyColorValue` (0x1807A8B68) is a thunk
+into `0x180525330`, and `ShouldBackupBackgroundsAndColors` (0x18052D4C0)
+depends on a global feature flag and a cold path.

@@ -1833,6 +1833,10 @@ bool is_figure(const FancyFormatView& format);
 // 0x0E and the unsigned (+0x4F - 0x18) is at most 1.
 bool is_ms_legacy_grid_container(const FancyFormatView& format);
 
+// CFancyFormat::IsWebkitCompatibleFieldset (0x18031AA08): the tag is 0x27
+// (fieldset) and (+0x419 & 0x1F) is 1.
+bool is_webkit_compatible_fieldset(const FancyFormatView& format, int tag);
+
 // CCharFormat: only the observed fields - the flags word at +0, the byte at
 // +2 and the flags byte at +0x54.
 struct CharFormatView {
