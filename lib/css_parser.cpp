@@ -5296,6 +5296,31 @@ bool has_rotate(const FancyFormatView& format) {
   return f != 0.0f;
 }
 
+bool has_scale(const FancyFormatView& format) {
+  // HasScale (0x1803DBB20), from the assembly:
+  //   CUnitValue one; // zeroed, float 1.0, unit 12, is_float
+  //   if (this[0x3F0] != 12) return true;
+  //   f = this[0x3F1] == 1 ? *(float*)&this[0x3EC]
+  //                       : (float)(int)this[0x3EC] / 10000.0f;
+  //   if (f != GetFloatValueInternal(&one)) return true;
+  //   if (!IsEqualHelper(&this[0x3F4], &one)) return true;
+  //   if (!IsEqualHelper(&this[0x3FC], &one)) return true;
+  //   return false;
+  UnitValueStorage one;
+  one.is_float = true;
+  one.unit_type = 12;
+  one.float_value = 1.0f;
+  if (format.scale_x.unit_type != 12) return true;
+  const float f = format.scale_x.is_float
+                      ? format.scale_x.float_value
+                      : static_cast<float>(format.scale_x.int_value) /
+                            10000.0f;
+  if (!(f == get_float_value_internal(one))) return true;  // NaN -> true
+  if (!is_equal_helper(format.scale_y, one)) return true;
+  if (!is_equal_helper(format.scale, one)) return true;
+  return false;
+}
+
 int evaluate_expression(const std::vector<CalcStackElement>& elements,
                         const CalcEvalContext& ctx, UnitValueStorage* result) {
   // EvaluateExpression (0x1802601BC):

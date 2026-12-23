@@ -1753,6 +1753,8 @@ struct TransformListView {
 struct FancyFormatView {
   const TransformListView* transform_list = nullptr;  // +0x870
   UnitValueStorage scale;                             // +0x3FC
+  UnitValueStorage scale_x;                           // +0x3EC
+  UnitValueStorage scale_y;                           // +0x3F4
   float rotate_angle = 0.0f;                           // +0x3CC
   unsigned char rotate_unit = 0;                      // +0x3D0
 };
@@ -1770,6 +1772,11 @@ bool is_scale3d(const FancyFormatView& format);
 // and compared with zero. Every other unit abandons in the DLL; the port
 // returns false for them.
 bool has_rotate(const FancyFormatView& format);
+
+// CFancyFormat::HasScale (0x1803DBB20): true unless the x scale is a unit-12
+// value equal to 1.0 and the y and z scales equal the same 1.0 unit-12 value.
+// An integer x scale is divided by 10000.0 first.
+bool has_scale(const FancyFormatView& format);
 
 // Css3Calc::EvaluateExpression (0x1802601BC): a one-element calc assigns its
 // stored value; otherwise the opcode array is copied and evaluated as a

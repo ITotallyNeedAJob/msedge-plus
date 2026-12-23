@@ -10375,3 +10375,21 @@ Ported: `FancyFormatView::rotate_angle` (+0x3CC), `rotate_unit` (+0x3D0) and
 
 Tests: unit 0 zero/non-zero, rad, deg (including zero), grad 0.5, turn 2pi
 and zero, plus the abandoning units 9 and 30 (reported as false).
+
+## 355. CFancyFormat::HasScale
+
+Zero IDA: decoded from `edgehtml.dll` with `objdump` (the saved `edgehtml.i64`
+still fails with `internal error 1228`).
+
+Recovered from `0x1803DBB20`: a 1.0 float unit-12 CUnitValue is built, then
+the function returns true unless the x-scale unit (+0x3F0) is 12, the x value
+(+0x3EC, read as a float when +0x3F1 is 1, otherwise as an int divided by
+10000.0) equals 1.0, and both the y (+0x3F4) and z (+0x3FC) scales equal that
+same value. The 10000.0 constant is at `0x18154C4FC`.
+
+Ported: `FancyFormatView::scale_x` (+0x3EC), `scale_y` (+0x3F4) and
+`has_scale` in `css_parser.h`/`css_parser.cpp`, reusing
+`get_float_value_internal` and `is_equal_helper`.
+
+Tests: a non-12 unit, a complete identity (false), a changed float x, an
+integer x of 10000, and a changed y.

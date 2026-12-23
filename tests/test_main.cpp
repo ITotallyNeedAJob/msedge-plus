@@ -5488,6 +5488,31 @@ void test_css_parser() {
     CHECK(get_compat_mode(document, nullptr) ==
           static_cast<int>(0x80004003u));  // E_POINTER
   }
+  // CFancyFormat::HasScale (0x1803DBB20).
+  {
+    FancyFormatView format;
+    CHECK(has_scale(format));  // unit 0 is not 12
+    const auto make_one = [] {
+      UnitValueStorage v;
+      v.is_float = true;
+      v.unit_type = 12;
+      v.float_value = 1.0f;
+      return v;
+    };
+    format.scale_x = make_one();
+    CHECK(has_scale(format));  // y and z still zero
+    format.scale_y = make_one();
+    format.scale = make_one();
+    CHECK(!has_scale(format));  // all identity
+    format.scale_x.float_value = 2.0f;
+    CHECK(has_scale(format));
+    format.scale_x.float_value = 1.0f;
+    format.scale_x.is_float = false;
+    format.scale_x.int_value = 10000;  // 10000 / 10000 == 1.0
+    CHECK(!has_scale(format));
+    format.scale_y.float_value = 0.5f;
+    CHECK(has_scale(format));
+  }
   // CFancyFormat::HasRotate (0x1803DBC00).
   {
     FancyFormatView format;
