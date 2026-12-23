@@ -9488,3 +9488,17 @@ live index while `CalcFromIndex` still reads the cache.
 
 Limits: the cache's TLS storage is modelled by a vector; the set is only used
 by `GetCalcFromIndex` (which `FormatBuffer` does not call).
+
+## 317. CStr::Set(text)
+
+No new IDA session: `Set(text)` (`0x18038B3B0`) comes from the saved
+`work/edgehtml.cstr2.pseudocode.txt`.
+
+Recovered: length is the source's `wcslen` (0 when null); it is a no-op when
+the source is the current text with the same length; otherwise the block is
+allocated, the text copied (an empty string for null), and terminated.
+
+Ported: `CStrModel::Set(const char16_t*)` in `css_parser.h`/`css_parser.cpp`,
+completing the CStr API.
+
+Tests: `hello` set and measured, then a null source making it empty.

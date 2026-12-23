@@ -4019,6 +4019,14 @@ void test_css_parser() {
     CHECK(create_calc_from_text(u"calc(2 +)", treatment, &untouched) ==
           static_cast<int>(0x80070057u));
   }
+  // CStr::Set(text) (0x18038B3B0).
+  {
+    CStrModel text;
+    text.Set(u"hello");
+    CHECK(u16string(text.text()) == u"hello" && text.length() == 5);
+    text.Set(static_cast<const char16_t*>(nullptr));
+    CHECK(text.length() == 0);
+  }
   // The rest of the CStr methods.
   {
     CStrModel text;

@@ -462,6 +462,9 @@ class CStrModel {
   // grows where the DLL would write past the allocation).
   void SetLengthNoAlloc(std::size_t length);
 
+  // CStr::Set(text) (0x18038B3B0): replaces the text with the null-terminated
+  // source (empty when null).
+  void Set(const char16_t* source);
   // CStr::_Free (0x180389460): releases the text.
   void Free();
   // CStr::Set(const CStr&) (0x180334C10): copies the other's text.

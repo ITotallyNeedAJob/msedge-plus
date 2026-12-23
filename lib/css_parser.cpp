@@ -6580,6 +6580,18 @@ void CStrModel::SetLengthNoAlloc(std::size_t length) {
   storage_.resize(length);
 }
 
+void CStrModel::Set(const char16_t* source) {
+  // Set(text) (0x18038B3B0):
+  //   len = source ? wcslen(source) : 0;
+  //   if (source == text && len == length) return;
+  //   _Alloc(len); memcpy(source ?: "", len); terminate;
+  if (source == nullptr) {
+    storage_.clear();
+    return;
+  }
+  storage_.assign(source);
+}
+
 void CStrModel::Free() {
   // _Free (0x180389460):
   //   if (text != 0) { HeapFree(text - 8); text = 0; }
