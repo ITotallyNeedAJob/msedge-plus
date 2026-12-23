@@ -1088,6 +1088,18 @@ FormatBufferResult format_cbuffer_append(
     const CssParseTreatment& treatment, const EnumEntry* enum_entries,
     std::size_t enum_count,
     const CssCalcHolderModel* calc_holder = nullptr);
+
+// CUnitValue::FormatBSTR (0x1808040BC): FormatBuffer into a 128-code-unit
+// buffer with keep_unit, then SysAllocString of the text (OLEAUT32 ordinal 2,
+// the delay import at 0x18184D138) checked by
+// Abandonment::CheckAllocationUntyped. The port returns the text in `out` and
+// reports only a FormatBuffer failure; the allocation and its OOM
+// abandonment are not modeled.
+bool format_bstr(const UnitValueStorage& value,
+                 const CssParseTreatment& treatment,
+                 const EnumEntry* enum_entries, std::size_t enum_count,
+                 bool keep_unit,
+                 const CssCalcHolderModel* calc_holder, std::u16string* out);
 // NumberFromString's tail (0x18036C520), composing the ported pieces: the
 // mantissa is rounded by css_round_truncated (the sign from `has_sign` and
 // the first digit character), a zero '%' value becomes 100, the remaining

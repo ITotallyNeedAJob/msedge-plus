@@ -10813,3 +10813,21 @@ modeled as an int out) in `css_parser.h`/`css_parser.cpp`.
 Tests: 0x0B -> 3, 0xF8 -> 0, and a null output -> E_POINTER.
 
 Limits: the override-format path is not ported.
+
+## 379. CUnitValue::FormatBSTR
+
+Zero IDA: decoded from `edgehtml.dll` with `objdump` (the saved `edgehtml.i64`
+still fails with `internal error 1228`); the delay-import directory was parsed
+from the DLL to identify the callee.
+
+Recovered from `0x1808040BC`: FormatBuffer into a 128-code-unit buffer with
+the caller's keep_unit, an abandonment on a negative result, then
+`SysAllocString(text)` (OLEAUT32 ordinal 2, the delay import slot at
+0x18184D138) checked by `Abandonment::CheckAllocationUntyped` (0x18053E600).
+
+Ported: `format_bstr` in `css_parser.h`/`css_parser.cpp`, reusing
+`format_buffer`. The BSTR allocation is modeled as the returned u16string and
+its out-of-memory abandonment is not modeled.
+
+Tests: px 250 -> "2.5px", unit 0 -> an empty text, and the calc unit without a
+holder -> false with the output untouched.

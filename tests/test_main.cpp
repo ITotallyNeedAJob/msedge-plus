@@ -6008,6 +6008,22 @@ void test_css_parser() {
     list.count = 2;
     CHECK(has_transform_list(format));
   }
+  // CUnitValue::FormatBSTR (0x1808040BC).
+  {
+    UnitValueStorage value;
+    value.unit_type = 9;
+    value.int_value = 250;
+    CssParseTreatment treatment;
+    std::u16string out;
+    CHECK(format_bstr(value, treatment, nullptr, 0, true, nullptr, &out));
+    CHECK(out == u"2.5px");
+    value.unit_type = 0;
+    CHECK(format_bstr(value, treatment, nullptr, 0, true, nullptr, &out));
+    CHECK(out.empty());
+    value.unit_type = 23;  // calc without a holder
+    CHECK(!format_bstr(value, treatment, nullptr, 0, true, nullptr, &out));
+    CHECK(out.empty());  // untouched on failure
+  }
   // Css3Calc::Compare (0x1802A1610) and AreEqual (0x180217DF8).
   {
     CalcSerializerState a;

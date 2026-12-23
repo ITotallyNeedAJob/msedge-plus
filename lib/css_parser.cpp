@@ -8628,6 +8628,26 @@ FormatBufferResult format_cbuffer_append(
   return FormatBufferResult::Ok;
 }
 
+bool format_bstr(const UnitValueStorage& value,
+                 const CssParseTreatment& treatment,
+                 const EnumEntry* enum_entries, std::size_t enum_count,
+                 bool keep_unit, const CssCalcHolderModel* calc_holder,
+                 std::u16string* out) {
+  // FormatBSTR (0x1808040BC), from the assembly:
+  //   char16_t buf[128];
+  //   hr = FormatBuffer(this, buf, 0x80, treatment, keep_unit);
+  //   if (hr < 0) InduceHRESULTAbandonment(hr);
+  //   bstr = SysAllocString(buf);            // OLEAUT32 ordinal 2
+  //   return Abandonment::CheckAllocationUntyped(bstr);
+  char16_t buffer[128] = {};
+  const FormatBufferResult result =
+      format_buffer(buffer, 128, value, treatment, enum_entries, enum_count,
+                    keep_unit, calc_holder);
+  if (result != FormatBufferResult::Ok) return false;
+  *out = std::u16string(buffer);
+  return true;
+}
+
 namespace {
 // SParseAndFormatTreatment statics, decoded from their startup initializers:
 // +8 is INT_MAX and +16 INT_MIN in all three; +24 and +32 are zero.
