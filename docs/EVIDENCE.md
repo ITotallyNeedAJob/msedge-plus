@@ -10606,3 +10606,27 @@ vertical value in the second slot when it is set.
 Also surveyed this iteration: `CAngleValue::GetConvertedValue` (0x180377F10)
 turned out to be the same unit conversion already factored as
 `convert_rotate_to_degrees`, so it was not duplicated.
+
+## 368. IsWCHARAllowed, all properties
+
+Zero IDA: decoded from `source-material/Dll-dependencies/iertutil.dll` with
+`objdump` (the saved `edgehtml.i64` still fails with `internal error 1228`).
+
+Recovered from `0x180009AD8` with the property paths at `0x18003CF1C`
+(property 6) and `0x18003CEE0` (property 12) and the kind paths at
+`0x18003CE9E`:
+- kind 1: property 6 -> `c && c != '/' && c != '?' && c != '\\'`; property 12 ->
+  the scheme character rule; otherwise `c != 0`;
+- kind 2: `c != 0`;
+- kind 4: false for NUL, `allow_special` for '"', '<', '>' and for controls
+  below 0x20, true otherwise;
+- any other kind: false.
+
+Ported: `is_wchar_allowed(property, c, kind, allow_special)` in
+`uri.h`/`uri.cpp`. `is_wchar_allowed_scheme` now delegates to it (property 12,
+`allow_special` true) - with that flag kind 4 is exactly `c != 0`, so the
+scheme walk's earlier behavior is unchanged.
+
+Tests: property 6's four rejections, property 12 (letters, '+', '%'), the
+generic property, kind 2, kind 4 with and without `allow_special` (quotes and
+0x1F), and kinds 0, 3 and 5 rejecting everything.

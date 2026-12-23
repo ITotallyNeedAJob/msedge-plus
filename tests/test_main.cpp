@@ -4136,6 +4136,36 @@ void test_css_parser() {
     CHECK(uri_property_to_basic_uri_property(9) == 0);
     CHECK(uri_property_to_basic_uri_property(0) == 0);
   }
+  // IsWCHARAllowed for every property (iertutil 0x180009AD8).
+  {
+    // Kind 1.
+    CHECK(is_wchar_allowed(6, u'a', 1, true));
+    CHECK(!is_wchar_allowed(6, u'/', 1, true));
+    CHECK(!is_wchar_allowed(6, u'?', 1, true));
+    CHECK(!is_wchar_allowed(6, u'\\', 1, true));
+    CHECK(!is_wchar_allowed(6, 0, 1, true));
+    CHECK(is_wchar_allowed(12, u'a', 1, true));
+    CHECK(is_wchar_allowed(12, u'+', 1, true));
+    CHECK(!is_wchar_allowed(12, u'%', 1, true));
+    CHECK(is_wchar_allowed(7, u'x', 1, true));
+    CHECK(!is_wchar_allowed(7, 0, 1, true));
+    // Kind 2.
+    CHECK(is_wchar_allowed(0, u'x', 2, false));
+    CHECK(!is_wchar_allowed(0, 0, 2, false));
+    // Kind 4.
+    CHECK(!is_wchar_allowed(0, 0, 4, true));
+    CHECK(!is_wchar_allowed(0, u'"', 4, false));
+    CHECK(is_wchar_allowed(0, u'"', 4, true));
+    CHECK(!is_wchar_allowed(0, u'<', 4, false));
+    CHECK(!is_wchar_allowed(0, u'>', 4, false));
+    CHECK(is_wchar_allowed(0, u'a', 4, false));
+    CHECK(!is_wchar_allowed(0, 0x1F, 4, false));
+    CHECK(is_wchar_allowed(0, 0x1F, 4, true));
+    // Other kinds.
+    CHECK(!is_wchar_allowed(0, u'a', 3, true));
+    CHECK(!is_wchar_allowed(0, u'a', 0, true));
+    CHECK(!is_wchar_allowed(0, u'a', 5, true));
+  }
   // ValidateComponents' scheme walk (0x18000F7E0).
   {
     CHECK(validate_uri_scheme_text(u"abc", 1, true, true, true));

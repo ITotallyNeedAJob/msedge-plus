@@ -141,6 +141,13 @@ bool validate_uri_scheme_char(char16_t c, int kind);
 // accept nothing.
 bool is_wchar_allowed_scheme(char16_t c, int kind);
 
+// IsWCHARAllowed (iertutil 0x180009AD8) for any property, decoded from the
+// assembly: kind 1 applies property 6's rule (`c` and not '/', '?' or '\\'),
+// property 12's scheme rule, or `c != 0`; kind 2 is `c != 0`; kind 4 rejects
+// NUL, '"', '<', '>' and (unless `allow_special`) controls below 0x20; any
+// other kind allows nothing.
+bool is_wchar_allowed(int property, char16_t c, int kind, bool allow_special);
+
 // ValidateComponents' scheme walk (0x18000F7E0): a '%' escape must be two hex
 // digits whose decoded code unit is accepted (a malformed escape errors when
 // `reject_bare_percent`); otherwise the plain rule applies when

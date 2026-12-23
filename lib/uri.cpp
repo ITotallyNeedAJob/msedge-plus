@@ -421,12 +421,43 @@ bool validate_uri_scheme_char(char16_t c, int kind) {
 }
 
 bool is_wchar_allowed_scheme(char16_t c, int kind) {
-  // IsWCHARAllowed (0x180009AD8), property 12, 4th argument true:
-  //   kind 1: the scheme character rule (0x18003CEE0);
-  //   kind 2: c != 0;  kind 4: c != 0 (quotes and controls allowed here);
-  //   otherwise false.
-  if (kind == 1) return validate_uri_scheme_char(c, 1);
-  if (kind == 2 || kind == 4) return c != 0;
+  // IsWCHARAllowed (0x180009AD8) with property 12 and the 4th argument true.
+  // With allow_special set, kind 4 reduces to `c != 0`, which is what the
+  // scheme walk was first modeled with.
+  return is_wchar_allowed(12, c, kind, true);
+}
+
+bool is_wchar_allowed(int property, char16_t c, int kind, bool allow_special) {
+  // IsWCHARAllowed (iertutil 0x180009AD8), from the assembly:
+  //   if (kind == 1) {
+  //     if (property == 6)
+  //       return c && c != '/' && c != '?' && c != '\';   // 0x18003CF1C
+  //     if (property == 12)
+  //       return <scheme rules>;                          // 0x18003CEE0
+  //     return c != 0;
+  //   }
+  //   if (kind == 2) return c != 0;
+  //   if (kind == 4) {
+  //     if (!c) return false;
+  //     if (c == '"' || c == '<' || c == '>') return allow_special;
+  //     if (c >= 0x20) return true;
+  //     return allow_special;
+  //   }
+  //   return false;
+  if (kind == 1) {
+    if (property == 6) {
+      return c != 0 && c != u'/' && c != u'?' && c != u'\\';
+    }
+    if (property == 12) return validate_uri_scheme_char(c, 1);
+    return c != 0;
+  }
+  if (kind == 2) return c != 0;
+  if (kind == 4) {
+    if (c == 0) return false;
+    if (c == u'"' || c == u'<' || c == u'>') return allow_special;
+    if (c >= 0x20) return true;
+    return allow_special;
+  }
   return false;
 }
 
