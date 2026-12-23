@@ -10753,3 +10753,27 @@ already modeled `flags84` (+84) and `field48` (+48).
 
 Tests: a normal node returns its +48 pointer, the masked-away flag 0x4000000
 still does, and 0x4000001 / 0x4000003 give null.
+
+## 376. Css3Calc::Compare and AreEqual
+
+Zero IDA: decoded from `edgehtml.dll` with `objdump` (the saved `edgehtml.i64`
+still fails with `internal error 1228`).
+
+Recovered:
+- `Compare` (`0x1802A1610`): false when the +0x0C byte, the +0x10 dword (the
+  port's clamp) or the +0x2C operand count differ, otherwise
+  `memcmp(element arrays, 16 * count) == 0` - returns 1 for equal.
+- `AreEqual` (`0x180217DF8`): pointer equality, otherwise both non-null and
+  `Compare != 0`.
+
+Ported: `CalcSerializerState::field_0c` (+0x0C), `compare_calcs` and
+`are_equal_calcs` in `css_parser.h`/`css_parser.cpp`. The element array is
+compared field by field (kind, group length, value bits, unit, is_float)
+because the port's element layout differs from the DLL's 16-byte struct; the
+DLL's memcmp also covers struct padding, which the port does not model.
+
+Tests: equal calcs, a changed clamp, +0x0C, an extra element, a changed int
+value, a changed group length, equal and differing float bits, and AreEqual
+with the same object, a null, both null, and an equal copy.
+
+This supersedes the "AreEqual not ported" note in §351.

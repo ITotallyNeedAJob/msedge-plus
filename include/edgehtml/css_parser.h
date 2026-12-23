@@ -1404,6 +1404,7 @@ struct CalcSerializerState {
   bool serialized = false;
   int clamp = 0;          // +16, read by EvaluateToLayoutFloat
   bool is_webkit = false;  // the Create flag (stored by the constructor)
+  unsigned char field_0c = 0;  // +0x0C, compared by Css3Calc::Compare
 };
 
 // The binary-op callback: the left and right operand groups, the operator
@@ -1738,6 +1739,18 @@ void get_calc_stats(const std::vector<CalcStackElement>& elements,
 // Css3Calc::HasViewportUnit (0x18080B93C): the stats of the elements include
 // a vh or vw operand.
 bool has_viewport_unit(const std::vector<CalcStackElement>& elements);
+
+// Css3Calc::Compare (0x1802A1610): equal when the +0x0C byte, the +0x10 clamp
+// and the operand count match and every element is identical (the DLL memcmps
+// the 16-byte elements; the port compares the fields, so struct padding is
+// not compared). Returns true for equal.
+bool compare_calcs(const CalcSerializerState& left,
+                   const CalcSerializerState& right);
+
+// Css3Calc::AreEqual (0x180217DF8): pointer equality, otherwise both non-null
+// and Compare saying equal.
+bool are_equal_calcs(const CalcSerializerState* left,
+                     const CalcSerializerState* right);
 
 // Css3Calc::GetStringCStrAppend (0x18080B910): GetString() (the virtual at
 // vtable+0x18, dispatched through the CFG guard) appended to a CStr.

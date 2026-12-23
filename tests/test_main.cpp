@@ -5985,6 +5985,46 @@ void test_css_parser() {
     list.count = 2;
     CHECK(has_transform_list(format));
   }
+  // Css3Calc::Compare (0x1802A1610) and AreEqual (0x180217DF8).
+  {
+    CalcSerializerState a;
+    CalcStackElement e;
+    e.value.unit_type = 9;
+    e.value.int_value = 250;
+    e.kind = 0;
+    e.group_length = 1;
+    a.elements = {e};
+    a.clamp = 3;
+    CalcSerializerState b = a;
+    CHECK(compare_calcs(a, b));
+    b.clamp = 4;
+    CHECK(!compare_calcs(a, b));
+    b = a;
+    b.field_0c = 1;
+    CHECK(!compare_calcs(a, b));
+    b = a;
+    b.elements.push_back(e);
+    CHECK(!compare_calcs(a, b));
+    b = a;
+    b.elements[0].value.int_value = 251;
+    CHECK(!compare_calcs(a, b));
+    b = a;
+    b.elements[0].group_length = 2;
+    CHECK(!compare_calcs(a, b));
+    b = a;
+    b.elements[0].value.is_float = true;
+    b.elements[0].value.float_value = 1.0f;
+    a.elements[0].value.is_float = true;
+    a.elements[0].value.float_value = 1.0f;
+    CHECK(compare_calcs(a, b));  // identical float bits
+    b.elements[0].value.float_value = 1.5f;
+    CHECK(!compare_calcs(a, b));
+    CHECK(are_equal_calcs(&a, &a));
+    CHECK(!are_equal_calcs(&a, nullptr));
+    CHECK(!are_equal_calcs(nullptr, nullptr) == false);  // both null are equal
+    CalcSerializerState c = a;
+    CHECK(are_equal_calcs(&a, &c));
+  }
   // Css3Calc::GetStringCStrAppend (0x18080B910).
   {
     CalcSerializerState calc;

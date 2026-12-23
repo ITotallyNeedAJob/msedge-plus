@@ -5234,6 +5234,46 @@ bool has_viewport_unit(const std::vector<CalcStackElement>& elements) {
   return stats.has_vh || stats.has_vw;
 }
 
+bool compare_calcs(const CalcSerializerState& left,
+                   const CalcSerializerState& right) {
+  // Compare (0x1802A1610), from the assembly:
+  //   if (left[0x0C] != right[0x0C]) return false;
+  //   if (left[0x10] != right[0x10]) return false;
+  //   count = left[0x2C];
+  //   if (count != right[0x2C]) return false;
+  //   return memcmp(left[0x20], right[0x20], 16 * count) == 0;
+  if (left.field_0c != right.field_0c) return false;
+  if (left.clamp != right.clamp) return false;
+  if (left.elements.size() != right.elements.size()) return false;
+  for (std::size_t i = 0; i < left.elements.size(); ++i) {
+    const CalcStackElement& a = left.elements[i];
+    const CalcStackElement& b = right.elements[i];
+    if (a.kind != b.kind) return false;
+    if (a.group_length != b.group_length) return false;
+    if (a.value.unit_type != b.value.unit_type) return false;
+    if (a.value.is_float != b.value.is_float) return false;
+    if (a.value.is_float) {
+      if (float_bits(a.value.float_value) != float_bits(b.value.float_value)) {
+        return false;
+      }
+    } else if (a.value.int_value != b.value.int_value) {
+      return false;
+    }
+  }
+  return true;
+}
+
+bool are_equal_calcs(const CalcSerializerState* left,
+                     const CalcSerializerState* right) {
+  // AreEqual (0x180217DF8), from the assembly:
+  //   if (left == right) return true;
+  //   if (!left || !right) return false;
+  //   return Compare(left, right) != 0;
+  if (left == right) return true;
+  if (left == nullptr || right == nullptr) return false;
+  return compare_calcs(*left, *right);
+}
+
 void get_string_cstr_append(CStrModel* out, CalcSerializerState* calc) {
   // GetStringCStrAppend (0x18080B910), from the assembly:
   //   text = this->vtable[0x18]();   // Css3Calc::GetString (0x18080B8F0)
