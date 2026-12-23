@@ -6901,4 +6901,28 @@ bool is_empty(const ImgCtxCookieView& cookie) {
   return v1 < 0x100u;
 }
 
+unsigned int get_sandbox_flags(unsigned int flags_1012,
+                               unsigned char byte_1004,
+                               unsigned int* out) {
+  // GetSandboxFlags (0x1804947A8):
+  //   v = this[+1012];
+  //   *a2 = (v & 0x100) != 0;
+  //   if (v & 0x100) {
+  //     r = 1 | (4 * ((this[+1004] & 1) == 0));
+  //     *a2 = ((v >> 7) & 0x68) | r |
+  //           (((v & 0x200) | ((v & 0x800 | ((v >> 3) & 0x20000)) >> 5)) >> 5);
+  //     return r;
+  //   }
+  //   return <undefined>;
+  const bool gated = (flags_1012 & 0x100u) != 0;
+  *out = gated ? 1u : 0u;
+  if (!gated) return 0;
+  const unsigned int r = 1u | (4u * ((byte_1004 & 1u) == 0 ? 1u : 0u));
+  *out = ((flags_1012 >> 7) & 0x68u) | r |
+         (((flags_1012 & 0x200u) |
+           ((flags_1012 & 0x800u | ((flags_1012 >> 3) & 0x20000u)) >> 5)) >>
+          5);
+  return r;
+}
+
 }  // namespace edgehtml

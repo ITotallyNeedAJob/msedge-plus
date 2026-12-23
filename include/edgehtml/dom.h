@@ -1281,4 +1281,13 @@ struct ImgCtxCookieView {
 // must be below 0x100; low byte 1 is never empty; anything else is not empty.
 bool is_empty(const ImgCtxCookieView& cookie);
 
+// CMarkup::GetSandboxFlags (0x1804947A8): the +1012 dword's flag 0x100 gates
+// it - the output starts as that bool and, when set, becomes
+//   ((v >> 7) & 0x68) | (1 | 4 * ((byte +1004 & 1) == 0)) |
+//   (((v & 0x200) | ((v & 0x800 | ((v >> 3) & 0x20000)) >> 5)) >> 5).
+// Returns that composed value when the flag is set; the DLL's return is
+// otherwise undefined (the port returns 0).
+unsigned int get_sandbox_flags(unsigned int flags_1012, unsigned char byte_1004,
+                               unsigned int* out);
+
 }  // namespace edgehtml

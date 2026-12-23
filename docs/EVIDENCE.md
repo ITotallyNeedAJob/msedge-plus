@@ -11936,3 +11936,27 @@ selector/style/layout/markup classes for the next batches.
 
 Tests: a black color nearer to window text and nearer to highlight text, the
 device-family and high-contrast disables, and an undefined color.
+
+## 426. CMarkup::GetSandboxFlags
+
+Hex-Rays pseudocode from the minimal database (`edgehtml_minimal.i64`, no
+symbols), one bounded session; the batch is saved as
+`source-material/ida/work/edgehtml.minimal.batch23.pseudocode.txt`. The original
+`edgehtml.i64` is still unreadable.
+
+Recovered behaviour from `0x1804947A8`: the +1012 dword's flag 0x100 gates it.
+The output starts as that bool and, when set, becomes
+`((v >> 7) & 0x68) | (1 | 4 * ((byte +1004 & 1) == 0)) |
+(((v & 0x200) | ((v & 0x800 | ((v >> 3) & 0x20000)) >> 5)) >> 5)`, which is also
+returned. The DLL's return value is undefined when the flag is clear (the port
+returns 0).
+
+Ported: `get_sandbox_flags` in `dom.h`/`dom.cpp`.
+
+Also in this batch: the CFlatMarkupPointer wrappers are one-line dispatchers,
+`CMarkup::IsWebPlatform` / `CStyle::GetArrayLength` / `CStyleSheet::GetMarkup`
+are small getters over unmodeled markup objects, and `CStyle::IsGenericParse`
+is a virtual call - none has portable logic on its own.
+
+Tests: the ungated case, the gate with even and odd +1004 bytes, the 0x200 bit
+and bit 20 (reaching 0x20000 after the shift).

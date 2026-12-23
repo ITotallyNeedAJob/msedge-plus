@@ -6132,6 +6132,22 @@ void test_css_parser() {
                                   el);
     CHECK(h == eh && sat == es && l == el);
   }
+  // CMarkup::GetSandboxFlags (0x1804947A8).
+  {
+    unsigned int out = 99;
+    CHECK(get_sandbox_flags(0, 0, &out) == 0u);
+    CHECK(out == 0u);  // not gated: only the bool
+    CHECK(get_sandbox_flags(0x100, 0, &out) == 5u);  // 1 | 4 (even byte)
+    CHECK(out == 5u);
+    CHECK(get_sandbox_flags(0x100, 1, &out) == 1u);  // odd byte: no 4
+    CHECK(out == 1u);
+    // The 0x300 case adds ((0x200 | 0) >> 5) == 0x10.
+    CHECK(get_sandbox_flags(0x300, 0, &out) == 5u);
+    CHECK(out == 0x15u);
+    // Bit 20 reaches 0x20000 after >> 3: 0x20000 >> 5 >> 5 == 0x80.
+    CHECK(get_sandbox_flags(0x100 | 0x100000, 0, &out) == 5u);
+    CHECK(out == 0x85u);
+  }
   // CCharFormat::ShouldSwapSelectionColors (0x1807A9994).
   {
     const CColorValue color(0x00000000u, 1.0f);  // pure black
