@@ -5808,6 +5808,19 @@ bool is_webkit_compatible_fieldset(const FancyFormatView& format, int tag) {
   return (format.field_419 & 0x1Fu) == 1u;
 }
 
+bool normalized_dominant_baseline(const FancyFormatView& format) {
+  // NormalizedDominantBaseline (0x18006D344):
+  //   return (this[0x52A] & 2) != 0 && (this[0x418] & 0x1F) != 0;
+  return (format.field_52a & 2u) != 0 && (format.field_418 & 0x1Fu) != 0;
+}
+
+bool is_border_color_visited(const FancyFormatView& format, int index) {
+  // IsBorderColorVisited (0x1801DB248):
+  //   return ((1 << a2) & (this[363] >> 4)) == 1 << a2;
+  const int mask = 1 << index;
+  return (mask & (format.field_16b >> 4)) == mask;
+}
+
 void get_border_spacing_pair(const FancyFormatView& format,
                              UnitValueStorage* out) {
   // GetBorderSpacingPair (0x180299AE0; the exported 0x180299AA0 forwards to

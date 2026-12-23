@@ -1851,6 +1851,8 @@ struct FancyFormatView {
   unsigned char field_16b = 0;                        // +0x16B
   unsigned char field_174 = 0;                        // +0x174
   unsigned char field_52e = 0;                        // +0x52E
+  unsigned char field_52a = 0;                        // +0x52A
+  unsigned char field_418 = 0;                        // +0x418
   UnitValueStorage border_spacing;                   // +0x30C
   UnitValueStorage border_spacing_v;                 // +0x314
   unsigned char field_318 = 0;                       // +0x318
@@ -1993,6 +1995,14 @@ bool is_ms_legacy_grid_container(const FancyFormatView& format);
 // CFancyFormat::IsWebkitCompatibleFieldset (0x18031AA08): the tag is 0x27
 // (fieldset) and (+0x419 & 0x1F) is 1.
 bool is_webkit_compatible_fieldset(const FancyFormatView& format, int tag);
+
+// CFancyFormat::NormalizedDominantBaseline (0x18006D344): true when the
+// +0x52A byte has bit 1 and the low 5 bits of the +0x418 byte are non-zero.
+bool normalized_dominant_baseline(const FancyFormatView& format);
+
+// CFancyFormat::IsBorderColorVisited (0x1801DB248): bit `index` is set in the
+// high nibble of the +0x16B byte: (1 << index) & (byte >> 4).
+bool is_border_color_visited(const FancyFormatView& format, int index);
 
 // CFancyFormat::GetBorderSpacingPair worker (0x180299AE0): out[0] is the value
 // at +0x30C; out[1] is the value at +0x314 when the +0x318 byte is non-zero,

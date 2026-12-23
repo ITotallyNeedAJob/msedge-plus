@@ -5795,6 +5795,57 @@ void test_css_parser() {
     format.field_419 = 0x0F;
     CHECK(!is_ms_legacy_grid_container(format));
   }
+  // CFancyFormat::NormalizedDominantBaseline (0x18006D344),
+  // IsBorderColorVisited (0x1801DB248) and
+  // CUnitValue::GetFloatValueInDocPixels (0x180157878).
+  {
+    FancyFormatView format;
+    CHECK(!normalized_dominant_baseline(format));
+    format.field_52a = 2;
+    CHECK(!normalized_dominant_baseline(format));  // the +0x418 byte is 0
+    format.field_418 = 0x20;
+    CHECK(!normalized_dominant_baseline(format));  // outside the low 5 bits
+    format.field_418 = 0x1F;
+    CHECK(normalized_dominant_baseline(format));
+    format.field_52a = 1;
+    CHECK(!normalized_dominant_baseline(format));  // bit 1 required
+
+    format.field_16b = 0x30;  // bits 4 and 5 of the nibble
+    CHECK(is_border_color_visited(format, 0));
+    CHECK(is_border_color_visited(format, 1));
+    CHECK(!is_border_color_visited(format, 2));
+    format.field_16b = 0x0F;  // the low nibble is not read
+    CHECK(!is_border_color_visited(format, 0));
+
+    LengthsToResolveUnitValue lengths;
+    CUnitInfoFields info;
+    float out = 123.0f;
+    UnitValueStorage nul;
+    CHECK(get_float_value_in_doc_pixels(nul, lengths, info, 50.0f, &out));
+    CHECK(out == 0.0f);
+    UnitValueStorage percent;
+    percent.int_value = 50;  // 0.5 as a float value
+    percent.unit_type = 10;
+    CHECK(get_float_value_in_doc_pixels(percent, lengths, info, 200.0f, &out));
+    CHECK(out == 1.0f);
+    UnitValueStorage as_float;
+    as_float.float_value = 2.5f;
+    as_float.unit_type = 13;
+    as_float.is_float = true;
+    CHECK(get_float_value_in_doc_pixels(as_float, lengths, info, 7.0f, &out));
+    CHECK(out == 2.5f);
+    UnitValueStorage px;
+    px.int_value = 7;
+    px.unit_type = 9;
+    CHECK(get_float_value_in_doc_pixels(px, lengths, info, 0.0f, &out));
+    // The internal float value of 7 px is 7 / 100 (the px storage scale).
+    CHECK(out == 0.07f);
+    UnitValueStorage calc;
+    calc.int_value = 1;
+    calc.unit_type = 23;
+    CHECK(!get_float_value_in_doc_pixels(calc, lengths, info, 10.0f, &out));
+    CHECK(out == 0.0f);  // cleared before the switch
+  }
   // CRect::IntersectRectFast (0x180126C50) and FastContains (0x180223D10).
   {
     IntRect r{2, 3, 20, 30};

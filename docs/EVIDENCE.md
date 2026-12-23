@@ -11207,3 +11207,31 @@ axes), touching edges and a contained rect; FastContains equal edges, a
 strictly inner rect, the zero rect and each failing edge. New tests for the
 existing ScaleTo/IsNullOrZero round out the coverage (zero unit, float unit
 change, scale 100 and 1, an out-of-range unit, unit 0 / zero / non-zero).
+
+## 399. CFancyFormat::NormalizedDominantBaseline and IsBorderColorVisited
+
+Hex-Rays pseudocode from the minimal database (`edgehtml_minimal.i64`, no
+symbols), one bounded session; the batch is saved as
+`source-material/ida/work/edgehtml.minimal.batch5.pseudocode.txt`. The original
+`edgehtml.i64` is still unreadable.
+
+Recovered behaviour:
+- `CFancyFormat::NormalizedDominantBaseline` (0x18006D344): true when the
+  +0x52A byte has bit 1 and the low 5 bits of the +0x418 byte are non-zero.
+- `CFancyFormat::IsBorderColorVisited` (0x1801DB248): bit `index` of the high
+  nibble of the +0x16B byte - `((1 << index) & (byte >> 4)) == 1 << index`.
+
+Ported: `FancyFormatView::field_52a` (+0x52A), `field_418` (+0x418),
+`normalized_dominant_baseline` and `is_border_color_visited` in
+`css_parser.h`/`css_parser.cpp`.
+
+Also in this batch: `CUnitValue::GetFloatValueInDocPixels` (0x180157878) turned
+out to be already ported (bool result), so no duplicate was kept; new tests
+cover it (unit 0, %, float, px - whose internal value is 7/100 - and the
+unsupported calc unit). `CCharFormat::CopyNoAddRef` is a whole-record copy plus
+a flag bit, and `ReleaseAtoms`/`GetLineHeightProperties`/
+`GetNormalizedFlexMainSize`/the twips getters need unported font-cache,
+markup and atom subsystems.
+
+Tests: NormalizedDominantBaseline for each bit of both fields, and
+IsBorderColorVisited for set, clear and low-nibble-only bits.
