@@ -11314,3 +11314,32 @@ logical selector for every argument/byte combination; GetPixelValue for unit 0
 and a plain unit; the serialized init for int, float, a 24..29 unit and a 30
 unit; SetFromVariant for VT_LLONG (value, unit and flag from the bytes) and
 VT_I4 (zeroed).
+
+## 402. CFancyFormat logical height/clip/overflow-Y
+
+Hex-Rays pseudocode from the minimal database (`edgehtml_minimal.i64`, no
+symbols), one bounded session; the batch is saved as
+`source-material/ida/work/edgehtml.minimal.batch8.pseudocode.txt`. The original
+`edgehtml.i64` is still unreadable.
+
+Recovered behaviour (all share the selector
+`a2 != 0 ? (a3 != 0 || (+2 & 8)) : ((+2 & 8) && a3 == 0)`):
+- `CFancyFormat::GetLogicalHeight` (0x180A45E24): the complement of
+  GetLogicalWidth - +0x1D4 when the selector holds, +0x1DC otherwise.
+- `CFancyFormat::GetLogicalOverflowY` (0x180B8373C): bits 3..5 of +0x165 when
+  the selector holds, the low three bits otherwise (the inverse of X).
+- `CFancyFormat::GetLogicalClip` (0x180A45DDC): the clip index
+  `(base + selector) & 3`; the field is at +0x264 plus 8 * index.
+
+Ported: `logical_height_offset`, `get_logical_overflow_y`,
+`logical_clip_index` and a shared `logical_field_selector` in
+`css_parser.h`/`css_parser.cpp` (GetLogicalWidth and GetLogicalOverflowX were
+refactored onto it, with unchanged behaviour).
+
+Also in this batch: the `CFancyFormat::HasBackgroundImage` and
+`CCharFormat` transition getters need the atom deatomization tables and the
+animation cache (unported), and `SwapPropertiesToReflectLogicalDirections`
+touches dozens of unmodeled fields, so they were not ported.
+
+Tests: the height complement, the inverse overflow nibble and the modulo-4
+clip index for selected and unselected arguments.

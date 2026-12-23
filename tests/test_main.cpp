@@ -5811,6 +5811,20 @@ void test_css_parser() {
     CHECK(get_logical_overflow_x(format, 1, 1) == 6);
     CHECK(get_logical_overflow_x(format, 0, 1) == 3);
     CHECK(get_logical_overflow_x(format, 0, 0) == 6);
+    // The height is the complement of the width.
+    CHECK(logical_height_offset(format, 0, 0) == 0x1D4);
+    CHECK(logical_height_offset(format, 0, 1) == 0x1DC);
+    CHECK(logical_height_offset(format, 1, 1) == 0x1D4);
+    // The overflow Y nibble is the inverse of X.
+    CHECK(get_logical_overflow_y(format, 0, 0) == 3);
+    CHECK(get_logical_overflow_y(format, 0, 1) == 6);
+    CHECK(get_logical_overflow_y(format, 1, 1) == 3);
+    // The clip index wraps modulo 4.
+    CHECK(logical_clip_index(format, 0, 1, 1) == 1);
+    CHECK(logical_clip_index(format, 3, 1, 1) == 0);
+    CHECK(logical_clip_index(format, 3, 0, 1) == 3);
+    CHECK(logical_clip_index(format, 0, 0, 0) == 1);
+    CHECK(logical_clip_index(format, 2, 0, 0) == 3);
   }
   // CFancyFormat::NormalizedDominantBaseline (0x18006D344),
   // IsBorderColorVisited (0x1801DB248) and

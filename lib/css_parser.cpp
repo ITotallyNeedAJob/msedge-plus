@@ -5918,31 +5918,55 @@ bool is_border_color_visited(const FancyFormatView& format, int index) {
   return (mask & (format.field_16b >> 4)) == mask;
 }
 
+namespace {
+
+// The selector shared by the logical-direction getters: with a2 set the
+// height applies when a3 is set or the +2 byte has bit 3; otherwise only when
+// bit 3 is set and a3 is clear.
+bool logical_field_selector(unsigned char field_2, int a2, int a3) {
+  bool selected = false;
+  if (a2 != 0) {
+    selected = a3 != 0 || (field_2 & 8u) != 0;
+  } else if ((field_2 & 8u) != 0) {
+    selected = a3 == 0;
+  }
+  return selected;
+}
+
+}  // namespace
+
 int logical_width_offset(const FancyFormatView& format, int a2, int a3) {
   // GetLogicalWidth (0x180A45E64): return (char*)this + 8 * v3 + 468;
-  //   v3 = false;
-  //   if (a2) v3 = a3 != 0 || (this[2] & 8);
-  //   else if (this[2] & 8) v3 = a3 == 0;
-  bool is_height = false;
-  if (a2 != 0) {
-    is_height = a3 != 0 || (format.field_2 & 8u) != 0;
-  } else if ((format.field_2 & 8u) != 0) {
-    is_height = a3 == 0;
-  }
-  return is_height ? 0x1DC : 0x1D4;
+  return logical_field_selector(format.field_2, a2, a3) ? 0x1DC : 0x1D4;
 }
 
 int get_logical_overflow_x(const FancyFormatView& format, int a2, int a3) {
-  // GetLogicalOverflowX (0x180B83704):
-  //   if (a2) { if (a3 || (this[2] & 8)) goto low; goto high; }
-  //   if (!(this[2] & 8) || a3) goto high;
-  // low:  return this[357] & 7;
-  // high: return (this[357] >> 3) & 7;
-  const bool low_nibble =
-      a2 != 0 ? (a3 != 0 || (format.field_2 & 8u) != 0)
-              : ((format.field_2 & 8u) != 0 && a3 == 0);
-  return low_nibble ? (format.field_165 & 7)
-                    : ((format.field_165 >> 3) & 7);
+  // GetLogicalOverflowX (0x180B83704): the selector picks this[357] & 7,
+  // otherwise (this[357] >> 3) & 7.
+  return logical_field_selector(format.field_2, a2, a3)
+             ? (format.field_165 & 7)
+             : ((format.field_165 >> 3) & 7);
+}
+
+int logical_height_offset(const FancyFormatView& format, int a2, int a3) {
+  // GetLogicalHeight (0x180A45E24): return (char*)this + 8 * !v3 + 468;
+  return logical_field_selector(format.field_2, a2, a3) ? 0x1D4 : 0x1DC;
+}
+
+int get_logical_overflow_y(const FancyFormatView& format, int a2, int a3) {
+  // GetLogicalOverflowY (0x180B8373C): the selector picks
+  // (this[357] >> 3) & 7, otherwise this[357] & 7.
+  return logical_field_selector(format.field_2, a2, a3)
+             ? ((format.field_165 >> 3) & 7)
+             : (format.field_165 & 7);
+}
+
+int logical_clip_index(const FancyFormatView& format, int base, int a3,
+                       int a4) {
+  // GetLogicalClip (0x180A45DDC):
+  //   return (char*)this + 8 * ((a2 + v4) & 3) + 612;
+  const int selector = logical_field_selector(format.field_2, a3, a4) ? 1 : 0;
+  return (base + selector) & 3;
 }
 
 void get_border_spacing_pair(const FancyFormatView& format,

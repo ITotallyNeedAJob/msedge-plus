@@ -2062,6 +2062,20 @@ int logical_width_offset(const FancyFormatView& format, int a2, int a3);
 // low three bits of +0x165 (bits 3..5 when not selected).
 int get_logical_overflow_x(const FancyFormatView& format, int a2, int a3);
 
+// CFancyFormat::GetLogicalHeight (0x180A45E24): the complement of
+// GetLogicalWidth - +0x1DC when the selector holds, +0x1D4 otherwise.
+int logical_height_offset(const FancyFormatView& format, int a2, int a3);
+
+// CFancyFormat::GetLogicalOverflowY (0x180B8373C): the inverse of
+// GetLogicalOverflowX - bits 3..5 of +0x165 when the selector holds, the low
+// three bits otherwise.
+int get_logical_overflow_y(const FancyFormatView& format, int a2, int a3);
+
+// CFancyFormat::GetLogicalClip (0x180A45DDC): the clip field index
+// (base + selector) & 3; the field is at +0x264 plus 8 * index.
+int logical_clip_index(const FancyFormatView& format, int base, int a3,
+                       int a4);
+
 // CFancyFormat::GetBorderSpacingPair worker (0x180299AE0): out[0] is the value
 // at +0x30C; out[1] is the value at +0x314 when the +0x318 byte is non-zero,
 // otherwise the +0x30C value again. Both are stored with AssignmentHelper.
