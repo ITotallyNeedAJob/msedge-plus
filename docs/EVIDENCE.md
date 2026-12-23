@@ -9653,3 +9653,29 @@ pre-set output.
 Note: `Css3Calc::Create(text)` (`0x18041F540`) is now covered structurally by
 `create_calc_from_text` - `calc_text_kind` (its two prefix matches) followed by
 `parse_calc_function_text` (the reader-based `ParseFunction`).
+
+## 325. The NumberFromString treatment/ok conflict resolved
+
+No new IDA session. Re-reading the saved `ParseValueAndType` pseudocode
+showed that the field at ctx+12 is set to 1 only on the unit-matching path
+(LABEL_32) and to 0 when the value runs to the end of the text (LABEL_50, via
+LABEL_127). It is therefore not "parse succeeded" but "the parse entered the
+unit/trailing phase".
+
+Consequences:
+* `treatment+41 bit 0` means "reject a value that carries a unit", which is
+  exactly what a NumberStylesheet treatment wants - there is no conflict.
+* The earlier note that the color function was exercised with a zero
+  treatment is superseded: `try_consume_color_function` now uses the decoded
+  statics - NumberPercentageStylesheet {+40 3, +41 0x0E},
+  NumberStylesheet {+40 3, +41 0x0D} and PercentageStylesheet {+41 0x06},
+  each with +16 = INT_MIN.
+
+Also corrected: the text given to `NumberFromString` from a percentage or
+dimension token must include the unit ('%' or the dimension's unit), since the
+DLL reads the token's full decoded string. This fixed `hsl(0, 100%, 50%)`,
+which now packs to `0x120000FF` (red 255, green 0, blue 0, type 18).
+
+Tests: the hsl/hsla cases pass with the real treatments, and a percentage
+token with the non-numeric text `red` no longer matches an enum descriptor
+(the full text is `red%`).

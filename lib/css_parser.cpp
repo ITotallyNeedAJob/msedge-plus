@@ -7554,14 +7554,30 @@ FormatBufferResult format_cstr_append(
   return FormatBufferResult::Ok;
 }
 
-// The SParseAndFormatTreatment statics at 0x181702668 (NumberPercentage-
-// Stylesheet), 0x181702698 (NumberStylesheet) and 0x1817026C8 (Percentage-
-// Stylesheet) are decoded by their startup initializers as {+8 = INT_MAX,
-// +16 = INT_MIN, +24/+32 = 0, +40/+41/+42 = 3/0x0E/0, 3/0x0D/0, 0/0x06/0}.
-// Under the ported NumberFromString their treatment+41 bit 0 rejects a
-// successful parse (ok == 1), which a working browser could not do, so the
-// reconciliation is unresolved and the color function is exercised with a
-// zero treatment (which the tests pin). The values are kept for that follow-up.
+namespace {
+// SParseAndFormatTreatment statics, decoded from their startup initializers:
+// +8 is INT_MAX and +16 INT_MIN in all three; +24 and +32 are zero.
+CssParseTreatment number_percentage_stylesheet() {  // 0x181702668
+  CssParseTreatment t;
+  t.field16 = std::numeric_limits<int>::min();
+  t.flags40 = 3;
+  t.flags41 = 0x0E;
+  return t;
+}
+CssParseTreatment number_stylesheet() {  // 0x181702698
+  CssParseTreatment t;
+  t.field16 = std::numeric_limits<int>::min();
+  t.flags40 = 3;
+  t.flags41 = 0x0D;  // bit 0: a value with a unit is rejected
+  return t;
+}
+CssParseTreatment percentage_stylesheet() {  // 0x1817026C8
+  CssParseTreatment t;
+  t.field16 = std::numeric_limits<int>::min();
+  t.flags41 = 0x06;
+  return t;
+}
+}  // namespace
 
 bool try_consume_color_function(CssTokenStreamModel* stream, int flags,
                                 CColorValue* out) {
@@ -7592,9 +7608,9 @@ bool try_consume_color_function(CssTokenStreamModel* stream, int flags,
   unsigned char red = 0;
   unsigned char green = 0;
   unsigned char blue = 0;
-  const CssParseTreatment number;
-  const CssParseTreatment percentage;
-  const CssParseTreatment number_percentage;
+  const CssParseTreatment number = number_stylesheet();
+  const CssParseTreatment percentage = percentage_stylesheet();
+  const CssParseTreatment number_percentage = number_percentage_stylesheet();
   const auto consume = [&](const CssParseTreatment& t) {
     return try_consume_unit_value_or_reducible_function(
                stream, &buffer, t, flags, &value, u"") ==
@@ -7731,11 +7747,16 @@ UnitValueConsumeResult try_consume_unit_value_or_reducible_function(
   const CssToken* const token = stream->current();
   const int type = token != nullptr ? static_cast<int>(token->type) : 0;
   if (type == 2 || type == 37) {
-    // The DLL reads the token's decoded string; the port keeps a number's text
-    // in number_text (falling back to string).
-    u16string_view text = token->number_text.empty()
-                              ? u16string_view(token->string)
-                              : u16string_view(token->number_text);
+    // The DLL reads the token's full decoded string, which for a percentage or
+    // dimension includes the unit; the port keeps the parts separately.
+    u16string text_storage = token->number_text;
+    if (type == 37) {
+      text_storage.push_back(u'%');
+    } else if (type == 38) {
+      text_storage.append(token->string);
+    }
+    if (text_storage.empty()) text_storage = token->string;
+    u16string_view text = text_storage;
     if ((treatment.flags40 & 8) != 0) value->is_float = true;
     if ((treatment.flags42 & 1) != 0) {
       std::size_t start = 0;

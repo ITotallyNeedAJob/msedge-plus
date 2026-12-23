@@ -4675,7 +4675,8 @@ void test_css_parser() {
               &ident_stream, &buffer, treatment, 0, &value, u"") ==
           UnitValueConsumeResult::Consumed);
     CHECK(value.unit_type == 15 && value.int_value == 7);
-    // A percentage whose text is an enum name is matched by the descriptor.
+    // A percentage's full text carries the '%', so a non-numeric one does
+    // not match the enum descriptor ("red%").
     CssToken percentage;
     percentage.type = CssTokenType::Percentage;
     percentage.number_text = u"red";
@@ -4684,8 +4685,7 @@ void test_css_parser() {
     UnitValueStorage pct_value;
     CHECK(try_consume_unit_value_or_reducible_function(
               &pct_stream, &pct_buffer, treatment, 0, &pct_value, u"") ==
-          UnitValueConsumeResult::Consumed);
-    CHECK(pct_value.unit_type == 15 && pct_value.int_value == 7);
+          UnitValueConsumeResult::Rejected);
     // A numeric text goes through NumberFromString, and treatment+40 bit 3
     // sets the float flag first.
     CssToken number;
