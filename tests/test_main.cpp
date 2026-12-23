@@ -6139,6 +6139,116 @@ void test_css_parser() {
     CHECK(!is_scaler_unit(10) && !is_scaler_unit(11) &&
           !is_scaler_unit(13) && !is_scaler_unit(22) && !is_scaler_unit(31));
 
+    // IsViewUnit (0x1801586F8), IsValueZero (0x18037ABB0), IsPercent
+    // (0x1804218B0), IsNullOrZero (0x180257A74), IsNullOrEnum (0x1803DBC50),
+    // IsFontRelativeUnit (0x18080424C), IsRelativeUnit (0x1801585D8),
+    // GetUnitValue (0x1807922EC), GetPercent (0x1807A7F98), GetPercentFloat
+    // (0x1807A7FC0) and SetPointsFromTwips (0x180804408).
+    {
+      UnitValueStorage v;
+      v.unit_type = 16;
+      CHECK(is_view_unit(v));
+      v.unit_type = 19;
+      CHECK(is_view_unit(v));
+      v.unit_type = 15;
+      CHECK(!is_view_unit(v));
+      v.unit_type = 20;
+      CHECK(!is_view_unit(v));
+
+      v = UnitValueStorage{};
+      CHECK(is_value_zero(v));
+      v.int_value = 5;
+      CHECK(!is_value_zero(v));
+      v.is_float = true;
+      v.float_value = 0.00005f;
+      CHECK(is_value_zero(v));
+      v.float_value = 0.5f;
+      CHECK(!is_value_zero(v));
+
+      v = UnitValueStorage{};
+      v.unit_type = 10;
+      v.int_value = 5;
+      CHECK(is_percent(v));
+      v.int_value = 0;
+      CHECK(!is_percent(v));
+      v.unit_type = 9;
+      v.int_value = 5;
+      CHECK(!is_percent(v));
+
+      v = UnitValueStorage{};
+      CHECK(is_null_or_zero(v));
+      v.unit_type = 9;
+      CHECK(is_null_or_zero(v));
+      v.int_value = 3;
+      CHECK(!is_null_or_zero(v));
+
+      v = UnitValueStorage{};
+      CHECK(is_null_or_enum(v));
+      v.unit_type = 15;
+      CHECK(is_null_or_enum(v));
+      v.unit_type = 9;
+      CHECK(!is_null_or_enum(v));
+
+      v = UnitValueStorage{};
+      for (int u : {6, 7, 20, 21}) {
+        v.unit_type = static_cast<unsigned char>(u);
+        CHECK(is_font_relative_unit(v));
+      }
+      v.unit_type = 8;
+      CHECK(!is_font_relative_unit(v));
+      v.unit_type = 19;
+      CHECK(!is_font_relative_unit(v));
+
+      v = UnitValueStorage{};
+      v.unit_type = 10;
+      v.int_value = 5;
+      CHECK(is_relative_unit(v));
+      v.unit_type = 16;
+      CHECK(is_relative_unit(v));
+      v.unit_type = 6;
+      CHECK(is_relative_unit(v));
+      v.unit_type = 1;
+      v.int_value = 5;
+      CHECK(!is_relative_unit(v));
+
+      v = UnitValueStorage{};
+      v.int_value = 42;
+      CHECK(get_unit_value(v) == 42);
+      v.int_value = 250;
+      CHECK(get_percent(v) == 2);
+      CHECK(get_percent_float(v) == 2.5f);
+      v.int_value = -250;
+      CHECK(get_percent(v) == -2);  // truncated toward zero
+
+      v = UnitValueStorage{};
+      set_points_from_twips(&v, 20);
+      CHECK(v.unit_type == 1 && v.int_value == 1000);
+      set_points_from_twips(&v, 10);
+      CHECK(v.int_value == 500);
+      set_points_from_twips(&v, 15);  // rounds half up: 750
+      CHECK(v.int_value == 750);
+
+      v = UnitValueStorage{};
+      v.unit_type = 10;
+      v.int_value = 5;
+      CHECK(is_percent_or_calc_with_percent(v, nullptr));
+      v.unit_type = 23;
+      v.int_value = 0;
+      CHECK(!is_percent_or_calc_with_percent(v, nullptr));
+      CssCalcHolderModel holder;
+      holder.elements.emplace_back(CalcSerializerState{});
+      CalcStackElement element;
+      element.kind = 0;
+      element.value.unit_type = 10;
+      holder.elements[0]->elements.push_back(element);
+      CHECK(is_percent_or_calc_with_percent(v, &holder));
+      element.value.unit_type = 8;
+      holder.elements[0]->elements[0] = element;
+      CHECK(!is_percent_or_calc_with_percent(v, &holder));
+      v.int_value = 5;  // index 5 is not cached -> false, not an abandon
+      CHECK(!is_percent_or_calc_with_percent(v, &holder));
+    }
+
     CUnitInfoFields info;
     info.dpi = 96;
     info.field_8 = 96;

@@ -9965,3 +9965,43 @@ Tests: `http` accepted, a `%` in the middle rejected, the single '*' accepted,
 a null text skipped, and a lone `%` walked and rejected.
 
 Limits: the host and later component passes are not modeled.
+
+## 340. CUnitValue predicates and small accessors
+
+One bounded IDA session (`nice -n 15`, saved `edgehtml.i64`) dumped twelve
+small functions to `work/edgehtml.unitpred.pseudocode.txt`: `IsViewUnit`
+(0x1801586F8), `IsValueZero` (0x18037ABB0, already ported), `IsPercent`
+(0x1804218B0), `IsNullOrZero` (0x180257A74), `IsNullOrEnum` (0x1803DBC50),
+`IsFontRelativeUnit` (0x18080424C), `IsRelativeUnit` (0x1801585D8),
+`GetUnitValue` (0x1807922EC), `GetPercent` (0x1807A7F98),
+`GetPercentFloat` (0x1807A7FC0), `SetPointsFromTwips` (0x180804408) and
+`IsPercentOrCalcWithPercent` (0x180226C3C).
+
+Recovered:
+- `IsViewUnit`: unit 16..19.
+- `IsPercent`: unit 10 and a non-zero value.
+- `IsNullOrZero`: unit 0, or a zero value.
+- `IsNullOrEnum`: unit 0 or 15.
+- `IsFontRelativeUnit`: unit 6, 7, 20 or 21.
+- `IsRelativeUnit`: percent, view unit, or font-relative unit (the
+  Hex-Rays uninitialized compares were checked against the assembly at
+  0x1801585D8: `dl = 0`, percent -> 1, `IsViewUnit() != 0` -> 1, then the
+  unit checks).
+- `GetUnitValue`: a thunk to `GetValueHelper`.
+- `GetPercent`: `GetValueHelper / 100`; `GetPercentFloat`: the same over
+  `100.0`.
+- `SetPointsFromTwips`: `SetValue(MulDiv(twips, 1000, 20), 1)`.
+- `IsPercentOrCalcWithPercent`: unit 10 non-zero, or unit 23 whose calc stats
+  (+0 byte) are set; the DLL abandons when the calc index is not cached, the
+  port returns false.
+
+Ported in `css_parser.h`/`css_parser.cpp`: `is_view_unit`, `is_percent`,
+`is_null_or_zero`, `is_null_or_enum`, `is_font_relative_unit`,
+`is_relative_unit`, `get_unit_value`, `get_percent`, `get_percent_float`,
+`set_points_from_twips`, `is_percent_or_calc_with_percent`.
+
+Tests: each predicate at its boundaries (16/19 vs 15/20, int and float zero,
+unit 10 zero/non-zero, unit 0/15, units 6/7/20/21 vs 8/19), the truncating
+percent accessors (250 -> 2 / 2.5, -250 -> -2), `SetPointsFromTwips`
+(20 -> 1000, 10 -> 500, 15 -> 750 half-up), and the calc-percent path with a
+holder element carrying a percent operand and a non-cached index.

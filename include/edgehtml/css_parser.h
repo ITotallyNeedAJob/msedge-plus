@@ -762,6 +762,45 @@ void get_rgb_from_hsl(int h, int s, int l, unsigned char* r,
 // integer scale; int storage is divided by that scale; float storage is
 // truncated and rounded half-up without scaling.
 int get_unscaled_unit_value(const UnitValueStorage& value);
+int get_unscaled_unit_value(const UnitValueStorage& value);
+
+// CUnitValue::IsViewUnit (0x1801586F8): the unit type is 16..19.
+bool is_view_unit(const UnitValueStorage& value);
+
+// CUnitValue::IsPercent (0x1804218B0): unit 10 with a non-zero value.
+bool is_percent(const UnitValueStorage& value);
+
+// CUnitValue::IsNullOrZero (0x180257A74): unit 0 or a zero value.
+bool is_null_or_zero(const UnitValueStorage& value);
+
+// CUnitValue::IsNullOrEnum (0x1803DBC50): the unit type is 0 or 15.
+bool is_null_or_enum(const UnitValueStorage& value);
+
+// CUnitValue::IsFontRelativeUnit (0x18080424C): unit 6, 7, 20 or 21.
+bool is_font_relative_unit(const UnitValueStorage& value);
+
+// CUnitValue::IsRelativeUnit (0x1801585D8): percent, a view unit, or a
+// font-relative unit.
+bool is_relative_unit(const UnitValueStorage& value);
+
+// CUnitValue::GetUnitValue (0x1807922EC): a thunk to GetValueHelper.
+int get_unit_value(const UnitValueStorage& value);
+
+// CUnitValue::GetPercent (0x1807A7F98): GetValueHelper / 100 (integer).
+int get_percent(const UnitValueStorage& value);
+
+// CUnitValue::GetPercentFloat (0x1807A7FC0): (float)GetValueHelper / 100.0.
+float get_percent_float(const UnitValueStorage& value);
+
+// CUnitValue::SetPointsFromTwips (0x180804408): MulDiv(twips, 1000, 20)
+// stored as unit 1 (points).
+void set_points_from_twips(UnitValueStorage* value, int twips);
+
+// CUnitValue::IsPercentOrCalcWithPercent (0x180226C3C): unit 10 with a
+// non-zero value, or a calc (unit 23) whose stats include a percent. The DLL
+// abandons when the calc index is not cached; the port returns false there.
+bool is_percent_or_calc_with_percent(const UnitValueStorage& value,
+                                     const struct CssCalcHolderModel* holder);
 
 // AddPseudoFromPartMap's table lookup (0x18034E950): the index of the first
 // table name that equals `name` as a whole, ASCII case-insensitively (a fold

@@ -4660,6 +4660,95 @@ void set_unit_value(UnitValueStorage* value, int v, int unit_type) {
   }
 }
 
+bool is_view_unit(const UnitValueStorage& value) {
+  // IsViewUnit (0x1801586F8): return u >= 0x10 && u <= 0x13;
+  const unsigned char u = value.unit_type;
+  return u >= 0x10u && u <= 0x13u;
+}
+
+bool is_percent(const UnitValueStorage& value) {
+  // IsPercent (0x1804218B0): return this[4] == 10 && !IsValueZero(this);
+  return value.unit_type == 10 && !is_value_zero(value);
+}
+
+bool is_null_or_zero(const UnitValueStorage& value) {
+  // IsNullOrZero (0x180257A74):
+  //   if (this[4] == 0) return 1;
+  //   return IsValueZero(this);
+  if (value.unit_type == 0) return true;
+  return is_value_zero(value);
+}
+
+bool is_null_or_enum(const UnitValueStorage& value) {
+  // IsNullOrEnum (0x1803DBC50): u = this[4]; return u == 0 || u == 15;
+  const unsigned char u = value.unit_type;
+  return u == 0 || u == 15;
+}
+
+bool is_font_relative_unit(const UnitValueStorage& value) {
+  // IsFontRelativeUnit (0x18080424C):
+  //   u = this[4]; return (unsigned char)(u - 6) <= 1 || u == 20 || u == 21;
+  const unsigned char u = value.unit_type;
+  return static_cast<unsigned char>(u - 6) <= 1u || u == 20 || u == 21;
+}
+
+bool is_relative_unit(const UnitValueStorage& value) {
+  // IsRelativeUnit (0x1801585D8):
+  //   if (IsPercent(this)) return 1;
+  //   if (IsViewUnit(this)) return 1;
+  //   if ((u - 6) <= 1 || u == 20 || u == 21) return 1;
+  //   return 0;
+  if (is_percent(value)) return true;
+  if (is_view_unit(value)) return true;
+  return is_font_relative_unit(value);
+}
+
+int get_unit_value(const UnitValueStorage& value) {
+  // GetUnitValue (0x1807922EC): a thunk to GetValueHelper.
+  return get_value_helper(value);
+}
+
+int get_percent(const UnitValueStorage& value) {
+  // GetPercent (0x1807A7F98): return GetValueHelper(this) / 100;
+  return get_value_helper(value) / 100;
+}
+
+float get_percent_float(const UnitValueStorage& value) {
+  // GetPercentFloat (0x1807A7FC0): return (float)GetValueHelper(this) / 100.0;
+  return static_cast<float>(static_cast<double>(get_value_helper(value)) /
+                            100.0);
+}
+
+void set_points_from_twips(UnitValueStorage* value, int twips) {
+  // SetPointsFromTwips (0x180804408):
+  //   v3 = MulDiv(nNumber, 1000, 20);
+  //   SetValue(this, v3, 1);
+  set_unit_value(value, mul_div(twips, 1000, 20), 1);
+}
+
+bool is_percent_or_calc_with_percent(const UnitValueStorage& value,
+                                     const CssCalcHolderModel* holder) {
+  // IsPercentOrCalcWithPercent (0x180226C3C):
+  //   if (this[4] == 10 && !IsValueZero(this)) return 1;
+  //   if (this[4] == 23) {
+  //     v4 = CalcFromIndex(GetValueHelper(this));
+  //     stats = 0; GetStats(v4, &stats);
+  //     if (stats.byte0) return 1;
+  //   }
+  //   return 0;
+  if (value.unit_type == 10 && !is_value_zero(value)) return true;
+  if (value.unit_type == 23 && holder != nullptr) {
+    const CalcSerializerState* calc =
+        calc_from_index(*holder, get_value_helper(value));
+    if (calc != nullptr) {
+      CalcStats stats;
+      get_calc_stats(calc->elements, &stats);
+      return stats.has_percent;
+    }
+  }
+  return false;
+}
+
 void assignment_helper(UnitValueStorage* value,
                        const UnitValueStorage& source) {
   // AssignmentHelper (0x180508F30):
