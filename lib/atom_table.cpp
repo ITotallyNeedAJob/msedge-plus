@@ -265,4 +265,83 @@ int get_atom_from_name(AtomTableModel* table, const char16_t* name,
   return static_cast<int>(0x80020003u);
 }
 
+void hash_rehash(HashAtomTableModel* table, unsigned int new_capacity) {
+  // Rehash (0x1801DE1C0):
+  //   old = capacity; collisions = 0; entries = block; capacity = a2;
+  //   for (e in entries[0..old)) {
+  //     if (e.key <= 1) { e.value = 0; e.key = 0; }
+  //     else e.key = (e.key & ~3) | 2;
+  //   }
+  //   for (e in entries[0..old)) {
+  //     while (e.key & 2) {
+  //       key = e.key & ~2; e.key = key;
+  //       index = key % capacity; step = (mask & (key >> 2)) + 1;
+  //       while (1) {
+  //         t = &entries[index];
+  //         if (t == e) break;
+  //         if (t->key == 0) { *t = *e; *e = 0; break; }
+  //         if (t->key & 2) {
+  //           tmp = *t; cur = *e;
+  //           if (e->key & 1) tmp.key |= 1; else tmp.key &= ~1;
+  //           if (t->key & 1) cur.key |= 1; else cur.key &= ~1;
+  //           *e = tmp; *t = cur;
+  //           continue;
+  //         }
+  //         t->key |= 1; index = (step + index) % capacity;
+  //       }
+  //     }
+  //   }
+  const unsigned int old_capacity =
+      static_cast<unsigned int>(table->entries.size());
+  table->collisions = 0;
+  table->entries.resize(new_capacity);
+  for (unsigned int i = 0; i < old_capacity; ++i) {
+    HashTableEntryModel& entry = table->entries[i];
+    if (entry.key <= 1) {
+      entry.list = -1;
+      entry.key = 0;
+    } else {
+      entry.key = (entry.key & ~3ull) | 2ull;
+    }
+  }
+  for (unsigned int i = 0; i < old_capacity; ++i) {
+    HashTableEntryModel* entry = &table->entries[i];
+    while ((entry->key & 2u) != 0) {
+      const std::uint64_t key = entry->key & ~2ull;
+      entry->key = key;
+      std::size_t index = key % new_capacity;
+      const unsigned int step =
+          static_cast<unsigned int>((table->mask & (key >> 2)) + 1);
+      while (true) {
+        HashTableEntryModel* target = &table->entries[index];
+        if (target == entry) break;
+        if (target->key == 0) {
+          *target = *entry;
+          *entry = HashTableEntryModel{};
+          break;
+        }
+        if ((target->key & 2u) != 0) {
+          HashTableEntryModel moved_to = *target;
+          HashTableEntryModel moved_from = *entry;
+          if ((entry->key & 1u) != 0) {
+            moved_to.key |= 1u;
+          } else {
+            moved_to.key &= ~1ull;
+          }
+          if ((target->key & 1u) != 0) {
+            moved_from.key |= 1u;
+          } else {
+            moved_from.key &= ~1ull;
+          }
+          *entry = moved_to;
+          *target = moved_from;
+          continue;  // re-check this entry
+        }
+        target->key |= 1u;
+        index = (step + index) % new_capacity;
+      }
+    }
+  }
+}
+
 }  // namespace edgehtml

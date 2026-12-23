@@ -11837,3 +11837,30 @@ from a later position, the case-sensitive miss, the length requirement, the
 hash cached on a miss with a6, the six-entry fast path (hash cached, exact
 comparison despite a case-folding hash), a case-insensitive hit and a miss
 that leaves the position untouched.
+
+## 422. The hash table's Rehash and Grow
+
+Hex-Rays pseudocode from the minimal database (`edgehtml_minimal.i64`, no
+symbols), one bounded session; the batch is saved as
+`source-material/ida/work/edgehtml.minimal.batch20.pseudocode.txt`. The original
+`edgehtml.i64` is still unreadable.
+
+Recovered behaviour:
+- `Rehash` (the shared CHtPvPvBaseT template, dumped from the CFormatCache
+  instantiation at 0x1801DE1C0): collisions are reset and the capacity becomes
+  the argument. Every live entry is marked (key bits 2.., the low bit kept) and
+  empty slots are zeroed, then each marked entry moves to its new probe
+  position - swapping with other marked entries (each keeps the other's low
+  bit) and setting the low bit on passed slots.
+- `Grow` (0x180519E8C): picks the next prime from a table for the new capacity,
+  reallocates the entry array, sets the threshold to 8/10 of the capacity, the
+  mask to the next power of two minus one, zeroes the new slots and calls
+  Rehash.
+
+Ported: `hash_rehash` in `atom_table.h`/`atom_table.cpp`. `Grow` is not ported
+yet: its prime table is data in the DLL (the first prime is 37) that has not
+been extracted.
+
+Tests: a rehash from 8 to 16 slots with a marked key and a plain one, checking
+the cleared markers, the new positions, the zeroed empty slots and the reset
+collision count.

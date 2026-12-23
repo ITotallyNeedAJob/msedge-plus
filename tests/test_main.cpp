@@ -5871,6 +5871,30 @@ void test_css_parser() {
     CHECK(position == -1);
     CHECK(table.last_hash == 4u * hash_string_ci_detect(u"nope"));
   }
+  // CHtPvPvBaseT::Rehash (the shared template, dumped from 0x1801DE1C0).
+  {
+    HashAtomTableModel table;
+    table.entries.resize(8);
+    table.mask = 7;
+    table.collisions = 5;
+    // Key 5 is 4 with the collision bit; key 12 is plain.
+    table.entries[4] = {5, 0};
+    table.entries[1] = {12, 1};
+    table.entries[7] = {1, 2};  // the empty marker with a stale value
+    hash_rehash(&table, 16);
+    CHECK(table.entries.size() == 16);
+    CHECK(table.collisions == 0);
+    // The markers are cleared and the entries sit at their new positions.
+    CHECK(table.entries[4].key == 4 && table.entries[4].list == 0);
+    CHECK(table.entries[12].key == 12 && table.entries[12].list == 1);
+    CHECK(table.entries[7].key == 0 && table.entries[7].list == -1);
+    CHECK(table.entries[1].key == 0 && table.entries[1].list == -1);
+    for (std::size_t i = 0; i < table.entries.size(); ++i) {
+      if (i != 4 && i != 12) {
+        CHECK(table.entries[i].key == 0);
+      }
+    }
+  }
   // CHtPvPvBaseT::Insert (0x180337CA0) and FindEntrySlow (0x180337260).
   {
     HashAtomTableModel table;

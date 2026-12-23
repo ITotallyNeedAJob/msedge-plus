@@ -104,6 +104,14 @@ int get_atom_from_name(AtomTableModel* table, const char16_t* name,
 HashInsertStatus hash_insert(HashAtomTableModel* table, std::uint64_t key,
                              int list);
 
+// CHtPvPvBaseT::Rehash (the shared template; dumped from the CFormatCache
+// instantiation at 0x1801DE1C0): the collisions are reset and the capacity
+// becomes `new_capacity`. Every live entry is marked (key bits 2..) and the
+// value dropped for empty slots, then each marked entry is moved to its new
+// probe position - swapping with other marked entries (each keeps the other's
+// low bit) and setting the low bit on the slots it passes. In place.
+void hash_rehash(HashAtomTableModel* table, unsigned int new_capacity);
+
 // FindEntrySlow (0x180337260): a zero key finds nothing; the entry at
 // key % capacity is compared (key equality, then CompareIt with the entry's
 // first atom name, `name_key` and the list count), and when it is marked the
