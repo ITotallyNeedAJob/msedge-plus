@@ -1833,6 +1833,11 @@ bool has_display_transform2d(const FancyFormatView& format);
 // non-zero +0x32C value.
 bool has_display_transform3d(const FancyFormatView& format);
 
+// CFancyFormat::HasTransform (0x180375A80): true for a non-empty transform
+// list, a translate, a non-zero converted rotate angle, or a scale other than
+// 1.0 unit 12; false otherwise.
+bool has_transform(const FancyFormatView& format);
+
 // CFancyFormat::IsPreserve3D (0x18053B1F4): bit 7 of the +0x16C byte.
 bool is_preserve3d(const FancyFormatView& format);
 

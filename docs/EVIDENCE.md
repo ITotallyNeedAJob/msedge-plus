@@ -10703,3 +10703,20 @@ composing `has_translate`, `convert_rotate_to_degrees`, `is_equal_helper`,
 Tests: identity (false), a 2D translate (false - the tail rejects it), a
 rotate angle (false), a transform list without and with +0x18 (false/true), a
 z translate (true), and +0x330 with a zero and a non-zero +0x32C (false/true).
+
+## 373. CFancyFormat::HasTransform
+
+Zero IDA: decoded from `edgehtml.dll` with `objdump` (the saved `edgehtml.i64`
+still fails with `internal error 1228`).
+
+Recovered from `0x180375A80`: true for a non-empty transform list (+0x870,
+count +0x10), a `HasTranslate`, a non-zero `CAngleValue::GetConvertedValue` of
+the rotate angle (+0x3CC/+0x3D0), or a scale (+0x3EC/+0x3F4/+0x3FC) other than
+1.0 unit 12; false only when all of those are the identity.
+
+Ported: `has_transform` in `css_parser.h`/`css_parser.cpp`, composing
+`has_translate`, the shared `convert_rotate_to_degrees` (the recovered
+`GetConvertedValue` mapping) and `is_equal_helper`.
+
+Tests: identity (false), a non-empty list, a translate, a rotate angle, a
+changed x scale, and the abandoning rotate unit 9 (reported false).

@@ -5497,6 +5497,35 @@ bool has_display_transform3d(const FancyFormatView& format) {
   return true;
 }
 
+bool has_transform(const FancyFormatView& format) {
+  // HasTransform (0x180375A80), from the assembly:
+  //   if (list && list[0x10]) return true;
+  //   if (HasTranslate(this)) return true;
+  //   if (GetConvertedValue(&this[0x3CC], this[0x3D0]) != 0) return true;
+  //   one = {1.0f, unit 12, float};
+  //   if (!IsEqualHelper(&this[0x3EC], &one)) return true;
+  //   if (!IsEqualHelper(&this[0x3F4], &one)) return true;
+  //   if (!IsEqualHelper(&this[0x3FC], &one)) return true;
+  //   return false;
+  if (format.transform_list != nullptr && format.transform_list->count != 0) {
+    return true;
+  }
+  if (has_translate(format)) return true;
+  float angle = format.rotate_angle;
+  if (!convert_rotate_to_degrees(&angle, format.rotate_unit)) {
+    return false;  // the DLL abandons in GetConvertedValue
+  }
+  if (angle != 0.0f) return true;
+  UnitValueStorage one;
+  one.is_float = true;
+  one.unit_type = 12;
+  one.float_value = 1.0f;
+  if (!is_equal_helper(format.scale_x, one)) return true;
+  if (!is_equal_helper(format.scale_y, one)) return true;
+  if (!is_equal_helper(format.scale, one)) return true;
+  return false;
+}
+
 bool is_preserve3d(const FancyFormatView& format) {
   // IsPreserve3D (0x18053B1F4): return this[0x16C] >> 7;
   return ((format.field_16c >> 7) & 1u) != 0;
