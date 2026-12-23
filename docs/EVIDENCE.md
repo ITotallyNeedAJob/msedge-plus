@@ -10412,3 +10412,20 @@ Ported: `FancyFormatView::translate_x/y/z` and `has_translate` in
 
 Tests: all zero, a float below the threshold, a float above it, NaN, an int
 component, a calc unit with a zero value, and a non-calc unit.
+
+## 357. CFancyFormat::IsRotate3D
+
+Zero IDA: decoded from `edgehtml.dll` with `objdump` (the saved `edgehtml.i64`
+still fails with `internal error 1228`).
+
+Recovered from `0x18024FDE4`: a zeroed CUnitValue is given 0.0 with unit 12
+and float storage (SetFloatValueHelper), then the result is true unless both
+`IsEqualHelper(this + 0x3D4, &zero)` and `IsEqualHelper(this + 0x3DC,
+&zero)` hold.
+
+Ported: `FancyFormatView::rotate_x` (+0x3D4), `rotate_y` (+0x3DC) and
+`is_rotate3d` in `css_parser.h`/`css_parser.cpp`, reusing
+`set_float_value_helper` and `is_equal_helper`.
+
+Tests: unit-0 values (never equal to the unit-12 zero), both zero, a non-zero
+x, back to zero, a non-zero y, and a different y unit.

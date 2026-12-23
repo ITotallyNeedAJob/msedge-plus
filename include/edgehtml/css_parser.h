@@ -1760,6 +1760,8 @@ struct FancyFormatView {
   UnitValueStorage translate_z;                       // +0x3C4
   float rotate_angle = 0.0f;                           // +0x3CC
   unsigned char rotate_unit = 0;                      // +0x3D0
+  UnitValueStorage rotate_x;                          // +0x3D4
+  UnitValueStorage rotate_y;                          // +0x3DC
 };
 
 // CFancyFormat::HasTransformList (0x1803DB970): the transform list exists and
@@ -1785,6 +1787,10 @@ bool has_scale(const FancyFormatView& format);
 // is non-zero (float storage: |value| >= 0.0001, NaN included; int storage:
 // != 0) or any component's unit is 23 (calc).
 bool has_translate(const FancyFormatView& format);
+
+// CFancyFormat::IsRotate3D (0x18024FDE4): true unless both the +0x3D4 and
+// +0x3DC values equal a 0.0 float value of unit 12.
+bool is_rotate3d(const FancyFormatView& format);
 
 // Css3Calc::EvaluateExpression (0x1802601BC): a one-element calc assigns its
 // stored value; otherwise the opcode array is copied and evaluated as a

@@ -5488,6 +5488,24 @@ void test_css_parser() {
     CHECK(get_compat_mode(document, nullptr) ==
           static_cast<int>(0x80004003u));  // E_POINTER
   }
+  // CFancyFormat::IsRotate3D (0x18024FDE4).
+  {
+    FancyFormatView format;
+    CHECK(is_rotate3d(format));  // unit 0 is not equal to the unit-12 zero
+    format.rotate_x.unit_type = 12;
+    format.rotate_y.unit_type = 12;
+    CHECK(!is_rotate3d(format));  // both zero values
+    format.rotate_x.is_float = true;
+    format.rotate_x.float_value = 45.0f;
+    CHECK(is_rotate3d(format));
+    format.rotate_x.float_value = 0.0f;
+    CHECK(!is_rotate3d(format));
+    format.rotate_y.int_value = 1;
+    CHECK(is_rotate3d(format));
+    format.rotate_y.int_value = 0;
+    format.rotate_y.unit_type = 8;  // a different unit is never equal
+    CHECK(is_rotate3d(format));
+  }
   // CFancyFormat::HasTranslate (0x18037AD30).
   {
     FancyFormatView format;

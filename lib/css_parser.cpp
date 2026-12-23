@@ -5340,6 +5340,21 @@ bool has_translate(const FancyFormatView& format) {
          format.translate_z.unit_type == 23;
 }
 
+bool is_rotate3d(const FancyFormatView& format) {
+  // IsRotate3D (0x18024FDE4), from the assembly:
+  //   CUnitValue zero;  // zeroed, float 0.0, unit 12, is_float
+  //   SetFloatValueHelper(&zero, 0.0f);
+  //   if (!IsEqualHelper(&this[0x3D4], &zero)) return true;
+  //   if (!IsEqualHelper(&this[0x3DC], &zero)) return true;
+  //   return false;
+  UnitValueStorage zero;
+  zero.is_float = true;
+  zero.unit_type = 12;
+  set_float_value_helper(&zero, 0.0f);
+  return !(is_equal_helper(format.rotate_x, zero) &&
+           is_equal_helper(format.rotate_y, zero));
+}
+
 int evaluate_expression(const std::vector<CalcStackElement>& elements,
                         const CalcEvalContext& ctx, UnitValueStorage* result) {
   // EvaluateExpression (0x1802601BC):
