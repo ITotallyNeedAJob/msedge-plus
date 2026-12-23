@@ -12211,3 +12211,26 @@ is the next coherent tree-core project.
 Tests: the markup pattern with and without bit 2, the redirect through +40 with
 and without a +48 link (and the null markup), and Element for flag 2, the zero
 +0xD8 and a selected +0x148 node.
+
+## 435. Tree ANode::RootNode and SubordinateMaster
+
+Hex-Rays pseudocode from the minimal database (`edgehtml_minimal.i64`, no
+symbols), one bounded session; the batch is saved as
+`source-material/ida/work/edgehtml.minimal.batch32.pseudocode.txt`. The original
+`edgehtml.i64` is still unreadable.
+
+Recovered behaviour:
+- `Tree::ANode::RootNode` (0x180355820): a node with the markup flag pattern
+  (0x4000001) or without a +48 link is its own root, otherwise its +40 node.
+- `Tree::ANode::SubordinateMaster` (0x1803D6C60): the +48 node when the +84
+  flags have bit 0x4000000, otherwise null.
+
+Ported: `root_node` and `subordinate_master` in `dom.h`/`dom.cpp`.
+
+Not ported from this batch: `TreeReader::SubordinateDepth` and
+`SubordinateAncestor` loop over RootNode/SubordinateMaster but their counter is
+lost in the untyped pseudocode (an uninitialized variable), so it needs an
+assembly pass; `AreInSameTree` and `CompareInSameTree` need `ANode::Parent`
+and the +80 sibling ordering index.
+
+Tests: the markup pattern, the missing +48 link, the +40 redirect and the SubordinateMaster bit gate.

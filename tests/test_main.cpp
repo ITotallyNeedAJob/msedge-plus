@@ -6194,6 +6194,27 @@ void test_css_parser() {
                                   el);
     CHECK(h == eh && sat == es && l == el);
   }
+  // Tree::ANode::RootNode (0x180355820) and SubordinateMaster (0x1803D6C60).
+  {
+    ElementNodeView master;
+    ElementNodeView node;
+    node.flags84 = 0x4000000;
+    node.field48 = &master;
+    node.field40 = &master;
+    // Without the markup pattern but with a +48 link, +40 is the root.
+    CHECK(&root_node(node) == &master);
+    // The markup pattern makes it its own root.
+    node.flags84 |= 0x4000001;
+    CHECK(&root_node(node) == &node);
+    // Without the +48 link it is also its own root.
+    node.flags84 = 0;
+    node.field48 = nullptr;
+    CHECK(&root_node(node) == &node);
+    node.field48 = &master;
+    CHECK(subordinate_master(node) == nullptr);  // bit 0x4000000 is clear
+    node.flags84 = 0x4000000;
+    CHECK(subordinate_master(node) == &master);
+  }
   // Tree::ANode::IsInMarkup (0x18045E170), ANode::Markup (0x18045E200) and
   // ElementNode::Element (0x18045E1A0).
   {

@@ -6987,4 +6987,22 @@ const ElementNodeView& element(const ElementNodeView& node) {
   return *node.field_328;
 }
 
+const ElementNodeView& root_node(const ElementNodeView& node) {
+  // RootNode (0x180355820):
+  //   if ((this[84] & 0x4000001) == 0x4000001 || this[+48] == 0) return this;
+  //   return this[+40];
+  if ((node.flags84 & 0x4000001u) == 0x4000001u || node.field48 == nullptr) {
+    return node;
+  }
+  return *node.field40;
+}
+
+const ElementNodeView* subordinate_master(const ElementNodeView& node) {
+  // SubordinateMaster (0x1803D6C60):
+  //   if (this[84] & 0x4000000) return this[+48];
+  //   return 0;
+  if ((node.flags84 & 0x4000000u) != 0) return node.field48;
+  return nullptr;
+}
+
 }  // namespace edgehtml

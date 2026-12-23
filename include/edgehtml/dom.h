@@ -1318,4 +1318,12 @@ const void* markup(const ElementNodeView& node);
 // +0xD8 flags 0x4078 select the +0x148 node.
 const ElementNodeView& element(const ElementNodeView& node);
 
+// Tree::ANode::RootNode (0x180355820): a node with the markup flag pattern
+// (0x4000001) or without a +48 link is its own root; otherwise the +40 node.
+const ElementNodeView& root_node(const ElementNodeView& node);
+
+// Tree::ANode::SubordinateMaster (0x1803D6C60): the +48 node when the +84
+// flags have bit 0x4000000, otherwise null.
+const ElementNodeView* subordinate_master(const ElementNodeView& node);
+
 }  // namespace edgehtml
