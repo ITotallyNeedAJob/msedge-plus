@@ -4101,9 +4101,20 @@ void test_css_parser() {
     OutputBuffer direct = fresh();
     CHECK(format_guid(&direct, guid) == 0);
     CHECK(out.text == direct.text + char16_t(0));
-    // The resource specifier is still reported.
+    // The resource specifier loads the id-th string of the block.
+    const char16_t block[] = {2, u'h', u'i', 3, u'y', u'e', u's', 0};
+    FormatRsrcArgument rsrc;
+    rsrc.block = block;
+    rsrc.id = 1;
+    const std::uintptr_t rsrc_args[1] = {
+        reinterpret_cast<std::uintptr_t>(&rsrc)};
     out = fresh();
-    CHECK(vformat_worker(0, &out, u"<0i>", args) == static_cast<int>(0x80004001u));
+    CHECK(vformat_worker(0, &out, u"<0i>", rsrc_args) == 0);
+    CHECK(out.text == with_nul(u"yes"));
+    rsrc.id = 0;
+    out = fresh();
+    CHECK(vformat_worker(0, &out, u"<0i>", rsrc_args) == 0);
+    CHECK(out.text == with_nul(u"hi"));
     // A two-digit index selects that argument.
     const std::uintptr_t many[13] = {};
     out = fresh();

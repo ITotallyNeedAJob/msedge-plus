@@ -6269,8 +6269,10 @@ int vformat_worker(unsigned flags, OutputBuffer* out,
       case u'g':  // FormatGuid: the argument is a const GUID*
         rc = format_guid(out, *reinterpret_cast<const Guid*>(argument));
         break;
-      case u'i':  // FormatRsrc: MUI resources are absent from the machine
-        return static_cast<int>(0x80004001u);  // E_NOTIMPL
+      case u'i':  // FormatRsrc: the argument points at {block, id}
+        rc = format_rsrc(
+            out, *reinterpret_cast<const FormatRsrcArgument*>(argument));
+        break;
       default:
         return static_cast<int>(0x80004005u);
     }
@@ -6280,6 +6282,25 @@ int vformat_worker(unsigned flags, OutputBuffer* out,
   }
   for (int k = static_cast<int>(flags & 0xFu); k >= 0; --k) {
     const int rc = output_put_char(out, 0);
+    if (rc != 0) return rc;
+  }
+  return 0;
+}
+
+int format_rsrc(OutputBuffer* out, const FormatRsrcArgument& argument) {
+  // FormatRsrc (0x1807F1D10):
+  //   result = LoadStringW(*(HINSTANCE*)a3, *(_DWORD*)(a3 + 8), &len, &text);
+  //   if (result == 0) {
+  //     for (i = len; --i >= 0;) { result = Put(text[i]); if (result) break; }
+  //   }
+  //   return result;
+  int length = 0;
+  const char16_t* text = nullptr;
+  const int loaded =
+      load_string_from_block(argument.block, argument.id, &length, &text);
+  if (loaded != 0) return loaded;
+  for (int i = 0; i < length; ++i) {
+    const int rc = output_put_char(out, text[i]);
     if (rc != 0) return rc;
   }
   return 0;

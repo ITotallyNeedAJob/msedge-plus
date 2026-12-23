@@ -9398,3 +9398,22 @@ The `NumberFromString` treatment+41 bit 0 versus `ok == 1` conflict was
 re-checked this turn: the ctx store at `0x18036CE0C` writes `ecx`, set to 1 on
 success, so the conflict is real in the software and cannot be settled by
 static reading alone; it stays documented and unresolved.
+
+## 313. FormatRsrc and the %i path
+
+No new IDA session: `FormatRsrc` (`0x1807F1D10`) comes from the saved
+`work/edgehtml.format4.pseudocode.txt`.
+
+Recovered: load the argument's string with `LoadStringW`
+(`load_string_from_block`), then write it code unit by code unit, stopping at
+the first write error. The argument is `{HINSTANCE, id}`; the HINSTANCE is
+replaced by the RT_STRING block the port's helper already takes.
+
+Ported: `FormatRsrcArgument` and `format_rsrc` in
+`css_parser.h`/`css_parser.cpp`; `vformat_worker`'s `%i` case now calls it
+instead of returning E_NOTIMPL.
+
+Tests: a two-string block selecting id 1 -> `yes` and id 0 -> `hi`.
+
+Limits: the real MUI string block is not available on the machine, so the
+block is a caller-supplied model.

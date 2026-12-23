@@ -1694,6 +1694,18 @@ int format_guid(OutputBuffer* out, const Guid& guid);
 int vformat_worker(unsigned flags, OutputBuffer* out,
                    std::u16string_view format, const std::uintptr_t* args);
 
+// The %i argument: the RT_STRING block at +0 (in place of the HINSTANCE,
+// which is not modeled) and the string id at +8.
+struct FormatRsrcArgument {
+  const char16_t* block = nullptr;  // +0
+  unsigned int id = 0;             // +8
+};
+
+// FormatRsrc (0x1807F1D10): load the argument's resource string with
+// load_string_from_block and write it code unit by code unit. Returns the
+// load or write error.
+int format_rsrc(OutputBuffer* out, const FormatRsrcArgument& argument);
+
 // Format (0x180357B80): sets up a non-growable OutputStream over the caller's
 // buffer (remaining = capacity), terminates the last slot, runs VFormatWorker
 // and, on error, clears the stream (which only terminates it at the write
