@@ -6381,6 +6381,34 @@ void test_css_parser() {
             static_cast<int>(0x80070057u));
     }
 
+    // ScaleForTextScaling (0x180B7921C).
+    {
+      UnitValueStorage v;
+      v.int_value = 7;
+      scale_for_text_scaling(&v, 200);
+      CHECK(v.int_value == 7);  // unit 0 untouched
+      v.unit_type = 9;         // px
+      v.int_value = 50;
+      scale_for_text_scaling(&v, 200);
+      CHECK(v.unit_type == 9 && v.int_value == 100);
+      v.unit_type = 8;  // "zzz", integer scale 1
+      v.int_value = 3;
+      scale_for_text_scaling(&v, 50);
+      CHECK(v.unit_type == 8 && v.int_value == 2);  // MulDiv rounds half up
+      v.unit_type = 10;  // percent is not scaled
+      v.int_value = 50;
+      scale_for_text_scaling(&v, 200);
+      CHECK(v.int_value == 50);
+      v.unit_type = 6;  // em is not scaled
+      scale_for_text_scaling(&v, 200);
+      CHECK(v.int_value == 50);
+      v.unit_type = 9;
+      v.is_float = true;
+      v.float_value = 0.5f;  // GetValueHelper -> 50
+      scale_for_text_scaling(&v, 200);
+      CHECK(v.float_value == 1.0f);  // 100 stored back as px
+    }
+
     CUnitInfoFields info;
     info.dpi = 96;
     info.field_8 = 96;

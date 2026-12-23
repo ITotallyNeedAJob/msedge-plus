@@ -4887,6 +4887,22 @@ int ensure_float_within_range(const UnitValueStorage& value,
   return 0;
 }
 
+void scale_for_text_scaling(UnitValueStorage* value, unsigned factor) {
+  // ScaleForTextScaling (0x180B7921C), from the assembly:
+  //   u = this[4]; if (!u) return;
+  //   if (u <= 5 || u == 8 || u == 9) {
+  //     v = MulDiv(GetValueHelper(this), factor, 100);
+  //     SetValue(this, v, u);
+  //   }
+  const unsigned char unit = value->unit_type;
+  if (unit == 0) return;
+  if (unit <= 5 || unit == 8 || unit == 9) {
+    const int v =
+        mul_div(get_value_helper(*value), static_cast<int>(factor), 100);
+    set_unit_value(value, v, unit);
+  }
+}
+
 void assignment_helper(UnitValueStorage* value,
                        const UnitValueStorage& source) {
   // AssignmentHelper (0x180508F30):

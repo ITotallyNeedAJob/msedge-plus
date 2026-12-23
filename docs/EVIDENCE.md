@@ -10071,3 +10071,19 @@ unchanged.
 
 Not ported: `FormatBSTR` (0x1808040BC) needs the delay-loaded BSTR allocator
 and `Abandonment::CheckAllocationUntyped` (0x18053E600).
+
+## 343. CUnitValue::ScaleForTextScaling
+
+Zero IDA (the saved `edgehtml.i64` is still unopenable): `ScaleForTextScaling`
+(`0x180B7921C`) was decoded from `edgehtml.dll` with `objdump`.
+
+Recovered: unit 0 returns; units 1..5, 8 and 9 take
+`MulDiv(GetValueHelper(this), factor, 100)` (the `WINHTTP.dll!MulDiv` import)
+and store it with `SetValue(this, v, unit)`; every other unit is untouched.
+
+Ported: `scale_for_text_scaling` in `css_parser.h`/`css_parser.cpp`, reusing
+`get_value_helper`, `mul_div` and `set_unit_value`.
+
+Tests: unit 0 unchanged; px 50 x 200 -> 100; "zzz" 3 x 50 -> 2 (half-up
+rounding); percent and em unchanged; a float px value 0.5 (helper 50) x 200 ->
+1.0.
