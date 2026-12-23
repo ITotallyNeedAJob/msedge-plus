@@ -6008,6 +6008,23 @@ void test_css_parser() {
     list.count = 2;
     CHECK(has_transform_list(format));
   }
+  // CTransitionDescriptor::GetPrecisionType (0x1801551F8).
+  {
+    TransitionDescriptorView descriptor;
+    CHECK(get_precision_type(descriptor) == 0);  // no holder
+    TransitionValueHolderView holder;
+    descriptor.field_0 = &holder;
+    CHECK(get_precision_type(descriptor) == 0);  // no property
+    TransitionPropertyView prop;
+    holder.field_8 = &prop;
+    CHECK(get_precision_type(descriptor) == 0);
+    prop.field_2c = 0x20;
+    CHECK(get_precision_type(descriptor) == 1);
+    prop.field_2c = 0xDF;  // bit 5 clear
+    CHECK(get_precision_type(descriptor) == 0);
+    prop.field_2c = -1;
+    CHECK(get_precision_type(descriptor) == 1);
+  }
   // CUnitValue::FormatBSTR (0x1808040BC).
   {
     UnitValueStorage value;

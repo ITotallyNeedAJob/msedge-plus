@@ -8648,6 +8648,19 @@ bool format_bstr(const UnitValueStorage& value,
   return true;
 }
 
+int get_precision_type(const TransitionDescriptorView& descriptor) {
+  // GetPrecisionType (0x1801551F8):
+  //   holder = *(this);
+  //   prop = holder[8];
+  //   if (!prop) return 0;
+  //   return (prop[0x2C] >> 5) & 1;
+  const TransitionValueHolderView* holder = descriptor.field_0;
+  if (holder == nullptr) return 0;
+  const TransitionPropertyView* prop = holder->field_8;
+  if (prop == nullptr) return 0;
+  return (static_cast<unsigned>(prop->field_2c) >> 5) & 1u;
+}
+
 namespace {
 // SParseAndFormatTreatment statics, decoded from their startup initializers:
 // +8 is INT_MAX and +16 INT_MIN in all three; +24 and +32 are zero.

@@ -10831,3 +10831,18 @@ its out-of-memory abandonment is not modeled.
 
 Tests: px 250 -> "2.5px", unit 0 -> an empty text, and the calc unit without a
 holder -> false with the output untouched.
+
+## 380. CTransitionDescriptor::GetPrecisionType
+
+Zero IDA: decoded from `edgehtml.dll` with `objdump` (the saved `edgehtml.i64`
+still fails with `internal error 1228`).
+
+Recovered from `0x1801551F8`: the descriptor's +0 pointer leads to a holder
+whose +8 pointer is the property record; a null record gives 0, otherwise
+bit 5 of its +0x2C dword.
+
+Ported: `TransitionPropertyView` (+0x2C), `TransitionValueHolderView` (+8),
+`TransitionDescriptorView` (+0) and `get_precision_type` in
+`css_parser.h`/`css_parser.cpp`.
+
+Tests: no holder, no property, bit 5 set, bit 5 clear (0xDF), and -1.

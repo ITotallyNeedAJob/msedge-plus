@@ -1100,6 +1100,22 @@ bool format_bstr(const UnitValueStorage& value,
                  const EnumEntry* enum_entries, std::size_t enum_count,
                  bool keep_unit,
                  const CssCalcHolderModel* calc_holder, std::u16string* out);
+
+// CTransitionDescriptor: only the observed fields. The descriptor's +0 points
+// to a holder whose +8 points to the property record.
+struct TransitionPropertyView {
+  int field_2c = 0;  // +0x2C
+};
+struct TransitionValueHolderView {
+  const TransitionPropertyView* field_8 = nullptr;  // +8
+};
+struct TransitionDescriptorView {
+  const TransitionValueHolderView* field_0 = nullptr;  // +0
+};
+
+// CTransitionDescriptor::GetPrecisionType (0x1801551F8): 0 when the +8
+// pointer is null, otherwise bit 5 of its +0x2C dword.
+int get_precision_type(const TransitionDescriptorView& descriptor);
 // NumberFromString's tail (0x18036C520), composing the ported pieces: the
 // mantissa is rounded by css_round_truncated (the sign from `has_sign` and
 // the first digit character), a zero '%' value becomes 100, the remaining
