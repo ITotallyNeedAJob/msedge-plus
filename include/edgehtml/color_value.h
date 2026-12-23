@@ -139,6 +139,10 @@ class CColorValue {
   // CColorValue::GetIntoABGR (0x1807F5060): 0 for Transparent, otherwise the
   // pure color ref plus the clamped alpha (times 255) in the top byte.
   std::uint32_t get_into_abgr() const;
+  // CColorValue::GetIntoPARGB (0x1807F50B4): the premultiplied ARGB value -
+  // the clamped alpha in the top byte (times 255) and each pure-ref channel
+  // (0x00BBGGRR) multiplied by it. No Transparent special case.
+  std::uint32_t get_into_pargb() const;
   // CColorValue::GetHSL (0x1807F4FFC): the pure color ref's channels (zeros
   // for Transparent) through GetHSLFromRGB.
   void get_hsl(int& h, int& s, int& l) const;

@@ -11685,3 +11685,19 @@ stays for a later pass rather than being guessed.
 Tests: every HasAlpha type, the IsVisible exclusions and alpha threshold, the
 IsOpaque conditions, GetIntoRGB/ABGR against the pure ref (and 0 for
 Transparent) and GetHSL against GetHSLFromRGB.
+
+## 416. CColorValue::GetIntoPARGB
+
+Zero IDA: the deferred byte mapping was resolved from `edgehtml.dll` with
+`objdump` at `0x1807F50B4` (no IDA session this turn).
+
+Recovered from the assembly: the pure ref is `0x00BBGGRR`; the clamped alpha
+works down from the top byte - `A = (int)(a * 255)`, then `R * a`, `G * a` and
+`B * a` in the next bytes - so the result is premultiplied ARGB. There is no
+Transparent special case (unlike GetIntoRGB/GetIntoABGR).
+
+Ported: `CColorValue::get_into_pargb` in `color_value.h`/`color_value.cpp`.
+
+Tests: alpha 1 gives the plain ARGB value from the pure ref, alpha 0.5 halves
+each channel (truncated) with A = 127, alpha 2 equals alpha 1 and alpha -1
+gives 0.

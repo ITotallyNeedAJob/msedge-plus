@@ -876,4 +876,26 @@ void CColorValue::get_hsl(int& h, int& s, int& l) const {
   get_hsl_from_rgb(r, g, b, h, s, l);
 }
 
+std::uint32_t CColorValue::get_into_pargb() const {
+  // GetIntoPARGB (0x1807F50B4), from the assembly:
+  //   p = GetPureColorRef(this);            // 0x00BBGGRR
+  //   a = fminf(1.0, fmaxf(0.0, GetAlpha(this)));
+  //   return ((int)(a * 255.0f) << 24) | ((int)(R * a) << 16) |
+  //          ((int)(G * a) << 8) | (int)(B * a);
+  // (the shifts build A, R, G, B from the low byte upwards).
+  const std::uint32_t p = get_pure_color_ref();
+  const float a = std::min(1.0f, std::max(0.0f, alpha_));
+  const auto channel = [a](std::uint32_t value) {
+    return static_cast<std::uint32_t>(
+               static_cast<int>(static_cast<float>(value) * a))
+           << 0;
+  };
+  const std::uint32_t r = channel(p & 0xFFu);
+  const std::uint32_t g = channel((p >> 8) & 0xFFu);
+  const std::uint32_t b = channel((p >> 16) & 0xFFu);
+  const std::uint32_t a255 = static_cast<std::uint32_t>(
+      static_cast<int>(a * 255.0f));
+  return (a255 << 24) | (r << 16) | (g << 8) | b;
+}
+
 }  // namespace edgehtml

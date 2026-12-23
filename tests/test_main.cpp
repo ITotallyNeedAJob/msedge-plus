@@ -5812,6 +5812,24 @@ void test_css_parser() {
     one.cookies = {0, 1};
     CHECK(has_mask_image(format, &one));
   }
+  // CColorValue::GetIntoPARGB (0x1807F50B4).
+  {
+    const CColorValue opaque(0x00010203u, 1.0f);  // pure ref B=1, G=2, R=3
+    const std::uint32_t p = opaque.get_pure_color_ref();
+    const std::uint32_t r = p & 0xFFu, g = (p >> 8) & 0xFFu, b = (p >> 16) & 0xFFu;
+    // Alpha 1 premultiplies to the plain ARGB value.
+    CHECK(opaque.get_into_pargb() == ((255u << 24) | (r << 16) | (g << 8) | b));
+    // Alpha 0.5 halves every channel (truncated) and gives A = 127.
+    const CColorValue half(0x00010203u, 0.5f);
+    CHECK(half.get_into_pargb() ==
+          ((127u << 24) | (static_cast<std::uint32_t>(static_cast<int>(r * 0.5f)) << 16) |
+           (static_cast<std::uint32_t>(static_cast<int>(g * 0.5f)) << 8) |
+           static_cast<std::uint32_t>(static_cast<int>(b * 0.5f))));
+    // Alpha is clamped to [0, 1].
+    CHECK(CColorValue(0x00010203u, 2.0f).get_into_pargb() ==
+          opaque.get_into_pargb());
+    CHECK(CColorValue(0x00010203u, -1.0f).get_into_pargb() == 0u);
+  }
   // CColorValue::HasAlpha (0x180068E50), IsVisible (0x180429E50),
   // IsOpaque (0x18042868C), GetIntoRGB (0x18005FFC4), GetIntoABGR (0x1807F5060)
   // and GetHSL (0x1807F4FFC).
