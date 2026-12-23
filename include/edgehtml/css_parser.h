@@ -861,6 +861,33 @@ int set_float_value_keep_units(UnitValueStorage* value,
 bool cs_ni_prefix_equal(const char16_t* s1, int n1, const char16_t* s2,
                         int n2);
 
+// CTypedValue::TypeDesc: the unit name (+0), the unit type id (+8) and the
+// name length (+0x14).
+struct TypeDesc {
+  const char16_t* name;
+  unsigned char type;
+  unsigned char name_length;
+};
+
+// CTypedValue::LookupTypeName (0x1804A96D4): finds the first table entry whose
+// name matches `text` case-insensitively - exactly, or as a prefix followed by
+// a space (a prefix is accepted unconditionally when `allow_prefix` is false,
+// and otherwise only for a space with treatment+0x2A bit 0 set). On success
+// stores the entry's unit type in `out`. Returns 0, or E_INVALIDARG when
+// nothing matched and treatment+0x29 bit 4 or +0x2A bit 1 is set. The DLL
+// takes an array of TypeDesc pointers; the port takes the records.
+int lookup_type_name(u16string_view text, const TypeDesc* table,
+                     unsigned count, const CssParseTreatment& treatment,
+                     bool allow_prefix, unsigned char* out);
+
+// CUnitValue::FromValueAndUnit (0x1804A9658): looks the unit text up in the
+// 18-record search-order table (0x1816DA190: px, %, pt, pc, in, cm, mm, em,
+// ex, *, float, vh, vw, vmin, vmax, ch, rem, fr) with the static treatment at
+// 0x1817025A8 (+0x29 = 0x4B, +0x2A = 0x02), stores the found unit type and
+// then the float value. Returns the lookup result (0 or E_INVALIDARG).
+int from_value_and_unit(UnitValueStorage* value, float a1,
+                        u16string_view text);
+
 // AddPseudoFromPartMap's table lookup (0x18034E950): the index of the first
 // table name that equals `name` as a whole, ASCII case-insensitively (a fold
 // by 0x20 is accepted only when the table name's code unit is a letter), or

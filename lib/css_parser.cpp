@@ -4965,14 +4965,16 @@ int set_float_value_keep_units(UnitValueStorage* value,
 
 bool cs_ni_prefix_equal(const char16_t* s1, int n1, const char16_t* s2,
                         int n2) {
-  // _7csnipre (0x180368F90), from the assembly:
-  //   if (n2 == -1) n2 = wcslen(s2);
+  // _7csnipre (0x180368F90), from the assembly (s1/n1 come from rcx/rdx's
+  // shadow slots, s2/n2 from r8/r9): the first n1 code units of s1 are
+  // compared with s2, ASCII A-Z folded on both sides:
   //   if (n1 == -1) n1 = wcslen(s1);
-  //   if (n2 > n1) return false;
-  //   for (i = 0; i < n2; ++i) {
+  //   if (n2 == -1) n2 = wcslen(s2);
+  //   if (n1 > n2) return false;
+  //   for (i = 0; i < n1; ++i) {
   //     a = s1[i]; b = s2[i];
-  //     if (b >= 'A' && b <= 'Z') b += 0x20;
   //     if (a >= 'A' && a <= 'Z') a += 0x20;
+  //     if (b >= 'A' && b <= 'Z') b += 0x20;
   //     if (a != b) return false;
   //   }
   //   return true;
@@ -4981,10 +4983,10 @@ bool cs_ni_prefix_equal(const char16_t* s1, int n1, const char16_t* s2,
     while (text[n] != 0) ++n;
     return n;
   };
-  if (n2 == -1) n2 = static_cast<int>(length(s2));
   if (n1 == -1) n1 = static_cast<int>(length(s1));
-  if (n2 > n1) return false;
-  for (int i = 0; i < n2; ++i) {
+  if (n2 == -1) n2 = static_cast<int>(length(s2));
+  if (n1 > n2) return false;
+  for (int i = 0; i < n1; ++i) {
     char16_t a = s1[i];
     char16_t b = s2[i];
     if (b >= u'A' && b <= u'Z') b = static_cast<char16_t>(b + 0x20);
@@ -4992,6 +4994,95 @@ bool cs_ni_prefix_equal(const char16_t* s1, int n1, const char16_t* s2,
     if (a != b) return false;
   }
   return true;
+}
+
+namespace {
+// IsCharSpaceW (WINHTTP.dll, the import at 0x18147F950): ASCII whitespace
+// plus the no-break space (the same recovery as color_value.cpp).
+bool is_type_name_space(char16_t wch) {
+  return wch == u' ' || (wch >= 0x09 && wch <= 0x0D) || wch == 0x00A0;
+}
+
+// TypeNameSearchOrder (0x1816DA190), read from edgehtml.dll: the 18 TypeDesc
+// records in search order, with the unit type id (+8) and name length (+0x14).
+constexpr TypeDesc kTypeNameSearchOrder[] = {
+    {u"px", 9, 2},   {u"%", 10, 1},   {u"pt", 1, 2},   {u"pc", 2, 2},
+    {u"in", 3, 2},   {u"cm", 4, 2},   {u"mm", 5, 2},   {u"em", 6, 2},
+    {u"ex", 7, 2},   {u"*", 11, 1},   {u"float", 12, 5}, {u"vh", 16, 2},
+    {u"vw", 17, 2},  {u"vmin", 18, 4}, {u"vmax", 19, 4}, {u"ch", 20, 2},
+    {u"rem", 21, 3}, {u"fr", 22, 2},
+};
+}  // namespace
+
+int lookup_type_name(u16string_view text, const TypeDesc* table,
+                     unsigned count, const CssParseTreatment& treatment,
+                     bool allow_prefix, unsigned char* out) {
+  // LookupTypeName (0x1804A96D4), from the assembly:
+  //   for (i = 0; i < count; ++i) {
+  //     desc = table[i]; n = desc[0x14];
+  //     if (len < n) continue;
+  //     if (!_7csnipre(desc->name, n, text, len)) continue;
+  //     if (len > n) {
+  //       if (!allow_prefix) break;
+  //       if (!IsCharSpaceW(text[n])) continue;
+  //       if (!(treatment[0x2A] & 1)) continue;
+  //     }
+  //     break;
+  //   }
+  //   if (i == count)
+  //     return (treatment[0x29] & 4) || (treatment[0x2A] & 2) ? E_INVALIDARG : 0;
+  //   *out = table[i]->type; return 0;
+  const int length = static_cast<int>(text.size());
+  unsigned i = 0;
+  for (; i < count; ++i) {
+    const TypeDesc& desc = table[i];
+    const int name_length = desc.name_length;
+    if (length < name_length) continue;
+    if (!cs_ni_prefix_equal(desc.name, name_length, text.data(), length)) {
+      continue;
+    }
+    if (length > name_length) {
+      if (!allow_prefix) break;
+      if (!is_type_name_space(
+              text[static_cast<std::size_t>(name_length)])) {
+        continue;
+      }
+      if ((treatment.flags42 & 1u) == 0) continue;
+    }
+    break;
+  }
+  if (i == count) {
+    if ((treatment.flags41 & 4u) != 0 || (treatment.flags42 & 2u) != 0) {
+      return static_cast<int>(0x80070057u);
+    }
+    return 0;
+  }
+  *out = table[i].type;
+  return 0;
+}
+
+int from_value_and_unit(UnitValueStorage* value, float a1,
+                        u16string_view text) {
+  // FromValueAndUnit (0x1804A9658), from the assembly:
+  //   unsigned char unit = 0;
+  //   hr = LookupTypeName(text, len, TypeNameSearchOrder, 18,
+  //                       &treatment_1817025A8, true, &unit);
+  //   if (hr < 0) return hr;
+  //   this[4] = unit;
+  //   SetFloatValueHelper(this, a1);
+  //   return 0;
+  CssParseTreatment treatment;
+  treatment.flags41 = 0x4B;
+  treatment.flags42 = 0x02;
+  unsigned char unit_type = 0;
+  const int result = lookup_type_name(
+      text, kTypeNameSearchOrder,
+      static_cast<unsigned>(std::size(kTypeNameSearchOrder)), treatment, true,
+      &unit_type);
+  if (result < 0) return result;
+  value->unit_type = unit_type;
+  set_float_value_helper(value, a1);
+  return 0;
 }
 
 void assignment_helper(UnitValueStorage* value,

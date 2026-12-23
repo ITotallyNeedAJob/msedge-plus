@@ -10132,9 +10132,54 @@ Tests: exact match with different case, a longer s1 (prefix), a longer s2
 (rejected), the -1 sentinels on either side, empty strings, punctuation, and a
 non-letter mismatch (`'` vs `` ` ``).
 
+Corrected in §346: the comparison runs over n1 code units of s1 (s1 must be
+the prefix of s2, so n1 > n2 is the rejected case), not the other way round;
+the implementation and tests were swapped accordingly.
+
 Limits: the DLL's >2^31 length assertion is not modeled; null pointers are
 not handled.
 
 Context: this is a callee of `LookupTypeName` (0x1804A96D4), which together
 with the `TypeDesc` search table at 0x1816DA190 is needed before
 `CUnitValue::FromValueAndUnit` (0x1804A9658) can be ported.
+
+## 346. LookupTypeName and FromValueAndUnit
+
+Zero IDA: decoded from `edgehtml.dll` with `objdump` (the saved `edgehtml.i64`
+still fails with `internal error 1228`).
+
+Data read from the DLL:
+- The search-order table at `0x1816DA190` has 18 TypeDesc records in this
+  order: px, %, pt, pc, in, cm, mm, em, ex, *, float, vh, vw, vmin, vmax, ch,
+  rem, fr (unit ids 9, 10, 1..7, 11, 12, 16..22). A TypeDesc has the name at
+  +0, the unit id at +8 and the name length at +0x14 (every record's +0x14
+  byte equals its name length).
+- The static treatment at `0x1817025A8` has +0x29 = 0x4B and +0x2A = 0x02;
+  LookupTypeName reads only +0x29 bit 2 and +0x2A bits 0-1.
+
+Recovered:
+- `LookupTypeName(text, len, table, count, treatment, allow_prefix, out)`:
+  scans the table; an entry matches when its name is a case-insensitive
+  prefix of the text (`_7csnipre`, so name length <= text length). A longer
+  text is accepted when `allow_prefix` is false, or when the next code unit is
+  a space and treatment+0x2A bit 0 is set; otherwise the scan continues. On a
+  match `*out` gets the unit id. With no match the result is E_INVALIDARG when
+  +0x29 bit 2 or +0x2A bit 1 is set, else 0.
+- `FromValueAndUnit(this, float, text, len)`: calls LookupTypeName with the
+  table, count 18, the static treatment and allow_prefix true; on success
+  stores the unit type and the float value with `SetFloatValueHelper`.
+
+Also corrected from the call site analysis: on Win64 the register slot
+follows the argument position, so for `(this, float, text, len)` the float
+takes xmm1, text r8 and length r9 (rdx is skipped). This explains the "r9 as
+length" in the wrapper.
+
+Ported: `TypeDesc`, `lookup_type_name`, `from_value_and_unit` in
+`css_parser.h`/`css_parser.cpp`, with the search table as
+`kTypeNameSearchOrder` and a local `is_type_name_space` (IsCharSpaceW from the
+WINHTTP import at 0x18147F950: ASCII whitespace plus NBSP).
+
+Tests: exact and case-insensitive lookups, the space-prefix rule with the
+flag clear and set, the unconditional prefix when allow_prefix is false, both
+E_INVALIDARG flags, and FromValueAndUnit storing px 12 -> 1200 and fr 1.5 ->
+15000 while a bogus unit leaves the value untouched.

@@ -6459,15 +6459,63 @@ void test_css_parser() {
     // _7csnipre (0x180368F90): case-insensitive prefix compare.
     {
       CHECK(cs_ni_prefix_equal(u"px", 2, u"PX", 2));
-      CHECK(cs_ni_prefix_equal(u"pxx", 3, u"px", 2));  // prefix
-      CHECK(!cs_ni_prefix_equal(u"px", 2, u"pxx", 3));  // n2 > n1
-      CHECK(cs_ni_prefix_equal(u"abc", -1, u"AB", -1));
-      CHECK(cs_ni_prefix_equal(u"abc", -1, u"ab", 2));
-      CHECK(!cs_ni_prefix_equal(u"a", -1, u"ab", -1));
+      CHECK(cs_ni_prefix_equal(u"px", 2, u"pxx", 3));  // s1 is a prefix
+      CHECK(!cs_ni_prefix_equal(u"pxx", 3, u"px", 2));  // n1 > n2
+      CHECK(!cs_ni_prefix_equal(u"abc", -1, u"AB", -1));
+      CHECK(!cs_ni_prefix_equal(u"abc", -1, u"ab", 2));
+      CHECK(cs_ni_prefix_equal(u"a", -1, u"ab", -1));
       CHECK(cs_ni_prefix_equal(u"", -1, u"", -1));
       CHECK(cs_ni_prefix_equal(u"[x]", 3, u"[X]", 3));
       CHECK(!cs_ni_prefix_equal(u"1", 1, u"@", 1));
       CHECK(!cs_ni_prefix_equal(u"a'b", 3, u"A`B", 3));  // ' vs `
+    }
+
+    // LookupTypeName (0x1804A96D4) and FromValueAndUnit (0x1804A9658).
+    {
+      const TypeDesc table[] = {
+          {u"px", 9, 2}, {u"em", 6, 2}, {u"float", 12, 5}};
+      unsigned char out = 0xFF;
+      CssParseTreatment tr;
+      CHECK(lookup_type_name(u"px", table, 3, tr, true, &out) == 0 &&
+            out == 9);
+      CHECK(lookup_type_name(u"PX", table, 3, tr, true, &out) == 0 &&
+            out == 9);  // case-insensitive
+      CHECK(lookup_type_name(u"em", table, 3, tr, true, &out) == 0 &&
+            out == 6);
+      // A prefix with a trailing space needs treatment+0x2A bit 0.
+      out = 0xFF;
+      CHECK(lookup_type_name(u"px ", table, 3, tr, true, &out) == 0 &&
+            out == 0xFF);  // no match, no error flags -> out untouched
+      tr.flags42 = 1;
+      CHECK(lookup_type_name(u"px ", table, 3, tr, true, &out) == 0 &&
+            out == 9);
+      // A prefix is accepted unconditionally when allow_prefix is false.
+      out = 0xFF;
+      tr.flags42 = 0;
+      CHECK(lookup_type_name(u"pxx", table, 3, tr, false, &out) == 0 &&
+            out == 9);
+      // No match with the error flags set -> E_INVALIDARG.
+      tr.flags41 = 0x04;
+      CHECK(lookup_type_name(u"zz", table, 3, tr, true, &out) ==
+            static_cast<int>(0x80070057u));
+      tr.flags41 = 0;
+      tr.flags42 = 0x02;
+      CHECK(lookup_type_name(u"zz", table, 3, tr, true, &out) ==
+            static_cast<int>(0x80070057u));
+      tr.flags42 = 0;
+
+      UnitValueStorage v;
+      v.unit_type = 9;
+      CHECK(from_value_and_unit(&v, 12.0f, u"px") == 0);
+      CHECK(v.unit_type == 9 && v.int_value == 1200);
+      v = UnitValueStorage{};
+      CHECK(from_value_and_unit(&v, 1.5f, u"fr") == 0);
+      CHECK(v.unit_type == 22 && v.int_value == 15000);  // fr scale 10000
+      v.unit_type = 9;
+      v.int_value = 7;
+      CHECK(from_value_and_unit(&v, 1.0f, u"bogus") ==
+            static_cast<int>(0x80070057u));
+      CHECK(v.unit_type == 9 && v.int_value == 7);  // unchanged
     }
 
     CUnitInfoFields info;
