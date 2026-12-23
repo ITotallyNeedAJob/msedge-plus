@@ -273,6 +273,125 @@ void union_rect(IntRect* rect, const IntRect& other) {
   if (other.bottom > rect->bottom) rect->bottom = other.bottom;
 }
 
+bool calc_scroll_delta(const IntRect& rect, const IntRect& range,
+                       IntPoint* delta, int pin_x, int pin_y) {
+  // CalcScrollDelta (0x1802AD468), translated from the pseudocode. Only the
+  // low 3 bits of each pin and the 0x20/0x100 flags are read; the pin enum's
+  // names are not recovered.
+  int v5 = pin_y & 0xF8;
+  bool v32 = true;
+  bool v33 = true;
+  const int v7 = pin_x & 0x1F8;
+  int v8 = pin_x & 7;
+  const int v34 = v8;
+  int v9 = pin_y & 7;
+  bool v13 = true;
+  if ((pin_x & 0x100) != 0 || (pin_y & 0x100) != 0) {
+    IntRect clipped = range;
+    if (intersect_rect(&clipped, rect)) {
+      bool v14;
+      if ((pin_y & 0x100) != 0 && clipped.right - clipped.left >= 1000) {
+        v13 = false;
+        delta->x = 0;
+      }
+      if ((v7 & 0x100) != 0 && clipped.bottom - clipped.top >= 1000) {
+        v14 = false;
+        delta->y = 0;
+        v33 = false;
+      } else {
+        v14 = true;
+      }
+      if (!v13 && !v14) return false;
+    }
+  }
+  IntRect expanded = range;
+  bool v21;
+  if (static_cast<unsigned>(v8 - 3) > 1u ||
+      static_cast<unsigned>(v9 - 3) > 1u) {
+    v21 = true;  // LABEL_26
+  } else {
+    if ((v7 & 0x20) != 0) {
+      expanded.top -= 2000;
+      expanded.bottom += 2000;
+    }
+    if ((pin_y & 0x20) != 0) {
+      expanded.left -= 2000;
+      expanded.right += 2000;
+    }
+    // v17: this.left <= expanded.left, this.top <= expanded.top and expanded
+    // is non-empty.
+    const bool v17 = rect.left <= expanded.left && rect.top <= expanded.top &&
+                     expanded.right > expanded.left &&
+                     expanded.bottom > expanded.top;
+    bool v16 = false;
+    if (!(expanded.right > rect.right || expanded.bottom > rect.bottom)) {
+      v16 = v17;
+    }
+    if (v16) {
+      *delta = IntPoint{};
+      return false;
+    }
+    if (!can_contain(rect, range)) {
+      v21 = true;
+    } else {
+      v21 = can_contain(rect, expanded);
+      v32 = v21;
+    }
+  }
+  for (int axis = 0; axis < 2; ++axis) {
+    const int edge = axis == 0 ? rect.right : rect.bottom;
+    const int origin = axis == 0 ? rect.left : rect.top;
+    const int other_origin = axis == 0 ? range.left : range.top;
+    const int other_edge = axis == 0 ? range.right : range.bottom;
+    if (v13) {
+      int v27 = other_origin - origin;
+      int v28 = 0;
+      bool written = false;
+      if (v9 == 5) {
+        if (other_edge <= origin || other_origin >= edge) {
+          v28 = (edge + other_origin - origin - other_edge) / 2;
+          v27 -= v28;  // LABEL_34
+          written = true;
+        }
+      }
+      if (!written && v9 != 1) {  // v9 == 1 jumps to LABEL_46
+        v28 = edge - other_edge;
+        if (v9 == 2) {
+          v27 = other_edge - edge;
+          written = true;
+        } else if (v9 == 3 && (v5 & 0x20) != 0 && v21) {
+          v27 = 2000 - v28;
+          written = true;
+        } else if (v27 > 0) {
+          if (v28 < 0) {
+            if (other_edge - edge < v27) v27 = other_edge - edge;
+          } else {
+            v27 = 0;
+          }
+        }
+      }
+      if (!written && v9 == 4) {  // LABEL_46
+        const int width = edge - origin;
+        if (v27 <= 0) {
+          if (v27 < 0) {
+            const int v29 = -(width / 3);
+            if (v29 < v27) v27 = v29;
+          }
+        } else {
+          const int v29 = width / 3;
+          if (v27 < v29) v27 = v29;
+        }
+      }
+      (axis == 0 ? delta->x : delta->y) = v27;  // LABEL_53
+    }
+    v21 = v32;  // LABEL_56
+    v9 = v34;
+    v5 = v7;
+    v13 = v33;
+  }
+  return delta->x != 0 || delta->y != 0;
+}
+
 int calculate_subtraction_rectangles(const IntRect& rect,
                                      const IntRect& other, IntRect* out) {
   // CalculateSubtractionRectangles (0x180516060): v13 is the IntersectRect

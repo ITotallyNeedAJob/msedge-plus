@@ -129,6 +129,14 @@ bool intersect_rect(IntRect* rect, const IntRect& other);
 // (left/top lowered, right/bottom raised).
 void union_rect(IntRect* rect, const IntRect& other);
 
+// CRect::CalcScrollDelta (0x1802AD468): computes the scroll delta for both
+// axes from the visible rect, the scrolled range and the two SCROLLPIN
+// values. Only the low 3 bits of each pin and the 0x20/0x100 flags are read
+// (the pin enum's names are not recovered). Returns true when either delta is
+// non-zero; `delta` is the CSize (x = cx, y = cy).
+bool calc_scroll_delta(const IntRect& rect, const IntRect& range,
+                       IntPoint* delta, int pin_x, int pin_y);
+
 // CRect::CalculateSubtractionRectangles (0x180516060): writes to `out` (room
 // for four) the parts of `rect` not covered by its intersection with `other`
 // - the top strip, the left strip, the right strip and the bottom strip, each

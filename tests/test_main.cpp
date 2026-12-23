@@ -6088,6 +6088,47 @@ void test_css_parser() {
     CHECK(out[1].left == 0 && out[1].top == 5 && out[1].right == 5 &&
           out[1].bottom == 10);
   }
+  // CRect::CalcScrollDelta (0x1802AD468).
+  {
+    IntPoint delta{-1, -1};
+    // The range is to the right: only the horizontal delta.
+    CHECK(calc_scroll_delta(IntRect{0, 0, 100, 100}, IntRect{500, 0, 600, 100},
+                            &delta, 3, 3));
+    CHECK(delta.x == 500 && delta.y == 0);
+    // Identical rects: no delta.
+    delta = IntPoint{-1, -1};
+    CHECK(!calc_scroll_delta(IntRect{0, 0, 100, 100},
+                             IntRect{0, 0, 100, 100}, &delta, 3, 3));
+    CHECK(delta.x == 0 && delta.y == 0);
+    // The range below: only the vertical delta.
+    CHECK(calc_scroll_delta(IntRect{0, 0, 100, 100}, IntRect{0, 500, 100, 600},
+                            &delta, 3, 3));
+    CHECK(delta.x == 0 && delta.y == 500);
+    // The range inside the rect: the early-out zeroes both deltas.
+    delta = IntPoint{-1, -1};
+    CHECK(!calc_scroll_delta(IntRect{0, 0, 100, 100},
+                             IntRect{10, 10, 50, 50}, &delta, 3, 3));
+    CHECK(delta.x == 0 && delta.y == 0);
+    // Both sizes are 1000+ in the intersection with the 0x100 pins: return
+    // false with both deltas zeroed.
+    delta = IntPoint{-1, -1};
+    CHECK(!calc_scroll_delta(IntRect{0, 0, 2000, 2000},
+                             IntRect{0, 0, 2000, 2000}, &delta, 0x103,
+                             0x103));
+    CHECK(delta.x == 0 && delta.y == 0);
+    // Pin 5: the average-based branch.
+    CHECK(calc_scroll_delta(IntRect{0, 0, 100, 100}, IntRect{200, 0, 300, 100},
+                            &delta, 5, 5));
+    CHECK(delta.x == 200 && delta.y == 0);
+    // Pin 4: the delta is raised to a third of the rect's extent.
+    CHECK(calc_scroll_delta(IntRect{0, 0, 90, 90}, IntRect{0, 10, 300, 300},
+                            &delta, 4, 4));
+    CHECK(delta.x == 0);
+    CHECK(delta.y == 30);  // 10 was below 90 / 3
+    CHECK(calc_scroll_delta(IntRect{0, 0, 90, 90}, IntRect{0, -5, 300, 300},
+                            &delta, 4, 4));
+    CHECK(delta.y == -30);  // -5 was above -(90 / 3)
+  }
   // CRect::IntersectRect (0x1803B5560) and Union (0x180A5D89C).
   {
     IntRect r{2, 3, 20, 30};

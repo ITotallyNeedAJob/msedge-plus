@@ -11552,3 +11552,27 @@ and `has_background_propagation_blocking_values` in
 Tests: no atom (the list is unused), a null and an empty list, cookies {0},
 {0, 2} (both empty) and {0, 1} (non-empty); the blocking-values predicate for
 +7 = 0, 8 and -1, and with an image.
+
+## 411. CRect::CalcScrollDelta
+
+Pseudocode from the saved minimal-database batch (10), ported without an IDA
+session now that IntersectRect (§405) and CanContain (§400) are ported.
+
+Recovered behaviour from `0x1802AD468`: only the low 3 bits of each SCROLLPIN
+and its 0x20/0x100 flags are read. With a 0x100 pin the intersection with the
+range is taken and a delta is zeroed when the intersection is at least 1000
+units on that axis (both axes zeroed returns false at once). Pins 3/4 then
+compare the range with the rect (inflated by 2000 for the 0x20 flags), with an
+early-out that zeroes both deltas when the range lies inside the rect, and per
+axis compute the delta from the pin: 5 averages the overlap, 2 uses the
+range's edge, 3 can force 2000, 4 raises a delta to a third of the extent, and
+the result is clamped by how far the range extends past the rect. Returns true
+when either delta is non-zero.
+
+Ported: `calc_scroll_delta(const IntRect&, const IntRect&, IntPoint*, int,
+int)` in `layout.h`/`layout.cpp`. The SCROLLPIN enum's member names are not
+recovered, so the pins are plain ints.
+
+Tests: a range to the right and below, identical rects, a range inside the
+rect (early-out), the 0x100 pins with both extents 1000+ (false), pin 5, and
+pin 4 raising a small positive delta to 30 and a small negative one to -30.
