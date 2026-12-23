@@ -10630,3 +10630,23 @@ scheme walk's earlier behavior is unchanged.
 Tests: property 6's four rejections, property 12 (letters, '+', '%'), the
 generic property, kind 2, kind 4 with and without `allow_special` (quotes and
 0x1F), and kinds 0, 3 and 5 rejecting everything.
+
+## 369. CFancyFormat::SetWhitespace
+
+Zero IDA: decoded from `edgehtml.dll` with `objdump` (the saved `edgehtml.i64`
+still fails with `internal error 1228`).
+
+Recovered from `0x180274184`: `orb $0x40, 0x57(%rcx); ret` - it sets bit 0x40
+of the +0x57 byte, and the int argument is never read.
+
+Ported: `FancyFormatView::field_57` (+0x57) and `set_whitespace` in
+`css_parser.h`/`css_parser.cpp`.
+
+Tests: the bit set from 0, unchanged by a second call with another argument,
+and 0x80 -> 0xC0.
+
+Context: `Css3Calc::GetIntoUnitValue` was surveyed but its `CacheCalc` step is
+a red-black-tree insertion into the TLS calc cache (with rotations and rebalancing
+calls), beyond a single decodable function; `CAngleValue::GetConvertedValue`
+was confirmed to abandon for units 1..23 and 28, so it was not duplicated
+either.

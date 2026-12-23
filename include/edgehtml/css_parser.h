@@ -1773,6 +1773,7 @@ struct FancyFormatView {
   UnitValueStorage border_spacing;                   // +0x30C
   UnitValueStorage border_spacing_v;                 // +0x314
   unsigned char field_318 = 0;                       // +0x318
+  unsigned char field_57 = 0;                        // +0x57
 };
 
 // CFancyFormat::HasTransformList (0x1803DB970): the transform list exists and
@@ -1845,6 +1846,10 @@ bool is_webkit_compatible_fieldset(const FancyFormatView& format, int tag);
 // otherwise the +0x30C value again. Both are stored with AssignmentHelper.
 void get_border_spacing_pair(const FancyFormatView& format,
                              UnitValueStorage* out);
+
+// CFancyFormat::SetWhitespace (0x180274184): sets bit 0x40 of +0x57. The
+// value argument is never read.
+void set_whitespace(FancyFormatView* format, int value);
 
 // CCharFormat: only the observed fields - the flags word at +0, the byte at
 // +2 and the flags byte at +0x54.

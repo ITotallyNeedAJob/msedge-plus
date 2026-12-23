@@ -5579,6 +5579,17 @@ void test_css_parser() {
     format.field_2 = 0x08;  // (0x08 & 0x0C) != 4 -> the fast path
     CHECK(get_writing_mode(format) == 0);
   }
+  // CFancyFormat::SetWhitespace (0x180274184).
+  {
+    FancyFormatView format;
+    set_whitespace(&format, 0);
+    CHECK(format.field_57 == 0x40);
+    set_whitespace(&format, 5);  // the argument is ignored
+    CHECK(format.field_57 == 0x40);
+    format.field_57 = 0x80;
+    set_whitespace(&format, 1);
+    CHECK(format.field_57 == 0xC0);
+  }
   // CFancyFormat::GetBorderSpacingPair worker (0x180299AE0).
   {
     FancyFormatView format;

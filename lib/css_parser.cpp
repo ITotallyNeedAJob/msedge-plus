@@ -5490,6 +5490,12 @@ void get_border_spacing_pair(const FancyFormatView& format,
   }
 }
 
+void set_whitespace(FancyFormatView* format, int value) {
+  // SetWhitespace (0x180274184): orb $0x40,0x57(%rcx); ret;
+  (void)value;  // never read
+  format->field_57 |= 0x40u;
+}
+
 int get_writing_mode(const CharFormatView& format) {
   // GetWritingMode (0x180433EF8), with the cold path at 0x180689208:
   //   if ((this[2] & 0x0C) == 4)
