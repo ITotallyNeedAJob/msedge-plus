@@ -5178,6 +5178,25 @@ void test_css_parser() {
     CHECK(get_font_height_in_twips(21, 0, 100, nullptr) == 1);
     CHECK(get_font_height_in_twips(14, 0, 100, nullptr) == 1);
   }
+  // effective_element_node and GetRootFontHeightInTwips' early defaults
+  // (0x180158A60).
+  {
+    ElementNodeView outer;
+    ElementNodeView redirect;
+    outer.field48 = &redirect;
+    CHECK(&effective_element_node(outer) == &outer);  // flags special: itself
+    outer.flags84 = 0;
+    CHECK(&effective_element_node(outer) == &outer);  // +48 null
+    outer.field40 = &redirect;
+    CHECK(&effective_element_node(outer) == &redirect);
+    // The 240 defaults.
+    CHECK(root_font_height_early(redirect).value() == 240);  // no +84 bit 2
+    redirect.flags84 = 4;
+    CHECK(root_font_height_early(redirect).value() == 240);  // no markup
+    ElementNodeView markup;
+    redirect.field40 = &markup;
+    CHECK(!root_font_height_early(redirect).has_value());
+  }
   // IsQuirksBodyElement (0x180450150) and IsQuirksZeroTopBottomChildMargins
   // (0x1804536F0).
   {
@@ -5215,7 +5234,8 @@ void test_css_parser() {
     redirect.field40 = &markup;
     ElementNodeView outer;
     outer.flags84 = 0;
-    outer.field48 = &redirect;
+    outer.field48 = &markup;   // non-null: the +40 pointer is followed
+    outer.field40 = &redirect;
     outer.tag_dword120 = 18u << 16;
     CHECK(is_quirks_zero_top_bottom_child_margins(outer));
   }

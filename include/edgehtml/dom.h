@@ -270,6 +270,16 @@ struct ElementNodeView {
   bool quirks_mode = false;                  // the markup byte at +1088
 };
 
+// The prologue several tree functions share: when the +84 flags are not
+// 0x4000001 and the +48 pointer exists, the node at +40 is used; otherwise the
+// node itself. A null +40 falls back to the node.
+const ElementNodeView& effective_element_node(const ElementNodeView& node);
+
+// Tree::ElementNode::GetRootFontHeightInTwips (0x180158A60), the early
+// defaults: 240 when the effective node lacks +84 bit 2 or has no markup at
+// +40; otherwise the tree walk continues (nullopt).
+std::optional<int> root_font_height_early(const ElementNodeView& node);
+
 // Tree::ElementNode::IsQuirksBodyElement (0x180450150): the tag id's high
 // word is 0x12 and the markup is in quirks mode.
 bool is_quirks_body_element(const ElementNodeView& node);

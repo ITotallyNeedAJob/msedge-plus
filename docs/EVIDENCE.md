@@ -9744,3 +9744,28 @@ without them -> 240; ex and ch with a context -> 32 and 8, without -> 0; units
 
 Limits: `Init` is not ported (its fields are the documented context), and the
 `CMarkup` presence is the `context != nullptr` test.
+
+## 329. The ElementNode prologue and GetRootFontHeightInTwips' early defaults
+
+No new IDA session: `GetRootFontHeightInTwips` (`0x180158A60`) from the saved
+`work/edgehtml.rootfont.pseudocode.txt`, plus the same prologue in
+`IsQuirksZeroTopBottomChildMargins`.
+
+Recovered: when the +84 flags are not 0x4000001 and the +48 pointer is
+non-null, the node at **+40** is used (the +48 pointer is only tested for
+null); GetRootFontHeightInTwips then returns 240 when that node lacks +84 bit
+2 or has no markup at +40.
+
+Ported: `effective_element_node` and `root_font_height_early` in
+`dom.h`/`dom.cpp`; the margins helper now uses the shared prologue.
+
+This corrected an earlier error: `is_quirks_zero_top_bottom_child_margins`
+had followed the +48 pointer, while the DLL uses +40 after testing +48.
+
+Tests: the prologue returning the node for the special flags or a null +48,
+and the +40 node otherwise; the 240 defaults for a node without +84 bit 2 and
+for one without markup, and nullopt when both are present; the margins
+helper's redirection case updated.
+
+Limits: the tree walk after these checks (`GetNextPreorderNode`,
+`GetNextSibling`, the font cache) is not modeled.

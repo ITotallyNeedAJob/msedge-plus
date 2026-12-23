@@ -1131,6 +1131,28 @@ bool is_read_only_eligible(unsigned int type_flags) {
          is_date_time_control(type_flags);
 }
 
+const ElementNodeView& effective_element_node(const ElementNodeView& node) {
+  // if ((node[+84] & 0x4000001) == 0x4000001 || node[+48] == nullptr)
+  //   return node;
+  // return node[+40];
+  if ((node.flags84 & 0x4000001u) == 0x4000001u || node.field48 == nullptr) {
+    return node;
+  }
+  if (node.field40 == nullptr) return node;  // the DLL would dereference it
+  return *node.field40;
+}
+
+std::optional<int> root_font_height_early(const ElementNodeView& node) {
+  // GetRootFontHeightInTwips (0x180158A60):
+  //   v2 = <effective node>;
+  //   if ((v2[+84] & 4) == 0) return 240;
+  //   if (v2[+40] == nullptr) return 240;
+  const ElementNodeView& effective = effective_element_node(node);
+  if ((effective.flags84 & 4u) == 0) return 240;
+  if (effective.field40 == nullptr) return 240;
+  return std::nullopt;
+}
+
 bool is_quirks_body_element(const ElementNodeView& node) {
   // IsQuirksBodyElement (0x180450150):
   //   if ((node[+120] & 0xFFFF0000) == 0x120000 && markup[+1088] != 0)
@@ -1148,13 +1170,10 @@ bool is_quirks_zero_top_bottom_child_margins(const ElementNodeView& node) {
   //   tag = (i16)this[+122];
   //   return v2[+1088] != 0 && (tag < 19 || tag >= 112)
   //          && (tag == 18 || tag == 112 || tag == 115);
-  const ElementNodeView* effective = &node;
-  if ((node.flags84 & 0x4000001u) != 0x4000001u && node.field48 != nullptr) {
-    effective = node.field48;
-  }
+  const ElementNodeView& effective = effective_element_node(node);
   bool quirks = false;
-  if ((effective->flags84 & 4u) != 0 && effective->field40 != nullptr) {
-    quirks = effective->field40->quirks_mode;  // the DLL would dereference null
+  if ((effective.flags84 & 4u) != 0 && effective.field40 != nullptr) {
+    quirks = effective.field40->quirks_mode;  // the DLL would dereference null
   }
   const std::int16_t tag = static_cast<std::int16_t>(node.tag_dword120 >> 16);
   return quirks && (tag < 19 || tag >= 112) &&
