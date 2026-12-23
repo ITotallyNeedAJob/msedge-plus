@@ -43,6 +43,7 @@ add_library(edgehtml_recon STATIC
   lib/js_runtime.cpp
   lib/color_tables.cpp
   lib/color_value.cpp
+  lib/atom_table.cpp
   lib/html_tokenizer.cpp
   lib/css_tokenizer.cpp
   lib/css_parser.cpp

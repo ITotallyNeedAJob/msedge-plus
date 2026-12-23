@@ -11701,3 +11701,27 @@ Ported: `CColorValue::get_into_pargb` in `color_value.h`/`color_value.cpp`.
 Tests: alpha 1 gives the plain ARGB value from the pure ref, alpha 0.5 halves
 each channel (truncated) with A = 127, alpha 2 equals alpha 1 and alpha -1
 gives 0.
+
+## 417. Atom table survey and CAtomTable::GetNameFromAtom
+
+Hex-Rays pseudocode from the minimal database (`edgehtml_minimal.i64`, no
+symbols), one bounded session on CAtomTable; the batch is saved as
+`source-material/ida/work/edgehtml.minimal.batch18.pseudocode.txt`. The original
+`edgehtml.i64` is still unreadable.
+
+Recovered layout (array form): the block at +0 holds one entry pointer per
+index, the count is at +12 and the last hash at +32. An entry has the id at
++0, the hash at +4, the name length at +8 and the UTF-16 name at +12. At 20
+entries the table converts to a CHashAtomTable (+24; count at +44, entry array
+at +32), whose entries keep the same layout. The hash is
+`4 * HashStringCiDetectW(name, length, 0)`.
+
+Ported: `AtomEntryView`, `AtomTableModel`, `get_name_from_atom` in the new
+`atom_table.h`/`atom_table.cpp`.
+
+Still unported in this subsystem: `CHashAtomTable` (hashing, comparison,
+conversion), `HashStringCiDetectW`, `GetAtomFromName`, and the add/free paths -
+they are the next targets for this module.
+
+Tests: an empty table and an out-of-range atom both return 0x80020003 with the
+output untouched; two in-range atoms return their names.

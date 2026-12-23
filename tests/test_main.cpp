@@ -18,6 +18,7 @@
 #include "edgehtml/browser_tab.h"
 #include "edgehtml/browser_worker.h"
 #include "edgehtml/color_value.h"
+#include "edgehtml/atom_table.h"
 #include "edgehtml/css_parser.h"
 #include "edgehtml/csp.h"
 #include "edgehtml/font.h"
@@ -5811,6 +5812,20 @@ void test_css_parser() {
     BackgroundImageListView one;
     one.cookies = {0, 1};
     CHECK(has_mask_image(format, &one));
+  }
+  // CAtomTable::GetNameFromAtom (0x180437F40).
+  {
+    AtomTableModel table;
+    const char16_t* out = u"sentinel";
+    CHECK(get_name_from_atom(table, 0, &out) == static_cast<int>(0x80020003u));
+    CHECK(u16string(out) == u"sentinel");  // untouched when out of range
+    table.entries = {{7, 0x99, 3, u"div"}, {9, 0x42, 5, u"span"}};
+    CHECK(table.count() == 2);
+    CHECK(get_name_from_atom(table, 0, &out) == 0);
+    CHECK(u16string(out) == u"div");
+    CHECK(get_name_from_atom(table, 1, &out) == 0);
+    CHECK(u16string(out) == u"span");
+    CHECK(get_name_from_atom(table, 2, &out) == static_cast<int>(0x80020003u));
   }
   // CColorValue::GetIntoPARGB (0x1807F50B4).
   {
