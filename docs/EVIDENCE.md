@@ -10183,3 +10183,27 @@ Tests: exact and case-insensitive lookups, the space-prefix rule with the
 flag clear and set, the unconditional prefix when allow_prefix is false, both
 E_INVALIDARG flags, and FromValueAndUnit storing px 12 -> 1200 and fr 1.5 ->
 15000 while a bogus unit leaves the value untouched.
+
+## 347. CUnitValue::PixelValueHelper (non-calc paths)
+
+Zero IDA: decoded from `edgehtml.dll` with `objdump` (the saved
+`edgehtml.i64` still fails with `internal error 1228`).
+
+Recovered from `0x180804270`: unit 23 returns
+`GetCalcPixelValue(this, element, info, a4, 0, 0, 0)`; unit 0 returns 0;
+every other unit returns `GetPixelValueCore(this, info, a4, a5, false)`.
+The `a6` argument is never read, and the element is only used by the calc
+branch.
+
+Ported: `pixel_value_helper` with a `PixelValueHelperResult`
+(`Ok` / `UnsupportedCalc`) in `css_parser.h`/`css_parser.cpp`, reusing
+`get_pixel_value_core`.
+
+Tests: unit 0 -> 0; px 50 -> 50 and "zzz" 42 -> 42 with the px-shortcut
+CUnitInfo; unit 23 -> `UnsupportedCalc` leaving the output untouched.
+
+Limits: the calc branch needs `GetCalcPixelValue` (`0x18025FFD0`), which is a
+chain through `0x180260040` (uses the ported `CalcFromIndex`, then
+`0x180260104`) into `Css3Calc::EvaluateExpression` (ported as
+`evaluate_expression`) plus a clamp on the calc's +16 field; the context
+construction and its cold paths are not yet decoded.

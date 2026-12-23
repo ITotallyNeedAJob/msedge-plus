@@ -5085,6 +5085,29 @@ int from_value_and_unit(UnitValueStorage* value, float a1,
   return 0;
 }
 
+PixelValueHelperResult pixel_value_helper(const UnitValueStorage& value,
+                                          const CUnitInfoFields& info,
+                                          const ElementNodeView* element,
+                                          int a4, int a5, bool a6, int* out) {
+  // PixelValueHelper (0x180804270), from the assembly:
+  //   if (this[4] == 0x17)
+  //     return GetCalcPixelValue(this, a3, a2, a4, 0, 0, 0);
+  //   if (this[4] == 0) return 0;
+  //   return GetPixelValueCore(this, a2, a4, a5, false);
+  (void)a6;  // never read
+  if (value.unit_type == 0x17) {
+    (void)element;  // only the unported GetCalcPixelValue would use it
+    return PixelValueHelperResult::UnsupportedCalc;
+  }
+  if (value.unit_type == 0) {
+    *out = 0;
+    return PixelValueHelperResult::Ok;
+  }
+  return get_pixel_value_core(value, info, a4, a5, false, out)
+             ? PixelValueHelperResult::Ok
+             : PixelValueHelperResult::UnsupportedCalc;
+}
+
 void assignment_helper(UnitValueStorage* value,
                        const UnitValueStorage& source) {
   // AssignmentHelper (0x180508F30):

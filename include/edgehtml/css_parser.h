@@ -888,6 +888,21 @@ int lookup_type_name(u16string_view text, const TypeDesc* table,
 int from_value_and_unit(UnitValueStorage* value, float a1,
                         u16string_view text);
 
+struct ElementNodeView;
+
+// CUnitValue::PixelValueHelper (0x180804270) result. The calc branch (unit
+// 23) calls GetCalcPixelValue, which is not recovered yet.
+enum class PixelValueHelperResult { Ok, UnsupportedCalc };
+
+// CUnitValue::PixelValueHelper (0x180804270): unit 23 defers to
+// GetCalcPixelValue (unsupported here); unit 0 gives 0; every other unit is
+// GetPixelValueCore(this, info, a4, a5, false). `element` and a6 are unused on
+// the recovered paths.
+PixelValueHelperResult pixel_value_helper(const UnitValueStorage& value,
+                                          const CUnitInfoFields& info,
+                                          const ElementNodeView* element,
+                                          int a4, int a5, bool a6, int* out);
+
 // AddPseudoFromPartMap's table lookup (0x18034E950): the index of the first
 // table name that equals `name` as a whole, ASCII case-insensitively (a fold
 // by 0x20 is accepted only when the table name's code unit is a letter), or

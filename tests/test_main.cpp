@@ -6518,6 +6518,35 @@ void test_css_parser() {
       CHECK(v.unit_type == 9 && v.int_value == 7);  // unchanged
     }
 
+    // PixelValueHelper (0x180804270).
+    {
+      CUnitInfoFields info;
+      info.dpi = 100;
+      info.field_8 = 1;  // 100 * 1 == 100: the px shortcut
+      int out = -1;
+      UnitValueStorage v;
+      CHECK(pixel_value_helper(v, info, nullptr, 0, 1, true, &out) ==
+            PixelValueHelperResult::Ok);
+      CHECK(out == 0);  // unit 0
+      v.unit_type = 9;
+      v.int_value = 50;
+      CHECK(pixel_value_helper(v, info, nullptr, 0, 1, false, &out) ==
+            PixelValueHelperResult::Ok);
+      CHECK(out == 50);  // px
+      v.unit_type = 8;
+      v.int_value = 42;
+      CHECK(pixel_value_helper(v, info, nullptr, 0, 1, false, &out) ==
+            PixelValueHelperResult::Ok);
+      CHECK(out == 42);
+      // The calc branch needs GetCalcPixelValue, which is not recovered.
+      v = UnitValueStorage{};
+      v.unit_type = 23;
+      out = -1;
+      CHECK(pixel_value_helper(v, info, nullptr, 0, 1, false, &out) ==
+            PixelValueHelperResult::UnsupportedCalc);
+      CHECK(out == -1);  // untouched
+    }
+
     CUnitInfoFields info;
     info.dpi = 96;
     info.field_8 = 96;
