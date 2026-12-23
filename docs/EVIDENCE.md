@@ -9417,3 +9417,25 @@ Tests: a two-string block selecting id 1 -> `yes` and id 0 -> `hi`.
 
 Limits: the real MUI string block is not available on the machine, so the
 block is a caller-supplied model.
+
+## 314. prepare_number_buffer refactored onto GetStringRepresentation
+
+One bounded IDA session (`nice -n 15`, saved `edgehtml.i64`) listed the
+`SParseAndFormatTreatment` symbols from the database:
+* `0x1800018D0` initializes NumberPercentageStylesheet (the 0x181702668
+  treatment),
+* `0x180001940` NumberStylesheet (0x181702698),
+* `0x1800019B0` PercentageStylesheet (0x1817026C8).
+
+This confirms the §309 mapping. The NumberStylesheet byte at +41 is 0x0D, and
+the ctx store at `0x18036CE0C` writes 1 on success, so the treatment+41 bit 0
+versus `ok == 1` conflict is real in the software and remains unresolved - it
+cannot be settled by static reading alone.
+
+`GetStringRepresentation` (`0x18030411C`) was found already ported
+(`get_string_representation`, citing the saved dump), so `prepare_number_buffer`
+was refactored to call it with the unit's decimal count instead of duplicating
+its logic. Its existing tests still pass, and new tests cover the shared
+routine directly: px zero-padding, truncated digits (`125967` -> `1259`), the
+exponent write-back, and an all-zero buffer (the zero-skip stops on the last
+'0', so it is still non-empty).

@@ -4357,6 +4357,43 @@ void test_css_parser() {
     CHECK(run(u"1.5em", false, &out) == 0);
     CHECK(out.unit_type == 6 && out.int_value == 150);
   }
+  // GetStringRepresentation (0x18030411C).
+  {
+    char16_t buffer[129];
+    NumericValueParseContext ctx;
+    auto setup = [&](const char16_t* text, int digit_count, int buffer_len,
+                     int exponent, int neg, int unit) {
+      for (int i = 0; i < 129; ++i) buffer[i] = 0;
+      std::size_t n = 0;
+      while (text[n] != 0 && n < 128) { buffer[n] = text[n]; ++n; }
+      ctx = NumericValueParseContext();
+      ctx.buffer = buffer;
+      ctx.capacity = 129;
+      ctx.unit_type = static_cast<unsigned char>(unit);
+      ctx.digit_count = digit_count;
+      ctx.buffer_len = buffer_len;
+      ctx.exponent = exponent;
+      ctx.neg_exponent = neg;
+    };
+    const char16_t* string = nullptr;
+    bool nonempty = false;
+    int truncated = 0;
+    setup(u"123", 3, 3, 0, 0, 9);
+    CHECK(get_string_representation(&ctx, 2, &string, &nonempty, &truncated) == 0);
+    CHECK(nonempty && u16string(string) == u"12300");
+    CHECK(truncated == 0);
+    setup(u"125967", 2, 6, 0, 0, 9);
+    CHECK(get_string_representation(&ctx, 2, &string, &nonempty, &truncated) == 0);
+    CHECK(truncated == 1);
+    CHECK(nonempty && u16string(string) == u"1259");
+    setup(u"123456", 2, 6, 3, 0, 9);
+    CHECK(get_string_representation(&ctx, 2, &string, &nonempty, &truncated) == 0);
+    CHECK(ctx.exponent == 1);  // the adjustment is written back
+    setup(u"000", 3, 3, 0, 0, 0);
+    CHECK(get_string_representation(&ctx, 0, &string, &nonempty, &truncated) == 0);
+    // The zero-skip stops on the last '0', which is still non-empty.
+    CHECK(nonempty && u16string(string) == u"0");
+  }
   // NumberFromString's buffer preparation (0x18036C520).
   {
     auto run = [](int unit, int digit_count, int buffer_len, int exponent,
