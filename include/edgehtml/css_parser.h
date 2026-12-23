@@ -2215,6 +2215,17 @@ struct CharFormatView {
   float field_18 = 0.0f;        // +0x18 (reached through the +8 pointer)
 };
 
+// CCharFormat::ShouldSwapSelectionColors (0x1807A9994): with the device-family
+// byte 0, a defined color and no high-contrast mode, returns true when the pure
+// color ref's squared RGB distance to GetSysColor(14) (window text) is smaller
+// than to GetSysColor(13) (highlight text); false otherwise. The environment
+// globals and GetSysColor are parameters here.
+bool should_swap_selection_colors(const CColorValue& color,
+                                  std::uint32_t window_text_color,
+                                  std::uint32_t highlight_text_color,
+                                  unsigned char device_family_byte,
+                                  int high_contrast_mode);
+
 // CCharFormat::NormalizeEditability (0x18052CAC0): for tag 61 (an input) the
 // element's +464 dword and for tag 113 (a textarea) its +340 dword receive
 // the low two bits of the format's +0x9F byte, and those bits become 1

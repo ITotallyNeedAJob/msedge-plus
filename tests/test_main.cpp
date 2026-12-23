@@ -6132,6 +6132,18 @@ void test_css_parser() {
                                   el);
     CHECK(h == eh && sat == es && l == el);
   }
+  // CCharFormat::ShouldSwapSelectionColors (0x1807A9994).
+  {
+    const CColorValue color(0x00000000u, 1.0f);  // pure black
+    CHECK(!should_swap_selection_colors(color, 0x00FFFFFFu, 0x00000000u, 0, 0));
+    CHECK(should_swap_selection_colors(color, 0x00000000u, 0x00FFFFFFu, 0, 0));
+    // The device-family byte and the high-contrast mode both disable it.
+    CHECK(!should_swap_selection_colors(color, 0, 0xFFFFFF, 1, 0));
+    CHECK(!should_swap_selection_colors(color, 0, 0xFFFFFF, 0, 1));
+    // An undefined color (TransparentExplicit) disables it.
+    const CColorValue undefined(20u << 24, 1.0f);
+    CHECK(!should_swap_selection_colors(undefined, 0, 0xFFFFFF, 0, 0));
+  }
   // CCharFormat::NormalizeEditability (0x18052CAC0).
   {
     CharFormatView format;

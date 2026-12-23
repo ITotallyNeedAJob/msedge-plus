@@ -11910,3 +11910,29 @@ would mean guessing.
 
 Tests: two entries added in order with the array cleared afterwards, and a
 zero-hash entry stopping before its add while the array stays.
+
+## 425. CCharFormat::ShouldSwapSelectionColors
+
+Hex-Rays pseudocode from the minimal database (`edgehtml_minimal.i64`, no
+symbols), one bounded session; the batch is saved as
+`source-material/ida/work/edgehtml.minimal.batch22.pseudocode.txt`. The original
+`edgehtml.i64` is still unreadable.
+
+Recovered behaviour from `0x1807A9994`: with the device-family byte 0, a
+defined color and no high-contrast mode, the pure color ref's squared RGB
+distance to `GetSysColor(14)` (window text) is compared with the distance to
+`GetSysColor(13)` (highlight text) and true is returned when it is nearer to 14;
+otherwise false. The mixed signed/unsigned squares in the DLL are modeled as
+plain int differences (RGB differences cannot wrap).
+
+Ported: `should_swap_selection_colors` in `css_parser.h`/`css_parser.cpp` (the
+environment globals and GetSysColor are parameters).
+
+Also in this batch: `GetComputedDisplay` and `CalculateFlowDirection` need the
+markup/parent-tree and generated-node machinery, and `IdentifyBfc` needs
+unmodeled fields and virtual calls, so they were not ported. A background scan
+of the symbol list found 697 further small unported candidates in the
+selector/style/layout/markup classes for the next batches.
+
+Tests: a black color nearer to window text and nearer to highlight text, the
+device-family and high-contrast disables, and an undefined color.

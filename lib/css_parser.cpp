@@ -6034,6 +6034,36 @@ bool has_mask_image(const FancyFormatView& format,
   return false;
 }
 
+bool should_swap_selection_colors(const CColorValue& color,
+                                  std::uint32_t window_text_color,
+                                  std::uint32_t highlight_text_color,
+                                  unsigned char device_family_byte,
+                                  int high_contrast_mode) {
+  // ShouldSwapSelectionColors (0x1807A9994):
+  //   InitOnceExecuteOnce(...);
+  //   if (device_family_byte == 0 && IsDefined(a1) && high_contrast == 0) {
+  //     p = GetPureColorRef(a1); c14 = GetSysColor(14); c13 = GetSysColor(13);
+  //     return dist2(p, c14) < dist2(p, c13);
+  //   }
+  //   return false;
+  if (device_family_byte != 0 || !color.is_defined() || high_contrast_mode != 0) {
+    return false;
+  }
+  const std::uint32_t ref = color.get_pure_color_ref();
+  const auto channel = [](std::uint32_t v, int i) {
+    return static_cast<int>((v >> (8 * i)) & 0xFFu);
+  };
+  int d2_window = 0;
+  int d2_highlight = 0;
+  for (int i = 0; i < 3; ++i) {
+    const int d_window = channel(ref, i) - channel(window_text_color, i);
+    const int d_highlight = channel(ref, i) - channel(highlight_text_color, i);
+    d2_window += d_window * d_window;
+    d2_highlight += d_highlight * d_highlight;
+  }
+  return d2_window < d2_highlight;
+}
+
 char normalize_editability(CharFormatView* format, ElementNodeView* element) {
   // NormalizeEditability (0x18052CAC0):
   //   tag = a2[+122];
