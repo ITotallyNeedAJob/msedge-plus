@@ -3976,6 +3976,31 @@ void test_css_parser() {
     ensure_simplified_and_serialized(&pair, info);
     CHECK(u16string(pair.text.text()) == u"calc(2em + 1px)");
   }
+  // create_calc_from_text (the text form of CssFunctionValue::Create).
+  {
+    CssParseTreatment treatment;
+    CalcSerializerState calc;
+    CHECK(create_calc_from_text(u"calc(2)", treatment, &calc) == 0);
+    CHECK(calc.elements.size() == 1 &&
+          calc.elements[0].value.float_value == 2.0f);
+    CalcSerializerState folded;
+    CHECK(create_calc_from_text(u"calc(2 + 3)", treatment, &folded) == 0);
+    CHECK(folded.elements.size() == 1 &&
+          folded.elements[0].value.float_value == 5.0f);
+    // Not a calc function, or an unbalanced one.
+    CalcSerializerState untouched;
+    untouched.clamp = 7;
+    CHECK(create_calc_from_text(u"red", treatment, &untouched) ==
+          static_cast<int>(0x80070057u));
+    CHECK(untouched.clamp == 7);
+    // The tokenizer closes an unclosed function at end of input, so
+    // "calc(2" parses; a dangling operator does not.
+    CHECK(create_calc_from_text(u"calc(2", treatment, &untouched) == 0);
+    untouched = CalcSerializerState();
+    untouched.clamp = 7;
+    CHECK(create_calc_from_text(u"calc(2 +)", treatment, &untouched) ==
+          static_cast<int>(0x80070057u));
+  }
   // CBuffer (0x180368AD0 and friends).
   {
     CBufferModel buffer;

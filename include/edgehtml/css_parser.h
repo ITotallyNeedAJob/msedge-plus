@@ -1308,6 +1308,15 @@ int create_calc(CssTokenStreamModel* stream,
                 const CssParseTreatment& treatment, bool is_webkit,
                 CalcSerializerState* out);
 
+// CssFunctionValue::Create (0x18041F508) over the text form. Css3Calc::Create
+// (text) (0x18041F540) is a bespoke text scanner; the port reaches the same
+// parser through the CSS tokenizer and create_calc instead - an
+// equivalent-behaviour reconstruction, not a transliteration. The text must
+// start with a calc/-webkit-calc function. `out` is untouched on failure.
+int create_calc_from_text(std::u16string_view text,
+                          const CssParseTreatment& treatment,
+                          CalcSerializerState* out);
+
 // Css3Calc::EnsureSimplifiedAndSerialized (0x18005E16C): once, simplifies the
 // element array, then builds "calc(" + operands joined by " + " + ")" in the
 // text. Each operand is assigned from its element as a float value, a unit-8

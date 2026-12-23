@@ -3547,6 +3547,24 @@ int create_calc(CssTokenStreamModel* stream,
   return 0;
 }
 
+int create_calc_from_text(std::u16string_view text,
+                          const CssParseTreatment& treatment,
+                          CalcSerializerState* out) {
+  // CssFunctionValue::Create(text, len, treatment, out) (0x18041F508):
+  //   *out = nullptr; result = Css3Calc::Create(text, len, treatment, &calc);
+  //   if (result == 0) *out = calc; return result;
+  // Css3Calc::Create(text) (0x18041F540) scans the text itself; the port
+  // tokenizes it and reuses the stream parser.
+  CssTokenizer tokenizer;
+  CssTokenStreamModel stream(tokenizer.tokenize(text));
+  const CalcFunctionKind kind = calc_function_kind(stream);
+  if (kind == CalcFunctionKind::Invalid) {
+    return static_cast<int>(0x80070057u);
+  }
+  return create_calc(&stream, treatment,
+                     kind == CalcFunctionKind::WebkitCalc, out);
+}
+
 int validate_postfix_expression(std::vector<CalcStackElement>* elements,
                                 bool* simplified,
                                 const CssParseTreatment& treatment) {

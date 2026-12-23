@@ -9123,3 +9123,29 @@ Limits: the reducible-function path still needs `TryConsumeReducibleFunctionValu
 `TryConsumeColorFunction` itself is not ported: it builds treatments from
 statics at `0x181702678`-`0x1817026E8`, which sit in the zero-filled tail of
 `.data`, so their runtime values are not recoverable from the file.
+
+## 302. CssFunctionValue::Create (text) through the tokenizer
+
+One bounded IDA session (`nice -n 15`, saved `edgehtml.i64`) dumped
+`CssFunctionValue::Create(text, len, treatment, out)` (`0x18041F508`) and the
+PROPERTYDESC overload (`0x180843588`):
+`work/edgehtml.cssfnstr.pseudocode.txt`.
+
+Recovered: the text overload clears the output, calls
+`Css3Calc::Create(text, len, treatment, &calc)` and stores the calc on
+success. The PROPERTYDESC overload only proceeds when the descriptor's method
+is `HandleTypedValueProperty` and its +40 dword has bit 14, then initializes a
+treatment from it and calls the text overload.
+
+`Css3Calc::Create(text)` (`0x18041F540`, decoded from the assembly with
+`objdump`) is a bespoke text scanner that reads the function name and unit
+names character by character. Rather than transliterate it half-way, the port
+reaches the same parser through the CSS tokenizer and the stream-based
+`create_calc`: `create_calc_from_text` is an equivalent-behaviour
+reconstruction, explicitly not a transliteration.
+
+Ported: `create_calc_from_text` in `css_parser.h`/`css_parser.cpp`.
+
+Tests: `calc(2)` -> one float 2 element; `calc(2 + 3)` -> 5; `red` -> E_INVALIDARG with the output untouched; `calc(2` parsing (the tokenizer closes the unclosed function at end of input); `calc(2 +)` -> E_INVALIDARG.
+
+Limits: the source text is tokenized, so the reconstruction inherits the tokenizer's behaviour (such as closing unclosed functions); the PROPERTYDESC overload needs the descriptor model.
