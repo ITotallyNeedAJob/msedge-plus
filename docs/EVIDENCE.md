@@ -10650,3 +10650,19 @@ a red-black-tree insertion into the TLS calc cache (with rotations and rebalanci
 calls), beyond a single decodable function; `CAngleValue::GetConvertedValue`
 was confirmed to abandon for units 1..23 and 28, so it was not duplicated
 either.
+
+## 370. CSvgFormat::HasMarker
+
+Zero IDA: decoded from `edgehtml.dll` with `objdump` (the saved `edgehtml.i64`
+still fails with `internal error 1228`).
+
+Recovered from `0x18004B57C`: true when any of the dwords at +0x30, +0x34 or
++0x38 differs from -1; false only when all three are -1.
+
+Ported: a minimal `SvgFormatView` (the three ints) and `has_marker` in
+`css_parser.h`/`css_parser.cpp`.
+
+Tests: all -1 (false), a zero in the middle slot, a value in the third, and a
+value in the first.
+
+Limits: the rest of CSvgFormat is not modeled.

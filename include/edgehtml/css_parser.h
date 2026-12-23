@@ -1851,6 +1851,17 @@ void get_border_spacing_pair(const FancyFormatView& format,
 // value argument is never read.
 void set_whitespace(FancyFormatView* format, int value);
 
+// CSvgFormat: only the observed fields - three ints at +0x30, +0x34, +0x38
+// (the marker references, -1 for none).
+struct SvgFormatView {
+  int field_30 = -1;  // +0x30
+  int field_34 = -1;  // +0x34
+  int field_38 = -1;  // +0x38
+};
+
+// CSvgFormat::HasMarker (0x18004B57C): false only when all three are -1.
+bool has_marker(const SvgFormatView& format);
+
 // CCharFormat: only the observed fields - the flags word at +0, the byte at
 // +2 and the flags byte at +0x54.
 struct CharFormatView {

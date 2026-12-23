@@ -5496,6 +5496,18 @@ void set_whitespace(FancyFormatView* format, int value) {
   format->field_57 |= 0x40u;
 }
 
+bool has_marker(const SvgFormatView& format) {
+  // HasMarker (0x18004B57C):
+  //   if (this[0x30] != -1) return true;
+  //   if (this[0x34] != -1) return true;
+  //   if (this[0x38] != -1) return true;
+  //   return false;
+  if (format.field_30 != -1) return true;
+  if (format.field_34 != -1) return true;
+  if (format.field_38 != -1) return true;
+  return false;
+}
+
 int get_writing_mode(const CharFormatView& format) {
   // GetWritingMode (0x180433EF8), with the cold path at 0x180689208:
   //   if ((this[2] & 0x0C) == 4)

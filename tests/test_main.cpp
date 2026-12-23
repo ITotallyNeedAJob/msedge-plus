@@ -5579,6 +5579,19 @@ void test_css_parser() {
     format.field_2 = 0x08;  // (0x08 & 0x0C) != 4 -> the fast path
     CHECK(get_writing_mode(format) == 0);
   }
+  // CSvgFormat::HasMarker (0x18004B57C).
+  {
+    SvgFormatView format;
+    CHECK(!has_marker(format));  // all -1
+    format.field_34 = 0;
+    CHECK(has_marker(format));
+    format = SvgFormatView{};
+    format.field_38 = 7;
+    CHECK(has_marker(format));
+    format.field_38 = -1;
+    format.field_30 = 3;
+    CHECK(has_marker(format));
+  }
   // CFancyFormat::SetWhitespace (0x180274184).
   {
     FancyFormatView format;
