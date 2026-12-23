@@ -4688,6 +4688,53 @@ unsigned char set_legacy_shifted_and_masked_value(UnitValueStorage* value,
   return unit;
 }
 
+bool get_pixel_value(const UnitValueStorage& value, const CUnitInfoFields& info,
+                     int a3, int a4, bool a5, int* out) {
+  // GetPixelValue (0x180429940):
+  //   if (this[4] != 0) return GetPixelValueCore(this, a2, a3, a4, a5);
+  //   return 0;
+  *out = 0;
+  if (value.unit_type == 0) return true;
+  return get_pixel_value_core(value, info, a3, a4, a5, out);
+}
+
+unsigned char init_from_cpp_serialized_data(UnitValueStorage* value,
+                                            int int_value, float float_value,
+                                            int unit, int kind) {
+  // InitFromCppSerializedData (0x18023C948):
+  //   this[4] = a4;
+  //   if (a5 == 1) *(float*)this = a3; else if (a5 == 0) *(int*)this = a2;
+  //   this[5] = (unsigned char)(a4 - 24) > 5 ? a5 : 0;
+  value->unit_type = static_cast<unsigned char>(unit);
+  if (kind == 1) {
+    value->float_value = float_value;
+  } else if (kind == 0) {
+    value->int_value = int_value;
+  }
+  const unsigned char u = static_cast<unsigned char>(unit);
+  value->is_float = static_cast<unsigned char>(u - 24) > 5u && kind != 0;
+  return static_cast<unsigned char>(kind);
+}
+
+void set_from_variant(UnitValueStorage* value, const VariantView& variant) {
+  // SetFromVariant (0x18039E0D0):
+  //   *(QWORD*)this = 0;
+  //   if (a2->vt == 20) *(QWORD*)this = a2->llVal;
+  //   else { *(QWORD*)this = 0; this[5] = 0; }
+  if (variant.vt == 20) {
+    const unsigned long long raw = static_cast<unsigned long long>(
+        variant.ll_val);
+    value->int_value = static_cast<int>(raw & 0xFFFFFFFFu);
+    value->unit_type = static_cast<unsigned char>((raw >> 32) & 0xFF);
+    value->is_float = ((raw >> 40) & 1) != 0;
+  } else {
+    value->int_value = 0;
+    value->float_value = 0.0f;
+    value->unit_type = 0;
+    value->is_float = false;
+  }
+}
+
 bool is_legal_to_have_no_unit_type_specifier(
     const CssParseTreatment& treatment, const NumericValueParseContext& ctx,
     bool argument) {
@@ -5869,6 +5916,33 @@ bool is_border_color_visited(const FancyFormatView& format, int index) {
   //   return ((1 << a2) & (this[363] >> 4)) == 1 << a2;
   const int mask = 1 << index;
   return (mask & (format.field_16b >> 4)) == mask;
+}
+
+int logical_width_offset(const FancyFormatView& format, int a2, int a3) {
+  // GetLogicalWidth (0x180A45E64): return (char*)this + 8 * v3 + 468;
+  //   v3 = false;
+  //   if (a2) v3 = a3 != 0 || (this[2] & 8);
+  //   else if (this[2] & 8) v3 = a3 == 0;
+  bool is_height = false;
+  if (a2 != 0) {
+    is_height = a3 != 0 || (format.field_2 & 8u) != 0;
+  } else if ((format.field_2 & 8u) != 0) {
+    is_height = a3 == 0;
+  }
+  return is_height ? 0x1DC : 0x1D4;
+}
+
+int get_logical_overflow_x(const FancyFormatView& format, int a2, int a3) {
+  // GetLogicalOverflowX (0x180B83704):
+  //   if (a2) { if (a3 || (this[2] & 8)) goto low; goto high; }
+  //   if (!(this[2] & 8) || a3) goto high;
+  // low:  return this[357] & 7;
+  // high: return (this[357] >> 3) & 7;
+  const bool low_nibble =
+      a2 != 0 ? (a3 != 0 || (format.field_2 & 8u) != 0)
+              : ((format.field_2 & 8u) != 0 && a3 == 0);
+  return low_nibble ? (format.field_165 & 7)
+                    : ((format.field_165 >> 3) & 7);
 }
 
 void get_border_spacing_pair(const FancyFormatView& format,

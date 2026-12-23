@@ -188,6 +188,24 @@ bool can_contain(const IntRect& rect, const IntRect& other) {
   return other.right - other.left <= rect.right - rect.left &&
          other.bottom - other.top <= rect.bottom - rect.top;
 }
+
+void straighten_rect(IntRect* rect) {
+  // StraightenRect (0x18052A140):
+  //   right = this->right;
+  //   if (this->left > right) { this->right = this->left; this->left = right; }
+  //   bottom = this->bottom;
+  //   if (this->top > bottom) { this->bottom = this->top; this->top = bottom; }
+  const int right = rect->right;
+  if (rect->left > right) {
+    rect->right = rect->left;
+    rect->left = right;
+  }
+  const int bottom = rect->bottom;
+  if (rect->top > bottom) {
+    rect->bottom = rect->top;
+    rect->top = bottom;
+  }
+}
 namespace {
 
 char16_t lower_char(char16_t c) {

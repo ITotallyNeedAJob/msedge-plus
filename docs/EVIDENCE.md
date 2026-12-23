@@ -11278,3 +11278,39 @@ separately; CanContain equal, smaller and too-wide/too-tall; Compare equal
 case-insensitively and each mismatch; StringSpan for text and empty; the legacy
 setter for int, float, nibble masking and the zero scale; the unit-less
 legality conditions.
+
+## 401. CRect::StraightenRect, CFancyFormat logical width/overflow, CTypedValue serialized/variant init, CUnitValue::GetPixelValue
+
+Hex-Rays pseudocode from the minimal database (`edgehtml_minimal.i64`, no
+symbols), one bounded session; the batch is saved as
+`source-material/ida/work/edgehtml.minimal.batch7.pseudocode.txt`. The original
+`edgehtml.i64` is still unreadable.
+
+Recovered behaviour:
+- `CRect::StraightenRect` (0x18052A140): swaps left/right when left > right and
+  top/bottom when top > bottom.
+- `CFancyFormat::GetLogicalWidth` (0x180A45E64): the +0x1D4 (width) or +0x1DC
+  (height) field is selected by `a2 != 0 ? (a3 != 0 || (+2 & 8)) :
+  ((+2 & 8) && a3 == 0)`.
+- `CFancyFormat::GetLogicalOverflowX` (0x180B83704): the same selector picks
+  the low three bits of +0x165, otherwise bits 3..5.
+- `CTypedValue::InitFromCppSerializedData` (0x18023C948): stores the unit and
+  the value (kind 0 int, kind 1 float), and the float flag is the kind except
+  for units 24..29, where it is cleared; returns the kind.
+- `CTypedValue::SetFromVariant` (0x18039E0D0): a VT_LLONG (20) variant's eight
+  value bytes are copied (the unit and float flag come from bytes 4..5);
+  anything else zeroes them.
+- `CUnitValue::GetPixelValue` (0x180429940): unit 0 is 0, every other unit is
+  GetPixelValueCore.
+
+Ported: `straighten_rect` in `layout.h`/`layout.cpp`; `FancyFormatView::field_2`
+(+2), `field_165` (+0x165), `logical_width_offset`, `get_logical_overflow_x`,
+`get_pixel_value`, `init_from_cpp_serialized_data`, `VariantView` and
+`set_from_variant` in `css_parser.h`/`css_parser.cpp`. `is_float` is a bool, so
+non-zero kinds collapse to true (the DLL stores the whole byte).
+
+Tests: StraightenRect for ordered, inverted and half-inverted rects; the
+logical selector for every argument/byte combination; GetPixelValue for unit 0
+and a plain unit; the serialized init for int, float, a 24..29 unit and a 30
+unit; SetFromVariant for VT_LLONG (value, unit and flag from the bytes) and
+VT_I4 (zeroed).

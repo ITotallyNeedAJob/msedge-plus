@@ -101,6 +101,10 @@ void set_max_size(IntRect* rect, int cx, int cy);
 // this rect's.
 bool can_contain(const IntRect& rect, const IntRect& other);
 
+// CRect::StraightenRect (0x18052A140): swaps left/right when left > right and
+// top/bottom when top > bottom.
+void straighten_rect(IntRect* rect);
+
 enum class BoxType {
   Block,
   Inline,

@@ -1748,6 +1748,30 @@ void set_unit_value(UnitValueStorage* value, int v, int unit_type);
 unsigned char set_legacy_shifted_and_masked_value(UnitValueStorage* value,
                                                   int packed);
 
+// CUnitValue::GetPixelValue (0x180429940): unit 0 is 0, every other unit is
+// GetPixelValueCore. False only when the core fails (an unresolvable %).
+bool get_pixel_value(const UnitValueStorage& value, const CUnitInfoFields& info,
+                     int a3, int a4, bool a5, int* out);
+
+// CTypedValue::InitFromCppSerializedData (0x18023C948): stores the unit, the
+// value (kind 0: int, kind 1: float, otherwise nothing) and the float flag,
+// which is `kind` except for units 24..29, where it is cleared. Returns kind.
+unsigned char init_from_cpp_serialized_data(UnitValueStorage* value,
+                                            int int_value, float float_value,
+                                            int unit, int kind);
+
+// A minimal VARIANT: the type at +0 and the eight value bytes at +8.
+struct VariantView {
+  unsigned short vt = 0;  // +0
+  long long ll_val = 0;   // +8
+};
+
+// CTypedValue::SetFromVariant (0x18039E0D0): for VT_LLONG (20) the eight value
+// bytes are copied into the typed value - so the unit byte and the float flag
+// come from bytes 4..5 of the value - otherwise they are zeroed. The model
+// keeps int_value for the 4 value bytes (float_value shares them in the DLL).
+void set_from_variant(UnitValueStorage* value, const VariantView& variant);
+
 // CUnitValue::IsLegalToHaveNoUnitTypeSpecifier (0x1804900BC): a unit-less
 // value is legal unless the treatment's +41 flags (bit 2, no other bits, the
 // sign bit clear) and a context with no digits and no sign demand a unit
@@ -1882,9 +1906,11 @@ struct FancyFormatView {
   UnitValueStorage field_404;                        // +0x404
   UnitValueStorage field_40c;                        // +0x40C
   float opacity = 0.0f;                              // +0x414
+  unsigned char field_2 = 0;                          // +2
   unsigned char field_3 = 0;                          // +3
   float field_854 = 0.0f;                             // +0x854
   unsigned char field_169 = 0;                        // +0x169
+  unsigned char field_165 = 0;                        // +0x165
 };
 
 // CFancyFormat::HasTransformList (0x1803DB970): the transform list exists and
@@ -2025,6 +2051,16 @@ bool normalized_dominant_baseline(const FancyFormatView& format);
 // CFancyFormat::IsBorderColorVisited (0x1801DB248): bit `index` is set in the
 // high nibble of the +0x16B byte: (1 << index) & (byte >> 4).
 bool is_border_color_visited(const FancyFormatView& format, int index);
+
+// CFancyFormat::GetLogicalWidth (0x180A45E64): returns the offset (+0x1D4 for
+// the width, +0x1DC for the height) selected by
+//   a2 != 0: a3 != 0 || (format+2 & 8)
+//   a2 == 0: (format+2 & 8) && a3 == 0
+int logical_width_offset(const FancyFormatView& format, int a2, int a3);
+
+// CFancyFormat::GetLogicalOverflowX (0x180B83704): the same selector picks the
+// low three bits of +0x165 (bits 3..5 when not selected).
+int get_logical_overflow_x(const FancyFormatView& format, int a2, int a3);
 
 // CFancyFormat::GetBorderSpacingPair worker (0x180299AE0): out[0] is the value
 // at +0x30C; out[1] is the value at +0x314 when the +0x318 byte is non-zero,

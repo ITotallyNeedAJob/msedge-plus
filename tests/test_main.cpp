@@ -5795,6 +5795,23 @@ void test_css_parser() {
     format.field_419 = 0x0F;
     CHECK(!is_ms_legacy_grid_container(format));
   }
+  // CFancyFormat::GetLogicalWidth (0x180A45E64) and
+  // GetLogicalOverflowX (0x180B83704).
+  {
+    FancyFormatView format;
+    // The +2 byte bit 3 selects the height when the arguments agree.
+    CHECK(logical_width_offset(format, 0, 0) == 0x1D4);
+    CHECK(logical_width_offset(format, 1, 1) == 0x1DC);
+    CHECK(logical_width_offset(format, 1, 0) == 0x1D4);
+    format.field_2 = 8;
+    CHECK(logical_width_offset(format, 1, 0) == 0x1DC);
+    CHECK(logical_width_offset(format, 0, 0) == 0x1DC);
+    CHECK(logical_width_offset(format, 0, 1) == 0x1D4);
+    format.field_165 = 0x1E;  // low 3 bits 6, bits 3..5 3
+    CHECK(get_logical_overflow_x(format, 1, 1) == 6);
+    CHECK(get_logical_overflow_x(format, 0, 1) == 3);
+    CHECK(get_logical_overflow_x(format, 0, 0) == 6);
+  }
   // CFancyFormat::NormalizedDominantBaseline (0x18006D344),
   // IsBorderColorVisited (0x1801DB248) and
   // CUnitValue::GetFloatValueInDocPixels (0x180157878).
@@ -5845,6 +5862,20 @@ void test_css_parser() {
     calc.unit_type = 23;
     CHECK(!get_float_value_in_doc_pixels(calc, lengths, info, 10.0f, &out));
     CHECK(out == 0.0f);  // cleared before the switch
+  }
+  // CRect::StraightenRect (0x18052A140).
+  {
+    IntRect r{0, 0, 10, 20};
+    straighten_rect(&r);
+    CHECK(r.left == 0 && r.right == 10 && r.top == 0 && r.bottom == 20);
+    IntRect inverted{20, 30, 10, 5};
+    straighten_rect(&inverted);
+    CHECK(inverted.left == 10 && inverted.right == 20);
+    CHECK(inverted.top == 5 && inverted.bottom == 30);
+    IntRect half{9, 0, 3, 10};  // only x is inverted
+    straighten_rect(&half);
+    CHECK(half.left == 3 && half.right == 9);
+    CHECK(half.top == 0 && half.bottom == 10);
   }
   // CRect::Area (0x1803B0514), IsRectEmpty (0x1803B5ED0),
   // IsNear (0x1803AF400), SetMaxSize (0x180870930) and CanContain (0x180AD21B0).
@@ -6575,6 +6606,48 @@ void test_css_parser() {
     CHECK(atomize_from_standards_tag_strings(&local_only, tag_atoms, ns_atoms) ==
           AtomizeStatus::ok);
     CHECK(local_only.namespace_atom == -1 && local_only.local_atom == 98);
+  }
+  // CUnitValue::GetPixelValue (0x180429940),
+  // InitFromCppSerializedData (0x18023C948) and SetFromVariant (0x18039E0D0).
+  {
+    CUnitInfoFields info;
+    int out = 99;
+    UnitValueStorage zero;  // unit 0
+    CHECK(get_pixel_value(zero, info, 0, 0, false, &out));
+    CHECK(out == 0);
+    UnitValueStorage raw;
+    raw.int_value = 13;
+    raw.unit_type = 8;
+    CHECK(get_pixel_value(raw, info, 0, 0, false, &out));
+    CHECK(out == 13);  // units 8/13/14 return the stored value
+
+    UnitValueStorage value;
+    CHECK(init_from_cpp_serialized_data(&value, 42, 1.5f, 10, 0) == 0);
+    CHECK(value.unit_type == 10 && value.int_value == 42);
+    CHECK(!value.is_float);
+    CHECK(init_from_cpp_serialized_data(&value, 42, 1.5f, 10, 1) == 1);
+    CHECK(value.float_value == 1.5f && value.is_float);
+    // Units 24..29 clear the float flag.
+    CHECK(init_from_cpp_serialized_data(&value, 0, 2.0f, 24, 1) == 1);
+    CHECK(value.unit_type == 24 && !value.is_float);
+    CHECK(value.float_value == 2.0f);
+    CHECK(init_from_cpp_serialized_data(&value, 7, 2.0f, 30, 1) == 1);
+    CHECK(value.is_float);
+
+    VariantView variant;
+    variant.vt = 20;  // VT_LLONG
+    // Bytes: value 0x2A, unit 9, float flag 1.
+    variant.ll_val = 0x000001090000002ALL;
+    UnitValueStorage from_variant;
+    set_from_variant(&from_variant, variant);
+    CHECK(from_variant.int_value == 42);
+    CHECK(from_variant.unit_type == 9);
+    CHECK(from_variant.is_float);
+    variant.vt = 3;  // VT_I4: everything is zeroed
+    variant.ll_val = 0x000001090000002ALL;
+    set_from_variant(&from_variant, variant);
+    CHECK(from_variant.int_value == 0 && from_variant.unit_type == 0);
+    CHECK(!from_variant.is_float);
   }
   // CUnitValue::SetLegacyShiftedAndMaskedValue (0x18053BAEC) and
   // IsLegalToHaveNoUnitTypeSpecifier (0x1804900BC).
