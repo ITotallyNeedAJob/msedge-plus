@@ -6170,6 +6170,72 @@ void write_font_style_to_cbuffer(CBufferModel* out,
   }
 }
 
+namespace {
+
+// The shared Contains* walk: the flag on this node, or the next node's.
+bool contains_flag(const StyleSelectorView* selector,
+                   bool (*flag)(const StyleSelectorView&)) {
+  while (selector != nullptr) {
+    if (flag(*selector)) return true;
+    selector = selector->next;
+  }
+  return false;
+}
+
+}  // namespace
+
+bool contains_active(const StyleSelectorView* selector) {
+  // ContainsActive (0x1803A3200):
+  //   if (this[36] & 0x40) return true;
+  //   next = this[+16]; return next && ContainsActive(next);
+  return contains_flag(selector, [](const StyleSelectorView& node) {
+    return (node.field_24 & 0x40u) != 0;
+  });
+}
+
+bool contains_keyboard_active(const StyleSelectorView* selector) {
+  // ContainsKeyboardActive (0x1803A3230): the same with this[37] & 0x40.
+  return contains_flag(selector, [](const StyleSelectorView& node) {
+    return (node.field_25 & 0x40u) != 0;
+  });
+}
+
+bool contains_focus(const StyleSelectorView* selector) {
+  // ContainsFocus (0x1803A55D0): the same with this[36] & 0x20.
+  return contains_flag(selector, [](const StyleSelectorView& node) {
+    return (node.field_24 & 0x20u) != 0;
+  });
+}
+
+const StyleSelectorView* preceding_parent_requirement(
+    const StyleSelectorView* selector) {
+  // PrecedingParentRequirement (0x1802611A0):
+  //   do { v1 = this[39] >> 6;
+  //        this = v1 ? this[+16] : null; } while (this && v1 != 1);
+  //   return this;
+  int v1 = 0;
+  do {
+    v1 = selector->field_27 >> 6;
+    selector = v1 != 0 ? selector->next : nullptr;
+  } while (selector != nullptr && v1 != 1);
+  return selector;
+}
+
+int get_disabled(unsigned int field_128, std::int16_t* out) {
+  // get_disabled (0x1808358D0):
+  //   if (!a2) return 0x80004003;
+  //   *a2 = -((this[+128] & 1) != 0); return 0;
+  if (out == nullptr) return static_cast<int>(0x80004003u);
+  *out = static_cast<std::int16_t>(-((field_128 & 1u) != 0));
+  return 0;
+}
+
+std::u16string get_ie9_type() {
+  // get_ie9_type (0x180835AF0):
+  //   *a2 = SysAllocString(L"text/css"); return 0;
+  return u"text/css";
+}
+
 void set_border_spacing(FancyFormatView* format,
                         const UnitValueStorage& horizontal,
                         const UnitValueStorage& vertical) {

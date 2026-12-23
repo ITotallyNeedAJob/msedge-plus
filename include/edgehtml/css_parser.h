@@ -2250,6 +2250,38 @@ struct CssFontStyleModel {
   float angle = 0.0f; // +4
 };
 
+// CStyleSelector: only the observed fields - the flags bytes at +36, +37 and
+// +39 and the chain's continuation at +16.
+struct StyleSelectorView {
+  unsigned char field_24 = 0;              // +36
+  unsigned char field_25 = 0;              // +37
+  unsigned char field_27 = 0;              // +39
+  const StyleSelectorView* next = nullptr; // +16
+};
+
+// CStyleSelector::ContainsActive (0x1803A3200): true when this node's +36
+// byte has 0x40 or a following node's does.
+bool contains_active(const StyleSelectorView* selector);
+// CStyleSelector::ContainsKeyboardActive (0x1803A3230): the same for +37.
+bool contains_keyboard_active(const StyleSelectorView* selector);
+// CStyleSelector::ContainsFocus (0x1803A55D0): the same for +36 bit 0x20.
+bool contains_focus(const StyleSelectorView* selector);
+
+// CStyleSelector::PrecedingParentRequirement (0x1802611A0): advances through
+// the chain while the high 2 bits of +39 are non-zero, returning the node
+// reached from a node whose value was 1; null when the chain ends or a value
+// is 0.
+const StyleSelectorView* preceding_parent_requirement(
+    const StyleSelectorView* selector);
+
+// CStyleSheet::get_disabled (0x1808358D0): E_POINTER (0x80004003) for a null
+// output; otherwise VARIANT_TRUE (-1) when the +128 bit 0 is set, else 0.
+int get_disabled(unsigned int field_128, std::int16_t* out);
+
+// CStyleSheet::get_ie9_type (0x180835AF0): the BSTR "text/css" (the BSTR
+// allocation is not modeled).
+std::u16string get_ie9_type();
+
 // CssFontStyle::CssFontStyle(const tagVARIANT&) (0x18025F820): only VT_LLONG
 // (20) is accepted - its eight bytes are the two fields. False otherwise (the
 // DLL abandons).

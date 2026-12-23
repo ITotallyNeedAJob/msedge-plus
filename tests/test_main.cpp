@@ -6194,6 +6194,51 @@ void test_css_parser() {
                                   el);
     CHECK(h == eh && sat == es && l == el);
   }
+  // CStyleSelector ContainsActive/ContainsKeyboardActive/ContainsFocus
+  // (0x1803A3200/0x1803A3230/0x1803A55D0), PrecedingParentRequirement
+  // (0x1802611A0) and CStyleSheet get_disabled/get_ie9_type
+  // (0x1808358D0/0x180835AF0).
+  {
+    StyleSelectorView tail;
+    StyleSelectorView middle;
+    StyleSelectorView head;
+    tail.field_24 = 0x40;  // active
+    middle.next = &tail;
+    head.next = &middle;
+    CHECK(contains_active(&head));
+    CHECK(!contains_keyboard_active(&head));
+    CHECK(!contains_focus(&head));
+    tail.field_24 = 0x20;  // focus instead
+    CHECK(!contains_active(&head));
+    CHECK(contains_focus(&head));
+    middle.field_25 = 0x40;  // keyboard active on the middle node
+    CHECK(contains_keyboard_active(&head));
+
+    // PrecedingParentRequirement: walk while the +39 high bits are non-zero,
+    // stop after a node whose value was 1.
+    StyleSelectorView a, b, c;
+    a.field_27 = 2 << 6;  // 2: keep walking
+    a.next = &b;
+    b.field_27 = 1 << 6;  // 1: stop after moving
+    b.next = &c;
+    CHECK(preceding_parent_requirement(&a) == &c);
+    StyleSelectorView d, e;
+    d.field_27 = 2 << 6;
+    d.next = &e;
+    e.field_27 = 0;  // 0: null
+    CHECK(preceding_parent_requirement(&d) == nullptr);
+    StyleSelectorView f;
+    f.field_27 = 1 << 6;
+    CHECK(preceding_parent_requirement(&f) == nullptr);  // next is null
+
+    std::int16_t disabled = 0;
+    CHECK(get_disabled(0, &disabled) == 0);
+    CHECK(disabled == 0);
+    CHECK(get_disabled(1, &disabled) == 0);
+    CHECK(disabled == -1);  // VARIANT_TRUE
+    CHECK(get_disabled(1, nullptr) == static_cast<int>(0x80004003u));
+    CHECK(get_ie9_type() == u16string(u"text/css"));
+  }
   // CssFontStyle (0x18025F820, 0x180524A40, 0x18056D380, 0x1805706D8,
   // 0x18080BA14).
   {

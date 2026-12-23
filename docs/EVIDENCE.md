@@ -12085,3 +12085,35 @@ ported.
 Tests: the variant type check and byte copy, every valid/invalid style-angle
 combination, the packed italic/normal values, and the buffer text (name only,
 name plus angle, and the omitted angle 20).
+
+## 431. CStyleSelector chain predicates, PrecedingParentRequirement and two CStyleSheet getters
+
+Hex-Rays pseudocode from the minimal database (`edgehtml_minimal.i64`, no
+symbols), one bounded session; the batch is saved as
+`source-material/ida/work/edgehtml.minimal.batch28.pseudocode.txt`. The original
+`edgehtml.i64` is still unreadable.
+
+Recovered behaviour (CStyleSelector: the flags bytes at +36/+37/+39 and the
+chain continuation at +16):
+- `ContainsActive` (0x1803A3200), `ContainsKeyboardActive` (0x1803A3230) and
+  `ContainsFocus` (0x1803A55D0): true when this node's byte (+36 with 0x40 or
+  0x20, +37 with 0x40) has the bit or a following node does.
+- `PrecedingParentRequirement` (0x1802611A0): walks while the high 2 bits of
+  +39 are non-zero, returning the node reached from one whose value was 1;
+  null when the chain ends or a value is 0.
+- `CStyleSheet::get_disabled` (0x1808358D0): E_POINTER for a null output,
+  otherwise VARIANT_TRUE (-1) when +128 bit 0 is set, else 0.
+- `CStyleSheet::get_ie9_type` (0x180835AF0): the BSTR "text/css".
+
+Ported: `StyleSelectorView`, `contains_active`, `contains_keyboard_active`,
+`contains_focus`, `preceding_parent_requirement`, `get_disabled` and
+`get_ie9_type` in `css_parser.h`/`css_parser.cpp` (the BSTR allocation is not
+modeled).
+
+Also in this batch: `CRuleStyle::IsInMarkup` needs `Tree::ANode::IsInMarkup`,
+and `CRulesAppliedCollection::get_element` is a virtual call.
+
+Tests: each Contains predicate through the chain (including a later node),
+PrecedingParentRequirement for the stop-after-1, the 0 and the null-next
+cases, and the two getters (VARIANT_TRUE, the null E_POINTER and the type
+string).
