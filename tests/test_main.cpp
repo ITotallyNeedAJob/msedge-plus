@@ -6310,6 +6310,218 @@ void test_css_parser() {
     move_to_next_position(&pos, no_lookaside, no_lookaside, record_move);
     CHECK(pos.node == nullptr && pos.offset == 0 && pos.end == 0);
   }
+  // STextPosition::GetNodeAfter (0x18048BFB0),
+  // MoveToPreviousPosition (0x18039DF50 / 0x180B9D350) and
+  // IsBeforeCharacterWithContinuation (0x18011D030).
+  {
+    ElementNodeView n;
+    TextPositionView gp;
+    gp.node = &n;
+    gp.offset = -1; gp.end = 5;
+    CHECK(get_node_after(gp) == &n);
+    gp.offset = 0;
+    CHECK(get_node_after(gp) == nullptr);
+    gp.offset = 4;
+    CHECK(get_node_after(gp) == nullptr);
+    gp.offset = 5;
+    CHECK(get_node_after(gp) == &n);
+    gp.offset = 6;
+    CHECK(get_node_after(gp) == nullptr);
+
+    const ElementNodeView* moved_node = nullptr;
+    int moved_adj = -1;
+    int move_calls = 0;
+    auto move_to_node_fn = [&](TextPositionView* pos, const ElementNodeView* node, int adj) {
+      ++move_calls;
+      moved_node = node;
+      moved_adj = adj;
+      pos->node = node;
+    };
+    const ElementNodeView* sib = nullptr;
+    const ElementNodeView* lookaside = nullptr;
+    const ElementNodeView* cross_parent = nullptr;
+    int look_calls = 0, cross_calls = 0, prev_sib_calls = 0;
+    auto get_prev_sib = [&](const ElementNodeView&) { ++prev_sib_calls; return sib; };
+    auto get_look = [&](const ElementNodeView&) { ++look_calls; return lookaside; };
+    auto get_cross = [&](const ElementNodeView&) { ++cross_calls; return cross_parent; };
+
+    // Inside [0, end).
+    TextPositionView pos;
+    ElementNodeView text;
+    text.flags84 = 0;
+    pos.node = &text; pos.offset = 3; pos.end = 5;
+    move_to_previous_position(&pos, false, get_prev_sib, get_look, get_cross, move_to_node_fn);
+    CHECK(pos.offset == 2 && move_calls == 0);
+    pos.offset = 0;
+    move_to_previous_position(&pos, false, get_prev_sib, get_look, get_cross, move_to_node_fn);
+    CHECK(pos.offset == -1 && move_calls == 0);
+
+    // At end of a text node (+84 bit 0 clear): end - 1.
+    pos.offset = 5;
+    move_to_previous_position(&pos, false, get_prev_sib, get_look, get_cross, move_to_node_fn);
+    CHECK(pos.offset == 4 && move_calls == 0);
+
+    // At end of an element: the +144 child's +56 link with adjacency 4.
+    ElementNodeView elem;
+    elem.flags84 = 1;
+    ElementNodeView child;
+    ElementNodeView last;
+    elem.field144 = &child;
+    child.field56 = &last;
+    pos.node = &elem; pos.offset = 5; pos.end = 5;
+    move_to_previous_position(&pos, false, get_prev_sib, get_look, get_cross, move_to_node_fn);
+    CHECK(move_calls == 1 && moved_node == &last && moved_adj == 4 && pos.node == &last);
+    // Element end without a child: offset -1.
+    pos.node = &elem; pos.offset = 5; pos.end = 5;
+    elem.field144 = nullptr;
+    move_to_previous_position(&pos, false, get_prev_sib, get_look, get_cross, move_to_node_fn);
+    CHECK(pos.offset == -1 && move_calls == 1);
+    // Cross-document with flag 0x1000000 uses lookaside slot 6.
+    elem.flags84 = 1 | 0x1000000;
+    ElementNodeView looked;
+    lookaside = &looked;
+    pos.node = &elem; pos.offset = 5; pos.end = 5;
+    move_to_previous_position(&pos, true, get_prev_sib, get_look, get_cross, move_to_node_fn);
+    CHECK(look_calls == 1 && move_calls == 2 && moved_node == &looked && moved_adj == 4);
+    elem.flags84 = 1;
+
+    // offset == -1: previous sibling wins with adjacency 4.
+    ElementNodeView prev_node;
+    pos.node = &text; pos.offset = -1; pos.end = 5;
+    sib = &prev_node;
+    move_to_previous_position(&pos, false, get_prev_sib, get_look, get_cross, move_to_node_fn);
+    CHECK(prev_sib_calls == 1 && move_calls == 3 && moved_node == &prev_node && moved_adj == 4);
+
+    // No sibling: Parent (field48) with adjacency 1.
+    ElementNodeView parent_node;
+    text.field48 = &parent_node;
+    sib = nullptr;
+    pos.node = &text; pos.offset = -1; pos.end = 5;
+    move_to_previous_position(&pos, false, get_prev_sib, get_look, get_cross, move_to_node_fn);
+    CHECK(cross_calls == 0 && move_calls == 4 && moved_node == &parent_node && moved_adj == 1);
+
+    // Cross-document parent callback.
+    ElementNodeView cp;
+    text.field48 = nullptr;
+    cross_parent = &cp;
+    pos.node = &text; pos.offset = -1; pos.end = 5;
+    move_to_previous_position(&pos, true, get_prev_sib, get_look, get_cross, move_to_node_fn);
+    CHECK(cross_calls == 1 && move_calls == 5 && moved_node == &cp && moved_adj == 1);
+
+    // Neither sibling nor parent: Null (all zeros).
+    cross_parent = nullptr;
+    sib = nullptr;
+    pos.node = &text; pos.offset = -1; pos.end = 5;
+    move_to_previous_position(&pos, true, get_prev_sib, get_look, get_cross, move_to_node_fn);
+    CHECK(pos.node == nullptr && pos.offset == 0 && pos.end == 0 && move_calls == 5);
+
+    // Unexpected offset (e.g. -2) resets to 0.
+    pos.node = &text; pos.offset = -2; pos.end = 5;
+    move_to_previous_position(&pos, false, get_prev_sib, get_look, get_cross, move_to_node_fn);
+    CHECK(pos.offset == 0 && move_calls == 5);
+
+    // No-argument wrapper forwards cross_document = false.
+    ElementNodeView swap_parent;
+    text.field48 = &swap_parent;
+    pos.node = &text; pos.offset = -1; pos.end = 5;
+    move_to_previous_position(&pos, get_prev_sib, get_look, get_cross, move_to_node_fn);
+    CHECK(move_calls == 6 && moved_node == &swap_parent && moved_adj == 1);
+  }
+  {
+    // IsBeforeCharacterWithContinuation.
+    ElementNodeView node;
+    node.flags84 = 0;
+    TextPositionView base;
+    base.node = &node; base.offset = 0; base.end = 5;
+
+    std::uint32_t ch = 13, ch2 = 10;
+    int count = 1;
+    int uni_calls = 0, move_calls = 0, combining_calls = 0, vs_calls = 0;
+    int char_after_calls = 0, ws_calls = 0;
+    bool combining = false, vs = false, ws = false, next_before = true;
+    std::uint16_t after_char = 0x41;
+    auto get_uni = [&](const TextPositionView&, std::uint32_t* out_ch, int* out_count) {
+      *out_ch = (uni_calls == 0) ? ch : ch2;
+      ++uni_calls;
+      *out_count = count;
+    };
+    auto move_next = [&](TextPositionView* pos) {
+      ++move_calls;
+      pos->offset = next_before ? 2 : -1;
+    };
+    auto is_comb = [&](std::uint32_t) { ++combining_calls; return combining; };
+    auto is_vs = [&](std::uint32_t) { ++vs_calls; return vs; };
+    auto get_char_after = [&](const TextPositionView&) { ++char_after_calls; return after_char; };
+    auto is_ws = [&](std::uint16_t) { ++ws_calls; return ws; };
+    auto run = [&]() {
+      return is_before_character_with_continuation(base, get_uni, move_next,
+          is_comb, is_vs, get_char_after, is_ws);
+    };
+
+    // Not before a character: false, no calls.
+    TextPositionView not_before = base;
+    not_before.offset = -1;
+    CHECK(!is_before_character_with_continuation(not_before, get_uni, move_next,
+          is_comb, is_vs, get_char_after, is_ws));
+    CHECK(uni_calls == 0 && move_calls == 0);
+
+    // CR LF pair -> true.
+    CHECK(run());
+    CHECK(uni_calls == 2 && move_calls == 1 && combining_calls == 0);
+
+    // count > 1 -> true immediately.
+    uni_calls = 0; move_calls = 0; count = 2;
+    CHECK(run());
+    CHECK(uni_calls == 1 && move_calls == 0);
+    count = 1;
+
+    // Next position not before a character -> false.
+    uni_calls = 0; move_calls = 0; next_before = false;
+    CHECK(!run());
+    CHECK(uni_calls == 1 && move_calls == 1);
+    next_before = true;
+
+    // Combining mark -> !IsWhiteSpace(GetCharacterAfter).
+    ch = 0; ch2 = 0x0301; combining = true; after_char = 0x41; ws = false;
+    uni_calls = 0; combining_calls = 0; vs_calls = 0; char_after_calls = 0; ws_calls = 0;
+    CHECK(run());
+    CHECK(combining_calls == 1 && vs_calls == 0 && char_after_calls == 1 && ws_calls == 1);
+    uni_calls = 0; char_after_calls = 0; ws_calls = 0; ws = true;
+    CHECK(!run());
+    CHECK(char_after_calls == 1 && ws_calls == 1);
+    combining = false; ws = false;
+
+    // Variation selector.
+    vs = true; ch2 = 0xFE0F; uni_calls = 0; char_after_calls = 0;
+    CHECK(run());
+    CHECK(char_after_calls == 1);
+    vs = false;
+
+    // 0x20D0..0x20FF range boundaries.
+    char_after_calls = 0; ch2 = 0x20D0; uni_calls = 0;
+    CHECK(run());
+    ch2 = 0x20FF; uni_calls = 0;
+    CHECK(run());
+    CHECK(char_after_calls == 2);
+    ch2 = 0x20CF; uni_calls = 0;
+    CHECK(!run());
+    ch2 = 0x2100; uni_calls = 0;
+    CHECK(!run());
+
+    // 0x200C..0x200D (ZWNJ/ZWJ).
+    char_after_calls = 0; ch2 = 0x200C; uni_calls = 0;
+    CHECK(run());
+    ch2 = 0x200D; uni_calls = 0;
+    CHECK(run());
+    CHECK(char_after_calls == 2);
+    ch2 = 0x200E; uni_calls = 0;
+    CHECK(!run());
+
+    // Beyond BMP: combining check skipped, variation selector still called.
+    ch2 = 0x1F600; vs = false; combining_calls = 0; vs_calls = 0; uni_calls = 0;
+    CHECK(!run());
+    CHECK(combining_calls == 0 && vs_calls == 1);
+  }
   // STextPosition/TextNode helpers from batch36:
   // TextLength (0x18038E690), IsBeforeElementEdge (0x18048BC98),
   // IsBeforeElementEnd (0x18039EBC0), IsBeforeElementBegin (0x18011CB74),

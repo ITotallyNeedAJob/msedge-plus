@@ -7384,4 +7384,146 @@ bool is_before_root_element_end(
   return (after->tag_dword120 & 0xFFFF0000u) == 6094848u;
 }
 
+const ElementNodeView* get_node_after(const TextPositionView& position) {
+  // GetNodeAfter (0x18048BFB0):
+  //   if ((offset >= 0 && offset < end) || offset > end) return null;
+  //   return node;
+  const int offset = position.offset;
+  if ((offset >= 0 && offset < position.end) || offset > position.end) {
+    return nullptr;
+  }
+  return position.node;
+}
+
+void move_to_previous_position(
+    TextPositionView* position, bool cross_document,
+    const std::function<const ElementNodeView*(const ElementNodeView&)>&
+        get_previous_sibling,
+    const std::function<const ElementNodeView*(const ElementNodeView&)>&
+        get_lookaside_6,
+    const std::function<const ElementNodeView*(const ElementNodeView&)>&
+        get_parent_cross_document,
+    const std::function<void(TextPositionView*, const ElementNodeView*, int)>&
+        move_to_node_fn) {
+  // MoveToPreviousPosition (0x18039DF50):
+  //   if (0 <= offset && offset < end) { --offset; return; }
+  //   if (offset == end) {
+  //     if (!(node->flags84 & 1)) { offset = end - 1; return; }
+  //     prev = cross_document && (flags84 & 0x1000000)
+  //              ? GetLookasidePtr(node, 6)
+  //              : node->field144 ? node->field144->field56 : null;
+  //     if (prev) MoveToNode(this, prev, 4); else offset = -1;
+  //     return;
+  //   }
+  //   if (offset == -1) {
+  //     prev = GetPreviousSibling(node);
+  //     if (prev) { MoveToNode(this, prev, 4); return; }
+  //     parent = cross_document ? GetParentCrossDocument(node) : ANode::Parent(node);
+  //     if (parent) { MoveToNode(this, parent, 1); return; }
+  //     *this = Null;  // all-zero 16 bytes (BSS static)
+  //     return;
+  //   }
+  //   offset = 0;
+  const int offset = position->offset;
+  if (offset >= 0 && offset < position->end) {
+    position->offset = offset - 1;
+    return;
+  }
+  if (offset == position->end) {
+    const ElementNodeView* node = position->node;
+    if ((node->flags84 & 1u) == 0) {
+      position->offset = position->end - 1;
+      return;
+    }
+    const ElementNodeView* prev = nullptr;
+    if (cross_document && (node->flags84 & 0x1000000u) != 0) {
+      prev = get_lookaside_6(*node);
+    } else if (node->field144 != nullptr) {
+      prev = node->field144->field56;
+    }
+    if (prev != nullptr) {
+      move_to_node_fn(position, prev, 4);
+    } else {
+      position->offset = -1;
+    }
+    return;
+  }
+  if (offset == -1) {
+    const ElementNodeView* node = position->node;
+    const ElementNodeView* prev = get_previous_sibling(*node);
+    if (prev != nullptr) {
+      move_to_node_fn(position, prev, 4);
+      return;
+    }
+    const ElementNodeView* parent_node =
+        cross_document ? get_parent_cross_document(*node) : parent(*node);
+    if (parent_node != nullptr) {
+      move_to_node_fn(position, parent_node, 1);
+      return;
+    }
+    *position = TextPositionView{};  // Tree::STextPosition::Null (zero BSS)
+    return;
+  }
+  position->offset = 0;
+}
+
+void move_to_previous_position(
+    TextPositionView* position,
+    const std::function<const ElementNodeView*(const ElementNodeView&)>&
+        get_previous_sibling,
+    const std::function<const ElementNodeView*(const ElementNodeView&)>&
+        get_lookaside_6,
+    const std::function<const ElementNodeView*(const ElementNodeView&)>&
+        get_parent_cross_document,
+    const std::function<void(TextPositionView*, const ElementNodeView*, int)>&
+        move_to_node_fn) {
+  // 0x180B9D350 forwards with cross_document = false.
+  move_to_previous_position(position, false, get_previous_sibling,
+                            get_lookaside_6, get_parent_cross_document,
+                            move_to_node_fn);
+}
+
+bool is_before_character_with_continuation(
+    const TextPositionView& position,
+    const std::function<void(const TextPositionView&, std::uint32_t*, int*)>&
+        get_unicode_character_after,
+    const std::function<void(TextPositionView*)>& move_to_next_position_plain,
+    const std::function<bool(std::uint32_t)>& is_combining_mark,
+    const std::function<bool(std::uint32_t)>& is_variation_selector,
+    const std::function<std::uint16_t(const TextPositionView&)>&
+        get_character_after,
+    const std::function<bool(std::uint16_t)>& is_white_space) {
+  // IsBeforeCharacterWithContinuation (0x18011D030):
+  //   if (!IsBeforeCharacter(this)) return false;
+  //   count = 0; GetUnicodeCharacterAfter(this, &ch, &count);
+  //   if (count > 1) return true;
+  //   copy = *this; MoveToNextPosition(&copy, false);
+  //   if (!IsBeforeCharacter(&copy)) return false;
+  //   GetUnicodeCharacterAfter(&copy, &ch2, &count);
+  //   if (ch == 13 && ch2 == 10) return true;
+  //   combining = ch2 <= 0xFFFF && s_fCombiningMark[CharClassFromChar(ch2)];
+  //   if (combining || IsVariationSelector(ch2) ||
+  //       ch2 - 0x20D0 <= 0x2F || ch2 - 0x200C <= 1)
+  //     return !IsWhiteSpace(GetCharacterAfter(this));
+  //   return false;
+  if (!is_before_character(position)) return false;
+  std::uint32_t ch = 0;
+  int count = 0;
+  get_unicode_character_after(position, &ch, &count);
+  if (count > 1) return true;
+  TextPositionView copy = position;
+  move_to_next_position_plain(&copy);
+  if (!is_before_character(copy)) return false;
+  std::uint32_t ch2 = 0;
+  get_unicode_character_after(copy, &ch2, &count);
+  if (ch == 13 && ch2 == 10) return true;
+  const bool combining = ch2 <= 0xFFFFu && is_combining_mark(ch2);
+  if (combining || is_variation_selector(ch2) ||
+      (ch2 - 0x20D0u) <= 0x2Fu || (ch2 - 0x200Cu) <= 1u) {
+    const std::uint16_t after = get_character_after(position);
+    return !is_white_space(after);
+  }
+  return false;
+}
+
 }  // namespace edgehtml

@@ -279,6 +279,7 @@ struct ElementNodeView {
   const ElementNodeView* field40 = nullptr;  // +40
   const ElementNodeView* field48 = nullptr;  // +48
   const ElementNodeView* field64 = nullptr;  // +64, next sibling
+  const ElementNodeView* field56 = nullptr;  // +56 (observed: read from the +144 child on backward moves)
   const ElementNodeView* field144 = nullptr; // +144, first child
   std::uint32_t tag_dword120 = 0;            // +120 (the tag id in its high word)
   std::uint16_t word124 = 0;                 // +124, a format index
@@ -1460,5 +1461,61 @@ bool is_before_root_element_end(
     const TextPositionView& position,
     const std::function<const ElementNodeView*(const TextPositionView&)>&
         get_node_after);
+
+// STextPosition::GetNodeAfter (0x18048BFB0): returns the node unless
+// 0 <= offset < end or offset > end (i.e. the node is returned when offset < 0
+// or offset == end).
+const ElementNodeView* get_node_after(const TextPositionView& position);
+
+// STextPosition::MoveToPreviousPosition (0x18039DF50) and its no-argument
+// wrapper (0x180B9D350, cross_document = false). Decrements offset when
+// 0 <= offset < end; at offset == end of a text node (+84 bit 0 clear) sets
+// end - 1; at offset == end of an element enters the +144 child's +56 link
+// (lookaside slot 6 when cross_document and flag 0x1000000) with adjacency 4,
+// or sets offset -1 when absent; at offset == -1 moves to the previous sibling
+// (adjacency 4) or the parent (adjacency 1, Parent or
+// get_parent_cross_document when cross_document; all-zero Null when neither),
+// and otherwise sets offset 0. Unported callees are passed as callbacks.
+void move_to_previous_position(
+    TextPositionView* position, bool cross_document,
+    const std::function<const ElementNodeView*(const ElementNodeView&)>&
+        get_previous_sibling,
+    const std::function<const ElementNodeView*(const ElementNodeView&)>&
+        get_lookaside_6,
+    const std::function<const ElementNodeView*(const ElementNodeView&)>&
+        get_parent_cross_document,
+    const std::function<void(TextPositionView*, const ElementNodeView*, int)>&
+        move_to_node_fn);
+
+void move_to_previous_position(
+    TextPositionView* position,
+    const std::function<const ElementNodeView*(const ElementNodeView&)>&
+        get_previous_sibling,
+    const std::function<const ElementNodeView*(const ElementNodeView&)>&
+        get_lookaside_6,
+    const std::function<const ElementNodeView*(const ElementNodeView&)>&
+        get_parent_cross_document,
+    const std::function<void(TextPositionView*, const ElementNodeView*, int)>&
+        move_to_node_fn);
+
+// STextPosition::IsBeforeCharacterWithContinuation (0x18011D030): false
+// unless IsBeforeCharacter. Returns true when GetUnicodeCharacterAfter reports
+// a multi-unit character (count > 1). Otherwise advances a copy with
+// MoveToNextPosition(copy, false) and, when the copy is still before a
+// character, inspects the next character: CR LF returns true; a combining mark
+// (ch <= 0xFFFF and s_fCombiningMark[CharClassFromChar(ch)]), a variation
+// selector, or a codepoint in 0x20D0..0x20FF or 0x200C..0x200D then returns
+// !IsWhiteSpace(GetCharacterAfter(position)). The Unicode classification and
+// movement callees are passed in.
+bool is_before_character_with_continuation(
+    const TextPositionView& position,
+    const std::function<void(const TextPositionView&, std::uint32_t*, int*)>&
+        get_unicode_character_after,
+    const std::function<void(TextPositionView*)>& move_to_next_position_plain,
+    const std::function<bool(std::uint32_t)>& is_combining_mark,
+    const std::function<bool(std::uint32_t)>& is_variation_selector,
+    const std::function<std::uint16_t(const TextPositionView&)>&
+        get_character_after,
+    const std::function<bool(std::uint16_t)>& is_white_space);
 
 }  // namespace edgehtml

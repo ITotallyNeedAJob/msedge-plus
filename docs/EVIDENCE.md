@@ -12384,3 +12384,51 @@ Tests: the +104/+156 TextLength split, edge/end/begin offset boundaries,
 after-character incl. offset > end and flag bit 0, MoveToTextNode fields and
 callback, GetNodeBefore null vs node result, the continuation gate/previous
 walk, and the root-element-end gate with the 0x005D high word.
+
+## 441. STextPosition::GetNodeAfter, MoveToPreviousPosition and IsBeforeCharacterWithContinuation
+
+Hex-Rays pseudocode for four symbols from one bounded session on the minimal
+database (`edgehtml_minimal.i64`, no symbols), saved as
+`source-material/ida/work/edgehtml.minimal.batch37.pseudocode.txt`. The
+cross-document/cold blocks and the Null constant were verified zero-IDA with
+objdump and a PE byte check.
+
+Recovered behaviour:
+- `GetNodeAfter` (0x18048BFB0): returns the node unless
+  `(offset >= 0 && offset < end) || offset > end`; equivalently the node is
+  returned when `offset < 0` or `offset == end`.
+- `MoveToPreviousPosition(bool cross_document)` (0x18039DF50; the no-argument
+  wrapper 0x180B9D350 forwards false): decrements offset when
+  `0 <= offset < end`; at `offset == end` a text node (`flags84 & 1` clear)
+  gets `end - 1`, an element takes the `+56` link of its `+144` first child
+  (or lookaside slot 6 when cross-document and `flags84 & 0x1000000`) with
+  adjacency 4, or offset `-1` when absent; at `offset == -1` it moves to the
+  previous sibling (TreeReader::GetPreviousSibling, adjacency 4) or parent
+  (ANode::Parent or GetParentCrossDocument when cross-document, adjacency 1),
+  and with neither sibling nor parent stores `Tree::STextPosition::Null`; any
+  other offset becomes 0. The DLL's Null static at `0x181717298` lies in the
+  zero-filled tail of `.data` (RVA 0x43298, raw size 0x2D400) with no stores
+  in `.text`, so Null is all zero: node null, offset 0, end 0.
+- `IsBeforeCharacterWithContinuation` (0x18011D030): false unless
+  IsBeforeCharacter. Returns true when GetUnicodeCharacterAfter reports a
+  count > 1. Otherwise copies the position, calls MoveToNextPosition(copy,
+  false), and if the copy is still before a character checks its next
+  character: CR LF (13/10) returns true; a combining mark (`ch <= 0xFFFF` and
+  `s_fCombiningMark[CharClassFromChar(ch)]`, cold block 0x1806C9E33), a
+  variation selector, or a codepoint in 0x20D0..0x20FF or 0x200C..0x200D then
+  returns `!IsWhiteSpace(GetCharacterAfter(this))`.
+
+Ported: `get_node_after`, both `move_to_previous_position` overloads and
+`is_before_character_with_continuation` in `dom.h`/`dom.cpp`, plus the
+observed `ElementNodeView::field56` (+56). Unported callees
+(GetPreviousSibling, GetLookasidePtr slot 6, GetParentCrossDocument,
+MoveToNode, GetUnicodeCharacterAfter, GetCharacterAfter and the Unicode
+char-class/combining/variation/whitespace classifiers) are callbacks.
+
+Tests: GetNodeAfter across -1/0/end-1/end/end+1; backward movement through
+the in-range decrement, text end-1, element +144/+56 child link, lookaside 6,
+previous sibling, parent, cross-document parent, all-zero Null, unexpected
+offset reset and the no-argument wrapper; continuation through the
+before-character gate, CR LF, count > 1, stopped copy, combining mark,
+variation selector, both codepoint ranges (with boundaries), and a non-BMP
+codepoint skipping the combining check.
