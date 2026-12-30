@@ -12342,3 +12342,45 @@ Ported: `move_to_node` and both `move_to_next_position` overloads in
 Tests: flag-2 skip, adjacencies 1/2/4, `+156` vs `*+104`, bit-0 zeroing,
 parent walk count, character increment, text/element `-1` entry, lookaside-6
 branch, sibling/parent advance, `0x5D0000` sentinel, and null clear.
+
+## 440. STextPosition edge/character predicates, MoveToTextNode, GetNodeBefore
+
+Hex-Rays pseudocode for six small STextPosition/TextNode helpers from one
+bounded session on the minimal database (`edgehtml_minimal.i64`, no symbols),
+saved as `source-material/ida/work/edgehtml.minimal.batch36.pseudocode.txt`.
+The tiny callees were cross-checked zero-IDA with objdump.
+
+Recovered behaviour (STextPosition: node +0, offset +8, end +12):
+- `TextLength` (0x18038E690): `+156` when `(flags84 & 0x2000002) == 0x2000000`,
+  else `*field_104` (the DLL dereferences +104 unconditionally; the port
+  returns 0 for a null pointer).
+- `IsBeforeElementEdge` (0x18048BC98): `offset <= 0 && (flags84 & 1)`.
+- `IsBeforeElementEnd` (0x18039EBC0): `offset <= 0 && (flags84 & 1) &&
+  offset == end`.
+- `IsBeforeElementBegin` (0x18011CB74): `offset == -1 && IsBeforeElementEdge`.
+- `IsAfterCharacter` (0x18011EE8C): `offset > 0 && offset <= end &&
+  !(flags84 & 1)`.
+- `MoveToTextNode` (0x18008681C): calls `GetNonGeneratedElementOrAncestor(a2)`
+  with the result discarded (verified in objdump), then sets node = a2,
+  offset = a3 and end = TextLength(a2).
+- `GetNodeBefore` (0x180086864): copies the position, calls
+  `MoveToPreviousPosition(copy, false)`, and returns `GetNodeAfter(copy)` when
+  the copy still has a node, otherwise null.
+- `IsAfterCharacterWithContinuation` (0x18011EE4C): false unless
+  IsAfterCharacter; then moves a copy to the previous position and returns
+  IsBeforeCharacterWithContinuation on the copy.
+- `IsBeforeRootElementEnd` (0x180121890): when IsBeforeElementEnd, returns
+  `(GetNodeAfter(this)->tag_dword120 & 0xFFFF0000) == 0x5D0000` (cold block at
+  0x1806CC35A, decoded with objdump).
+
+Ported: `text_length`, `is_before_element_edge`, `is_before_element_end`,
+`is_before_element_begin`, `is_after_character`, `move_to_text_node`,
+`get_node_before`, `is_after_character_with_continuation` and
+`is_before_root_element_end` in `dom.h`/`dom.cpp`. The unported callees
+(MoveToPreviousPosition, GetNodeAfter, GetNonGeneratedElementOrAncestor,
+IsBeforeCharacterWithContinuation) are passed as callbacks.
+
+Tests: the +104/+156 TextLength split, edge/end/begin offset boundaries,
+after-character incl. offset > end and flag bit 0, MoveToTextNode fields and
+callback, GetNodeBefore null vs node result, the continuation gate/previous
+walk, and the root-element-end gate with the 0x005D high word.

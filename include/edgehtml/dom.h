@@ -1404,4 +1404,61 @@ void move_to_next_position(
     const std::function<void(TextPositionView*, const ElementNodeView*, int)>&
         move_to_node_fn);
 
+// TextNode::TextLength (0x18038E690): the +156 dword when
+// (flags84 & 0x2000002) == 0x2000000, else the dword the +104 pointer refers
+// to (the DLL dereferences +104 unconditionally; a null pointer yields 0 here).
+int text_length(const ElementNodeView& node);
+
+// STextPosition::IsBeforeElementEdge (0x18048BC98): offset <= 0 and the node's
+// +84 flags have bit 0.
+bool is_before_element_edge(const TextPositionView& position);
+
+// STextPosition::IsBeforeElementEnd (0x18039EBC0): offset <= 0, the node's +84
+// flags have bit 0, and offset == end.
+bool is_before_element_end(const TextPositionView& position);
+
+// STextPosition::IsBeforeElementBegin (0x18011CB74): offset == -1 and
+// IsBeforeElementEdge.
+bool is_before_element_begin(const TextPositionView& position);
+
+// STextPosition::IsAfterCharacter (0x18011EE8C): offset > 0, offset <= end and
+// the node's +84 flags do not have bit 0.
+bool is_after_character(const TextPositionView& position);
+
+// STextPosition::MoveToTextNode (0x18008681C): calls the (side-effecting,
+// result-ignored) GetNonGeneratedElementOrAncestor on the node, then sets
+// node = a2, offset = a3 and end = TextLength(a2).
+void move_to_text_node(
+    TextPositionView* position, const ElementNodeView* node, int offset,
+    const std::function<void(const ElementNodeView&)>&
+        get_non_generated_element_or_ancestor);
+
+// STextPosition::GetNodeBefore (0x180086864): copies the position, calls
+// MoveToPreviousPosition(copy, false); when the copy still has a node returns
+// GetNodeAfter(copy), else null.
+const ElementNodeView* get_node_before(
+    const TextPositionView& position,
+    const std::function<void(TextPositionView*, bool)>&
+        move_to_previous_position,
+    const std::function<const ElementNodeView*(const TextPositionView&)>&
+        get_node_after);
+
+// STextPosition::IsAfterCharacterWithContinuation (0x18011EE4C): false unless
+// IsAfterCharacter; then copies the position, moves it to the previous
+// position and returns IsBeforeCharacterWithContinuation on the copy.
+bool is_after_character_with_continuation(
+    const TextPositionView& position,
+    const std::function<void(TextPositionView*, bool)>&
+        move_to_previous_position,
+    const std::function<bool(const TextPositionView&)>&
+        is_before_character_with_continuation);
+
+// STextPosition::IsBeforeRootElementEnd (0x180121890): when
+// IsBeforeElementEnd, GetNodeAfter(position) has its +120 dword masked with
+// 0xFFFF0000 equal to 0x5D0000.
+bool is_before_root_element_end(
+    const TextPositionView& position,
+    const std::function<const ElementNodeView*(const TextPositionView&)>&
+        get_node_after);
+
 }  // namespace edgehtml

@@ -6310,6 +6310,142 @@ void test_css_parser() {
     move_to_next_position(&pos, no_lookaside, no_lookaside, record_move);
     CHECK(pos.node == nullptr && pos.offset == 0 && pos.end == 0);
   }
+  // STextPosition/TextNode helpers from batch36:
+  // TextLength (0x18038E690), IsBeforeElementEdge (0x18048BC98),
+  // IsBeforeElementEnd (0x18039EBC0), IsBeforeElementBegin (0x18011CB74),
+  // IsAfterCharacter (0x18011EE8C), MoveToTextNode (0x18008681C),
+  // GetNodeBefore (0x180086864), IsAfterCharacterWithContinuation
+  // (0x18011EE4C) and IsBeforeRootElementEnd (0x180121890).
+  {
+    ElementNodeView text;
+    std::uint32_t length = 9;
+    text.field_104 = &length;
+    CHECK(text_length(text) == 9);
+    text.flags84 = 0x2000000;
+    text.field_156 = 13;
+    CHECK(text_length(text) == 13);
+
+    ElementNodeView elem;
+    elem.flags84 = 1;
+    TextPositionView p;
+    p.node = &elem;
+    p.offset = 0;
+    p.end = 0;
+    CHECK(is_before_element_edge(p));
+    p.offset = 1;
+    CHECK(!is_before_element_edge(p));
+    p.offset = -1;
+    CHECK(is_before_element_edge(p));
+    elem.flags84 = 0;
+    CHECK(!is_before_element_edge(p));
+
+    elem.flags84 = 1;
+    p.offset = -1;
+    p.end = -1;
+    CHECK(is_before_element_end(p));
+    CHECK(is_before_element_begin(p));
+    p.end = 0;
+    CHECK(!is_before_element_end(p));
+    CHECK(is_before_element_begin(p));  // begin only needs offset -1 and the edge
+    p.offset = 0;
+    p.end = 0;
+    CHECK(is_before_element_end(p));   // offset 0 == end 0
+    CHECK(!is_before_element_begin(p));
+    p.offset = 1;
+    p.end = 1;
+    CHECK(!is_before_element_end(p));  // offset > 0
+
+    ElementNodeView text2;
+    text2.flags84 = 0;
+    text2.field_104 = &length;  // 9
+    TextPositionView q;
+    q.node = &text2;
+    q.offset = 0;
+    q.end = 5;
+    CHECK(!is_after_character(q));
+    q.offset = 5;
+    CHECK(is_after_character(q));
+    q.offset = 6;
+    CHECK(!is_after_character(q));
+    q.offset = 3;
+    text2.flags84 = 1;
+    CHECK(!is_after_character(q));
+    text2.flags84 = 0;
+
+    // MoveToTextNode: callback invoked and fields assigned.
+    int non_generated_calls = 0;
+    TextPositionView moved;
+    move_to_text_node(&moved, &text2, 4,
+                      [&non_generated_calls](const ElementNodeView&) {
+                        ++non_generated_calls;
+                      });
+    CHECK(non_generated_calls == 1);
+    CHECK(moved.node == &text2 && moved.offset == 4 && moved.end == 9);
+
+    // GetNodeBefore: null after moving before the start, else GetNodeAfter.
+    int prev_calls = 0;
+    bool clear_node = true;
+    auto move_prev = [&prev_calls, &clear_node](TextPositionView* pos, bool) {
+      ++prev_calls;
+      if (clear_node) pos->node = nullptr;
+    };
+    ElementNodeView after_node;
+    TextPositionView seen;
+    auto get_after = [&after_node, &seen](const TextPositionView& pos) {
+      seen = pos;
+      return &after_node;
+    };
+    CHECK(get_node_before(moved, move_prev, get_after) == nullptr);
+    CHECK(prev_calls == 1);
+    clear_node = false;
+    CHECK(get_node_before(moved, move_prev, get_after) == &after_node);
+    CHECK(prev_calls == 2);
+    CHECK(seen.offset == 4 && seen.node == &text2);
+
+    // IsAfterCharacterWithContinuation: after-character gate, then prev+check.
+    int prev2_calls = 0;
+    auto move_prev2 = [&prev2_calls](TextPositionView* pos, bool) {
+      ++prev2_calls;
+      pos->offset = 2;
+    };
+    bool continuation = true;
+    TextPositionView cont_seen;
+    auto check_cont = [&continuation, &cont_seen](const TextPositionView& pos) {
+      cont_seen = pos;
+      return continuation;
+    };
+    TextPositionView at_start;
+    at_start.node = &text2;
+    at_start.offset = 0;
+    at_start.end = 5;
+    CHECK(!is_after_character_with_continuation(at_start, move_prev2, check_cont));
+    CHECK(prev2_calls == 0);
+    CHECK(is_after_character_with_continuation(moved, move_prev2, check_cont));
+    CHECK(prev2_calls == 1 && cont_seen.offset == 2);
+    continuation = false;
+    CHECK(!is_after_character_with_continuation(moved, move_prev2, check_cont));
+    CHECK(prev2_calls == 2);
+
+    // IsBeforeRootElementEnd: gate then the +120 high word 0x005D.
+    ElementNodeView root_end;
+    root_end.tag_dword120 = 0x005D1234u;
+    int after_calls = 0;
+    auto get_after_root = [&after_calls, &root_end](const TextPositionView&) {
+      ++after_calls;
+      return &root_end;
+    };
+    CHECK(!is_before_root_element_end(moved, get_after_root));  // not at edge
+    CHECK(after_calls == 0);
+    TextPositionView at_end;
+    at_end.node = &elem;  // flags84 = 1
+    at_end.offset = -1;
+    at_end.end = -1;
+    CHECK(is_before_root_element_end(at_end, get_after_root));
+    CHECK(after_calls == 1);
+    root_end.tag_dword120 = 0x005E1234u;
+    CHECK(!is_before_root_element_end(at_end, get_after_root));
+    CHECK(after_calls == 2);
+  }
   // STextPosition::IsBeforeCharacter (0x18048C2D0) and IsBeforeTextNodeEdge
   // (0x18048C2A8).
   {

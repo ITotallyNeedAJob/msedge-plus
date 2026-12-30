@@ -7278,4 +7278,110 @@ void move_to_next_position(
                         get_parent_cross_document, move_to_node_fn);
 }
 
+int text_length(const ElementNodeView& node) {
+  // TextLength (0x18038E690):
+  //   if ((flags84 & 0x2000002) == 0x2000000) return field_156;
+  //   return *field_104;
+  if ((node.flags84 & 0x2000002u) == 0x2000000u) {
+    return static_cast<int>(node.field_156);
+  }
+  return node.field_104 != nullptr ? static_cast<int>(*node.field_104) : 0;
+}
+
+bool is_before_element_edge(const TextPositionView& position) {
+  // IsBeforeElementEdge (0x18048BC98):
+  //   if (offset > 0) return false;
+  //   return (node->flags84 & 1) != 0;
+  if (position.offset > 0) return false;
+  return position.node != nullptr && (position.node->flags84 & 1u) != 0;
+}
+
+bool is_before_element_end(const TextPositionView& position) {
+  // IsBeforeElementEnd (0x18039EBC0):
+  //   return offset <= 0 && (node->flags84 & 1) && offset == end;
+  const int offset = position.offset;
+  if (offset > 0) return false;
+  if (position.node == nullptr || (position.node->flags84 & 1u) == 0) {
+    return false;
+  }
+  return offset == position.end;
+}
+
+bool is_before_element_begin(const TextPositionView& position) {
+  // IsBeforeElementBegin (0x18011CB74):
+  //   return offset == -1 && IsBeforeElementEdge(this);
+  return position.offset == -1 && is_before_element_edge(position);
+}
+
+bool is_after_character(const TextPositionView& position) {
+  // IsAfterCharacter (0x18011EE8C):
+  //   if (offset <= 0) return false;
+  //   if (offset > end) return false;
+  //   return (node->flags84 & 1) == 0;
+  const int offset = position.offset;
+  if (offset <= 0) return false;
+  if (offset > position.end) return false;
+  return position.node == nullptr || (position.node->flags84 & 1u) == 0;
+}
+
+void move_to_text_node(
+    TextPositionView* position, const ElementNodeView* node, int offset,
+    const std::function<void(const ElementNodeView&)>&
+        get_non_generated_element_or_ancestor) {
+  // MoveToTextNode (0x18008681C):
+  //   GetNonGeneratedElementOrAncestor(a2);  // result unused
+  //   this->node = a2;
+  //   this->offset = a3;
+  //   this->end = TextLength(a2);
+  get_non_generated_element_or_ancestor(*node);
+  position->node = node;
+  position->offset = offset;
+  position->end = text_length(*node);
+}
+
+const ElementNodeView* get_node_before(
+    const TextPositionView& position,
+    const std::function<void(TextPositionView*, bool)>&
+        move_to_previous_position,
+    const std::function<const ElementNodeView*(const TextPositionView&)>&
+        get_node_after) {
+  // GetNodeBefore (0x180086864):
+  //   v2 = *this; MoveToPreviousPosition(&v2, false);
+  //   if (v2.node) return GetNodeAfter(&v2);
+  //   return null;
+  TextPositionView copy = position;
+  move_to_previous_position(&copy, false);
+  if (copy.node != nullptr) return get_node_after(copy);
+  return nullptr;
+}
+
+bool is_after_character_with_continuation(
+    const TextPositionView& position,
+    const std::function<void(TextPositionView*, bool)>&
+        move_to_previous_position,
+    const std::function<bool(const TextPositionView&)>&
+        is_before_character_with_continuation) {
+  // IsAfterCharacterWithContinuation (0x18011EE4C):
+  //   if (!IsAfterCharacter(this)) return false;
+  //   v3 = *this; MoveToPreviousPosition(&v3, false);
+  //   return IsBeforeCharacterWithContinuation(&v3);
+  if (!is_after_character(position)) return false;
+  TextPositionView copy = position;
+  move_to_previous_position(&copy, false);
+  return is_before_character_with_continuation(copy);
+}
+
+bool is_before_root_element_end(
+    const TextPositionView& position,
+    const std::function<const ElementNodeView*(const TextPositionView&)>&
+        get_node_after) {
+  // IsBeforeRootElementEnd (0x180121890):
+  //   if (!IsBeforeElementEnd(this)) return false;
+  //   return (GetNodeAfter(this)->tag_dword120 & 0xFFFF0000) == 0x5D0000;
+  if (!is_before_element_end(position)) return false;
+  const ElementNodeView* after = get_node_after(position);
+  if (after == nullptr) return false;
+  return (after->tag_dword120 & 0xFFFF0000u) == 6094848u;
+}
+
 }  // namespace edgehtml
