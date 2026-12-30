@@ -6194,6 +6194,122 @@ void test_css_parser() {
                                   el);
     CHECK(h == eh && sat == es && l == el);
   }
+  // STextPosition::MoveToNode (0x1803A1E80).
+  {
+    ElementNodeView node;
+    node.flags84 = 2;  // skips the parent walk
+    std::uint32_t length = 7;
+    node.field_104 = &length;
+    std::vector<ElementNodeView> filtered;
+    auto apply_filter = [&filtered](const ElementNodeView& n) {
+      filtered.push_back(n);
+      return true;
+    };
+    int moved = 0;
+    auto move_next = [&moved](TextPositionView*) { ++moved; };
+    TextPositionView position;
+    move_to_node(&position, &node, 4, apply_filter, move_next);
+    CHECK(filtered.empty());  // flag 2 skips the walk
+    CHECK(position.node == &node);
+    CHECK(position.end == 7);   // through the +104 pointer
+    CHECK(position.offset == 7);  // adjacency 4 keeps the end
+    CHECK(moved == 0);
+    move_to_node(&position, &node, 1, apply_filter, move_next);
+    CHECK(position.offset == -1);  // adjacency 1
+    move_to_node(&position, &node, 2, apply_filter, move_next);
+    CHECK(position.offset == -1);  // adjacency 2
+    CHECK(moved == 1);            // and it runs the follow-up
+    // The +156 dword with the 0x2000000 flag pattern.
+    node.flags84 = 0x2000000;
+    node.field_156 = 42;
+    move_to_node(&position, &node, 4, apply_filter, move_next);
+    CHECK(position.end == 42);
+    // Flag bit 0 zeroes the end.
+    node.flags84 = 0x2000000 | 1;
+    move_to_node(&position, &node, 4, apply_filter, move_next);
+    CHECK(position.end == 0 && position.offset == 0);
+    // Without flag 2 the parent walk runs while the filter applies.
+    ElementNodeView root;
+    ElementNodeView mid;
+    mid.field48 = &root;
+    mid.field40 = &root;
+    mid.flags84 = 0;
+    mid.field_104 = &length;
+    filtered.clear();
+    move_to_node(&position, &mid, 4, apply_filter, move_next);
+    CHECK(filtered.size() == 1);  // root; stops when parent(root) is null
+  }
+  // STextPosition::MoveToNextPosition (0x1803A1D60 / 0x18079820C).
+  {
+    ElementNodeView root;
+    root.flags84 = 0x4000001u;
+    ElementNodeView child;
+    child.flags84 = 1u;
+    child.field48 = &root;
+    ElementNodeView sib;
+    sib.flags84 = 1u;
+    sib.field48 = &root;
+    child.field64 = &sib;
+    root.field144 = &child;
+
+    const ElementNodeView* moved_node = nullptr;
+    int moved_adj = 0;
+    auto record_move = [&](TextPositionView*, const ElementNodeView* n, int a) {
+      moved_node = n;
+      moved_adj = a;
+    };
+    auto no_lookaside = [](const ElementNodeView&) -> const ElementNodeView* {
+      return nullptr;
+    };
+    // 0 <= offset < end increments offset.
+    TextPositionView pos{&root, 1, 3};
+    move_to_next_position(&pos, no_lookaside, no_lookaside, record_move);
+    CHECK(pos.offset == 2 && moved_node == nullptr);
+    // offset == -1 on text node moves to 0.
+    ElementNodeView text;
+    text.flags84 = 0;
+    pos = {&text, -1, 5};
+    move_to_next_position(&pos, no_lookaside, no_lookaside, record_move);
+    CHECK(pos.offset == 0);
+    // offset == -1 on element enters first child with adjacency 1.
+    pos = {&root, -1, 0};
+    move_to_next_position(&pos, no_lookaside, no_lookaside, record_move);
+    CHECK(moved_node == &child && moved_adj == 1);
+    // cross_document + flag 0x1000000 consults lookaside slot 6.
+    ElementNodeView look;
+    root.flags84 |= 0x1000000u;
+    moved_node = nullptr;
+    pos = {&root, -1, 0};
+    move_to_next_position(
+        &pos, true,
+        [&](const ElementNodeView&) -> const ElementNodeView* { return &look; },
+        no_lookaside, record_move);
+    CHECK(moved_node == &look && moved_adj == 1);
+    // offset == -1 on childless element sets offset = end.
+    pos = {&sib, -1, 2};
+    move_to_next_position(&pos, no_lookaside, no_lookaside, record_move);
+    CHECK(pos.offset == 2);
+    // offset == end moves to next sibling (+0x40) with adjacency 1.
+    moved_node = nullptr;
+    pos = {&child, 0, 0};
+    move_to_next_position(&pos, no_lookaside, no_lookaside, record_move);
+    CHECK(moved_node == &sib && moved_adj == 1);
+    // offset == end without sibling moves to parent (+0x48) with adjacency 4.
+    moved_node = nullptr;
+    pos = {&sib, 0, 0};
+    move_to_next_position(&pos, no_lookaside, no_lookaside, record_move);
+    CHECK(moved_node == &root && moved_adj == 4);
+    // Markup root with tag 0x5D0000 and no parent sets offset = 1.
+    root.tag_dword120 = 0x5D0000u;
+    pos = {&root, 0, 0};
+    move_to_next_position(&pos, no_lookaside, no_lookaside, record_move);
+    CHECK(pos.offset == 1 && pos.node == &root);
+    // Otherwise no parent clears to null position.
+    root.tag_dword120 = 0;
+    pos = {&root, 0, 0};
+    move_to_next_position(&pos, no_lookaside, no_lookaside, record_move);
+    CHECK(pos.node == nullptr && pos.offset == 0 && pos.end == 0);
+  }
   // STextPosition::IsBeforeCharacter (0x18048C2D0) and IsBeforeTextNodeEdge
   // (0x18048C2A8).
   {

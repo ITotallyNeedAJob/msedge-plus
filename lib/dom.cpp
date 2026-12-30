@@ -7153,4 +7153,129 @@ bool is_before_text_node_edge(const TextPositionView& position) {
   return true;
 }
 
+void move_to_node(
+    TextPositionView* position, const ElementNodeView* node, int adjacency,
+    const std::function<bool(const ElementNodeView&)>& apply_filter,
+    const std::function<void(TextPositionView*)>& move_to_next_position) {
+  // MoveToNode (0x1803A1E80):
+  //   if (!(a2[84] & 2))
+  //     for (i = Parent(a2); i; i = Parent(i))
+  //       if (!ApplyFilter(i, 0)) break;
+  //   this->node = a2;
+  //   v6 = 0;
+  //   if (a2[84] & 1) a2 = null;
+  //   if (a2)
+  //     v6 = ((a2[84] & 0x2000002) == 0x2000000) ? a2[+156] : *a2[+104];
+  //   this->end = v6;
+  //   this->offset = (u8)(a3 - 1) > 1 ? v6 : -1;
+  //   if (a3 == 8 || a3 == 2) MoveToNextPosition(this, false);
+  const ElementNodeView* v5 = node;
+  if ((node->flags84 & 2u) == 0) {
+    for (const ElementNodeView* i = parent(*node); i != nullptr;
+         i = parent(*i)) {
+      if (!apply_filter(*i)) break;
+    }
+  }
+  position->node = v5;
+  int v6 = 0;
+  if ((v5->flags84 & 1u) != 0) v5 = nullptr;
+  if (v5 != nullptr) {
+    if ((v5->flags84 & 0x2000002u) == 0x2000000u) {
+      v6 = static_cast<int>(v5->field_156);
+    } else {
+      v6 = v5->field_104 != nullptr ? static_cast<int>(*v5->field_104) : 0;
+    }
+  }
+  position->end = v6;
+  position->offset =
+      static_cast<unsigned char>(adjacency - 1) > 1u ? v6 : -1;
+  if (adjacency == 8 || adjacency == 2) move_to_next_position(position);
+}
+
+void move_to_next_position(
+    TextPositionView* position, bool cross_document,
+    const std::function<const ElementNodeView*(const ElementNodeView&)>&
+        get_lookaside_6,
+    const std::function<const ElementNodeView*(const ElementNodeView&)>&
+        get_parent_cross_document,
+    const std::function<void(TextPositionView*, const ElementNodeView*, int)>&
+        move_to_node_fn) {
+  // MoveToNextPosition (0x1803A1D60):
+  //   v2 = this->offset;
+  //   if (0 <= v2 && v2 < this->end) { this->offset = v2 + 1; return; }
+  //   if (v2 == -1) { ... } else if (v2 == this->end) { ... } else { Null; }
+  const int v2 = position->offset;
+  if (v2 >= 0 && v2 < position->end) {
+    position->offset = v2 + 1;
+    return;
+  }
+  if (v2 == -1) {
+    const ElementNodeView* node = position->node;
+    if (node == nullptr) {
+      *position = TextPositionView{};
+      return;
+    }
+    const std::uint32_t flags = node->flags84;
+    if ((flags & 1u) != 0) {
+      const ElementNodeView* child =
+          (cross_document && (flags & 0x1000000u) != 0)
+              ? get_lookaside_6(*node)
+              : node->field144;
+      if (child != nullptr) {
+        move_to_node_fn(position, child, 1);
+      } else {
+        position->offset = position->end;
+      }
+    } else {
+      position->offset = 0;
+    }
+    return;
+  }
+  if (v2 == position->end) {
+    const ElementNodeView* node = position->node;
+    if (node == nullptr) {
+      *position = TextPositionView{};
+      return;
+    }
+    if (node->field64 != nullptr) {
+      move_to_node_fn(position, node->field64, 1);
+      return;
+    }
+    const ElementNodeView* next_parent = nullptr;
+    if (cross_document) {
+      next_parent = get_parent_cross_document(*node);
+    } else if ((node->flags84 & 0x4000001u) == 0x4000001u) {
+      next_parent = nullptr;
+    } else {
+      next_parent = node->field48;
+    }
+    if (v2 <= 0 && (node->flags84 & 1u) != 0 &&
+        (node->tag_dword120 & 0xFFFF0000u) == 0x5D0000u) {
+      if (next_parent == nullptr) {
+        position->offset = 1;
+        return;
+      }
+    } else if (next_parent == nullptr) {
+      *position = TextPositionView{};
+      return;
+    }
+    move_to_node_fn(position, next_parent, 4);
+    return;
+  }
+  *position = TextPositionView{};
+}
+
+void move_to_next_position(
+    TextPositionView* position,
+    const std::function<const ElementNodeView*(const ElementNodeView&)>&
+        get_lookaside_6,
+    const std::function<const ElementNodeView*(const ElementNodeView&)>&
+        get_parent_cross_document,
+    const std::function<void(TextPositionView*, const ElementNodeView*, int)>&
+        move_to_node_fn) {
+  // 0x18079820C: forwards to MoveToNextPosition(this, false).
+  move_to_next_position(position, false, get_lookaside_6,
+                        get_parent_cross_document, move_to_node_fn);
+}
+
 }  // namespace edgehtml

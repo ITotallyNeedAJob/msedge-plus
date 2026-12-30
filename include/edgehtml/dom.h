@@ -287,6 +287,8 @@ struct ElementNodeView {
   bool quirks_mode = false;                  // the markup byte at +1088
   std::uint32_t field_364 = 0;               // +364
   std::uint32_t field_80 = 0;                // +80 (the sibling order index)
+  const std::uint32_t* field_104 = nullptr;  // +104 (a pointer to the length)
+  std::uint32_t field_156 = 0;               // +156
   std::uint32_t field_216 = 0;               // +0xD8
   const ElementNodeView* field_328 = nullptr; // +0x148
   std::uint32_t field_172 = 0;               // +172
@@ -1364,5 +1366,42 @@ bool is_before_character(const TextPositionView& position);
 // STextPosition::IsBeforeTextNodeEdge (0x18048C2A8): false when before a
 // character, false for a node whose +84 flags have bit 0, true otherwise.
 bool is_before_text_node_edge(const TextPositionView& position);
+
+// STextPosition::MoveToNode (0x1803A1E80): sets the node, the end (0 for a
+// node whose +84 flags have bit 0, else the +156 dword or the dword the +104
+// pointer refers to), and the offset (-1 for the adjacencies 1 and 2, else the
+// end); adjacencies 8 and 2 then run MoveToNextPosition. For a node without
+// +84 flag 2 the parents are walked while ApplyFilter applies. Both callees
+// are unported and passed in (ElementAdjacency's values are the observed ones).
+void move_to_node(
+    TextPositionView* position, const ElementNodeView* node, int adjacency,
+    const std::function<bool(const ElementNodeView&)>& apply_filter,
+    const std::function<void(TextPositionView*)>& move_to_next_position);
+
+// STextPosition::MoveToNextPosition (0x1803A1D60) and its no-argument wrapper
+// (0x18079820C, cross_document = false). Advances one character when
+// 0 <= offset < end; enters an element's first child (or lookaside slot 6 when
+// cross_document and flag 0x1000000) or offset 0 for text when offset == -1;
+// moves to the +64 next sibling or parent (+48, or get_parent_cross_document
+// when cross_document) when offset == end; otherwise clears to null.
+// Element fields observed in 0x1803A1D60: +64 next sibling (field64), +144
+// first child (field144), +120 tag/type dword (tag_dword120).
+void move_to_next_position(
+    TextPositionView* position, bool cross_document,
+    const std::function<const ElementNodeView*(const ElementNodeView&)>&
+        get_lookaside_6,
+    const std::function<const ElementNodeView*(const ElementNodeView&)>&
+        get_parent_cross_document,
+    const std::function<void(TextPositionView*, const ElementNodeView*, int)>&
+        move_to_node_fn);
+
+void move_to_next_position(
+    TextPositionView* position,
+    const std::function<const ElementNodeView*(const ElementNodeView&)>&
+        get_lookaside_6,
+    const std::function<const ElementNodeView*(const ElementNodeView&)>&
+        get_parent_cross_document,
+    const std::function<void(TextPositionView*, const ElementNodeView*, int)>&
+        move_to_node_fn);
 
 }  // namespace edgehtml

@@ -12312,3 +12312,33 @@ false.
 
 Tests: offsets -1, 0, end-1 and end for IsBeforeCharacter, and the node-edge
 predicate at the edge with the node flag set and clear and before a character.
+
+## 439. STextPosition::MoveToNode and MoveToNextPosition
+
+Zero IDA sessions this turn: `MoveToNextPosition` (`0x1803A1D60`) and its
+no-argument wrapper (`0x18079820C`) were already saved in
+`source-material/ida/work/edgehtml.minimal.batch34.pseudocode.txt`, and the
+in-flight `MoveToNode` (`0x1803A1E80`) edit was completed and fixed.
+
+Recovered behaviour:
+- `MoveToNode` (`0x1803A1E80`): walks `+48` parents while `ApplyFilter`
+  returns true when `flags84` lacks bit `0x2`; sets `node`, `end` (`0` if
+  `flags84 & 1`, else `+156` when `(flags84 & 0x2000002) == 0x2000000`, else
+  `*field_104`), and `offset` (`-1` for adjacencies 1 and 2, else `end`);
+  adjacencies 8 and 2 then call `MoveToNextPosition(this, false)`.
+- `MoveToNextPosition` (`0x1803A1D60`): increments `offset` when
+  `0 <= offset < end`; when `offset == -1`, enters first child (`+144`, or
+  lookaside slot 6 when `cross_document` and `flags84 & 0x1000000`) with
+  adjacency 1 for elements or sets `offset = 0` for text; when `offset == end`,
+  moves to `+64` next sibling (adjacency 1) or parent (`+48` or
+  `GetParentCrossDocument`, adjacency 4); handles markup root tag `0x5D0000`
+  (`offset = 1`) and otherwise clears to null. `0x18079820C` forwards with
+  `cross_document = false`.
+
+Ported: `move_to_node` and both `move_to_next_position` overloads in
+`dom.h`/`dom.cpp`. Fixed the draft test expectation for the parent walk
+(`filtered.size() == 1`, since `root` has a null parent).
+
+Tests: flag-2 skip, adjacencies 1/2/4, `+156` vs `*+104`, bit-0 zeroing,
+parent walk count, character increment, text/element `-1` entry, lookaside-6
+branch, sibling/parent advance, `0x5D0000` sentinel, and null clear.
